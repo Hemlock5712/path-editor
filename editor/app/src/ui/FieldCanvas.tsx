@@ -30,6 +30,7 @@ import {
 import { linkToPoint, moveNamedPoint } from "../model/namedPoints.ts";
 import { type EditorPath, type Project } from "../model/project.ts";
 import { round5, round5Radians, waypointAtS } from "../model/positions.ts";
+import { solidObstacle } from "../compute/polygons.ts";
 import { drawSim } from "../sim/draw.ts";
 import { sim, simSettings } from "../sim/state.ts";
 import { analysis, geometryOf, playback } from "../state/analysis.ts";
@@ -993,11 +994,13 @@ export function FieldCanvas() {
       }
       case "vertex": {
         const [rx, ry] = v.toRaw(px, py);
-        previewProject((base) =>
-          withObstacle(base, drag.obstacle, (poly) =>
+        previewProject((base, current) => {
+          const moved = withObstacle(base, drag.obstacle, (poly) =>
             poly.map((q, j) => (j === drag.vertex ? [snapMeters(rx, e.shiftKey, s.view.gridSnap), snapMeters(ry, e.shiftKey, s.view.gridSnap)] : q)),
-          ),
-        );
+          );
+          // not into a line with the others: the robot can't load an obstacle that encloses nothing
+          return solidObstacle(moved.field.obstacles[drag.obstacle]!.polygon) ? moved : current;
+        });
         return;
       }
       case "obstacle": {
@@ -1330,6 +1333,11 @@ export function finishObstacle(): void {
   setDraftObstacle(null);
   if (!draft || draft.length < 3) {
     if (draft && draft.length > 0) notify("An obstacle needs at least three corners.", "error");
+    return;
+  }
+  // the robot's FieldMap refuses corners all in a line: it can't load the field, and the robot code stops at boot
+  if (!solidObstacle(draft)) {
+    notify("An obstacle needs three corners that aren't in a line.", "error");
     return;
   }
   const taken = new Set(s.project.field.obstacles.map((o) => o.name));
