@@ -751,6 +751,40 @@ test("Optimise path never moves a locked waypoint, moves none by default, and Di
   expect([after[3]!.heading, after[3]!.set]).toEqual([before[3]![2], true]); // its heading kept
 });
 
+test("a hand-written robot.json's wheel cap: kept by the top speed slider until it is moved, and flagged when past the top speed", async ({ page }) => {
+  // 605.8 rad/s / 7.3636 x 0.05504 m = 4.52812 m/s; 3.50929 m/s is 77.5 % of it, between two whole percents
+  const drive = { wheelRadiusMeters: 0.05504, driveGearRatio: 7.3636, motor: { nominalVolts: 12, stallTorqueNewtonMeters: 9.362, stallCurrentAmps: 476.1, freeSpeedRadPerSec: 605.8 } };
+  const path = readFileSync(join(import.meta.dirname, "..", "test", "fixtures", "joe_cusp.path.json"), "utf8");
+  await page.addInitScript(installMockFolder);
+  const open = async (cap: number) => {
+    const robot = JSON.stringify({ ...drive, maxWheelMetersPerSecond: cap });
+    await page.goto("/");
+    await page.evaluate(
+      ([t, r]) => localStorage.setItem("mockFolder", JSON.stringify({ "src/main/deploy/paths/JoeAuto.path.json": t, "src/main/deploy/paths/robot.json": r })),
+      [path, robot],
+    );
+    await page.reload();
+    await page.getByTestId("open-folder").click();
+    await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
+    await page.getByTestId("settings").click();
+    await page.getByTestId("settings-robot").click();
+  };
+  await open(3.50929);
+  const share = page.getByTestId("top-speed-share");
+  const working = page.locator(".share-slider").filter({ has: share });
+  await expect(working).toContainText("4.53 m/s = 3.51 m/s");
+  await share.focus();
+  await share.press("Tab");
+  await expect(working).toContainText("4.53 m/s = 3.51 m/s");
+  await expect(page.getByTestId("top-speed-above")).toHaveCount(0);
+  await share.fill("90");
+  await share.blur();
+  await expect(working).toContainText("4.53 m/s = 4.08 m/s");
+
+  await open(6);
+  await expect(page.getByTestId("top-speed-above")).toContainText("caps the wheels at 6 m/s, above the motor's free speed (4.53 m/s)");
+});
+
 test("an old robot.json's μ 0.7: the editor offers Spike Grip's 1.5, Settings shows the traction limit live, and the Sim floor caps the chassis", async ({ page }) => {
   const text = readFileSync(join(import.meta.dirname, "..", "test", "fixtures", "joe_cusp.path.json"), "utf8");
   const robot = JSON.stringify({ massKg: 60, frictionCoefficient: 0.7, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85 });

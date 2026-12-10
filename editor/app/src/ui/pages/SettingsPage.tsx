@@ -358,8 +358,10 @@ function ShareSlider({
 }) {
   const [shown, setShown] = useState(Math.round(value * 100));
   useEffect(() => setShown(Math.round(value * 100)), [value]);
+  // only once it is moved: a share that isn't a whole percent (one worked out from a file's cap) is kept as it is
+  // when the slider is only clicked, tabbed through or left
   const commit = () => {
-    if (shown / 100 !== value) onCommit(shown / 100);
+    if (shown !== Math.round(value * 100)) onCommit(shown / 100);
   };
   return (
     <div className="share-slider">
@@ -423,6 +425,12 @@ function MarginsGroup({ robot, set }: { robot: RobotSettings; set: (label: strin
           onCommit={(share) => set("Acceleration share", { tractionShare: share })}
         />
       </div>
+      {c.maxWheelMetersPerSecond > top + 0.005 && (
+        <p className="hint" data-testid="top-speed-above">
+          robot.json caps the wheels at {formatNumber(c.maxWheelMetersPerSecond, 2)} m/s, above {of} ({formatNumber(top, 2)} m/s): paths may ask
+          for more than the wheels reach. Set the speed at 12 V, or move the slider to cap them below it.
+        </p>
+      )}
     </div>
   );
 }

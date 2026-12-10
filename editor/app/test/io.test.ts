@@ -22,7 +22,16 @@ import {
 import { crc32, zip } from "../src/io/zip.ts";
 import { addNamedPoint, linkToPoint } from "../src/model/namedPoints.ts";
 import { withRobotLimits, withSpec } from "../src/model/edits.ts";
-import { DEFAULT_ROBOT_SETTINGS, emptyProject, hasOldPathLimits, makeEditorPath, starterSpec, type Project } from "../src/model/project.ts";
+import {
+  DEFAULT_ROBOT_SETTINGS,
+  emptyProject,
+  hasOldPathLimits,
+  makeEditorPath,
+  starterSpec,
+  topSpeedMetersPerSecond,
+  withTopSpeed,
+  type Project,
+} from "../src/model/project.ts";
 import { DEFAULT_VIEW } from "../src/state/editor.ts";
 
 /** A new project with a short drawn path (a new one in the app starts empty). */
@@ -209,6 +218,94 @@ describe("robot.json", () => {
     expect(out.maxAngularRadPerSec).toBeUndefined();
     expect(out.motor.stallTorqueNewtonMeters).toBe(DEFAULT_ROBOT.driveMotor.stallTorqueNewtonMeters);
     expect(writeRobot(parseRobot(writeRobot(cleared)))).toBe(writeRobot(cleared));
+  });
+
+  // A file written by hand, as a team does from Tuner X: the wheel cap is kSpeedAt12Volts (4.54 m/s), a little
+  // above what the motor model gives (605.8 rad/s / 7.3636 x 0.05504 m = 4.528), and there is no 12 V speed or
+  // share. Opening and saving it must not change what the robot reads.
+  const HAND_WRITTEN = JSON.stringify({
+    massKg: 60, wheelRadiusMeters: 0.05504, driveGearRatio: 7.3636, maxWheelMetersPerSecond: 4.54,
+    motor: { nominalVolts: 12, stallTorqueNewtonMeters: 9.362, stallCurrentAmps: 476.1, freeSpeedRadPerSec: 605.8 },
+    onTheFlyMaxMetersPerSecond: 4, onTheFlyMaxMetersPerSecondSquared: 9, follower: { easeInPerSecond: 8 },
+  });
+
+  it("keeps a hand-written wheel cap above the motor model's top speed, as a share past 100 %", () => {
+    const robot = parseRobot(HAND_WRITTEN);
+    expect(robot.config.maxWheelMetersPerSecond).toBe(4.54);
+    expect(robot.speedAt12VoltsMetersPerSecond).toBeNaN(); // not guessed from the cap
+    expect(robot.topSpeedShare * topSpeedMetersPerSecond(robot)).toBeCloseTo(4.54, 12);
+    const saved = JSON.parse(writeRobot(robot));
+    expect(saved.maxWheelMetersPerSecond).toBe(4.54);
+    expect(saved.speedAt12VoltsMetersPerSecond).toBeUndefined();
+    expect(writeRobot(parseRobot(writeRobot(robot)))).toBe(writeRobot(robot));
+    // an edit that isn't to the speed keeps the cap too (the settings page runs every edit through withTopSpeed)
+    expect(withTopSpeed({ ...robot, config: { ...robot.config, massKg: 61 } }).config.maxWheelMetersPerSecond).toBe(4.54);
+    // an edit to the share or to what it is of does move it
+    expect(withTopSpeed({ ...robot, topSpeedShare: 0.9 }).config.maxWheelMetersPerSecond).toBeCloseTo(0.9 * 4.52812, 4);
+    expect(withTopSpeed({ ...robot, speedAt12VoltsMetersPerSecond: 4.4 }).config.maxWheelMetersPerSecond).toBeCloseTo(4.4 * (4.54 / 4.52812), 4);
+  });
+
+  // Opening and saving without an edit must not change anything the robot reads (RobotFile.fromJson). Every
+  // file here is one a team could have: by hand, from an older editor, or edited by hand after the editor.
+  const ROBOT_READS = [
+    "massKg", "momentOfInertiaKgM2", "moduleRadiusMeters", "wheelRadiusMeters", "driveGearRatio", "driveMotorCount",
+    "statorCurrentLimitAmps", "frictionCoefficient", "maxWheelMetersPerSecond", "maxAngularRadPerSec",
+    "maxAngularRadPerSecSquared", "centerOfMassHeightMeters", "tipDistanceMeters", "tractionShare", "motor",
+  ];
+  const BASE = JSON.parse(HAND_WRITTEN) as Record<string, unknown>;
+  const ROUND_TRIPS: [string, Record<string, unknown>][] = [
+    ["cap above the model's top", {}],
+    ["a typo'd cap far above it", { maxWheelMetersPerSecond: 6 }],
+    ["cap equal to the model's top", { maxWheelMetersPerSecond: 4.52812 }],
+    // (files hold 5 decimals, as Json.java writes them: a 6th is rounded away on the first save)
+    ["cap a hair under the model's top", { maxWheelMetersPerSecond: 4.52811 }],
+    ["cap a hair over the model's top", { maxWheelMetersPerSecond: 4.52813 }],
+    ["cap below it", { maxWheelMetersPerSecond: 3.5 }],
+    ["cap under 5 % of it", { maxWheelMetersPerSecond: 0.1 }],
+    ["cap with a share that no longer gives it (cap edited by hand)", { topSpeedShare: 0.9, maxWheelMetersPerSecond: 4 }],
+    ["gearing edited by hand after the editor saved", { topSpeedShare: 0.9, maxWheelMetersPerSecond: 4.07531, driveGearRatio: 6.75 }],
+    ["share past the top speed", { topSpeedShare: 0.8, maxWheelMetersPerSecond: 4.54 }],
+    ["share of 0", { topSpeedShare: 0 }],
+    ["12 V speed, cap above it, no share", { speedAt12VoltsMetersPerSecond: 4.2 }],
+    ["12 V speed, cap below it, no share", { speedAt12VoltsMetersPerSecond: 4.2, maxWheelMetersPerSecond: 3.5 }],
+    ["12 V speed and share that give the cap", { speedAt12VoltsMetersPerSecond: 4.2, topSpeedShare: 0.9, maxWheelMetersPerSecond: 3.78 }],
+    ["12 V speed of 0", { speedAt12VoltsMetersPerSecond: 0 }],
+    ["no motor", { motor: undefined }],
+    ["no gearing or wheel", { driveGearRatio: undefined, wheelRadiusMeters: undefined }],
+  ];
+  it.each(ROUND_TRIPS)("opening and saving keeps what the robot reads: %s", (_, change) => {
+    const file = JSON.parse(JSON.stringify({ ...BASE, ...change })) as Record<string, unknown>;
+    const once = writeRobot(parseRobot(JSON.stringify(file)));
+    expect(writeRobot(parseRobot(once))).toBe(once);
+    const saved = JSON.parse(once) as Record<string, unknown>;
+    for (const key of ROBOT_READS) if (key in file) expect([key, saved[key]]).toEqual([key, file[key]]);
+  });
+
+  it("gives a file without a wheel cap the share's cap, as a new project has (the one value a first save adds)", () => {
+    const top = topSpeedMetersPerSecond(parseRobot("{}"));
+    const capOf = (file: object) => JSON.parse(writeRobot(parseRobot(JSON.stringify(file)))).maxWheelMetersPerSecond as number;
+    expect(capOf({})).toBeCloseTo(0.9 * top, 4);
+    expect(capOf({ topSpeedShare: 0.8 })).toBeCloseTo(0.8 * top, 4);
+    expect(capOf({ topSpeedShare: 0.8, speedAt12VoltsMetersPerSecond: 4 })).toBeCloseTo(3.2, 5);
+    // a share the slider can't give is the default's
+    expect(capOf({ topSpeedShare: 0 })).toBeCloseTo(0.9 * top, 4);
+    expect(capOf({ topSpeedShare: 1.5 })).toBeCloseTo(0.9 * top, 4);
+  });
+
+  it("keeps the on-the-fly limits it has no field for, after an edit too", () => {
+    const robot = parseRobot(HAND_WRITTEN);
+    const edited = JSON.parse(writeRobot({ ...robot, config: { ...robot.config, massKg: 61 } }));
+    expect(edited.massKg).toBe(61);
+    expect(edited.onTheFlyMaxMetersPerSecond).toBe(4);
+    expect(edited.onTheFlyMaxMetersPerSecondSquared).toBe(9);
+    expect(edited.follower).toEqual({ easeInPerSecond: 8 });
+  });
+
+  it("still keeps a lower wheel cap as its share of the motor model's top speed", () => {
+    const robot = parseRobot(HAND_WRITTEN.replace('"maxWheelMetersPerSecond":4.54', '"maxWheelMetersPerSecond":3.5'));
+    expect(robot.speedAt12VoltsMetersPerSecond).toBeNaN();
+    expect(robot.config.maxWheelMetersPerSecond).toBe(3.5);
+    expect(JSON.parse(writeRobot(robot)).speedAt12VoltsMetersPerSecond).toBeUndefined();
   });
 });
 

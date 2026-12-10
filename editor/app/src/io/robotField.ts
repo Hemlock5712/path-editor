@@ -77,19 +77,29 @@ export function parseRobot(text: string): RobotSettings {
   const num = (key: string, fallback: number) => (typeof root[key] === "number" ? (root[key] as number) : fallback);
   const config = robotFromJson(root);
   const speedAt12VoltsMetersPerSecond = num("speedAt12VoltsMetersPerSecond", Number.NaN);
-  // an older file without a share: a wheel-speed cap it set is kept as its share of the top speed
-  const top = topSpeedMetersPerSecond({ config, speedAt12VoltsMetersPerSecond });
-  const kept = Number.isFinite(config.maxWheelMetersPerSecond) ? Math.min(1, Math.max(0.05, config.maxWheelMetersPerSecond / top)) : DEFAULT_SHARE;
-  return withTopSpeed({
+  const fileShare = num("topSpeedShare", Number.NaN);
+  const robot: RobotSettings = {
     config,
     bumperLengthMeters: num("bumperLengthMeters", DEFAULT_ROBOT_SETTINGS.bumperLengthMeters),
     bumperWidthMeters: num("bumperWidthMeters", DEFAULT_ROBOT_SETTINGS.bumperWidthMeters),
     footprints: extensionsFromJson(root.footprints),
-    topSpeedShare: num("topSpeedShare", kept),
+    topSpeedShare: fileShare,
     speedAt12VoltsMetersPerSecond,
     follower: followerOptionsFromRobotFile(root[FOLLOWER_FILE_KEY]),
     extra: root,
-  });
+  };
+  const cap = config.maxWheelMetersPerSecond;
+  if (Number.isFinite(cap)) {
+    // The robot reads the wheel-speed cap, so it is kept as the file has it: opening and saving must not change
+    // it, whatever the share, the 12 V speed or the gearing say. The share is what the cap is of the top speed
+    // (the file's own when it still gives this cap, else worked out from the cap; above 1 when the cap is past
+    // the top speed). It only moves the cap when the share or what it is of is edited.
+    const top = topSpeedMetersPerSecond(robot);
+    const fileShareGivesCap = fileShare > 0 && Number((fileShare * top).toFixed(5)) === cap;
+    return { ...robot, topSpeedShare: fileShareGivesCap ? fileShare : cap / top };
+  }
+  // No cap: a new or older file. It gets the share's cap (the file's share, else 90 %), as a new project does.
+  return withTopSpeed({ ...robot, topSpeedShare: fileShare > 0 && fileShare <= 1 ? fileShare : DEFAULT_SHARE });
 }
 
 /** Keys robot.json's writer owns; any others are the team's, kept after them as they were. */
