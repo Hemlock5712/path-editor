@@ -7,8 +7,23 @@ import {
   makePathSpec,
   makeRotationTarget,
   makeWaypoint,
+  DEFAULT_ROBOT,
+  Path,
+  readPath,
+  writePath,
+  type PathSpec,
 } from "../../core/src/index.ts";
-import { syncLinked, transformPath, transformSpec, twinOf, unlinkPath, unlinkPoint } from "../src/model/mirror.ts";
+import {
+  syncLinked,
+  transformAngle,
+  transformPath,
+  transformSpec,
+  twinOf,
+  unlinkPath,
+  unlinkPoint,
+  TRANSFORMS,
+  type Transform,
+} from "../src/model/mirror.ts";
 import { addNamedPoint, linkToPoint, moveNamedPoint, removeNamedPoint } from "../src/model/namedPoints.ts";
 import { emptyProject, makeEditorPath, type Project } from "../src/model/project.ts";
 import { moveWaypoint } from "../src/model/edits.ts";
@@ -120,5 +135,66 @@ describe("flip and mirror", () => {
     // and a copy whose source is deleted becomes one too
     const orphan = { ...synced, paths: synced.paths.filter((p) => p.id !== source.id) };
     expect(syncLinked(synced, orphan).paths[0]!.mirrorOf).toBeNull();
+  });
+});
+
+describe("half turns keep their direction when mirrored", () => {
+  // The planner takes exactly 180° counter-clockwise, so a mirrored half turn used to go the same way round
+  // as the original and swing the robot through the wrong side.
+  const wrapDeg = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+  const expected = (t: Transform, deg: number) => (t === "flip" ? deg + 180 : t === "mirrorTopBottom" ? -deg : 180 - deg);
+  const headingsAlong = (s: PathSpec) => {
+    const p = Path.build(s, DEFAULT_ROBOT);
+    return Array.from({ length: 21 }, (_, i) => p.sample((p.lengthMeters * i) / 20).headingRadians / DEG);
+  };
+  const expectFollows = (src: PathSpec, t: Transform) => {
+    const out = transformSpec(src, t);
+    const a = headingsAlong(src);
+    const b = headingsAlong(out);
+    a.forEach((h, i) => expect(Math.abs(wrapDeg(b[i]! - expected(t, h)))).toBeLessThan(0.01));
+    // and the same after a save and a reload
+    const c = headingsAlong(readPath(writePath(out)));
+    c.forEach((h, i) => expect(Math.abs(wrapDeg(h - b[i]!))).toBeLessThan(1e-6));
+  };
+
+  const waypointTurn = makePathSpec({ waypoints: [makeWaypoint(0, 1, Number.NaN, 1, 0), makeWaypoint(3, 1, Number.NaN, 1, Math.PI)] });
+  const targetTurn = makePathSpec({
+    waypoints: [makeWaypoint(0, 1, Number.NaN, 1, 90 * DEG), makeWaypoint(2, 2), makeWaypoint(4, 1, Number.NaN, 1, 90 * DEG)],
+    rotationTargets: [makeRotationTarget(1, Number.NaN, -90 * DEG)],
+  });
+  const onTheSpot = makePathSpec({
+    waypoints: [makeWaypoint(1, 1, Number.NaN, 1, 0), makeWaypoint(1, 1)],
+    rotationTargets: [makeRotationTarget(1, Number.NaN, Math.PI)],
+  });
+
+  for (const t of TRANSFORMS) {
+    it(`a 180° turn between waypoint headings, ${t}`, () => expectFollows(waypointTurn, t));
+    it(`a 180° turn to a rotation target and back, ${t}`, () => expectFollows(targetTurn, t));
+    it(`a 180° turn on the spot, ${t}`, () => expectFollows(onTheSpot, t));
+  }
+
+  it("moves only the half turn's heading, by 1e-4°", () => {
+    const out = transformSpec(waypointTurn, "mirrorTopBottom");
+    expect(Math.abs(out.waypoints[0]!.headingRadians)).toBe(0);
+    expect(out.waypoints[1]!.headingRadians / DEG).toBeCloseTo(-179.9999, 6);
+  });
+
+  it("leaves a path with no half turn as plain mirroring makes it", () => {
+    for (const t of TRANSFORMS) {
+      const out = transformSpec(spec, t);
+      out.waypoints.forEach((w, i) => {
+        const h = spec.waypoints[i]!.headingRadians;
+        if (Number.isNaN(h)) expect(w.headingRadians).toBeNaN();
+        else expect(w.headingRadians).toBe(transformAngle(t, h));
+      });
+      out.rotationTargets.forEach((r, i) => expect(r.headingRadians).toBe(transformAngle(t, spec.rotationTargets[i]!.headingRadians)));
+      expectFollows(spec, t);
+    }
+  });
+
+  it("mirroring twice turns the original way again", () => {
+    const back = transformSpec(transformSpec(waypointTurn, "mirrorLeftRight"), "mirrorLeftRight");
+    const a = headingsAlong(waypointTurn);
+    headingsAlong(back).forEach((h, i) => expect(Math.abs(wrapDeg(h - a[i]!))).toBeLessThan(0.01));
   });
 });
