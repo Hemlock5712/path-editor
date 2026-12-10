@@ -36,7 +36,7 @@ Grip and the center of mass height decide the traction limit. [Traction](/concep
 
 ## Change the follower's settings
 
-`FollowerConfig` holds the settings a team may change. These are the ones to start with; [the reference](/reference/follow/followerconfig/) lists all seventeen.
+`FollowerConfig` holds the settings a team may change. These are the ones to start with; [the reference](/reference/follow/followerconfig/) lists all nineteen.
 
 | Setting | Default | Unit | What it is |
 | --- | --- | --- | --- |
@@ -89,6 +89,7 @@ Change one thing, run the same path, and compare the plots in [Telemetry](/guide
 | The robot rolls past the goal and creeps back | Lower `brakeMetersPerSecondSquared`, or lower the path's acceleration |
 | It twitches at the goal after arriving | Lower `easeInPerSecond`. 12 twitched in the CTRE simulator with example drive gains, where 8 twitched half as much. |
 | It arrives slowly and takes long to settle | Raise `easeInPerSecond` |
+| It stands on the goal but keeps nudging, its modules turning | Raise `holdMeters` / `holdRadians` to about 5× the pose's noise (the defaults, 1.5 cm and 0.75°, suit 2–3 mm). They never go past 0.75 × the tolerance, so a tight tolerance limits them. |
 | It never reports finished | Loosen the tolerances. A robot that cannot hold 2 cm will not finish at 2 cm. |
 | A drive-to-pose overshoots | Lower `onTheFlyMaxMetersPerSecondSquared` in the robot file |
 

@@ -750,6 +750,8 @@ const FOLLOWER_GROUPS: readonly { readonly title: string; readonly hint: string;
     fields: [
       { key: "positionToleranceMeters", label: "Position tolerance", unit: "m", min: 0.001, title: "Finished: this close to the goal" },
       { key: "headingToleranceRadians", label: "Heading tolerance", unit: "°", degrees: true, min: 0.01, title: "Finished: this well turned" },
+      { key: "holdMeters", label: "Hold within", unit: "m", min: 0.003, title: "Once stopped on the goal, leave the robot alone until it is this far off, so pose noise doesn't have it twitching. About 5× the pose's noise; never more than 0.75× the position tolerance" },
+      { key: "holdRadians", label: "Hold heading within", unit: "°", degrees: true, min: 0.3, title: "The same for heading; never more than 0.75× the heading tolerance" },
       { key: "settledMetersPerSecond", label: "Settled below", unit: "m/s", min: 0.001, title: "Finished: measured slower than this" },
       { key: "settleSeconds", label: "Held for", unit: "s", min: 0, title: "Finished: all of that held for this long. Raise it if the next command starts while the robot is still rocking" },
       { key: "finishRadiusMeters", label: "Finish radius", unit: "m", min: 0.01, title: "Within this of a stopping end the robot stops reading the plan and drives straight at the goal" },

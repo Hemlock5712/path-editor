@@ -35,6 +35,12 @@ import java.util.Map;
  * @param headingEaseInPerSecond the same for heading, rad/s per radian left
  * @param positionToleranceMeters finished: this close to the goal ...
  * @param headingToleranceRadians ... and this well turned ...
+ * @param holdMeters once stopped on the goal (inside the 3 mm stop deadband), the finish leaves the robot alone
+ *     until it is this far off, so pose noise doesn't have it nudging (and a swerve's modules turning) every
+ *     loop. About 5× the pose's noise. The width used is at most 0.75× the position tolerance, so a robot holding
+ *     the goal is always on it and finishes, and at least the 3 mm deadband ({@link #holdWidthMeters}) ...
+ * @param holdRadians ... and the same for heading: at most 0.75× the heading tolerance, at least the 0.3°
+ *     deadband ({@link #holdWidthRadians})
  * @param settledMetersPerSecond ... and slower than this ...
  * @param settleSeconds ... for this long. Raise it if the next command starts while the robot is still rocking
  * @param finishRadiusMeters within this of a stopping end the follower stops reading the plan and drives
@@ -59,6 +65,8 @@ public record FollowerConfig(
     double headingEaseInPerSecond,
     double positionToleranceMeters,
     double headingToleranceRadians,
+    double holdMeters,
+    double holdRadians,
     double settledMetersPerSecond,
     double settleSeconds,
     double finishRadiusMeters,
@@ -112,6 +120,24 @@ public record FollowerConfig(
     return Double.isNaN(brakeMetersPerSecondSquared) ? robot.tractionMetersPerSecondSquared() : brakeMetersPerSecondSquared;
   }
 
+  /**
+   * The hold is never wider than this share of the finish tolerance: a robot left anywhere in it is on the goal,
+   * with a quarter of the tolerance to spare for the pose's noise, so it settles and the path finishes.
+   */
+  public static final double HOLD_MAX_SHARE_OF_TOLERANCE = 0.75;
+
+  /** The hold in use, m: {@link #holdMeters}, at most 0.75× the position tolerance, at least the 3 mm deadband. */
+  public double holdWidthMeters() {
+    return Math.max(PathFollower.STOP_DEADBAND_METERS,
+        Math.min(holdMeters, HOLD_MAX_SHARE_OF_TOLERANCE * positionToleranceMeters));
+  }
+
+  /** The same for heading, rad: {@link #holdRadians}, at most 0.75× the heading tolerance, at least 0.3°. */
+  public double holdWidthRadians() {
+    return Math.max(PathFollower.HEADING_DEADBAND_RADIANS,
+        Math.min(holdRadians, HOLD_MAX_SHARE_OF_TOLERANCE * headingToleranceRadians));
+  }
+
   public static Builder builder(RobotConfig robot) {
     return new Builder(robot);
   }
@@ -126,6 +152,8 @@ public record FollowerConfig(
     b.headingEaseInPerSecond = headingEaseInPerSecond;
     b.positionToleranceMeters = positionToleranceMeters;
     b.headingToleranceRadians = headingToleranceRadians;
+    b.holdMeters = holdMeters;
+    b.holdRadians = holdRadians;
     b.settledMetersPerSecond = settledMetersPerSecond;
     b.settleSeconds = settleSeconds;
     b.finishRadiusMeters = finishRadiusMeters;
@@ -149,6 +177,8 @@ public record FollowerConfig(
     private double headingEaseInPerSecond = 5.0;
     private double positionToleranceMeters = 0.02;
     private double headingToleranceRadians = Math.toRadians(1.0);
+    private double holdMeters = 0.015;
+    private double holdRadians = Math.toRadians(0.75);
     private double settledMetersPerSecond = 0.05;
     private double settleSeconds = 0.1;
     private double finishRadiusMeters = 0.3;
@@ -171,6 +201,8 @@ public record FollowerConfig(
     public Builder headingEaseInPerSecond(double v) { headingEaseInPerSecond = v; return this; }
     public Builder positionToleranceMeters(double v) { positionToleranceMeters = v; return this; }
     public Builder headingToleranceRadians(double v) { headingToleranceRadians = v; return this; }
+    public Builder holdMeters(double v) { holdMeters = v; return this; }
+    public Builder holdRadians(double v) { holdRadians = v; return this; }
     public Builder settledMetersPerSecond(double v) { settledMetersPerSecond = v; return this; }
     public Builder settleSeconds(double v) { settleSeconds = v; return this; }
     public Builder finishRadiusMeters(double v) { finishRadiusMeters = v; return this; }
@@ -195,6 +227,8 @@ public record FollowerConfig(
         case "headingEaseInPerSecond" -> headingEaseInPerSecond = v;
         case "positionToleranceMeters" -> positionToleranceMeters = v;
         case "headingToleranceRadians" -> headingToleranceRadians = v;
+        case "holdMeters" -> holdMeters = v;
+        case "holdRadians" -> holdRadians = v;
         case "settledMetersPerSecond" -> settledMetersPerSecond = v;
         case "settleSeconds" -> settleSeconds = v;
         case "finishRadiusMeters" -> finishRadiusMeters = v;
@@ -213,8 +247,8 @@ public record FollowerConfig(
 
     public FollowerConfig build() {
       return new FollowerConfig(robot, latencySeconds, crossTrackKp, headingKp, brakeMetersPerSecondSquared,
-          easeInPerSecond, headingEaseInPerSecond, positionToleranceMeters, headingToleranceRadians,
-          settledMetersPerSecond, settleSeconds, finishRadiusMeters, goalMoveMeters, goalMoveRadians, replanMeters,
+          easeInPerSecond, headingEaseInPerSecond, positionToleranceMeters, headingToleranceRadians, holdMeters,
+          holdRadians, settledMetersPerSecond, settleSeconds, finishRadiusMeters, goalMoveMeters, goalMoveRadians, replanMeters,
           replanCooldownSeconds, goalReplanMeters, goalReplanCooldownSeconds);
     }
   }

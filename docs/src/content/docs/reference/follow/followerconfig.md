@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-`frc.team5712.path.follow.FollowerConfig` is a record that holds the robot model and the seventeen settings a team may change for [`PathFollower`](/reference/follow/pathfollower/).
+`frc.team5712.path.follow.FollowerConfig` is a record that holds the robot model and the nineteen settings a team may change for [`PathFollower`](/reference/follow/pathfollower/).
 
 Robot code rarely makes one: [`Myelin`](/reference/myelin/myelin/) holds the one that every [`PathCommand`](/reference/myelin/pathcommand/) and [`DriverAssist`](/reference/myelin/driverassist/) uses, and `myelin.withSettings` changes it. [Tuning](/guides/tuning/) covers which settings to change and in what order.
 
@@ -48,6 +48,8 @@ These are the record's components. Each has an accessor of the same name.
 | `headingEaseInPerSecond` | `double` | 5.0 | The same for heading, rad/s per radian left. |
 | `positionToleranceMeters` | `double` | 0.02 m | Finished: this close to the goal. |
 | `headingToleranceRadians` | `double` | `Math.toRadians(1.0)` | Finished: this well turned. |
+| `holdMeters` | `double` | 0.015 m | Once the finish has stopped on the goal (inside its 3 mm deadband), it leaves the robot alone until it is this far off, so pose noise doesn't have it nudging, and a swerve's modules turning, every loop. Set it to about 5× the pose's noise. The width used is `holdWidthMeters()`. |
+| `holdRadians` | `double` | `Math.toRadians(0.75)` | The same for heading, past the 0.3° deadband. The width used is `holdWidthRadians()`. |
 | `settledMetersPerSecond` | `double` | 0.05 m/s | Finished: also measured slower than this. |
 | `settleSeconds` | `double` | 0.1 s | Finished: all of that held for this long. Raise it if the next command starts while the robot is still rocking. |
 | `finishRadiusMeters` | `double` | 0.3 m | Within this of a stopping end the follower stops reading the plan and drives straight at the goal with the stopping law. |
@@ -80,6 +82,8 @@ These are the record's components. Each has an accessor of the same name.
 | `maxOmegaRadPerSec()` | `double` | The spin cap in use, rad/s: `robot.spinCapRadPerSec()`, the robot's `maxAngularRadPerSec`, or 540°/s if it has none. The plan uses the same. |
 | `maxAlphaRadPerSecSquared()` | `double` | The spin acceleration cap in use, rad/s²: `robot.spinAccelCapRadPerSecSquared()`, the robot's `maxAngularRadPerSecSquared`, or 720°/s² if it has none. The plan uses `tractionShare` of the same. Used by the limiter and the heading's stopping law. |
 | `brakeDecel()` | `double` | The stopping law's deceleration in use, m/s²: `brakeMetersPerSecondSquared`, or the robot's traction limit when that is NaN. |
+| `holdWidthMeters()` | `double` | The hold in use, m: `holdMeters`, but at most 0.75 × `positionToleranceMeters` and at least the 3 mm deadband. A robot holding the goal is then always inside the tolerance, so the path finishes. 1.5 cm at the defaults; 7.5 mm at a 1 cm tolerance. |
+| `holdWidthRadians()` | `double` | The same for heading: `holdRadians`, at most 0.75 × `headingToleranceRadians`, at least 0.3°. 0.75° at the defaults; 0.375° at a 0.5° tolerance. |
 
 ## FollowerConfig.Builder
 
@@ -95,6 +99,7 @@ Every setting starts at its default. Each setter returns the builder, except `se
 | `headingEaseInPerSecond(double v)` | `headingEaseInPerSecond` |
 | `positionToleranceMeters(double v)` | `positionToleranceMeters`, meters |
 | `headingToleranceRadians(double v)` | `headingToleranceRadians`, radians |
+| `holdMeters(double v)`, `holdRadians(double v)` | The hold at the goal, meters and radians |
 | `settledMetersPerSecond(double v)`, `settleSeconds(double v)` | What stopped means at the finish |
 | `finishRadiusMeters(double v)` | Where the finish takes over, meters |
 | `goalMoveMeters(double v)`, `goalMoveRadians(double v)` | When a moving goal counts as moved |

@@ -60,7 +60,7 @@ The settings live in [`FollowerConfig`](/reference/follow/followerconfig/). Thes
 | `headingEaseInPerSecond` | 5 per second | The same, for the last degrees of the turn. |
 | `a`, default robot | 12.8 m/s² | The traction limit |
 | Position deadband | 3 mm | The follower's |
-| Heading deadband | 0.3° | The follower's |
+| Heading deadband | 0.3° | The follower's. Once inside a deadband, the follower widens it to `holdMeters` / `holdRadians` (1.5 cm, 0.75°; at most 0.75 × the finish tolerance) until the robot drifts out |
 | Finish radius | 0.3 m | Where the full law takes over on a path that stops |
 | Spin acceleration cap | 720 °/s² | Replaces `a` in `spin`, on a robot file with no spin limits. The plan uses the same cap. |
 | Spin cap | 540 °/s | Replaces `v_max` in `spin`, on a robot file with no spin limits |

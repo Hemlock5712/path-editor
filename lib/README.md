@@ -82,6 +82,8 @@ see it):
   `brakeMetersPerSecondSquared` (the traction limit unless set), `easeInPerSecond`, `headingEaseInPerSecond`;
 - what finished means: `positionToleranceMeters`, `headingToleranceRadians`, `settledMetersPerSecond` and
   `settleSeconds`, and `finishRadiusMeters` (where the finish takes over);
+- the hold at the goal: `holdMeters`, `holdRadians` (once stopped, leave the robot alone until it is this far off;
+  at most 0.75× the tolerance);
 - when a moving goal counts as moved: `goalMoveMeters`, `goalMoveRadians`;
 - when an on-the-fly drive plans again: `replanMeters`, `replanCooldownSeconds`, `goalReplanMeters`,
   `goalReplanCooldownSeconds`.
@@ -362,7 +364,8 @@ The other pieces:
 `headingKp`, `brakeMetersPerSecondSquared` (NaN: the traction limit), `easeInPerSecond`,
 `headingEaseInPerSecond`, `positionToleranceMeters` and `headingToleranceRadians`. The spin limits are the robot
 file's. Every other number is a named constant in `PathFollower` (the 0.5 m search window, the 0.3 m and 2°
-finish hand-over, the 3 mm and 0.3° deadbands, settled under 5 cm/s for 0.1 s).
+finish hand-over, the 3 mm and 0.3° deadbands, widened to `holdMeters` / `holdRadians` once inside them, settled
+under 5 cm/s for 0.1 s).
 `FollowerConfig.Builder.set(name, value)` sets a setting by its name, which is how the bench passes options.
 
 ### Traction: μ 1.5 and tipping
@@ -819,7 +822,39 @@ Tried and not kept: a slower ease-in (12, 10, 8/s gave 0.52, 0.60, 0.44 s, so no
 from the measured speed (no overshoot, 0.36 s, but arrivals up to 0.145 s late: 18 of 66); braking at 90 % of
 the plan (no change); stop-deadband hysteresis to 6 mm (worse, 64 of 66: the noise crosses 6 mm too). On the
 robot the latency, lag and pose noise are its own, so `latencySeconds` and `easeInPerSecond` are the knobs to
-tune there.
+tune there. (The hold below is that hysteresis made wide enough. With 2 mm of noise per axis, a robot standing
+on its goal reads more than h off on a share exp(−h²/8 mm²) of loops: 32 % at 3 mm, 1 % at 6 mm, under 10⁻⁵ at
+1.5 cm. And leaving a 6 mm hold asks for 7 cm/s, over the 5 cm/s settle check, so each stray exit restarted it.)
 
-None of these touch the core, so the fixtures are unchanged. The bench's tests pass, but its RESULTS.md numbers
-were measured before these changes and haven't been re-run.
+**The hold at the goal.** `SimDrive` has no steering, so the dither above stays a few cm/s. In CTRE's swerve sim
+(the 2027 template, 50 Hz) it did not: each nudge toward a goal a few millimetres away pointed the modules a new
+way, they lagged 40–100° behind their targets and drove 3–6× the asked speed while turning, and that pushed the
+robot back out. It grew into a ±4° heading swing; 12 of 60 pick-up-and-score runs took 5.2–10.3 s instead of
+4.4 s, and one never finished. So once the error is inside a deadband the finish now holds still until the robot
+is `holdMeters` / `holdRadians` off (1.5 cm, 0.75°: about 5× the pose's noise). The width used is at most 0.75× the
+finish tolerance, so a robot holding the goal always counts as on it and the path finishes, and at least the
+deadbands. A moving goal that moves 3 mm or 0.3° from where the hold was taken ends it, so a camera's estimate
+firming up is still driven to. In CTRE's sim, a first version that held to half the tolerance (1 cm, 0.5°) ran
+60 of 60 in 4.33–4.57 s, worst finish error 6.2 mm and 0.98° before, 2.5 mm and 0.28° after; the 1.5 cm default
+hasn't been run there.
+
+Why a setting and not half the tolerance: the width has to clear the noise, and half a tight tolerance doesn't.
+On a rough swerve model (`FinishHoldProbe` on the review branch: lagging, rate-limited steering, wheels pushing
+along where the module points), 40 seeds × 3 paths, the p95 time from arrival to finish:
+
+| Tolerance, pose noise | No hold | Half the tolerance | 1.5 cm / 0.75°, ≤ 0.75× tolerance |
+| --- | --- | --- | --- |
+| 2 cm / 1°, 2 mm / 0.1° | 6.3 s (119 of 120 finish) | 0.80 s | 0.74 s |
+| 2 cm / 1°, 4 mm / 0.2° | never (111 of 120) | 1.92 s | 1.08 s |
+| 1 cm / 0.5°, 2 mm / 0.1° | 6.9 s (119 of 120) | 1.64 s | 0.90 s |
+| 1 cm / 0.5°, 4 mm / 0.2° | never (109 of 120) | never (110 of 120) | 4.78 s (120 of 120) |
+
+The cost is where it stops: the worst finish error at 2 cm / 2 mm noise was 5.1 mm with no hold, 9.1 mm at half
+the tolerance and 12.4 mm at 1.5 cm, all inside the 2 cm. A team that needs it closer tightens the tolerance (the
+hold follows it down) or lowers `holdMeters` if its pose is quieter. Without the release, a goal refined by 8 mm
+while holding finished 8.1 mm off it, and a goal creeping at 2 cm/s lagged up to 10.4 mm; with it, 1.7 mm and
+3.2 mm, as with no hold. The e2e suite passes 33 of 33, settling in at most 0.44 s (0.44 s with no hold).
+
+The hold changes the finish, so the follow fixtures changed (straight, short_hop, joe_auto_cusp and
+tangent_scales); the TS port reproduces them. The bench's tests pass, but its RESULTS.md numbers were measured
+before these changes and haven't been re-run.

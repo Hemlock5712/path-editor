@@ -121,6 +121,12 @@ public final class PathFollower {
   private double measuredSpeed = Double.NaN;
   private double measuredOmega = Double.NaN;
   private double settledSince = Double.NaN;
+  // Stopped on the goal: left alone until the error passes the hold (FollowerConfig.holdMeters). Correcting every
+  // millimetre of pose noise turns the swerve modules a new way each loop, and a module still turning pushes the
+  // robot off again: in CTRE's swerve sim that grew into a ±4° heading swing that never settled
+  private boolean holdingPosition;
+  private boolean holdingHeading;
+  private Pose heldGoal; // the goal when the hold was taken: a moving goal that leaves it ends the hold
   private double crossTrack;
   private double refX;
   private double refY;
@@ -240,6 +246,9 @@ public final class PathFollower {
     measuredSpeed = Double.NaN;
     measuredOmega = Double.NaN;
     settledSince = Double.NaN;
+    holdingPosition = false;
+    holdingHeading = false;
+    heldGoal = null;
     planAx = 0.0;
     planAy = 0.0;
     planAlpha = 0.0;
@@ -458,11 +467,29 @@ public final class PathFollower {
     double ex = goal.xMeters() - pose.xMeters();
     double ey = goal.yMeters() - pose.yMeters();
     double d = Math.sqrt(ex * ex + ey * ey);
-    double speed = StoppingLaw.speed(d, limiter.speed(), cfg.brakeDecel(), cfg.latencySeconds(),
-        active.spec().maxMetersPerSecond(), cfg.easeInPerSecond(), STOP_DEADBAND_METERS);
     double headingError = Angles.wrap(goal.headingRadians() - pose.headingRadians());
+    double positionHold = cfg.holdWidthMeters();
+    double headingHold = cfg.holdWidthRadians();
+    if (heldGoal != null && (Math.hypot(goal.xMeters() - heldGoal.xMeters(), goal.yMeters() - heldGoal.yMeters())
+        >= STOP_DEADBAND_METERS
+        || Math.abs(Angles.wrap(goal.headingRadians() - heldGoal.headingRadians())) >= HEADING_DEADBAND_RADIANS)) {
+      // the goal has moved (a camera's estimate firming up, a target creeping): the hold was on the old one
+      holdingPosition = false;
+      holdingHeading = false;
+    }
+    holdingPosition = d < STOP_DEADBAND_METERS || (holdingPosition && d < positionHold);
+    holdingHeading = Math.abs(headingError) < HEADING_DEADBAND_RADIANS
+        || (holdingHeading && Math.abs(headingError) < headingHold);
+    if (!holdingPosition && !holdingHeading) {
+      heldGoal = null;
+    } else if (heldGoal == null) {
+      heldGoal = goal;
+    }
+    double speed = StoppingLaw.speed(d, limiter.speed(), cfg.brakeDecel(), cfg.latencySeconds(),
+        active.spec().maxMetersPerSecond(), cfg.easeInPerSecond(), holdingPosition ? positionHold : STOP_DEADBAND_METERS);
     double omega = StoppingLaw.spin(headingError, limiter.omega(), cfg.maxAlphaRadPerSecSquared(),
-        cfg.latencySeconds(), cfg.maxOmegaRadPerSec(), cfg.headingEaseInPerSecond(), HEADING_DEADBAND_RADIANS);
+        cfg.latencySeconds(), cfg.maxOmegaRadPerSec(), cfg.headingEaseInPerSecond(),
+        holdingHeading ? headingHold : HEADING_DEADBAND_RADIANS);
     crossTrack = 0.0;
     refX = goal.xMeters();
     refY = goal.yMeters();

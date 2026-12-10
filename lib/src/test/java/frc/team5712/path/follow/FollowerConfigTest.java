@@ -36,6 +36,21 @@ class FollowerConfigTest {
         .replanMeters(d.replanMeters()).build(), "and toBuilder carries every field");
   }
 
+  /** The hold at the goal: 1.5 cm and 0.75° unless robot.json's follower section says otherwise (radians, as named). */
+  @Test
+  void theHoldIsReadFromTheRobotFile() {
+    FollowerConfig d = FollowerConfig.defaults(RobotConfig.DEFAULT);
+    assertEquals(0.015, d.holdMeters());
+    assertEquals(Math.toRadians(0.75), d.holdRadians());
+    assertEquals(0.015, d.holdWidthMeters(), 1e-15, "at the default 2 cm / 1° tolerance the setting is used as is");
+    assertEquals(Math.toRadians(0.75), d.holdWidthRadians(), 1e-15);
+    FollowerConfig c = FollowerConfig.fromRobotFile(RobotConfig.DEFAULT,
+        file("{\"follower\": {\"holdMeters\": 0.008, \"holdRadians\": 0.01}}"));
+    assertEquals(0.008, c.holdMeters());
+    assertEquals(0.01, c.holdRadians());
+    assertEquals(d, c.toBuilder().holdMeters(d.holdMeters()).holdRadians(d.holdRadians()).build());
+  }
+
   /** The numbers that used to be constants in the follower and the on-the-fly planner keep their values. */
   @Test
   void theNewSettingsStartWhereTheConstantsWere() {

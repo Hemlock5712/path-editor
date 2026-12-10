@@ -33,6 +33,13 @@ export interface FollowerConfig {
   readonly headingEaseInPerSecond: number;
   readonly positionToleranceMeters: number;
   readonly headingToleranceRadians: number;
+  /**
+   * Once stopped on the goal, the finish leaves the robot alone until it is this far off (about 5× the pose's
+   * noise); the width used is holdWidthMeters: at most 0.75× the position tolerance, at least the 3 mm deadband.
+   */
+  readonly holdMeters: number;
+  /** The same for heading (holdWidthRadians). */
+  readonly holdRadians: number;
   /** Finished: also slower than this, for settleSeconds. */
   readonly settledMetersPerSecond: number;
   readonly settleSeconds: number;
@@ -60,6 +67,8 @@ export function followerConfig(robot: RobotConfig, options: Partial<Omit<Followe
     headingEaseInPerSecond: 5.0,
     positionToleranceMeters: 0.02,
     headingToleranceRadians: 1.0 * DEG,
+    holdMeters: 0.015,
+    holdRadians: 0.75 * DEG,
     settledMetersPerSecond: 0.05,
     settleSeconds: 0.1,
     finishRadiusMeters: 0.3,
@@ -219,6 +228,19 @@ const WINDOW_METERS = 0.5;
 const TERMINAL_TURN_RADIANS = 2.0 * DEG;
 const STOP_DEADBAND_METERS = 0.003;
 const HEADING_DEADBAND_RADIANS = 0.3 * DEG;
+/** The hold is never wider than this share of the finish tolerance (FollowerConfig.HOLD_MAX_SHARE_OF_TOLERANCE). */
+export const HOLD_MAX_SHARE_OF_TOLERANCE = 0.75;
+
+/** The hold in use, m (FollowerConfig.holdWidthMeters): holdMeters, at most 0.75× the tolerance, at least 3 mm. */
+export function holdWidthMeters(cfg: FollowerConfig): number {
+  return Math.max(STOP_DEADBAND_METERS, Math.min(cfg.holdMeters, HOLD_MAX_SHARE_OF_TOLERANCE * cfg.positionToleranceMeters));
+}
+
+/** The same for heading, rad (FollowerConfig.holdWidthRadians). */
+export function holdWidthRadians(cfg: FollowerConfig): number {
+  return Math.max(HEADING_DEADBAND_RADIANS,
+    Math.min(cfg.holdRadians, HOLD_MAX_SHARE_OF_TOLERANCE * cfg.headingToleranceRadians));
+}
 /** Progress reads no closer to a cusp than this (its tangent is undefined), and steps past it by as much. */
 const CUSP_EDGE_METERS = 1e-3;
 const MAX_PROGRESS_RATE = 8.0;
@@ -256,6 +278,8 @@ export class PathFollower {
   private lastTime = 0;
   private startTime = 0;
   private settledSince = Number.NaN;
+  private holdingPosition = false;
+  private holdingHeading = false;
   private crossTrack = 0;
   private refX = 0;
   private refY = 0;
@@ -315,6 +339,8 @@ export class PathFollower {
     this.lastTime = timeSeconds;
     this.startTime = timeSeconds;
     this.settledSince = Number.NaN;
+    this.holdingPosition = false;
+    this.holdingHeading = false;
     this.phaseNow = "TRACKING";
     this.eventS = this.eventBaseS.slice();
     this.eventFired.fill(false);
@@ -435,11 +461,20 @@ export class PathFollower {
     const ex = goal.xMeters - pose.xMeters;
     const ey = goal.yMeters - pose.yMeters;
     const d = Math.sqrt(ex * ex + ey * ey);
-    const speed = StoppingLaw.speed(d, this.limiter.speed(), brakeDecel(cfg), cfg.latencySeconds,
-      this.active.spec.maxMetersPerSecond, cfg.easeInPerSecond, STOP_DEADBAND_METERS);
     const headingError = wrap(goal.headingRadians - pose.headingRadians);
+    const positionHold = holdWidthMeters(cfg);
+    const headingHold = holdWidthRadians(cfg);
+    // (Java also ends the hold when a moving goal moves 3 mm or 0.3° from where it was taken; the port's goal
+    // never moves, so that can't happen here.)
+    this.holdingPosition = d < STOP_DEADBAND_METERS || (this.holdingPosition && d < positionHold);
+    this.holdingHeading = Math.abs(headingError) < HEADING_DEADBAND_RADIANS
+      || (this.holdingHeading && Math.abs(headingError) < headingHold);
+    const speed = StoppingLaw.speed(d, this.limiter.speed(), brakeDecel(cfg), cfg.latencySeconds,
+      this.active.spec.maxMetersPerSecond, cfg.easeInPerSecond,
+      this.holdingPosition ? positionHold : STOP_DEADBAND_METERS);
     const omega = StoppingLaw.spin(headingError, this.limiter.omega, maxAlpha(cfg),
-      cfg.latencySeconds, maxOmega(cfg), cfg.headingEaseInPerSecond, HEADING_DEADBAND_RADIANS);
+      cfg.latencySeconds, maxOmega(cfg), cfg.headingEaseInPerSecond,
+      this.holdingHeading ? headingHold : HEADING_DEADBAND_RADIANS);
     this.crossTrack = 0.0;
     this.refX = goal.xMeters;
     this.refY = goal.yMeters;

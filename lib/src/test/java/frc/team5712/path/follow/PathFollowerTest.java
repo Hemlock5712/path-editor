@@ -542,14 +542,16 @@ class PathFollowerTest {
   /**
    * Holding the goal with a pose that wobbles by a few millimetres (every real pose does): the commands follow
    * the wobble, and a feed-forward made from their differences would push the robot about by a metre per second
-   * squared or more. Made from the plan, it asks for next to nothing.
+   * squared or more. Made from the plan, it asks for next to nothing. (The hold at the goal is narrowed to the
+   * deadbands here, or the 1.5 cm default rides out the wobble and there are no commands to compare.)
    */
   @Test
   void theFeedForwardDoesNotKickARobotThatIsStandingOnItsGoal() {
     Path path = Path.build(FixturePaths.straight(), ROBOT);
     PathSample end = path.sample(path.lengthMeters());
     boolean[] hold = {false};
-    PathFollower f = new PathFollower(path, CFG).finishWhen(() -> hold[0]); // keep it holding the goal
+    FollowerConfig noHold = CFG.toBuilder().holdMeters(0.0).holdRadians(0.0).build();
+    PathFollower f = new PathFollower(path, noHold).finishWhen(() -> hold[0]); // keep it holding the goal
     Run r = run(path, f, FieldFrame.BLUE, 6, NONE);
     assertFalse(r.finished());
     assertEquals(PathFollower.Phase.TERMINAL, f.phase());

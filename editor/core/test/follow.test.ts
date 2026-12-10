@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wrap } from "../src/angles.ts";
 import type { FieldFrame } from "../src/frame.ts";
-import { PHASES, followerConfig, followerOptionsFromRobotFile, type FollowerConfig } from "../src/follow.ts";
+import { PHASES, followerConfig, followerOptionsFromRobotFile, holdWidthMeters, holdWidthRadians, type FollowerConfig } from "../src/follow.ts";
 import type { JsonValue } from "../src/json.ts";
 import { javaHypot } from "../src/jmath.ts";
 import { Path } from "../src/path.ts";
@@ -104,6 +104,19 @@ describe("the follower's settings from robot.json", () => {
     expect(cfg.finishRadiusMeters).toBe(0.3);
     expect(cfg.settledMetersPerSecond).toBe(0.05);
     expect(cfg.replanMeters).toBe(0.2);
+  });
+
+  it("reads the hold at the goal, 1.5 cm and 0.75° by default, capped at 0.75× the tolerance", () => {
+    const d = followerConfig(robotFromJson({}));
+    expect(d.holdMeters).toBe(0.015);
+    expect(d.holdRadians).toBe(0.75 * (Math.PI / 180));
+    expect(holdWidthMeters(d)).toBe(0.015);
+    const cfg = followerConfig(robotFromJson({}), followerOptionsFromRobotFile({ holdMeters: 0.008, holdRadians: 0.01 }));
+    expect(cfg.holdMeters).toBe(0.008);
+    expect(cfg.holdRadians).toBe(0.01);
+    const tight = followerConfig(robotFromJson({}), { positionToleranceMeters: 0.01, headingToleranceRadians: 0.5 * (Math.PI / 180) });
+    expect(holdWidthMeters(tight)).toBeCloseTo(0.0075, 15);
+    expect(holdWidthRadians(tight)).toBeCloseTo(0.375 * (Math.PI / 180), 15);
   });
 
   it("refuses a mistyped setting, as the robot does", () => {

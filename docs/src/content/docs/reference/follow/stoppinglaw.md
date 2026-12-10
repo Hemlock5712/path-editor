@@ -69,7 +69,7 @@ All are static. The class cannot be constructed and it keeps no state. No method
 
 ## Constants
 
-`StoppingLaw` has no constants. The deadbands the follower passes in are 0.003 m and 0.3°, fixed inside `PathFollower`.
+`StoppingLaw` has no constants. The deadbands the follower passes in are 0.003 m and 0.3°, fixed inside `PathFollower`. Once the robot is inside one, the follower passes the hold instead (`FollowerConfig.holdWidthMeters()` and `holdWidthRadians()`: 1.5 cm and 0.75° by default), until the robot drifts out.
 
 ## Good to know
 

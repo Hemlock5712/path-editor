@@ -63,7 +63,7 @@ follower's own 540°/s and 720°/s², so feedback has room, as the plan's grip (
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Straight | blue | pass | 5 | 3.3 cm | 0.043 s | 1.04 / 1.00 s | 0.42 s | 4.10 / 4.10 m/s | pass (1 fired) |
 | Straight | red (half-turn) | pass | 5 | 3.4 cm | 0.043 s | 1.04 / 1.00 s | 0.40 s | 4.10 / 4.10 m/s | pass (1 fired) |
-| Straight | red (mirror) | pass | 5 | 3.3 cm | 0.043 s | 1.04 / 1.00 s | 0.42 s | 4.10 / 4.10 m/s | pass (1 fired) |
+| Straight | red (mirror) | pass | 5 | 3.3 cm | 0.043 s | 1.04 / 1.00 s | 0.38 s | 4.10 / 4.10 m/s | pass (1 fired) |
 | SCurve | blue | pass | 5 | 2.2 cm | 0.021 s | 1.94 / 1.96 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | SCurve | red (half-turn) | pass | 5 | 3.5 cm | 0.032 s | 1.94 / 1.96 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | SCurve | red (mirror) | pass | 5 | 3.5 cm | 0.032 s | 1.94 / 1.96 s | 0.42 s | 4.00 / 4.00 m/s | pass (1 fired) |
@@ -71,14 +71,14 @@ follower's own 540°/s and 720°/s², so feedback has room, as the plan's grip (
 | Hairpin | red (half-turn) | pass | 5 | 2.9 cm | 0.021 s | 2.50 / 2.52 s | 0.42 s | 3.98 / 4.00 m/s | pass (1 fired) |
 | Hairpin | red (mirror) | pass | 5 | 2.4 cm | 0.021 s | 2.50 / 2.52 s | 0.38 s | 3.98 / 4.00 m/s | pass (1 fired) |
 | Slalom | blue | pass | 5 | 3.7 cm | 0.032 s | 2.48 / 2.50 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
-| Slalom | red (half-turn) | pass | 5 | 3.2 cm | 0.034 s | 2.48 / 2.50 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
+| Slalom | red (half-turn) | pass | 5 | 3.2 cm | 0.034 s | 2.48 / 2.50 s | 0.38 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | Slalom | red (mirror) | pass | 5 | 3.4 cm | 0.034 s | 2.48 / 2.50 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | LongAuto | blue | pass | 6 | 3.5 cm | 0.032 s | 3.82 / 3.83 s | 0.40 s | 3.86 / 3.92 m/s | pass (2 fired) |
 | LongAuto | red (half-turn) | pass | 6 | 2.6 cm | 0.032 s | 3.82 / 3.83 s | 0.40 s | 3.86 / 3.92 m/s | pass (2 fired) |
 | LongAuto | red (mirror) | pass | 6 | 2.2 cm | 0.013 s | 3.80 / 3.83 s | 0.42 s | 3.86 / 3.92 m/s | pass (2 fired) |
 | MovingStart | blue | pass | 5 | 1.8 cm | 0.032 s | 1.56 / 1.56 s | 0.42 s | 4.00 / 4.00 m/s | pass (4 fired) |
-| MovingStart | red (half-turn) | pass | 5 | 1.8 cm | 0.032 s | 1.56 / 1.56 s | 0.38 s | 4.00 / 4.00 m/s | pass (4 fired) |
-| MovingStart | red (mirror) | pass | 5 | 1.9 cm | 0.032 s | 1.56 / 1.56 s | 0.40 s | 4.00 / 4.00 m/s | pass (4 fired) |
+| MovingStart | red (half-turn) | pass | 5 | 1.8 cm | 0.032 s | 1.56 / 1.56 s | 0.40 s | 4.00 / 4.00 m/s | pass (4 fired) |
+| MovingStart | red (mirror) | pass | 5 | 1.9 cm | 0.032 s | 1.56 / 1.56 s | 0.42 s | 4.00 / 4.00 m/s | pass (4 fired) |
 | ShortHop | blue | pass | 5 | 1.8 cm | 0.034 s | 0.82 / 0.79 s | 0.22 s | 0.28 / 0.26 m/s | pass (1 fired) |
 | ShortHop | red (half-turn) | pass | 5 | 2.1 cm | 0.026 s | 0.82 / 0.79 s | 0.26 s | 0.28 / 0.26 m/s | pass (1 fired) |
 | ShortHop | red (mirror) | pass | 5 | 1.6 cm | 0.034 s | 0.82 / 0.79 s | 0.22 s | 0.27 / 0.26 m/s | pass (1 fired) |
@@ -86,10 +86,10 @@ follower's own 540°/s and 720°/s², so feedback has room, as the plan's grip (
 | TurnInPlace | red (half-turn) | pass | 3 | 0.1 cm | 0.043 s | 0.80 / 0.83 s | 0.10 s | 0.03 / 0.00 m/s | pass (2 fired) |
 | TurnInPlace | red (mirror) | pass | 3 | 0.0 cm | 0.043 s | 0.80 / 0.83 s | 0.10 s | 0.02 / 0.00 m/s | pass (2 fired) |
 | Zones | blue | pass | 5 | 1.5 cm | 0.034 s | 4.82 / 4.85 s | 0.40 s | 4.00 / 4.00 m/s | pass (2 fired) |
-| Zones | red (half-turn) | pass | 5 | 2.4 cm | 0.014 s | 4.84 / 4.85 s | 0.42 s | 4.00 / 4.00 m/s | pass (2 fired) |
-| Zones | red (mirror) | pass | 5 | 1.5 cm | 0.026 s | 4.84 / 4.85 s | 0.40 s | 4.00 / 4.00 m/s | pass (2 fired) |
-| ViaPoint | blue | pass | 5 | 2.5 cm | 0.029 s | 2.12 / 2.13 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
-| ViaPoint | red (half-turn) | pass | 5 | 3.6 cm | 0.032 s | 2.10 / 2.13 s | 0.44 s | 4.00 / 4.00 m/s | pass (1 fired) |
+| Zones | red (half-turn) | pass | 5 | 2.4 cm | 0.014 s | 4.84 / 4.85 s | 0.44 s | 4.00 / 4.00 m/s | pass (2 fired) |
+| Zones | red (mirror) | pass | 5 | 1.5 cm | 0.026 s | 4.84 / 4.85 s | 0.42 s | 4.00 / 4.00 m/s | pass (2 fired) |
+| ViaPoint | blue | pass | 5 | 2.5 cm | 0.029 s | 2.12 / 2.13 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
+| ViaPoint | red (half-turn) | pass | 5 | 3.6 cm | 0.032 s | 2.10 / 2.13 s | 0.38 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | ViaPoint | red (mirror) | pass | 5 | 3.5 cm | 0.029 s | 2.12 / 2.13 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | RollA → RollB | blue | pass | 10 | 3.5 cm | 0.026 s | 2.36 / 2.36 s | 0.38 s | 3.99 / 4.00 m/s | pass (1 fired) |
 | RollA → RollB | red (half-turn) | pass | 10 | 2.2 cm | 0.032 s | 2.38 / 2.36 s | 0.34 s | 4.00 / 4.00 m/s | pass (1 fired) |
