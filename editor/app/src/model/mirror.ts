@@ -7,8 +7,17 @@
 // can be copied as a linked mirror too: the copy follows its source and can't be edited on its own.
 // Both links live in the sidecar; Unlink breaks either.
 
-import { makeWaypoint, type PathSpec } from "../../../core/src/index.ts";
-import { round5, round5Radians } from "./positions.ts";
+import {
+  hasHeading,
+  makeWaypoint,
+  PathGeometry,
+  pureRotation,
+  targetOrder,
+  withWaypointHeadings,
+  wrap,
+  type PathSpec,
+} from "../../../core/src/index.ts";
+import { normalAngle, round5, round5Radians } from "./positions.ts";
 import { makeEditorPath, newId, uniquePathName, type EditorPath, type NamedPoint, type Project } from "./project.ts";
 
 export type Transform = "flip" | "mirrorTopBottom" | "mirrorLeftRight";
@@ -58,6 +67,10 @@ export function transformAngle(t: Transform, a: number): number {
 
 /** The spec turned by t: positions, tangents, headings, rotation targets and face points. */
 export function transformSpec(spec: PathSpec, t: Transform): PathSpec {
+  return keepTurnDirections(spec, transformedSpec(spec, t), t === "flip" ? 1 : -1);
+}
+
+function transformedSpec(spec: PathSpec, t: Transform): PathSpec {
   return {
     ...spec,
     waypoints: spec.waypoints.map((w) => {
@@ -70,6 +83,47 @@ export function transformSpec(spec: PathSpec, t: Transform): PathSpec {
       return { ...z, point: { x, y } };
     }),
   };
+}
+
+/** How far a half turn is moved off exactly 180° to say which way it goes: kept by the file's 1e-5° precision. */
+const HALF_TURN_NUDGE_RADIANS = (1e-4 * Math.PI) / 180;
+
+/**
+ * Makes each turn between heading targets of `out` go `sense` (1: the same way, -1: the other way) as the
+ * matching turn of `src`. The planner turns the shortest way and takes exactly half a turn counter-clockwise,
+ * so a mirror of a 180° turn would go the same way round as the original, sweeping the robot through the
+ * wrong side. Such a heading is moved 1e-4° off 180° to turn the mirrored way; no other heading changes.
+ */
+function keepTurnDirections(src: PathSpec, out: PathSpec, sense: 1 | -1): PathSpec {
+  const a = pureRotation(withWaypointHeadings(src));
+  const b = withWaypointHeadings(out);
+  if (a.rotationTargets.length < 2) return out;
+  const order = targetOrder(PathGeometry.build(a.waypoints), a.rotationTargets);
+  const heading = b.rotationTargets.map((r) => r.headingRadians);
+  let changed = false;
+  let srcPrev = a.rotationTargets[order[0]!.index]!.headingRadians;
+  let outPrev = heading[order[0]!.index]!;
+  for (const { index } of order.slice(1)) {
+    const srcNow = srcPrev + wrap(a.rotationTargets[index]!.headingRadians - srcPrev);
+    const want = sense * (srcNow - srcPrev);
+    let turn = wrap(heading[index]! - outPrev);
+    if (Math.abs(turn - want) > Math.PI) {
+      // only a half turn can come out the wrong way round: aim just short of it, the wanted way
+      turn = want - Math.sign(want) * HALF_TURN_NUDGE_RADIANS;
+      heading[index] = normalAngle(round5Radians(wrap(outPrev + turn)));
+      turn = wrap(heading[index]! - outPrev);
+      changed = true;
+    }
+    srcPrev = srcNow;
+    outPrev += turn;
+  }
+  if (!changed) return out;
+  // back into the spec: the waypoints' own headings come first in b's targets, then the authored ones
+  const withHeading = out.waypoints.flatMap((w, i) => (hasHeading(w) ? [i] : []));
+  const waypoints = out.waypoints.slice();
+  withHeading.forEach((i, j) => (waypoints[i] = { ...waypoints[i]!, headingRadians: heading[j]! }));
+  const rotationTargets = out.rotationTargets.map((r, j) => ({ ...r, headingRadians: heading[withHeading.length + j]! }));
+  return { ...out, waypoints, rotationTargets };
 }
 
 /** The twin of a named point under t: the one it already has, or a new one. */

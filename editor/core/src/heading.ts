@@ -16,6 +16,22 @@ export interface HeadingSample {
   readonly radiansPerMeterSquared: number;
 }
 
+/**
+ * The order the heading profile takes rotation targets in: resolved to metres, sorted by s, ties in the
+ * authored order. Each step between them is then the shortest turn, and exactly half a turn goes
+ * counter-clockwise (wrap gives +π).
+ */
+export function targetOrder(geometry: PathGeometry, targets: readonly RotationTarget[]): { index: number; s: number }[] {
+  const out: { index: number; s: number }[] = [];
+  targets.forEach((t, index) => {
+    const s = !Number.isNaN(t.waypoint) ? geometry.sAtWaypoint(t.waypoint) : clamp(t.meters, geometry);
+    let at = out.length;
+    while (at > 0 && out[at - 1]!.s > s) at--;
+    out.splice(at, 0, { index, s });
+  });
+  return out;
+}
+
 export class HeadingProfile {
   private readonly geometry: PathGeometry;
   // Rotation targets sorted by s, headings unwrapped so each step is the shortest turn
@@ -62,25 +78,14 @@ export class HeadingProfile {
       const start = geometry.sample(0.0);
       targets = [{ waypoint: Number.NaN, meters: 0.0, headingRadians: Math.atan2(start.tangentY, start.tangentX) }];
     }
-    // Resolve to metres and insertion-sort by s (stable: ties keep the authored order)
-    const nt = targets.length;
+    const order = targetOrder(geometry, targets);
+    const nt = order.length;
     const ts = new Float64Array(nt);
-    const heading = new Float64Array(nt);
-    for (let j = 0; j < nt; j++) {
-      const t = targets[j]!;
-      const s = !Number.isNaN(t.waypoint) ? geometry.sAtWaypoint(t.waypoint) : clamp(t.meters, geometry);
-      let at = j;
-      while (at > 0 && ts[at - 1]! > s) {
-        ts[at] = ts[at - 1]!;
-        heading[at] = heading[at - 1]!;
-        at--;
-      }
-      ts[at] = s;
-      heading[at] = t.headingRadians;
-    }
     const tr = new Float64Array(nt);
     for (let j = 0; j < nt; j++) {
-      tr[j] = j === 0 ? heading[0]! : tr[j - 1]! + wrap(heading[j]! - tr[j - 1]!);
+      const h = targets[order[j]!.index]!.headingRadians;
+      ts[j] = order[j]!.s;
+      tr[j] = j === 0 ? h : tr[j - 1]! + wrap(h - tr[j - 1]!);
     }
 
     const nz = zones.length;
