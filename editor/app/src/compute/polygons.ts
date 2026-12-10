@@ -1,9 +1,23 @@
 // Convex polygon helpers for the swept-bumper check: hulls (the Java FieldMap hulls every obstacle
 // too), the bumper rectangle at a pose, and the exact distance between two convex polygons.
 
-import type { Footprint } from "../../../core/src/index.ts";
+import { ConvexPolygon, type Footprint } from "../../../core/src/index.ts";
 
 export type Pt = readonly [number, number];
+
+/**
+ * Whether the robot can load this obstacle: Java's FieldMap takes the polygon's convex hull (ConvexPolygon.of,
+ * whose port this asks) and refuses one with fewer than three corners, which stops the robot code at boot.
+ * Corners all in a line (easy with grid snap) make such a polygon.
+ */
+export function solidObstacle(polygon: readonly Pt[]): boolean {
+  try {
+    ConvexPolygon.of(polygon);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Convex hull, counter-clockwise, no repeated or collinear points (Andrew's monotone chain). */
 export function convexHull(points: readonly Pt[]): Pt[] {
