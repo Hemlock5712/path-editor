@@ -1,194 +1,117 @@
 # To do
 
-Written 2026-11-25 from a cloud session that had no WPILib 2027 install, no JDK 25 and a restricted network. Its
-changes were compiled and run on 2026-11-25 with WPILib 2027 alpha-7 and JDK 25 (`check` and the end-to-end suite
-pass). Delete each item when it is done, and this file when it is empty.
+Checked item by item on 2026-12-09 against this repository's `master` (0e3c52e, published as 2027.0.0-alpha-5) and
+Precision-Drive's `main` (813e1fa, on alpha-5). What was done by then is gone from this file; git history has the
+old version (written 2026-11-25 to 11-28) and the reasoning behind each item. Delete each item when it is done,
+and this file when it is empty.
 
-## After the API rewrite (2026-11-28)
+## The library, no robot needed
 
-The robot-facing API is now `frc.team5712.myelin`: `Myelin`, `PathCommand`, `DriverAssist`, `Rail`
-(lib/README.md, "The robot's side"; lib/MIGRATION.md has every old name and its new one;
-the proposal Joe approved is in git history). `check`, the end-to-end suite and the editor's tests pass. Not done:
-
-- [x] **Published** as 2027.0.0-alpha-3 on 2026-11-28, with the editor and the docs that go with it, then
-      alpha-4 the same day (the spin limits: see lib/README.md, "The vendordep").
-- [ ] **bench/RESULTS.md predates alpha-4.** Its courses whose robot file gives no spin limits now plan their
-      turns to 540°/s and 720°/s² (0.9 of it), so their times and heading numbers will have moved. Re-run it.
-- [x] **Precision-Drive is on the new API** (its `library-drive` branch, alpha-4), and on 2026-11-28 took over the
-      tag and piece filters, the piece assist and the rail (lib/MIGRATION.md, top). Not committed or pushed yet.
-- [ ] **The docs site** (`docs/`) still shows the old names. lib/MIGRATION.md is the list to work from.
-- [ ] **The driver assist sends two kinds of feed-forward**, as the two classes it replaced did: plain `drive`
-      sends the limiter's whole step (up to the limit without its margin); the rail and the piece assist send the
-      plan's part, held to the traction limit with its margin, and so does `driveTowardPiece` with no piece in
-      view, where the command is the same as plain `drive`. Kept exactly as it was. Whether they should match is a
-      driver-feel question for Joe.
-- [ ] **The hand-over between paths is automatic now** (a path that ends still moving leaves its command; one
-      that starts within 0.1 s carries on from it). 0.1 s is mine: five loops at 50 Hz. It is one loop in a
-      sequence; widen or narrow it once a real auto shows what happens between commands.
-- [ ] **`sim` still ships in the robot's jar** (`FollowerSim`, `SimDrivetrain`). Left in, as proposed.
-
-## Build next
-
-- [ ] **Send the feed-forward: the robot's side.** The library's side is done (2026-11-26):
-      `Myelin.withWheelForces(modules, drive)` sends each wheel's push
-      with the velocity (lib/README.md, "Feed-forward"). Still to do in the robot code: a three-argument
-      `driveFieldVelocity` on the drivetrain, and a check on the real robot that the forces do something (see
-      "Drive output" below). Bench: 4 % faster at 50 Hz, 7 % at 250 Hz (bench/RESULTS.md).
+- [ ] **bench/RESULTS.md predates alpha-4.** It was last run on 2026-11-28 at 01:34, alpha-4 came out at 11:53.
+      Its courses whose robot file gives no spin limits now plan their turns to 540°/s and 720°/s² (0.9 of it),
+      so their times and heading numbers will have moved. Re-run it.
 - [ ] **250 Hz.** The follower uses the real time step, but `PathFollower.NOMINAL_LOOP_SECONDS` (0.02) is still the
       first step's length and the floor of the read-ahead, and the end-to-end `SimDrive` and its tolerances assume
-      50 Hz. Run the e2e suite at 250 Hz once the robot code does.
-- [ ] **Feed-forward at the tipping limit.** Sharing the push by weight fixed the extra wheel slip on ordinary
-      paths, and on paths planned to 95 % of the tipping limit it is worth 1.4 % where equal shares gave 4 %
-      (bench/RESULTS.md, "How the push is shared"). To try: `easeInPerSecond` 24 when the feed-forward is sent
-      (a third of the gap); a limiter budget nearer the plan's share while it is sent, so a launch isn't driven
-      at 100 % of the limit; and the 250 Hz rows again. The lever that did work is the robot's, not the
-      library's: a softer drive kP once the feed-forward is sent (3 % at the limit with less slip; RESULTS.md,
-      "A softer drive velocity loop"). Try it on the robot with the feed-forward on, never without.
-- [ ] **Teleop feed-forward.** `DriverAssist.drive` sends it; a scratch run says it cuts wheel slip by a
-      third to a half below the limit (RESULTS.md, "Teleop"). It ran the Python port of AccelerationLimiter, not
-      the library's `OutputLimiter`: make it a bench course that runs the library's.
-- [ ] **WheelForces' assumptions on the real robot** (its class comment lists them): module positions measured
-      from the centre of mass, a stiff frame, the lean following the command at once, rotor inertia left out.
-      Measure where the centre of mass is, front to back and side to side, not only its height.
-- [ ] **Bench, feed-forward on the fly.** The on-the-fly bench op (`otf`) doesn't take `"modules"`, so
-      `bench/h2h.py` still runs ours with the velocity alone.
-- [ ] **Bench, a goal that really moves** (a rolling piece at 0.5 to 1 m/s). This is the case that would justify the state-to-state generator in RESEARCH.md item 3.
+      50 Hz. Run the e2e suite at 250 Hz.
+- [ ] **Bench, feed-forward on the fly.** `BenchServer` takes `"modules"` on a load, but `bench/h2h.py`'s on-the-fly
+      op (`otf`) doesn't send them, so it still runs ours with the velocity alone.
+- [ ] **Bench, teleop feed-forward.** RESULTS.md's "Teleop" (the feed-forward cuts wheel slip by a third to a half
+      below the limit) ran the Python port of the old `AccelerationLimiter`, not the library's `OutputLimiter`.
+      Make it a bench course that runs the library's.
+- [ ] **Bench, feed-forward at the tipping limit.** Sharing the push by weight is worth 1.4 % on paths planned to
+      95 % of the tipping limit, where equal shares gave 4 % (RESULTS.md, "How the push is shared"). To try:
+      `easeInPerSecond` 24 when the feed-forward is sent (a third of the gap); a limiter budget nearer the plan's
+      share while it is sent, so a launch isn't driven at 100 % of the limit; and the 250 Hz rows again.
+- [ ] **Bench, a goal that really moves** (a rolling piece at 0.5 to 1 m/s). This is the case that would justify
+      the state-to-state generator in RESEARCH.md item 3.
 - [ ] **Predict the pose over the latency** (RESEARCH.md item 1, second half). Not tried.
-- [ ] **Slip gate** (RESEARCH.md item 4). Waiting for a real robot.
-- [ ] The editor's TypeScript follower (`editor/core/src/follow.ts`) doesn't have
-      `commandedAcceleration`. It never had the moving goal, so the sim preview is unaffected; port them only if
-      the editor needs them.
+- [ ] **The library's own telemetry is in its own frame.** Since alpha-5, `PathStatus` (what
+      `withStatusListener` hands robot code) is converted to the robot's frame when `withCornerOrigin` is set, so
+      a robot that logs it can overlay the path on the robot. `/Telemetry/Path/<name>/` (`Reference`, `Goal`,
+      `Plan`), which `PathTelemetry` publishes and the editor's live view reads, is not: on alpha-7 it lands
+      mirrored against the robot in AdvantageScope. Convert it too, or leave it until WPILib moves the origin.
+      `Plan` is also a plain list of numbers, which AdvantageScope doesn't draw.
+- [ ] **The on-the-fly limit's default is still 6 m/s²** when a robot file has no
+      `onTheFlyMaxMetersPerSecondSquared` (the bench's on-the-fly comparison and the plan fixtures are at 6;
+      Precision-Drive sets 9). The editor keeps the key when it saves (checked 2026-12-09, `io.test.ts`), but has
+      no field for it, so it can only be set by editing `robot.json`: add it, and `onTheFlyMaxMetersPerSecond`, to
+      the editor's robot settings.
+- [ ] **The vendordep doesn't say it needs Commands v3.** The published `Myelin.json` has no `requires` entry.
+      Not checked: whether GradleRIO alpha-7 handles one, and installing through the WPILib VS Code "Manage Vendor
+      Libraries" command rather than by copying the file.
+- [ ] The editor's TypeScript follower (`editor/core/src/follow.ts`) doesn't have `commandedAcceleration`. It never
+      had the moving goal, so the sim preview is unaffected; port them only if the editor needs them.
 
-## The robot's side (Precision-Drive, branch `library-drive`, cut from `precision-5-trust` 2026-11-26)
+## When WPILib moves the field origin (allwpilib PR 9590)
 
-Done there, compiled, unit-tested (37 tests) and run in the CTRE simulator (`./gradlew simulateJavaAgent`), not
-on a robot: the library compiled in from source (`build.gradle`, `-PpathLib=`), `deploy/paths/robot.json` (the
-numbers from `AccelerationLimiter`), `CenterFrame` (the pose conversion until WPILib moves the origin),
-`DriveMechanism.driveFieldVelocity` with the wheel forces and a switch (the driver's Start button; logged as
-`Drivetrain/WheelForcesSent`), `TeleopDrive` on `DriveLimiter`, `DriveToPose` and `DriveToTag` on
-`Pathfinding`, and `TagTracker` handing its sightings to `TagGoal`. (Those are the old names: `DriverAssist` and
-`Myelin` since 2026-11-28, which Precision-Drive has not moved to. See the top of this file.)
+The editor, the fixtures and the library use WPILib 2027's frame (centre origin, +X towards blue). The WPILib
+build is still alpha-7, which has the old corner origin, as does alpha-8, so the robot converts everything that
+crosses between the two with `myelin.withCornerOrigin(length, width)`. On the first release with PR 9590:
 
-- [ ] **The finish's ease-in, 12 per second, twitched in the CTRE simulator** with Precision-Drive's (example)
-      drive gains: after arriving the robot moved at up to 0.4 m/s and finished 0.6 s late. 8 twitched half as
-      much and finished soonest; 6 (the old DriveToPose's) least, but arrives later. Precision-Drive sets 8
-      (`DriveMechanism`). 12 was picked on the Python plant, whose velocity loop is stiffer. Tune on the robot,
-      and reconsider the library's default with what it shows.
+- [ ] Move `lib/build.gradle` to it.
+- [ ] Delete `.withCornerOrigin(...)` in Precision-Drive's `DriveMechanism`, and update `AllianceFlip` and the
+      "blue corner" comments there.
+- [ ] The end-to-end authoring spec (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests draw their
+      paths at x < 0, now red's half. They don't depend on the side; move them if that confuses.
+
+## For Joe to decide
+
+- [ ] **Two kinds of feed-forward.** `DriverAssist.drive` (plain teleop) sends the limiter's whole step, up to
+      the limit without its margin. The rail and the piece assist, in Precision-Drive's `AssistDrive` since
+      alpha-5, send the plan's part, held to the traction limit with its margin, and so does `driveTowardPiece`
+      with no piece in view, where the command is the same as plain `drive`. Whether they should match is a
+      driver-feel question.
+- [ ] **The piece nudge comes on in one or two loops** (the limiter's rate, 12.8 m/s², though only to about
+      0.4 m/s for a piece 25 cm off). Not smoothed: do drivers feel it?
+- [ ] **The finish's ease-in default.** The library's is 12 per second, picked on the Python plant, whose velocity
+      loop is stiffer. In the CTRE simulator, with Precision-Drive's example drive gains, 12 twitched after
+      arriving (up to 0.4 m/s, finishing 0.6 s late); 8 twitched half as much and finished soonest; 6 least but
+      arrived later. Precision-Drive sets 8 (`robot.json`, `"follower"`). Reconsider the default once the robot
+      shows which is right.
+- [ ] **`sim` still ships in the robot's jar** (`FollowerSim`, `SimDrivetrain`). Left in, as proposed.
 - [ ] **Two `DriveToPose`s in a row lose about a quarter second at the corner** against the old command: the
       library's finish waits for the robot to be under 5 cm/s for 0.1 s, the old one moved on the moment it was
-      inside the tolerance. The legs themselves take the same time (1.16 s and 1.13 s for the 1.5 m quarter
-      turn). An auto that shouldn't stop at a corner wants one path, or a rolling end, not two commands.
-- [ ] **`DriveToPose`'s limit is 9 m/s², both ways** (Joe, 2026-11-26: the same rate speeding up and slowing
-      down, and 6 was too safe). `robot.json`'s `onTheFlyMaxMetersPerSecondSquared`; bench/RESULTS.md, "How
-      hard to plan", is why 9. In the CTRE simulator "Drive To Pose" (3 m, then 1.5 m with a quarter turn) holds
-      its goals at 1.16 s and 2.51 s; the old command (11.2 speeding up, 6 braking) at 1.26 s and 2.48 s, and
-      the library at 6 at 1.32 s and 2.70 s. Check on the robot that it still stops on a tag at 9: the old
-      comment said braking harder than 6 cost accuracy there. The second leg (a quarter turn in 1.5 m) is still
-      0.13 s behind the old one; not looked into.
-- [ ] **The library's own default is still 6 m/s²** when a robot file has no `onTheFlyMaxMetersPerSecondSquared`
-      (the bench's on-the-fly comparison and the plan fixtures are at 6). The editor may not keep the key when it
-      rewrites `robot.json`: check, and add it to the editor's robot settings.
-- [ ] **Rails and the intake assist are the library's** (2026-11-26: `follow/RailLaw`, `RailFollower`,
-      `PieceAssist`; `wpilib/RailDrive`, now `myelin/DriverAssist`; lib/README.md, "Rails and the intake assist"). Precision-Drive's `Rail`
-      is now only the line and its alliance flip, `PieceAssist` is gone, and `DriveOnRail` and `IntakeAssist`
-      hand the sticks to `RailDrive` (now `DriverAssist`). Its `RailTest` and `PieceAssistTest` (27 drives, 1 cm tolerances) pass
-      unchanged in what they ask, on the library's law with the robot file's limits and an ease-in of 8. Not
-      done: run on a robot or in the CTRE simulator (it needs held buttons), and no bench course exercises a
-      rail, so its wheel slip has never been measured.
-- [ ] **Set the rail's pull-in with a driver** (built 2026-11-27; lib/README.md, "How much the rail takes from
-      the driver"). Precision-Drive's `DriveTuning.RAIL_PULL_IN` is 0.5, a starting point with nothing measured
-      behind it. Also mine and unreviewed by a driver: the 0.5 m/s it still settles at with the stick released
-      (`RailLaw.SETTLE_METERS_PER_SECOND`), and that a push away from the line is ignored. The pull still comes
-      on in one or two loops (the limiter's rate), now to a much lower speed.
-- [ ] **The piece nudge comes on in one or two loops** (the limiter's rate, 12.8 m/s², though only to about 0.4
-      m/s for a piece 25 cm off). Not smoothed: ask Joe whether drivers feel it before adding anything.
-- [ ] **The piece filter's numbers are guesses to measure on the robot** (`follow/PieceFilter`, done
-      2026-11-26; bench/RESULTS.md, "Game pieces"): the camera's angle noise (0.3°: watch a still piece and take
-      the spread), and whether the range is off the same way photo after photo (a wrong piece height or camera
-      tilt; the filter allows half a metre for it). Two pieces in one line of sight less than half a metre apart
-      are taken for one. Precision-Drive's `PieceTracker` hands its photos to it.
-- [ ] **`build.gradle`'s library path** points into this repository's worktree
-      (`../path-editor/.claude/worktrees/pensive-einstein/lib`). Once this branch is merged it becomes
-      `../path-editor/lib`.
-- [ ] **On the robot, in this order:** the forces do something with the voltage drive gains (Start flips them;
-      compare the drive motors' output); wheel slip and odometry drift with them on and off; a lower drive kP with
-      them on (bench/RESULTS.md, "A softer drive velocity loop").
-- [ ] **The library's telemetry is in its own frame.** `Path/<name>/Reference`, `Goal` and `Plan` are written from
-      the middle of the field. On alpha-7, where the robot's pose is from the blue corner, they land mirrored
-      against it in AdvantageScope, so a student can't overlay the plan on the robot. Convert them on the way out
-      when `withCornerOrigin` is set (the library knows the conversion now; it does not do this yet), or leave it until WPILib moves the origin. `Plan` is also a plain list of
-      numbers, which AdvantageScope doesn't draw. (Found reviewing lesson 2's script, 2026-11-27.)
-- [ ] **Teleop on red.** `TeleopDrive` now turns the sticks into field directions itself and sends
-      `ApplyFieldVelocity`; it was `FieldCentric` with CTRE's operator perspective. Checked by reading, not run
-      as red in the simulator.
+      inside the tolerance. The legs themselves take the same time. An auto that shouldn't stop at a corner wants
+      one path, or a rolling end, not two commands. Fine as it is unless an auto says otherwise.
 
-## Bring Precision-Drive's parts into this library
+## On the robot (Precision-Drive)
 
-Decided 2026-11-25: the library does everything about moving the robot; robot code keeps the hardware, the
-cameras and the driver. Precision-Drive's pieces move here as they are needed, and the Swerve School videos that
-show its code get redone to match. Both were read at Precision-Drive `main` cce4239 and `precision-2-DriveToTag`.
+- [ ] **The wheel forces, in this order:** that they do something with the voltage drive gains (Start flips them,
+      logged as `Drivetrain/WheelForcesSent`; compare the drive motors' output); wheel slip and odometry drift
+      with them on and off; a lower drive kP with them on (RESULTS.md, "A softer drive velocity loop": 3 % at
+      the limit with less slip). Try the softer kP only with the forces on.
+- [ ] **Drive output, open:** whether Phoenix applies the forces with voltage drive gains at all (the module code
+      is native and couldn't be read); torque current (`kDriveClosedLoopOutput = TorqueCurrentFOC`, drive gains
+      retuned in amps, needs Phoenix Pro, never simulated); and CTRE's comment that the forces "should include
+      friction", which ours don't, so check the drive kS covers it.
+- [ ] **WheelForces' assumptions** (its class comment lists them): module positions measured from the centre of
+      mass, a stiff frame, the lean following the command at once, rotor inertia left out. Measure where the
+      centre of mass is, front to back and side to side, not only its height.
+- [ ] **`DriveToPose` at 9 m/s², both ways** (Joe, 2026-11-26). Check that it still stops on a tag: the old comment
+      said braking harder than 6 cost accuracy there. The second leg of "Drive To Pose" (a quarter turn in 1.5 m)
+      is 0.13 s behind the old command in the simulator; not looked into.
+- [ ] **Tune the finish's ease-in** (8 now; see "For Joe to decide").
+- [ ] **The hand-over between paths** (a path that ends still moving leaves its command; one that starts within
+      0.1 s carries on from it). 0.1 s is five loops at 50 Hz, a guess. Widen or narrow it once a real auto shows
+      what happens between commands.
+- [ ] **The rail** (`frc.robot.assist`): never run on a robot, or in the simulator with held buttons, and no bench
+      course exercises one, so its wheel slip has never been measured. Set its pull-in with a driver:
+      `DriveTuning.RAIL_PULL_IN` is 0.5, a starting point with nothing measured behind it. Also unreviewed by a
+      driver: the 0.5 m/s it settles at with the stick released (`RailLaw.SETTLE_METERS_PER_SECOND`), and that a
+      push away from the line is ignored.
+- [ ] **The piece filter's numbers are guesses** (`PieceFilter`; RESULTS.md, "Game pieces"): the camera's angle
+      noise (0.3°: watch a still piece and take the spread), and whether the range is off the same way photo after
+      photo (a wrong piece height or camera tilt; the filter allows half a metre for it). Two pieces in one line
+      of sight less than half a metre apart are taken for one.
+- [ ] **Teleop on red, with a driver.** `TeleopDrive` turns the sticks into field directions itself, and nobody
+      has driven it on red with the sticks, in the simulator or on a robot.
+- [ ] **Slip gate** (RESEARCH.md item 4).
 
-Where the two repos do the same job, each difference was checked on the bench (12 matched courses, 6 seeds):
+## Swerve School
 
-| Same job | Precision-Drive | This library | Which is right |
-|---|---|---|---|
-| Field origin and red flip | blue corner; `(L - x, W - y, heading + 180)` | centre; `(-x, -y, heading + 180)` | **The library's origin, for WPILib 2027** (allwpilib PR 9590, merged 2026-11-07: centre origin, +X towards blue, which the library and editor now use) |
-| Motor limit when speeding up | scales the whole acceleration vector | caps only the part along the travel | **The library's.** Precision-Drive's rule: 2 % slower, cross-track 5.6 cm against 4.1 |
-| Sharing grip between driving and spin | `hypot(a, alpha x base radius)` | `a + alpha x I / (m r)` | **Either.** No measurable difference (31.72 s against 31.83 s, same slip). Keep the library's: it is the worst wheel's case and the planner uses the same one |
-| Finish: brake and ease-in | 6 m/s² and 6 /s | the traction limit and 12 /s | **The library's on a path planned to the limit** (Precision-Drive's is 14 % slower to settle on the straight and no more accurate). On a move planned at 6 m/s², as `DriveToPose` always is, Precision-Drive's has no overshoot and a third of the wheel slip: set the path's acceleration, not the finish law |
-| A stray goal estimate | ignored unless 3 in a row agree | restarted on the first | **Precision-Drive's.** It is `TagFilter`'s rule. (`PathFollower`'s own goal average had it too, until that was removed on 2026-11-28) |
-| Filtering a tag's position | a Kalman filter per axis, noise growing with distance, in the odometry frame | an equal-weight average | **Precision-Drive's.** It is the library's `TagFilter` (`TagGoal`) |
-| Finished | in tolerance and slower than 5 cm/s, at once; 2° | the same held for 0.1 s; 1° | **The library's** (the hold stops a robot passing through the tolerance from finishing) |
-
-What to do:
-
-- [ ] **Field direction: the robot's side.** The editor, the fixtures and the library are in the WPILib 2027
-      frame (centre origin, +X towards blue) since 2026-11-26, and older files are turned when read (lib/README.md,
-      "The field frame and older files"). Still to do:
-      - The build is on 2027.0.0-alpha-7, which has the old corner origin, as does alpha-8. Move `lib/build.gradle`
-        to the first WPILib release with allwpilib PR 9590, and until then don't drive without converting
-        everything that crosses between the robot and the library, from the old corner frame: every pose in
-        (the measured pose, a moving goal, a measured goal) as `(L/2 - x, W/2 - y, heading + 180°)`, and every
-        velocity, in and out, as `(-vx, -vy, omega)`. Converting the pose alone drives the robot away from
-        the path. The library does all of it since 2026-11-28: `myelin.withCornerOrigin(length, width)`
-        (`AdaptersTest.aCornerOriginRobotDrivesTheSamePath`). Delete the call when the build moves.
-      - Precision-Drive's `AllianceFlip` and its "blue corner" comments need the same update.
-      - The end-to-end authoring spec (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests still
-        draw their paths at x < 0, now red's half. They don't depend on the side; move them if that confuses.
-The library's side of the next three is done (2026-11-26; lib/README.md, "Driving to a pose, and to a tag";
-`DriveToPoseTest` drives each one). What is left is in Precision-Drive, which has not been touched:
-
-- [ ] **One limiter: the robot's side.** `TeleopDrive` uses `DriverAssist.drive` (the library's `OutputLimiter`) built from `robot.json`; retire `AccelerationLimiter`. Its `MODEL_CURRENT` (150 A) becomes
-      `statorCurrentLimitAmps`; its hand-calibration notes for mu and the centre of mass height belong in the
-      robot file's documentation. It drives to the planned traction limit (the 0.9 share), as
-      `AccelerationLimiter` did.
-- [ ] **One drive-to-pose: the robot's side.** Replace `DriveToPose` with `myelin.driveTo(...)` / `myelin.driveToMeasured(...)`
-      and `.withTolerance(...)`; `DriveOnRail` and `IntakeAssist` extend or copy `DriveToPose` and were not read.
-- [ ] **Tag tracking: the robot's side.** `TagTracker` keeps the Limelight reading, `CameraCorrections`, the
-      frame-age and ambiguity checks, `WheelOdometry` and its logging, and hands each sighting to a `TagGoal`.
-      `DriveToTag` becomes `myelin.driveToMeasured(...).withMovingGoal(...).finishWhen(tagGoal::hasLock)`.
-      The filter's noise numbers are Precision-Drive's at `precision-2-DriveToTag`; `precision-5-trust` measures
-      them per camera (`CameraNoise`, `NoiseFit`) and that has not been brought over.
-- [ ] **Lessons 3 to 5** (`Rail`, `DriveOnRail`, `IntakeAssist`, `PieceTracker`, `PieceAssist`, the camera trust
-      work) were written after the comparison above and have not been compared with the library at all.
-- [ ] **Drive output.** Precision-Drive sends `ApplyFieldVelocity` with `DriveRequestType.Velocity` and voltage
-      drive gains (kP 0.2, kV 0.124). Sending the feed-forward means adding
-      `.withWheelForceFeedforwardsX/Y(double[])` to that request: newtons, field-relative, one per module in the
-      drivetrain's order (read in the Phoenix 6 26.70.0-alpha-2 source). Open:
-      - Whether the forces are used with voltage drive gains at all. The module code is native in this version
-        and could not be read. Test on the robot: log the drive motors' output with the forces on and off.
-      - Torque current is `kDriveClosedLoopOutput = TorqueCurrentFOC` in `TunerConstants` with the drive gains
-        retuned in amps; the request stays `Velocity`. It needs Phoenix Pro. The bench has not simulated it.
-      - CTRE's comment says the forces "should include friction". Ours don't: check the drive kS covers it.
-- [ ] **Packaging: the vendordep is published** (2027.0.0-alpha-2, 2026-11-28, GitHub Pages from the `gh-pages`
-      branch; lib/README.md, "The vendordep"), and Precision-Drive's `library-drive` builds from
-      `vendordeps/Myelin.json` (`-PpathLib=<lib folder>` still builds it from source while changing the
-      library). Publishing a new version is by hand. Not checked: whether a vendordep can say it needs
-      Commands v3 (GradleRIO alpha-7's handling of a `requires` entry), and installing it through the WPILib
-      VS Code "Manage Vendor Libraries" command rather than by copying the file.
-- [ ] **Swerve School.** The videos copy their on-screen code from Precision-Drive (`precision-1-DriveToPose`,
-      `precision-2-DriveToTag`). List which chapters show `AccelerationLimiter`, `DriveToPose`, `AllianceFlip` and
-      `TagTracker`, and redo those once the code above has moved.
+- [ ] The videos copy their on-screen code from Precision-Drive (`precision-1-DriveToPose`,
+      `precision-2-DriveToTag`, and on). List which chapters show `AccelerationLimiter`, the old `DriveToPose`,
+      `AllianceFlip` and `TagTracker`, and redo those to match `main`.
 
 ## Research to confirm with open web access
 
@@ -196,8 +119,7 @@ The research in RESEARCH.md could not open arxiv.org, Chief Delphi, docs.wpilib.
 choreo.autos, CTRE's doc sites or ssl.robocup.org. Papers were checked from abstracts and search summaries only.
 
 - [ ] **CTRE Phoenix 6 swerve.** The odometry rate on Systemcore, and how the native module code applies the
-      wheel force feed-forward with voltage and with torque-current drive gains. (The names and units are settled:
-      see "Drive output" above. It was an adapter change.)
+      wheel force feed-forward with voltage and with torque-current drive gains.
 - [ ] **Systemcore.** Its real CPU, whether the kernel is PREEMPT_RT, and whether WPILib 2027 runs the main loop
       at 250 Hz. RESEARCH.md assumes roughly a Raspberry Pi CM5.
 - [ ] **Team practice that could not be sourced:** Team 254's 2024 traction control, Team 1690's skid detection,
@@ -208,3 +130,18 @@ choreo.autos, CTRE's doc sites or ssl.robocup.org. Papers were checked from abst
 - [ ] **Three sources with 2026 dates the session could not open at all:** arXiv 2604.19275 (PREEMPT_RT on a
       Raspberry Pi 5), arXiv 2610.12196 (MAP2) and the RSS 2026 swerve MPC paper. Confirm they exist and say what
       RESEARCH.md says they say.
+
+## Decided: Precision-Drive against this library (2026-11-25)
+
+Where the two repositories did the same job, each difference was checked on the bench (12 matched courses, 6
+seeds). All of it is in place now; kept for the reasons.
+
+| Same job | Precision-Drive | This library | Which is right |
+|---|---|---|---|
+| Field origin and red flip | blue corner; `(L - x, W - y, heading + 180)` | centre; `(-x, -y, heading + 180)` | **The library's origin, for WPILib 2027** (allwpilib PR 9590, merged 2026-11-07: centre origin, +X towards blue) |
+| Motor limit when speeding up | scales the whole acceleration vector | caps only the part along the travel | **The library's.** Precision-Drive's rule: 2 % slower, cross-track 5.6 cm against 4.1 |
+| Sharing grip between driving and spin | `hypot(a, alpha x base radius)` | `a + alpha x I / (m r)` | **Either.** No measurable difference (31.72 s against 31.83 s, same slip). Keep the library's: it is the worst wheel's case and the planner uses the same one |
+| Finish: brake and ease-in | 6 m/s² and 6 /s | the traction limit and 12 /s | **The library's on a path planned to the limit** (Precision-Drive's is 14 % slower to settle on the straight and no more accurate). On a move planned at 6 m/s², Precision-Drive's has no overshoot and a third of the wheel slip: set the path's acceleration, not the finish law |
+| A stray goal estimate | ignored unless 3 in a row agree | restarted on the first | **Precision-Drive's.** It is `TagFilter`'s rule |
+| Filtering a tag's position | a Kalman filter per axis, noise growing with distance, in the odometry frame | an equal-weight average | **Precision-Drive's.** It is `TagFilter`, in Precision-Drive since alpha-5 |
+| Finished | in tolerance and slower than 5 cm/s, at once; 2° | the same held for 0.1 s; 1° | **The library's** (the hold stops a robot passing through the tolerance from finishing) |
