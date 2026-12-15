@@ -96,6 +96,16 @@ Each call builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build th
 | --- | --- | --- |
 | `driverAssist()` | [`DriverAssist`](/reference/myelin/driverassist/) | A new teleop helper that drives at the limits the paths use. Make one per command. |
 
+## The alliance
+
+For robot code that needs the alliance's numbers itself, so it holds no field maths. Each reads the alliance when it is called.
+
+| Method | Returns | What it gives |
+| --- | --- | --- |
+| `isRed()` | `boolean` | True on red: `withAlliance`'s answer, or the driver station's. Unknown counts as blue. |
+| `forAlliance(Pose2d bluePose)` | `Pose2d` | A pose written for blue, on the alliance now: turned for red, or mirrored with `withMirroredField`, the way `driveTo` turns its goal. In and out in the frame of the robot's own pose. |
+| `driverForward()` | `Rotation2d` | The field heading the driver's forward faces, away from their own wall. With `withCornerOrigin`, 0 on blue and 180° on red; from the field center, 180° on blue and 0 on red. |
+
 ## What was loaded
 
 | Method | Returns | What it gives |
