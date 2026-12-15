@@ -10,6 +10,7 @@ import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.plan.Pathfinder;
 import java.io.File;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
@@ -113,6 +114,21 @@ public final class Myelin {
    */
   public Myelin withWheelForces(Translation2d[] moduleLocations, WheelForceDrive drive) {
     output.withWheelForces(library.robot(), moduleLocations, drive);
+    return this;
+  }
+
+  /**
+   * Sends each module's drive feed-forward too, as PathPlanner's {@code AutoBuilder} does: each loop, {@code
+   * drive} gets the field velocity and a {@link DriveFeedforwards} (every module's acceleration, push and torque
+   * current along its direction, and its whole push robot-relative), in place of the velocity-only output. For a
+   * drivetrain that runs its own modules; CTRE's swerve takes {@link #withWheelForces} instead. If both are
+   * called, the last one called is used.
+   *
+   * @param moduleLocations the modules' positions, in the drivetrain's order
+   */
+  public Myelin withFeedforwards(Translation2d[] moduleLocations,
+      BiConsumer<ChassisVelocities, DriveFeedforwards> drive) {
+    output.withFeedforwards(library.robot(), moduleLocations, drive);
     return this;
   }
 
