@@ -2,7 +2,9 @@ package frc.team5712.myelin;
 
 import frc.team5712.path.core.FieldSpeeds;
 import frc.team5712.path.core.RobotConfig;
+import frc.team5712.path.follow.WheelFeedforwards;
 import frc.team5712.path.follow.WheelForces;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -15,6 +17,8 @@ final class DriveOutput {
   private final Consumer<ChassisVelocities> velocityOnly;
   private WheelForces forces;
   private WheelForceDrive forceDrive;
+  private WheelFeedforwards feedforwards;
+  private BiConsumer<ChassisVelocities, DriveFeedforwards> feedforwardDrive;
 
   DriveOutput(Consumer<ChassisVelocities> velocityOnly) {
     this.velocityOnly = velocityOnly;
@@ -29,6 +33,20 @@ final class DriveOutput {
     }
     this.forces = new WheelForces(robot, x, y);
     this.forceDrive = drive;
+    this.feedforwardDrive = null;
+  }
+
+  void withFeedforwards(RobotConfig robot, Translation2d[] moduleLocations,
+      BiConsumer<ChassisVelocities, DriveFeedforwards> drive) {
+    double[] x = new double[moduleLocations.length];
+    double[] y = new double[moduleLocations.length];
+    for (int i = 0; i < moduleLocations.length; i++) {
+      x[i] = moduleLocations[i].getX();
+      y[i] = moduleLocations[i].getY();
+    }
+    this.feedforwards = new WheelFeedforwards(robot, x, y);
+    this.feedforwardDrive = drive;
+    this.forceDrive = null;
   }
 
   /**
@@ -41,6 +59,12 @@ final class DriveOutput {
     double sign = turned ? -1.0 : 1.0;
     ChassisVelocities v = new ChassisVelocities(sign * velocity.vxMetersPerSecond(),
         sign * velocity.vyMetersPerSecond(), velocity.omegaRadPerSec());
+    if (feedforwardDrive != null) {
+      // robot-relative, so the same in the library's frame and the robot's: nothing to turn
+      double[][] m = feedforwards.forMotion(velocity, acceleration, headingRadians);
+      feedforwardDrive.accept(v, new DriveFeedforwards(m[0], m[1], m[2], m[3], m[4]));
+      return v;
+    }
     if (forceDrive == null) {
       velocityOnly.accept(v);
       return v;
@@ -59,6 +83,10 @@ final class DriveOutput {
 
   /** Sends zero velocity (and no push). */
   void stop() {
+    if (feedforwardDrive != null) {
+      feedforwardDrive.accept(new ChassisVelocities(), DriveFeedforwards.zeros(feedforwards.moduleCount()));
+      return;
+    }
     if (forceDrive == null) {
       velocityOnly.accept(new ChassisVelocities());
       return;
