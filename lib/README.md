@@ -432,6 +432,8 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   `withSettings(s -> s.latencySeconds(0.07))` (the follower's `FollowerConfig`, for commands built after it),
   `withMirroredField()` (red is blue mirrored; turned half a turn unless set), `withFootprint(supplier)`,
   `withClock` and `withAlliance` (tests and replay), and `withCornerOrigin(length, width)` (below).
+- **The alliance, for robot code:** `isRed()`, `forAlliance(bluePose)` (a blue pose turned or mirrored for
+  red) and `driverForward()` (the heading the driver's forward faces), all in the robot's pose frame.
 - **`myelin.on(event, command)`** binds an event to a command once, for every path.
   `requireAllEventsBound()` fails if any event the files use has nothing bound; `unboundEventNames()` lists them.
 - **`PathCommand`** (Commands v3) runs the follower in its coroutine and forks event commands as children. It

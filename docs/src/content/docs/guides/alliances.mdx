@@ -57,6 +57,9 @@ myelin.withAlliance(() -> true);
 - **The drive method must not apply an operator perspective.** The library's output is always a field velocity.
 - **Teleop is different.** Your teleop command turns the sticks into field directions itself. See
   [Teleop limiter](/guides/teleop-limiter/).
+- **Robot code needs no field maths of its own.** `myelin.isRed()`, `myelin.forAlliance(bluePose)` (a starting
+  pose, say) and `myelin.driverForward()` (the heading the sticks' forward points along) follow the same frame
+  and flip as the commands.
 
 :::caution
 On WPILib 2027 alpha-7 and alpha-8 the robot's pose is still measured from the blue corner. That conversion is

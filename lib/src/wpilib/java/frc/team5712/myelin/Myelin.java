@@ -338,6 +338,31 @@ public final class Myelin {
     return library.buildMillis() + library.fieldMillis();
   }
 
+  // ------------------------------------------------------------------------------ the alliance
+
+  /** True on red: {@link #withAlliance}'s answer, or the driver station's when none was given. */
+  public boolean isRed() {
+    return frame() != FieldFrame.BLUE;
+  }
+
+  /**
+   * A pose written for blue, on the alliance now: turned for red, or mirrored with {@link #withMirroredField},
+   * the way the library's own goals and paths are. Written and returned as the robot's pose is written.
+   */
+  public Pose2d forAlliance(Pose2d bluePose) {
+    return poseOut(frame().fromBlue(poseIn(bluePose)));
+  }
+
+  /**
+   * The field heading the driver's "forward" faces, away from their own wall, as the robot's pose is written:
+   * from the blue corner ({@link #withCornerOrigin}) 0 on blue and π on red; from the middle π on blue and 0 on
+   * red.
+   */
+  public Rotation2d driverForward() {
+    // in the library's frame +X is toward the blue wall, so blue's driver faces π
+    return poseOut(new Pose(0.0, 0.0, frame().headingFromBlue(Math.PI))).getRotation();
+  }
+
   // ------------------------------------------------------------------------------ frames (library side)
 
   /** The alliance's frame now: blue, or the red flip. */
