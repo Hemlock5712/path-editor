@@ -7,6 +7,15 @@ and this file when it is empty.
 
 ## The library, no robot needed
 
+- [ ] **Planned paths that loop.** When `Pathfinder` runs out of refits it can return a path many times longer than
+      its route, with `clear()` false, and `OnTheFly` drives it when the wide-margin plan isn't clear either. On the
+      2026 field: from (-2.628883252101728, -1.0757545760176748, -2.574452337296137) moving at (-0.0067, 2.3567) m/s
+      to (1.857181587894983, 2.98494998500765, -0.6558684005202368), the route is 6.1 m and the path 149.1 m. Of
+      8,000 random plans (starts anywhere on the floor, half of them moving at up to 4.2 m/s) `OnTheFly` got an
+      unclear path 10 times. Refuse or replace such a path, and add the case to the fixtures. It is also the
+      slowest plan: 24 ms, where 99 % take under 4.5.
+- [ ] **Planner speed.** Three changes cut a plan to a third with the same paths (rust/README.md, "What made it
+      faster"). Put them in `lib/` and `editor/core/`, regenerate the fixtures, and time both on a Systemcore.
 - [ ] **bench/RESULTS.md predates alpha-4.** It was last run on 2026-11-28 at 01:34, alpha-4 came out at 11:53.
       Its courses whose robot file gives no spin limits now plan their turns to 540°/s and 720°/s² (0.9 of it),
       so their times and heading numbers will have moved. Re-run it.
