@@ -10,6 +10,9 @@ whether the planner should move out of Java. Nothing uses it yet: robots still r
 | Time the planner | `cargo run --release --example plan_bench -- ../fixtures/plan/field_2026.json [plans] [warm-up]` |
 | The same plans in Java | `java -XX:+UseSerialGC -cp ../lib/build/libs/pathcore.jar frc.team5712.path.tools.PlanBench ../fixtures/plan/field_2026.json [plans] [warm-up]` |
 
+Time the planners on a Systemcore (builds, copies to `~/myelin-bench`, runs): `../tools/robot_bench.ps1 <address>`, in
+PowerShell, after `rustup target add aarch64-unknown-linux-gnu`. It needs WPILib 2027 installed for the compiler.
+
 Both benches print the sum of the planned times as `check`. On the default 5,000 plans Rust's is 0.001 % below
 Java's: `Math.hypot` and a plain square root differ in the last bit, which changes a few borderline refits. With
 the square root in Java the two are equal.
@@ -36,9 +39,28 @@ What made it faster, none of which needs Rust:
 
 The worst plans are slow because their paths are wrong: see "Planned paths that loop" in `../TODO.md`.
 
+## The new planner
+
+`PosePlanner` (`pose_planner.rs`, `pose_map.rs`) is meant to replace `Pathfinder`. The old one finds a route for a circle
+and then checks the robot's outline; the new one knows at every point which headings fit. Its routes go between 100 to
+240 points round the obstacles' corners and through the gaps.
+
+1,000 match-like drives on each of the 2023 to 2026 fields (`match_plans`, `../bench/fields/match_*.json`), 2026-12-21, on a
+Windows PC, both planners in Rust. The 2023 to 2025 obstacles are read off field images, to a few centimetres.
+
+| | `Pathfinder` | `PosePlanner` |
+| --- | --- | --- |
+| Called clear but hits something | 565 | 0 |
+| Says it isn't clear | 9 | 0 |
+| Median, 99th percentile, worst, ms | 0.29, 2.0, 54 | 0.63, 3.8, 6 |
+| Start-up, ms | 1 | 80 to 180 |
+
+The times are three runs of `compare_planners`. The drive times are the planner's own: nothing has followed these paths yet,
+in the simulator or on a robot.
+
 ## Notes
 
 - `maths.rs` has its own sin and cos, the original fdlibm ones, to match Java's `StrictMath` and V8 bit for bit.
   The `libm` crate's differ in the last bit now and then.
 - Bad input is an `Err`, not a panic. A panic must still be caught at a JNI boundary: it would end the robot program.
-- Not built yet for the Systemcore (`aarch64-unknown-linux-gnu`) or the browser (`wasm32-unknown-unknown`).
+- Builds for the Systemcore (`aarch64-unknown-linux-gnu`); not timed there yet. Not built yet for the browser (`wasm32-unknown-unknown`).
