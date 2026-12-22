@@ -154,6 +154,17 @@ impl ConvexPolygon {
         })
     }
 
+    /// The gap to the quadrilateral along the edge normal (of either shape) that separates them most: when they
+    /// overlap, minus how far one must move to come free.
+    pub(crate) fn gap(&self, q: &[[f64; 2]; 4]) -> f64 {
+        (0..4).fold(self.separation(q), |best, k| {
+            let (a, b) = (q[k], q[(k + 1) & 3]);
+            let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
+            let near = self.p.iter().fold(f64::INFINITY, |m, v| m.min(ey * (v[0] - a[0]) - ex * (v[1] - a[1])));
+            best.max(near / hypot(ex, ey))
+        })
+    }
+
     /// Distance to a convex quadrilateral (counter-clockwise): 0 when they touch or overlap.
     pub fn distance_to_quad(&self, q: &[[f64; 2]; 4]) -> f64 {
         if q.iter().any(|&c| self.contains(c)) || self.p.iter().any(|&v| inside_ccw(q, v)) {

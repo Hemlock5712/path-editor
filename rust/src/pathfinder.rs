@@ -16,7 +16,7 @@ const APPROACH_METERS: f64 = 0.5;
 /// How much further than the shortfall a waypoint is pushed off what it is too close to.
 const PUSH_SLACK_METERS: f64 = 0.02;
 
-type Point = [f64; 2];
+pub(crate) type Point = [f64; 2];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pose {
@@ -39,7 +39,7 @@ impl Footprint {
         Self { front: length / 2.0, back: length / 2.0, left: width / 2.0, right: width / 2.0 }
     }
 
-    fn reach(&self) -> f64 {
+    pub(crate) fn reach(&self) -> f64 {
         hypot(2.0 * self.front.max(self.back), 2.0 * self.left.max(self.right)) / 2.0
     }
 
@@ -122,9 +122,9 @@ impl PlanResult {
 
 #[derive(Debug, Clone)]
 pub struct Pathfinder {
-    field: FieldMap,
-    robot: RobotConfig,
-    config: PlannerConfig,
+    pub(crate) field: FieldMap,
+    pub(crate) robot: RobotConfig,
+    pub(crate) config: PlannerConfig,
     grown: Vec<ConvexPolygon>,
     /// How far from the field's centre the robot's centre may be, x and y.
     limit: Point,
@@ -227,7 +227,7 @@ impl Pathfinder {
             && !self.grown.iter().any(|o| o.contains_strictly(p[0], p[1]))
     }
 
-    fn visible(&self, a: Point, b: Point) -> bool {
+    pub(crate) fn visible(&self, a: Point, b: Point) -> bool {
         !self.grown.iter().any(|o| o.blocks_segment(a, b))
     }
 
@@ -328,7 +328,7 @@ impl Pathfinder {
     }
 
     /// Step 2: the route's points and the direction it must arrive in (NaN = free).
-    fn route(&self, s: Point, g: Point, arrive: f64, end_tangent: f64, goal_snapped: bool) -> Option<(Vec<Point>, f64)> {
+    pub(crate) fn route(&self, s: Point, g: Point, arrive: f64, end_tangent: f64, goal_snapped: bool) -> Option<(Vec<Point>, f64)> {
         if end_tangent.is_finite() && !goal_snapped {
             let len = APPROACH_METERS + arrive * arrive / (2.0 * self.config.max_accel);
             let a = [g[0] - len * cos(end_tangent), g[1] - len * sin(end_tangent)];
@@ -481,7 +481,7 @@ impl Pathfinder {
 
     // ---------------------------------------------------------------------------- snapping and A*
 
-    fn snap(&self, p: Point) -> Option<Point> {
+    pub(crate) fn snap(&self, p: Point) -> Option<Point> {
         if self.is_free(p) {
             return Some(p);
         }
@@ -516,7 +516,7 @@ impl Pathfinder {
     }
 
     /// A* over the graph plus the start (node n) and the goal (node n + 1).
-    fn shortest_route(&self, s: Point, g: Point) -> Option<Vec<Point>> {
+    pub(crate) fn shortest_route(&self, s: Point, g: Point) -> Option<Vec<Point>> {
         if self.visible(s, g) {
             return Some(vec![s, g]);
         }
@@ -616,7 +616,7 @@ impl Pathfinder {
 
     /// From the outline q, centred on p, to the nearest obstacle or wall. Exact when that is less than `enough`;
     /// otherwise only some number that is at least `enough`, which saves measuring obstacles that are far away.
-    fn clearance(&self, p: Point, q: &[Point; 4], reach: f64, enough: f64) -> f64 {
+    pub(crate) fn clearance(&self, p: Point, q: &[Point; 4], reach: f64, enough: f64) -> f64 {
         let (half_l, half_w) = (self.field.length / 2.0, self.field.width / 2.0);
         let mut best = q.iter().fold(f64::INFINITY, |m, c| m.min(half_l - c[0].abs()).min(half_w - c[1].abs()));
         for o in &self.field.obstacles {
@@ -630,25 +630,25 @@ impl Pathfinder {
 }
 
 /// The footprint's corners about the robot's centre, counter-clockwise from the front left.
-struct Outline {
+pub(crate) struct Outline {
     corners: [Point; 4],
-    reach: f64,
+    pub(crate) reach: f64,
 }
 
 impl Outline {
-    fn new(f: &Footprint) -> Self {
+    pub(crate) fn new(f: &Footprint) -> Self {
         Self {
             corners: [[f.front, f.left], [-f.back, f.left], [-f.back, -f.right], [f.front, -f.right]],
             reach: f.reach(),
         }
     }
 
-    fn at(&self, x: f64, y: f64, sn: f64, c: f64) -> [Point; 4] {
+    pub(crate) fn at(&self, x: f64, y: f64, sn: f64, c: f64) -> [Point; 4] {
         self.corners.map(|[px, py]| [x + c * px - sn * py, y + sn * px + c * py])
     }
 }
 
-fn distance(a: Point, b: Point) -> f64 {
+pub(crate) fn distance(a: Point, b: Point) -> f64 {
     hypot(a[0] - b[0], a[1] - b[1])
 }
 

@@ -53,22 +53,7 @@ impl HeadingProfile {
             t.push(Target { s: 0.0, radians: atan2(start.tangent_y, start.tangent_x), slope: 0.0 });
         }
         t.sort_by(|a, b| a.s.total_cmp(&b.s)); // stable: ties keep the authored order
-        for j in 1..t.len() {
-            t[j].radians = t[j - 1].radians + wrap(t[j].radians - t[j - 1].radians);
-        }
-        // pass a target still turning (harmonic mean of the rates) unless the turn reverses or pauses there
-        for i in 1..t.len().saturating_sub(1) {
-            let la = t[i].s - t[i - 1].s;
-            let lb = t[i + 1].s - t[i].s;
-            if !(la > 0.0) || !(lb > 0.0) {
-                continue;
-            }
-            let da = (t[i].radians - t[i - 1].radians) / la;
-            let db = (t[i + 1].radians - t[i].radians) / lb;
-            if da * db > 0.0 {
-                t[i].slope = 2.0 * da * db / (da + db);
-            }
-        }
+        let t = smooth_through(t);
         let zones = zones
             .iter()
             .map(|z| {
@@ -78,6 +63,21 @@ impl HeadingProfile {
             })
             .collect();
         Self { targets: t, zones }
+    }
+
+    /// Through headings set at metres along a path; [`Self::at`] samples it.
+    pub(crate) fn along(turns: &[(f64, f64)]) -> Self {
+        Self { targets: smooth_through(turns.iter().map(|&(s, radians)| Target { s, radians, slope: 0.0 }).collect()), zones: Vec::new() }
+    }
+
+    /// For a profile made by [`Self::along`].
+    pub(crate) fn at(&self, s: f64) -> HeadingSample {
+        let t = &self.targets;
+        let k = t.partition_point(|t| t.s <= s);
+        if k == 0 || k == t.len() {
+            return HeadingSample { radians: t[k.max(1) - 1].radians, per_meter: 0.0, per_meter_squared: 0.0 };
+        }
+        between(&t[k - 1], &t[k], s)
     }
 
     /// The heading at a geometry sample.
@@ -111,6 +111,27 @@ impl HeadingProfile {
         }
         between(&t[j], &t[j + 1], g.s)
     }
+}
+
+/// Unwraps the headings and sets the rate at each target.
+fn smooth_through(mut t: Vec<Target>) -> Vec<Target> {
+    for j in 1..t.len() {
+        t[j].radians = t[j - 1].radians + wrap(t[j].radians - t[j - 1].radians);
+    }
+    // pass a target still turning (harmonic mean of the rates) unless the turn reverses or pauses there
+    for i in 1..t.len().saturating_sub(1) {
+        let la = t[i].s - t[i - 1].s;
+        let lb = t[i + 1].s - t[i].s;
+        if !(la > 0.0) || !(lb > 0.0) {
+            continue;
+        }
+        let da = (t[i].radians - t[i - 1].radians) / la;
+        let db = (t[i + 1].radians - t[i].radians) / lb;
+        if da * db > 0.0 {
+            t[i].slope = 2.0 * da * db / (da + db);
+        }
+    }
+    t
 }
 
 /// A quintic through both headings and rates, with zero d²θ/ds² at both.

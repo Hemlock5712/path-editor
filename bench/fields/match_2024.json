@@ -1,0 +1,414 @@
+{
+ "schema": 2,
+ "description": "Obstacles read off the WPILib field image (a few cm), centre origin. Spots are poses a robot drives to: x, y, heading in degrees, for 0.85 m bumpers. Robot short enough to drive under the stage: only its legs are obstacles.",
+ "field": {
+  "length_m": 16.542,
+  "width_m": 8.211
+ },
+ "obstacles": [
+  {
+   "name": "stage leg",
+   "polygon": [
+    [
+     -5.206,
+     -0.311
+    ],
+    [
+     -4.596,
+     -0.311
+    ],
+    [
+     -4.596,
+     0.299
+    ],
+    [
+     -5.206,
+     0.299
+    ]
+   ]
+  },
+  {
+   "name": "stage leg high",
+   "polygon": [
+    [
+     -2.549,
+     0.878
+    ],
+    [
+     -2.244,
+     1.406
+    ],
+    [
+     -2.773,
+     1.711
+    ],
+    [
+     -3.078,
+     1.183
+    ]
+   ]
+  },
+  {
+   "name": "stage leg low",
+   "polygon": [
+    [
+     -3.078,
+     -1.194
+    ],
+    [
+     -2.773,
+     -1.722
+    ],
+    [
+     -2.244,
+     -1.417
+    ],
+    [
+     -2.549,
+     -0.889
+    ]
+   ]
+  },
+  {
+   "name": "subwoofer",
+   "polygon": [
+    [
+     -8.271,
+     -2.486
+    ],
+    [
+     -7.371,
+     -1.976
+    ],
+    [
+     -7.371,
+     -0.925
+    ],
+    [
+     -8.271,
+     -0.405
+    ]
+   ]
+  },
+  {
+   "name": "source",
+   "polygon": [
+    [
+     -8.271,
+     3.045
+    ],
+    [
+     -6.441,
+     4.106
+    ],
+    [
+     -8.271,
+     4.106
+    ]
+   ]
+  },
+  {
+   "name": "stage leg, other end",
+   "polygon": [
+    [
+     5.206,
+     0.299
+    ],
+    [
+     4.596,
+     0.299
+    ],
+    [
+     4.596,
+     -0.311
+    ],
+    [
+     5.206,
+     -0.311
+    ]
+   ]
+  },
+  {
+   "name": "stage leg high, other end",
+   "polygon": [
+    [
+     3.078,
+     1.183
+    ],
+    [
+     2.773,
+     1.711
+    ],
+    [
+     2.244,
+     1.406
+    ],
+    [
+     2.549,
+     0.878
+    ]
+   ]
+  },
+  {
+   "name": "stage leg low, other end",
+   "polygon": [
+    [
+     2.549,
+     -0.889
+    ],
+    [
+     2.244,
+     -1.417
+    ],
+    [
+     2.773,
+     -1.722
+    ],
+    [
+     3.078,
+     -1.194
+    ]
+   ]
+  },
+  {
+   "name": "subwoofer, other end",
+   "polygon": [
+    [
+     8.271,
+     -0.405
+    ],
+    [
+     7.371,
+     -0.925
+    ],
+    [
+     7.371,
+     -1.976
+    ],
+    [
+     8.271,
+     -2.486
+    ]
+   ]
+  },
+  {
+   "name": "source, other end",
+   "polygon": [
+    [
+     8.271,
+     4.106
+    ],
+    [
+     6.441,
+     4.106
+    ],
+    [
+     8.271,
+     3.045
+    ]
+   ]
+  }
+ ],
+ "spots": [
+  {
+   "name": "subwoofer front",
+   "pose": [
+    -6.926,
+    -1.456,
+    -180
+   ]
+  },
+  {
+   "name": "subwoofer high",
+   "pose": [
+    -7.549,
+    -0.25,
+    -120
+   ]
+  },
+  {
+   "name": "amp",
+   "pose": [
+    -6.421,
+    -3.661,
+    -90
+   ]
+  },
+  {
+   "name": "note high",
+   "pose": [
+    -6.021,
+    -0.006,
+    0
+   ]
+  },
+  {
+   "name": "note mid",
+   "pose": [
+    -6.071,
+    -1.456,
+    0
+   ]
+  },
+  {
+   "name": "note low",
+   "pose": [
+    -6.071,
+    -2.905,
+    0
+   ]
+  },
+  {
+   "name": "podium shot",
+   "pose": [
+    -5.721,
+    0.795,
+    150
+   ]
+  },
+  {
+   "name": "stage chain",
+   "pose": [
+    -3.671,
+    1.345,
+    -60
+   ]
+  },
+  {
+   "name": "source pickup",
+   "pose": [
+    -7.119,
+    3.169,
+    120
+   ]
+  },
+  {
+   "name": "middle note 0",
+   "pose": [
+    -0.6,
+    -3.356,
+    0
+   ]
+  },
+  {
+   "name": "middle note 1",
+   "pose": [
+    -0.6,
+    -1.675,
+    0
+   ]
+  },
+  {
+   "name": "middle note 2",
+   "pose": [
+    -0.6,
+    -0.006,
+    0
+   ]
+  },
+  {
+   "name": "middle note 3",
+   "pose": [
+    -0.6,
+    1.675,
+    0
+   ]
+  },
+  {
+   "name": "middle note 4",
+   "pose": [
+    -0.6,
+    3.345,
+    0
+   ]
+  },
+  {
+   "name": "under the stage",
+   "pose": [
+    -3.401,
+    -0.006,
+    0
+   ]
+  },
+  {
+   "name": "subwoofer front, other end",
+   "pose": [
+    6.926,
+    -1.456,
+    0
+   ]
+  },
+  {
+   "name": "subwoofer high, other end",
+   "pose": [
+    7.549,
+    -0.25,
+    -60
+   ]
+  },
+  {
+   "name": "amp, other end",
+   "pose": [
+    6.421,
+    -3.661,
+    -90
+   ]
+  },
+  {
+   "name": "note high, other end",
+   "pose": [
+    6.021,
+    -0.006,
+    -180
+   ]
+  },
+  {
+   "name": "note mid, other end",
+   "pose": [
+    6.071,
+    -1.456,
+    -180
+   ]
+  },
+  {
+   "name": "note low, other end",
+   "pose": [
+    6.071,
+    -2.905,
+    -180
+   ]
+  },
+  {
+   "name": "podium shot, other end",
+   "pose": [
+    5.721,
+    0.795,
+    30
+   ]
+  },
+  {
+   "name": "stage chain, other end",
+   "pose": [
+    3.671,
+    1.345,
+    -120
+   ]
+  },
+  {
+   "name": "source pickup, other end",
+   "pose": [
+    7.119,
+    3.169,
+    60
+   ]
+  },
+  {
+   "name": "under the stage, other end",
+   "pose": [
+    3.401,
+    -0.006,
+    -180
+   ]
+  }
+ ]
+}

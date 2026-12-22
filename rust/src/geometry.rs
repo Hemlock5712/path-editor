@@ -57,7 +57,10 @@ pub struct PathGeometry {
 impl PathGeometry {
     /// `start_curvature` NaN = free.
     pub fn build(waypoints: &[Waypoint], start_curvature: f64) -> Result<Self, PathError> {
-        let spline = QuinticSpline::through(waypoints, start_curvature)?;
+        Ok(Self::from_spline(QuinticSpline::through(waypoints, start_curvature)?))
+    }
+
+    pub(crate) fn from_spline(spline: QuinticSpline) -> Self {
         let n = spline.segment_count();
         let mut table = TableBuilder { spline: &spline, total: 0.0, s: Vec::with_capacity(64), entries: Vec::with_capacity(64) };
         let mut waypoint_s = vec![0.0; n + 1];
@@ -79,7 +82,7 @@ impl PathGeometry {
         entry_s.push(total);
         let mut g = Self { spline, length: total, waypoint_s, entry_s, entries, cusps: Vec::new() };
         g.cusps = g.find_cusps();
-        Ok(g)
+        g
     }
 
     pub fn length_meters(&self) -> f64 {

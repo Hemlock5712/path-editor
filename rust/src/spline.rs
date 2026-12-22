@@ -150,6 +150,24 @@ impl QuinticSpline {
         Ok(Self { pieces, chord })
     }
 
+    /// Pieces given as quintic Bézier control points, each starting where the last ended.
+    pub(crate) fn from_beziers(curves: &[[[f64; 2]; 6]]) -> Self {
+        let power = |p: &[[f64; 2]; 6], i: usize| {
+            let [a, b, c, d, e, f] = p.map(|q| q[i]);
+            [
+                5.0 * (b - a),
+                10.0 * (c - 2.0 * b + a),
+                10.0 * (d - 3.0 * c + 3.0 * b - a),
+                5.0 * (e - 4.0 * d + 6.0 * c - 4.0 * b + a),
+                f - 5.0 * e + 10.0 * d - 10.0 * c + 5.0 * b - a,
+            ]
+        };
+        Self {
+            pieces: curves.iter().map(|p| Piece { origin: p[0], cx: power(p, 0), cy: power(p, 1) }).collect(),
+            chord: curves.iter().map(|p| ((p[5][0] - p[0][0]).powi(2) + (p[5][1] - p[0][1]).powi(2)).sqrt()).collect(),
+        }
+    }
+
     pub fn segment_count(&self) -> usize {
         self.pieces.len()
     }

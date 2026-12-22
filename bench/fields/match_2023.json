@@ -1,0 +1,420 @@
+{
+ "schema": 2,
+ "description": "Obstacles read off the WPILib field image (a few cm), centre origin. Spots are poses a robot drives to: x, y, heading in degrees, for 0.85 m bumpers. The charge station counts as an obstacle.",
+ "field": {
+  "length_m": 16.542,
+  "width_m": 8.014
+ },
+ "obstacles": [
+  {
+   "name": "grid",
+   "polygon": [
+    [
+     -8.271,
+     -1.477
+    ],
+    [
+     -6.901,
+     -1.477
+    ],
+    [
+     -6.901,
+     4.007
+    ],
+    [
+     -8.271,
+     4.007
+    ]
+   ]
+  },
+  {
+   "name": "charge station",
+   "polygon": [
+    [
+     -5.351,
+     0.023
+    ],
+    [
+     -3.411,
+     0.023
+    ],
+    [
+     -3.411,
+     2.473
+    ],
+    [
+     -5.351,
+     2.473
+    ]
+   ]
+  },
+  {
+   "name": "barrier",
+   "polygon": [
+    [
+     -7.151,
+     -1.707
+    ],
+    [
+     -4.941,
+     -1.707
+    ],
+    [
+     -4.941,
+     -1.287
+    ],
+    [
+     -7.151,
+     -1.287
+    ]
+   ]
+  },
+  {
+   "name": "substation",
+   "polygon": [
+    [
+     -8.271,
+     -4.007
+    ],
+    [
+     -7.921,
+     -4.007
+    ],
+    [
+     -7.921,
+     -1.537
+    ],
+    [
+     -8.271,
+     -1.537
+    ]
+   ]
+  },
+  {
+   "name": "grid, other end",
+   "polygon": [
+    [
+     8.271,
+     4.007
+    ],
+    [
+     6.901,
+     4.007
+    ],
+    [
+     6.901,
+     -1.477
+    ],
+    [
+     8.271,
+     -1.477
+    ]
+   ]
+  },
+  {
+   "name": "charge station, other end",
+   "polygon": [
+    [
+     5.351,
+     2.473
+    ],
+    [
+     3.411,
+     2.473
+    ],
+    [
+     3.411,
+     0.023
+    ],
+    [
+     5.351,
+     0.023
+    ]
+   ]
+  },
+  {
+   "name": "barrier, other end",
+   "polygon": [
+    [
+     7.151,
+     -1.287
+    ],
+    [
+     4.941,
+     -1.287
+    ],
+    [
+     4.941,
+     -1.707
+    ],
+    [
+     7.151,
+     -1.707
+    ]
+   ]
+  },
+  {
+   "name": "substation, other end",
+   "polygon": [
+    [
+     8.271,
+     -1.537
+    ],
+    [
+     7.921,
+     -1.537
+    ],
+    [
+     7.921,
+     -4.007
+    ],
+    [
+     8.271,
+     -4.007
+    ]
+   ]
+  }
+ ],
+ "spots": [
+  {
+   "name": "grid 0",
+   "pose": [
+    -6.456,
+    -0.947,
+    -180
+   ]
+  },
+  {
+   "name": "grid 1",
+   "pose": [
+    -6.456,
+    -0.427,
+    -180
+   ]
+  },
+  {
+   "name": "grid 2",
+   "pose": [
+    -6.456,
+    0.143,
+    -180
+   ]
+  },
+  {
+   "name": "grid 3",
+   "pose": [
+    -6.456,
+    0.703,
+    -180
+   ]
+  },
+  {
+   "name": "grid 4",
+   "pose": [
+    -6.456,
+    1.263,
+    -180
+   ]
+  },
+  {
+   "name": "grid 5",
+   "pose": [
+    -6.456,
+    1.823,
+    -180
+   ]
+  },
+  {
+   "name": "grid 6",
+   "pose": [
+    -6.456,
+    2.373,
+    -180
+   ]
+  },
+  {
+   "name": "grid 7",
+   "pose": [
+    -6.456,
+    2.933,
+    -180
+   ]
+  },
+  {
+   "name": "grid 8",
+   "pose": [
+    -6.456,
+    3.493,
+    -180
+   ]
+  },
+  {
+   "name": "substation low",
+   "pose": [
+    -7.476,
+    -3.407,
+    -180
+   ]
+  },
+  {
+   "name": "substation high",
+   "pose": [
+    -7.476,
+    -2.207,
+    -180
+   ]
+  },
+  {
+   "name": "piece 0",
+   "pose": [
+    -1.801,
+    3.083,
+    0
+   ]
+  },
+  {
+   "name": "piece 1",
+   "pose": [
+    -1.801,
+    1.863,
+    0
+   ]
+  },
+  {
+   "name": "piece 2",
+   "pose": [
+    -1.801,
+    0.643,
+    0
+   ]
+  },
+  {
+   "name": "piece 3",
+   "pose": [
+    -1.801,
+    -0.567,
+    0
+   ]
+  },
+  {
+   "name": "grid 0, other end",
+   "pose": [
+    6.456,
+    -0.947,
+    0
+   ]
+  },
+  {
+   "name": "grid 1, other end",
+   "pose": [
+    6.456,
+    -0.427,
+    0
+   ]
+  },
+  {
+   "name": "grid 2, other end",
+   "pose": [
+    6.456,
+    0.143,
+    0
+   ]
+  },
+  {
+   "name": "grid 3, other end",
+   "pose": [
+    6.456,
+    0.703,
+    0
+   ]
+  },
+  {
+   "name": "grid 4, other end",
+   "pose": [
+    6.456,
+    1.263,
+    0
+   ]
+  },
+  {
+   "name": "grid 5, other end",
+   "pose": [
+    6.456,
+    1.823,
+    0
+   ]
+  },
+  {
+   "name": "grid 6, other end",
+   "pose": [
+    6.456,
+    2.373,
+    0
+   ]
+  },
+  {
+   "name": "grid 7, other end",
+   "pose": [
+    6.456,
+    2.933,
+    0
+   ]
+  },
+  {
+   "name": "grid 8, other end",
+   "pose": [
+    6.456,
+    3.493,
+    0
+   ]
+  },
+  {
+   "name": "substation low, other end",
+   "pose": [
+    7.476,
+    -3.407,
+    0
+   ]
+  },
+  {
+   "name": "substation high, other end",
+   "pose": [
+    7.476,
+    -2.207,
+    0
+   ]
+  },
+  {
+   "name": "piece 0, other end",
+   "pose": [
+    1.801,
+    3.083,
+    -180
+   ]
+  },
+  {
+   "name": "piece 1, other end",
+   "pose": [
+    1.801,
+    1.863,
+    -180
+   ]
+  },
+  {
+   "name": "piece 2, other end",
+   "pose": [
+    1.801,
+    0.643,
+    -180
+   ]
+  },
+  {
+   "name": "piece 3, other end",
+   "pose": [
+    1.801,
+    -0.567,
+    -180
+   ]
+  }
+ ]
+}
