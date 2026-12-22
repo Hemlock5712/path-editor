@@ -1,8 +1,8 @@
 # rust: the path maths and the planner in Rust
 
 A port of `lib/`'s `path.core` (spline, geometry, heading, speed plan) and `path.plan` (`Pathfinder`), to find out
-whether the planner should move out of Java. Nothing uses it yet: robots still run `lib/`, the editor still runs
-`editor/core/`. Not ported: `PathFollower`, `OnTheFly`, reading path, robot and field files, the simulator.
+whether the planner should move out of Java. Robots still plan with `lib/` unless asked to use `PosePlanner` (below); the
+editor still runs `editor/core/`. Not ported: `PathFollower`, `OnTheFly`, reading path, robot and field files, the simulator.
 
 | What | Command (in this folder) |
 | --- | --- |
@@ -52,15 +52,41 @@ Windows PC, both planners in Rust. The 2023 to 2025 obstacles are read off field
 | --- | --- | --- |
 | Called clear but hits something | 565 | 0 |
 | Says it isn't clear | 9 | 0 |
-| Median, 99th percentile, worst, ms | 0.29, 2.0, 54 | 0.63, 3.8, 6 |
+| Median, 99th percentile, worst, ms | 0.31, 2.3, 61 | 0.61, 4.6, 11 to 13 |
 | Start-up, ms | 1 | 80 to 180 |
 
-The times are three runs of `compare_planners`. The drive times are the planner's own: nothing has followed these paths yet,
-in the simulator or on a robot.
+The times are three runs of `compare_planners`.
+
+The same 4,000 drives, followed by the real `OnTheFly` and `PathFollower` on the simulated drivetrain (`DriveSurvey` in
+`lib/`, 2026-12-22). Not driven on a robot yet.
+
+| | `Pathfinder` | `PosePlanner` |
+| --- | --- | --- |
+| Finished | 3,999 | 4,000 |
+| Hit something by over 5 mm | 576 | 0 |
+| Touched something, up to 5 mm | 64 | 23 |
+| Planned again on the way | 101 | 0 |
+| Total time, s | 13,141 | 11,544 |
+| Furthest off the path, 99th percentile, mm | 482 | 103 |
+
+A moving robot needs care at the start, so the planner:
+
+- goes straight on for 0.07 s before the path bends, about as long as the drive takes to respond;
+- brakes at up to 0.7 of the traction limit at the start, only if the usual 6 m/s² leaves no clear way to go;
+- stops at a corner that turns back with a radius under 8 cm, so the follower can't mistake one side for the other.
+
+11 of the 4,000 plans still start slower than the robot is going: it is too close to something to slow down in time.
+
+### From Java
+
+`plan/PosePlanner.java` calls this crate (`src/robot_link.rs`) through Java 25's foreign-function API, so there is no C in
+between. One call a plan, into buffers that are kept. The finished path comes back as numbers and Java works nothing out
+again. A panic is caught and becomes a Java exception. `cargo build --release` makes the library,
+`target/release/myelin_core.dll` (`libmyelin_core.so` on the Systemcore). It is not in the vendordep.
 
 ## Notes
 
 - `maths.rs` has its own sin and cos, the original fdlibm ones, to match Java's `StrictMath` and V8 bit for bit.
   The `libm` crate's differ in the last bit now and then.
-- Bad input is an `Err`, not a panic. A panic must still be caught at a JNI boundary: it would end the robot program.
+- Bad input is an `Err`, not a panic. `robot_link.rs` catches any panic there still is: it would end the robot program.
 - Builds for the Systemcore (`aarch64-unknown-linux-gnu`); not timed there yet. Not built yet for the browser (`wasm32-unknown-unknown`).

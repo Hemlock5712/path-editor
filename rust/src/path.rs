@@ -186,6 +186,16 @@ impl Path {
         Ok(Self { spec, geometry, heading, profile })
     }
 
+    /// Everything a follower reads, for Java's `Path.read`.
+    pub(crate) fn write(&self, out: &mut Vec<f64>) {
+        // a plan that brakes hard at the start has a zone with the usual limit after it: what a new end would plan with
+        let accel = self.spec.constraint_zones.iter().map(|z| z.max_accel).fold(self.spec.max_accel, f64::min);
+        out.extend([self.spec.max_speed, accel, self.spec.start_speed, self.spec.end_speed]);
+        self.geometry.write(out);
+        self.heading.write(out);
+        self.profile.write(out);
+    }
+
     pub fn spec(&self) -> &PathSpec {
         &self.spec
     }

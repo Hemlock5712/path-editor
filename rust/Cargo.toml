@@ -6,7 +6,8 @@ publish = false
 description = "Myelin's path maths and on-the-fly planner, ported from lib/ (Java)."
 
 [lib]
-crate-type = ["rlib"]
+# cdylib: the library robot code loads (src/robot_link.rs)
+crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 # fdlibm trig, the same algorithms as Java's StrictMath and V8, so every platform gives the same numbers

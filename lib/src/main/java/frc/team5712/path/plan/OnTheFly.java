@@ -36,7 +36,7 @@ public final class OnTheFly {
   // When it plans again (how far off the path, how far the goal has moved, how often) is the follower's
   // settings: FollowerConfig's replanMeters, replanCooldownSeconds, goalReplanMeters, goalReplanCooldownSeconds.
 
-  private final Pathfinder pathfinder;
+  private final Planner planner;
   private Pathfinder wide; // tried first when set: the same field with a wider margin
   private boolean lastPlanWide;
   private final FollowerConfig config;
@@ -59,8 +59,8 @@ public final class OnTheFly {
   private double maxPlanMicros;
 
   /** Plans to {@code goal}, read when the run starts and again at each re-plan (real field frame). */
-  public OnTheFly(Pathfinder pathfinder, FollowerConfig config, Supplier<Pose> goal) {
-    this.pathfinder = pathfinder;
+  public OnTheFly(Planner planner, FollowerConfig config, Supplier<Pose> goal) {
+    this.planner = planner;
     this.config = config;
     this.replanAboveMeters = config.replanMeters();
     this.goal = goal;
@@ -77,9 +77,13 @@ public final class OnTheFly {
    * Plans with {@code widerMargin} first (the same field with a wider margin, e.g. {@link
    * PlannerConfig#WIDE_MARGIN_METERS}), and with the main pathfinder when that finds no route or its route is
    * more than {@link #WIDE_DETOUR_RATIO} times as long: a wide berth where there is room, and still through the
-   * narrow gaps without a detour. Null: the main pathfinder only.
+   * narrow gaps without a detour. Null: the main pathfinder only. {@link PosePlanner} weighs the two itself, so this is
+   * for a {@link Pathfinder} only.
    */
   public OnTheFly preferring(Pathfinder widerMargin) {
+    if (widerMargin != null && !(planner instanceof Pathfinder)) {
+      throw new IllegalArgumentException("only a Pathfinder takes a wider-margin one");
+    }
     this.wide = widerMargin;
     return this;
   }
@@ -128,12 +132,12 @@ public final class OnTheFly {
     plannedGoal = target;
     // the wide berth only when it doesn't send the robot the long way round (a gap it can't use)
     boolean useWide = wide != null
-        && wide.routeLengthMeters(pose, target) <= WIDE_DETOUR_RATIO * pathfinder.routeLengthMeters(pose, target);
+        && wide.routeLengthMeters(pose, target) <= WIDE_DETOUR_RATIO * pathfinder().routeLengthMeters(pose, target);
     PlanResult w = useWide ? wide.plan(pose, velocity, target, endSpeed, endTangent) : null;
     PlanResult r = w;
     lastPlanWide = w != null && w.ok() && w.clear();
     if (!lastPlanWide) {
-      r = pathfinder.plan(pose, velocity, target, endSpeed, endTangent);
+      r = planner.plan(pose, velocity, target, endSpeed, endTangent);
       // the smoother ran out of refits and the bumpers come inside the margin: a clear wide route wins, even
       // the long way round; with neither clear, drive one anyway (PlanResult.clear() says so)
       if (w == null && wide != null && !(r.ok() && r.clear())) {
@@ -253,7 +257,8 @@ public final class OnTheFly {
     return failure;
   }
 
+  /** The main pathfinder, or null when another {@link Planner} plans. */
   public Pathfinder pathfinder() {
-    return pathfinder;
+    return planner instanceof Pathfinder p ? p : null;
   }
 }

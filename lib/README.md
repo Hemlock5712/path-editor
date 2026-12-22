@@ -131,8 +131,8 @@ The rest of this file is the detail and the measurements behind each piece.
 | --- | --- | --- |
 | `frc.team5712.path.core` | geometry, heading and velocity profiles, frame flips, path files | nothing |
 | `frc.team5712.path.follow` | `PathFollower`: one controller from path to pose | core |
-| `frc.team5712.path.plan` | `Pathfinder`: obstacle-avoiding paths during a match; `OnTheFly`: plan, follow, re-plan | core |
-| `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge) | core, follow, plan |
+| `frc.team5712.path.plan` | `Pathfinder`: obstacle-avoiding paths during a match; `PosePlanner`: its replacement in Rust, on trial (`../rust/README.md`); `OnTheFly`: plan, follow, re-plan | core |
+| `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge), `DriveSurvey` (drives both planners' paths in the simulator) | core, follow, plan |
 | `frc.team5712.myelin` (source set `src/wpilib`) | what robot code imports: `Myelin`, its Commands v3 commands, the driver assist, telemetry | WPILib 2027 |
 
 The core and the follower have no dependencies, so they test in seconds; the core ports line for

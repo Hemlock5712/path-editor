@@ -102,6 +102,15 @@ public final class VelocityProfile {
     this.time = time;
   }
 
+  /** The speeds from the Rust planner. */
+  static VelocityProfile read(NumberReader in, double lengthMeters) {
+    int cells = in.count();
+    double ds = in.next();
+    boolean uniform = in.next() != 0.0;
+    return new VelocityProfile(lengthMeters, ds, in.next(cells + 1), in.next(cells), uniform, in.next(cells + 1),
+        in.next(cells), in.next(cells + 1));
+  }
+
   public static VelocityProfile build(
       PathGeometry geometry, HeadingProfile heading, PathSpec spec, RobotConfig robot) {
     return build(geometry, heading, spec, robot, DEFAULT_GRID_METERS);

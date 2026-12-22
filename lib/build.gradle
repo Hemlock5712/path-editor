@@ -32,6 +32,10 @@ tasks.named('test') {
     useJUnitPlatform()
     // The fixture test compares against ../fixtures; the performance test prints its timings
     systemProperty 'fixtures.dir', file('../fixtures').absolutePath
+    // PosePlannerTest needs the Rust planner (cargo build --release in rust/) and is skipped without it
+    systemProperty 'myelin.library', file('../rust/target/release/' + System.mapLibraryName('myelin_core')).absolutePath
+    inputs.files(fileTree('../rust/target/release') { include '*myelin_core.*' }).optional()
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
     testLogging {
         events 'failed'
         showStandardStreams = true

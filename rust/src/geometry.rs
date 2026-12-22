@@ -85,12 +85,33 @@ impl PathGeometry {
         g
     }
 
+    /// The spline, the metres at each waypoint, then the table (count, starts and end, each entry) and the cusps.
+    pub(crate) fn write(&self, out: &mut Vec<f64>) {
+        self.spline.write(out);
+        out.extend(&self.waypoint_s);
+        out.push(self.entries.len() as f64);
+        out.extend(&self.entry_s);
+        for e in &self.entries {
+            out.extend([e.segment as f64, e.u0, e.u1, e.m0, e.c2, e.c3]);
+        }
+        out.push(self.cusps.len() as f64);
+        out.extend(&self.cusps);
+    }
+
     pub fn length_meters(&self) -> f64 {
         self.length
     }
 
     pub fn waypoint_s(&self, i: usize) -> f64 {
         self.waypoint_s[i]
+    }
+
+    /// Marks a place to stop and set off again, unless one is already within CUSP_ARC_METERS.
+    pub(crate) fn add_cusp(&mut self, s: f64) {
+        if self.cusps.iter().all(|c| (c - s).abs() > CUSP_ARC_METERS) {
+            self.cusps.push(s);
+            self.cusps.sort_by(f64::total_cmp);
+        }
     }
 
     /// Where the path doubles back, metres along it, ascending.

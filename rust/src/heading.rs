@@ -80,6 +80,13 @@ impl HeadingProfile {
         between(&t[k - 1], &t[k], s)
     }
 
+    /// How many targets, then metres and unwrapped radians for each. Planned paths have no face-point zones.
+    pub(crate) fn write(&self, out: &mut Vec<f64>) {
+        debug_assert!(self.zones.is_empty());
+        out.push(self.targets.len() as f64);
+        out.extend(self.targets.iter().flat_map(|t| [t.s, t.radians]));
+    }
+
     /// The heading at a geometry sample.
     pub fn sample(&self, g: &GeometrySample) -> HeadingSample {
         let mut h = self.base(g);

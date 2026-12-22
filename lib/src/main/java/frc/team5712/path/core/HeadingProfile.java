@@ -60,6 +60,12 @@ public final class HeadingProfile {
     this.zonePointY = zonePointY;
   }
 
+  /** Through headings already unwrapped, at ascending metres along the path. */
+  static HeadingProfile through(PathGeometry geometry, double[] s, double[] radians) {
+    double[] none = {};
+    return new HeadingProfile(geometry, s, radians, none, none, none, none, none);
+  }
+
   /** The heading profile as before heading modes: face travel when there are no targets. */
   public static HeadingProfile build(
       PathGeometry geometry, List<RotationTarget> targets, List<FacePointZone> zones) {

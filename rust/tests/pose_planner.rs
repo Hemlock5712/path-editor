@@ -59,6 +59,7 @@ fn random_plans_never_loop_and_clear_means_clear() {
         let p = planner.plan(s, if tried % 2 == 0 { v } else { [0.0, 0.0] }, g, 0.0, f64::NAN).unwrap();
         // each corner stays in its triangle, so the curve is never longer than its polygon
         assert!(p.path.length_meters() <= length(&p.polygon) + 2e-3, "{s:?} {v:?} {g:?}");
+        starts_and_ends_as_asked(&p.path, s, g);
         if p.clear {
             clear += 1;
             assert!(f.check(&p.path) > ends.min(0.05) - 5e-3, "{} at {s:?} {v:?} {g:?}", f.check(&p.path));
@@ -119,8 +120,27 @@ fn drives_between_the_spots_of_the_last_four_games() {
         for (i, s) in spots.iter().enumerate() {
             for g in spots.iter().skip(i + 1).step_by(3) {
                 let p = planner.plan(*s, [0.0, 0.0], *g, 0.0, f64::NAN).unwrap();
+                starts_and_ends_as_asked(&p.path, *s, *g);
                 assert!(p.clear && f.check(&p.path) >= 0.0, "{year} {s:?} {g:?} {}", f.check(&p.path));
             }
         }
+    }
+}
+
+/// At the poses given, and never turning faster than the robot can: a heading that jumps shows up here.
+fn starts_and_ends_as_asked(path: &Path, start: Pose, goal: Pose) {
+    let off = |s: f64, p: Pose| {
+        let a = path.sample(s);
+        (a.x - p.x).hypot(a.y - p.y) + (a.heading - p.heading).sin().abs() + 1.0 - (a.heading - p.heading).cos()
+    };
+    let (at_start, at_goal) = (off(0.0, start), off(path.length_meters(), goal));
+    assert!(at_start < 2e-3 && at_goal < 1e-6, "{at_start} {at_goal} off, {start:?} {goal:?} {:?}", path.spec().rotation_targets);
+    let time = path.total_time_seconds();
+    let mut before = path.sample(0.0).heading;
+    for k in 1..=(time / 0.01) as usize {
+        let now = path.sample(path.profile().s_at_time(k as f64 * 0.01)).heading;
+        let turned = (now - before).sin().atan2((now - before).cos()).abs();
+        assert!(turned < 1.1 * 540f64.to_radians() * 0.01, "{} deg in 10 ms, {start:?} {goal:?}", turned.to_degrees());
+        before = now;
     }
 }

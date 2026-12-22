@@ -158,6 +158,14 @@ impl VelocityProfile {
         Ok(Self { length, ds, uniform: extra.is_empty(), node_s, cell_length, velocity, accel, time })
     }
 
+    /// How many cells, the grid spacing, whether it is even, then metres, cell lengths, speeds, accelerations and times.
+    pub(crate) fn write(&self, out: &mut Vec<f64>) {
+        out.extend([self.accel.len() as f64, self.ds, self.uniform as u8 as f64]);
+        for part in [&self.node_s, &self.cell_length, &self.velocity, &self.accel, &self.time] {
+            out.extend(part);
+        }
+    }
+
     pub fn total_time_seconds(&self) -> f64 {
         self.time[self.accel.len()]
     }

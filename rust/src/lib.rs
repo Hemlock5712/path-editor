@@ -13,6 +13,7 @@ pub mod pathfinder;
 pub mod polygon;
 pub mod profile;
 pub mod robot;
+pub mod robot_link;
 pub mod spline;
 
 pub use path::{ConstraintZone, FacePointZone, HeadingMode, Path, PathSample, PathSpec, Place, RotationTarget, Waypoint};

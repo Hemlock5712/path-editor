@@ -7,7 +7,7 @@
 use crate::geometry::PathGeometry;
 use crate::heading::HeadingProfile;
 use crate::maths::{cos, hypot, sin, wrap};
-use crate::path::{HeadingMode, Path, PathSpec, Place, RotationTarget, Waypoint};
+use crate::path::{ConstraintZone, HeadingMode, Path, PathSpec, Place, RotationTarget, Waypoint};
 use crate::pathfinder::{distance, FieldMap, Outline, Pathfinder, PlannerConfig, Point, Pose};
 use crate::pose_map::{heading_index, heading_of, Place as MapPlace, PoseMap, ALL, HEADINGS};
 use crate::profile::DEFAULT_GRID_METERS;
@@ -32,6 +32,17 @@ const CHOOSING_TIGHTEN: f64 = 0.4;
 const MERGE_METERS: f64 = 0.5;
 /// A point on the route goes when going straight past it costs at most this much more, metres.
 const SMALL_STEP: f64 = 0.15;
+/// A moving robot goes straight on for this long before the path bends: about as long as the drive takes to respond, s.
+const REACTION: f64 = 0.07;
+/// A corner turning back (over 120°) with a radius under this is a stop: the robot stops there and sets off again. Its two
+/// sides nearly touch, so the follower must know which one it is on.
+const HAIRPIN_RADIUS: f64 = 0.08;
+/// Corners shorter than this can fall between the speed plan's points, so their speed is capped by hand; no lower than
+/// SLOWEST, where the robot turns in a couple of centimetres anyway, m and m/s.
+const SHORT_CORNER: f64 = 0.15;
+const SLOWEST: f64 = 0.3;
+/// The share of the traction limit the start may brake at when the usual acceleration leaves no way to go.
+const HARD_START: f64 = 0.7;
 /// The planned start may be this much slower than the robot, m/s.
 const START_SPEED_SLACK: f64 = 0.05;
 const MOVING: f64 = 0.1;
@@ -49,7 +60,7 @@ const STOP_CORNER: f64 = 0.08;
 const APPROACH_METERS: f64 = 0.5;
 /// Points along the path where the heading is chosen, metres apart, and the most it turns between two (in steps).
 const HEADING_STEP: f64 = 0.08;
-const MOST_TURN: i32 = 9;
+const MOST_TURN: f64 = 9.0;
 
 /// Where the heading is set: metres along the path, radians.
 type Turns = Vec<(f64, f64)>;
@@ -79,6 +90,8 @@ struct Draft {
     /// 0 clear, 1 clear but planned slower than the robot starts, 2 inside the margin, 3 hits something.
     rank: u8,
     time: f64,
+    /// The speed it can start at, m/s.
+    start_speed: f64,
     tightenings: usize,
 }
 
@@ -93,8 +106,8 @@ struct Shape {
 }
 
 impl Shape {
-    fn new(p: &[Point], size: &[f64]) -> Self {
-        let (curves, owner) = curves(p, size);
+    fn new(p: &[Point], size: &[f64], straight: f64) -> Self {
+        let (curves, owner) = curves(p, size, straight);
         let mut starts = vec![0.0];
         for b in &curves {
             let length: f64 = (0..8).map(|k| arc(b, k as f64 / 8.0, (k + 1) as f64 / 8.0)).sum();
@@ -110,6 +123,16 @@ fn bezier(b: &[Point; 6], u: f64) -> Point {
     let w = [v2 * v2 * v, 5.0 * u * v2 * v2, 10.0 * u2 * v2 * v, 10.0 * u2 * u * v2, 5.0 * u2 * u2 * v, u2 * u2 * u];
     let sum = |i: usize| w.iter().zip(b).map(|(w, p)| w * p[i]).sum();
     [sum(0), sum(1)]
+}
+
+/// Where a corner bends most, and how much, 1/m.
+fn sharpest(b: &[Point; 6]) -> (f64, f64) {
+    (1..32).map(|j| j as f64 / 32.0).map(|u| (u, curvature(b, u))).fold((0.5, 0.0), |m, c| if c.1 > m.1 { c } else { m })
+}
+
+fn is_hairpin(b: &[Point; 6], bend: f64) -> bool {
+    let (u, w) = (unit(b[0], b[1]), unit(b[4], b[5]));
+    u[0] * w[0] + u[1] * w[1] < -0.5 && bend * HAIRPIN_RADIUS > 1.0
 }
 
 /// Arc length between two parameters, 3-point Gauss-Legendre: good to a tenth of a millimetre here.
@@ -142,6 +165,17 @@ struct Query {
     room: (f64, f64),
     speed: f64,
     arrive: f64,
+    /// The most it brakes before it has covered its usual stopping distance, m/s²; after that, the usual limit.
+    start_accel: f64,
+    /// The straight run before the path may bend, s.
+    reaction: f64,
+}
+
+impl Query {
+    /// The straight run before the path may bend, metres.
+    fn reaction(&self) -> f64 {
+        self.speed * self.reaction
+    }
 }
 
 /// The planner for one field. Building it takes a while; planning only reads it.
@@ -161,6 +195,11 @@ impl PosePlanner {
         self.map.size()
     }
 
+    /// The signed clearance of the robot standing at a pose.
+    pub fn clearance_at(&self, p: Pose) -> f64 {
+        self.f.clearance_at(p)
+    }
+
     /// Tries a few control polygons and returns the best curve, clear or not.
     pub fn plan(&self, start: Pose, velocity: Point, goal: Pose, end_speed: f64, end_tangent: f64) -> Result<PosePlan, PathError> {
         let numbers = [start.x, start.y, start.heading, velocity[0], velocity[1], goal.x, goal.y, goal.heading, end_speed];
@@ -176,23 +215,45 @@ impl PosePlanner {
         } else {
             start
         };
-        let q = Query {
+        let mut q = Query {
+            start_accel: config.max_accel,
+            reaction: REACTION,
             start,
             goal,
             room: (self.f.clearance_at(start).min(config.margin), self.f.clearance_at(goal).min(config.margin)),
             speed: if moving { v.min(config.max_speed) } else { 0.0 },
             arrive: end_speed.max(0.0).min(config.max_speed),
         };
+        let mut best = self.plan_with(&q, velocity, end_tangent);
+        // with no way to go at the usual acceleration: brake harder at the start, then also count on no delay
+        for (accel, reaction) in [(HARD_START * self.f.robot.traction(), REACTION), (HARD_START * self.f.robot.traction(), 0.0)] {
+            if !moving || accel <= config.max_accel || best.as_ref().is_ok_and(|p| p.clear && p.start_speed_ok) {
+                break;
+            }
+            (q.start_accel, q.reaction) = (accel, reaction);
+            let next = self.plan_with(&q, velocity, end_tangent);
+            let worth = |p: &Result<PosePlan, PathError>| p.as_ref().map_or((false, false, f64::NEG_INFINITY), |p| (p.clear, p.start_speed_ok, p.min_clearance));
+            if worth(&next) > worth(&best) || best.is_err() {
+                best = next;
+            }
+        }
+        best
+    }
+
+    fn plan_with(&self, q: &Query, velocity: Point, end_tangent: f64) -> Result<PosePlan, PathError> {
+        let (start, goal) = (q.start, q.goal);
+        let v = hypot(velocity[0], velocity[1]);
+        let moving = v > MOVING;
         let from = [start.x, start.y];
         let after = |t: f64| [from[0] + velocity[0] * t, from[1] + velocity[1] * t];
-        let stop = q.speed * q.speed / (2.0 * config.max_accel);
+        let stop = q.speed * q.speed / (2.0 * q.start_accel);
         // where each try leaves its straight start; the last one is where the robot could have stopped
         let leads: Vec<Point> = if moving {
-            LEADS.iter().map(|k| after(k * v / config.max_accel)).chain([after(STOP_LEAD * stop / v)]).collect()
+            LEADS.iter().map(|k| after(q.reaction + k * v / q.start_accel)).chain([after(q.reaction + STOP_LEAD * stop / v)]).collect()
         } else {
             vec![from]
         };
-        let ends = self.approach(&q, end_tangent);
+        let ends = self.approach(q, end_tangent);
         let target = ends[0];
         let none = || PathError("no route between the start and the goal".into());
         let ends_at = (PoseMap::around(start.heading), if ends.len() == 1 { PoseMap::around(goal.heading) } else { ALL });
@@ -203,7 +264,7 @@ impl PosePlanner {
             let Some((cost, route)) = &routes[k] else { return Vec::new() };
             // the search's cost runs a little over the length; skip a start that can't win
             let least = distance(from, leads[k]) + 0.85 * cost;
-            if best.first().is_some_and(|b| b.rank == 0 && self.quickest(least, &q) >= b.time) {
+            if best.first().is_some_and(|b| b.rank == 0 && self.quickest(least, q) >= b.time) {
                 return Vec::new();
             }
             let route = tidy(route);
@@ -231,7 +292,7 @@ impl PosePlanner {
         for k in 0..tries {
             let all = polygons(k, &best);
             for p in &all {
-                self.fit(p, &q, 0.0, 1.0, false, &mut best);
+                self.fit(p, q, 0.0, 1.0, false, &mut best);
             }
             tried.push(all);
         }
@@ -240,13 +301,13 @@ impl PosePlanner {
             // turning can ask for more than the robot's speed allows: put it off
             if let Some(p) = best.first().filter(|b| b.rank == 1).map(|b| b.polygon.clone()) {
                 for share in [0.5, 1.0] {
-                    self.fit(&p, &q, share * stop, 1.0, false, &mut best);
+                    self.fit(&p, q, share * stop, 1.0, false, &mut best);
                 }
             }
         }
         for (k, all) in tried.iter().enumerate().take_while(|t| t.0 < CHOOSING_LEADS) {
             if !settled(&best) {
-                all.iter().any(|p| self.fit(p, &q, if k == 0 { 0.0 } else { 0.5 * stop }, 1.0, true, &mut best));
+                all.iter().any(|p| self.fit(p, q, if k == 0 { 0.0 } else { 0.5 * stop }, 1.0, true, &mut best));
             }
         }
         // backing off to turn needs length to turn in: back off further
@@ -254,7 +315,7 @@ impl PosePlanner {
             for further in BACK_OFF {
                 for p in tried.iter().flatten().filter_map(|p| self.back_off(p, further)) {
                     if !settled(&best) {
-                        self.fit(&p, &q, 0.0, 1.0, true, &mut best);
+                        self.fit(&p, q, 0.0, 1.0, true, &mut best);
                     }
                 }
             }
@@ -264,13 +325,13 @@ impl PosePlanner {
             let all = polygons(tries, &best);
             for choose in [false, true] {
                 if !settled(&best) {
-                    all.iter().any(|p| self.fit(p, &q, stop, STOP_CORNER, choose, &mut best));
+                    all.iter().any(|p| self.fit(p, q, stop, STOP_CORNER, choose, &mut best));
                 }
             }
         }
         let mut chosen: Option<PosePlan> = None;
         for d in &best {
-            let Ok(path) = self.path(&d.shape, &d.turns, &q) else { continue };
+            let Ok(path) = self.path(&d.shape, &d.turns, q) else { continue };
             let start_speed_ok = path.sample(0.0).velocity >= q.speed - START_SPEED_SLACK;
             if start_speed_ok || chosen.is_none() {
                 let p = &d.polygon;
@@ -404,6 +465,14 @@ impl PosePlanner {
         if at.iter().all(|a| a.1 == all) {
             return once;
         }
+        // the turn starts at one of these points: the delay itself on open floor, else the next one after it
+        let after = at.partition_point(|a| a.0 < delay);
+        let delay = if after < at.len() - 1 && at[after].0 - delay < HEADING_STEP {
+            at[after].0
+        } else {
+            at.insert(after, (delay, at[after - 1].1 & at[after].1));
+            delay
+        };
         let fits = |turns: &Turns, i: usize, j: usize| {
             let h = HeadingProfile::along(turns);
             (i..=j).all(|k| at[k].1 >> heading_index(h.at(at[k].0).radians) & 1 == 1)
@@ -420,7 +489,7 @@ impl PosePlanner {
         let mut came = vec![[0i8; HEADINGS]; n];
         for k in 1..n {
             let ds = (at[k].0 - at[k - 1].0).max(1e-4) as f32;
-            let most = if at[k].0 <= delay { 0 } else { ((ds as f64 / HEADING_STEP).ceil() as i32 * MOST_TURN).min(count / 2) };
+            let most = if at[k].0 <= delay { 0 } else { ((ds as f64 / HEADING_STEP * MOST_TURN).round() as i32).min(count / 2) };
             let least = cost.iter().copied().fold(f32::INFINITY, f32::min);
             let mut next = [f32::INFINITY; HEADINGS];
             for h in 0..HEADINGS {
@@ -464,7 +533,7 @@ impl PosePlanner {
         let fix0 = wrap(first - heading_of(h0));
         let fix1 = wrap(last - heading_of(h1));
         let mut sum = 0;
-        let radians: Vec<f64> = (0..n)
+        let mut radians: Vec<f64> = (0..n)
             .map(|k| {
                 sum += steps[k];
                 let t = k as f64 / (n - 1) as f64;
@@ -474,8 +543,9 @@ impl PosePlanner {
         debug_assert_eq!(sum, total);
         // as few of those points as keep the smooth turns between them inside
         let mut keys = vec![at.iter().position(|a| a.0 >= delay).unwrap_or(0).min(n - 2), n - 1];
+        radians[keys[0]] = first;
         loop {
-            let turns: Turns = keys.iter().map(|k| (if *k == keys[0] { at[*k].0.max(delay) } else { at[*k].0 }, radians[*k])).collect();
+            let turns: Turns = keys.iter().map(|k| (at[*k].0, radians[*k])).collect();
             let profile = HeadingProfile::along(&turns);
             let mut add = Vec::new();
             for w in keys.windows(2) {
@@ -504,7 +574,7 @@ impl PosePlanner {
         let mut tightenings = 0;
         let mut inset = 0;
         loop {
-            let shape = Shape::new(p, &size);
+            let shape = Shape::new(p, &size, q.reaction());
             let length = shape.length;
             if !(length > 0.0) || !length.is_finite() {
                 return false;
@@ -544,14 +614,20 @@ impl PosePlanner {
                 _ if min_clearance >= 0.0 => 2,
                 _ => 3,
             };
-            let d = Draft { polygon: p.to_vec(), shape, turns, clear, min_clearance, rank, time, tightenings };
+            let d = Draft { polygon: p.to_vec(), shape, turns, clear, min_clearance, rank, time, start_speed, tightenings };
             let place = best.partition_point(|b| {
-                if d.rank != b.rank { b.rank < d.rank } else if d.rank == 3 { b.min_clearance >= d.min_clearance } else { b.time <= d.time }
+                if d.rank != b.rank { b.rank < d.rank } else if d.rank == 3 { b.min_clearance >= d.min_clearance } else if d.rank == 1 { b.start_speed >= d.start_speed } else { b.time <= d.time }
             });
             best.insert(place, d);
             best.truncate(KEPT);
             return clear;
         }
+    }
+
+    /// The curves the start may brake hard on, when it does: those that begin within the usual stopping distance.
+    fn hard_curves(&self, shape: &Shape, q: &Query) -> Option<usize> {
+        let usual = self.f.config.max_accel;
+        (q.start_accel > usual).then(|| shape.starts.partition_point(|s| *s < q.speed * q.speed / (2.0 * usual)).min(shape.curves.len()))
     }
 
     /// A quick speed plan: the time, and the speed it can start at.
@@ -562,10 +638,12 @@ impl PosePlanner {
         let heading = HeadingProfile::along(turns);
         // (metres to the next point, speed cap, curvature, heading per metre and per metre²)
         let mut points: Vec<(f64, f64, f64, f64, f64)> = Vec::with_capacity(96);
+        let mut starts: Vec<f64> = Vec::with_capacity(96);
         for (k, b) in shape.curves.iter().enumerate() {
             let long = shape.starts[k + 1] - shape.starts[k];
             let least = if shape.owner[k].is_some() { 12.0 } else { 2.0 };
             let n = (long / ESTIMATE_STEP).ceil().max(least);
+            let stop = shape.owner[k].map(|_| sharpest(b)).filter(|c| is_hairpin(b, c.1)).map(|c| (c.0 * n).round() as usize);
             let mut s = shape.starts[k];
             for j in 0..n as usize + usize::from(k + 1 == shape.curves.len()) {
                 let u = j as f64 / n;
@@ -575,16 +653,22 @@ impl PosePlanner {
                 let (spin, spin_bend) = (h.per_meter.abs(), h.per_meter_squared.abs());
                 let mut cap = self.f.config.max_speed.min(r.wheel_speed_cap() / (1.0 + r.module_radius * spin));
                 cap = cap.min(spin_cap / spin.max(1e-9)).min((spin_accel / spin_bend.max(1e-9)).sqrt());
-                cap = cap.min((grip / (bend + lever * spin_bend).max(1e-9)).sqrt());
+                cap = cap.min((grip / (bend + lever * spin_bend).max(1e-9)).sqrt().max(SLOWEST));
+                if stop == Some(j) {
+                    cap = 0.0;
+                }
                 points.push((ds, cap, bend, spin, spin_bend));
+                starts.push(s);
                 s += ds;
             }
         }
+        let hard = self.hard_curves(shape, q).map_or(0.0, |k| shape.starts[k]);
         let step = |v: f64, i: usize, ds: f64| {
             let (_, _, bend, spin, spin_bend) = points[i];
+            let most = if starts[i] < hard { q.start_accel } else { self.f.config.max_accel };
             let v2 = v * v;
             let along = ((grip - lever * v2 * spin_bend).powi(2) - (v2 * bend).powi(2)).max(0.0).sqrt() / (1.0 + lever * spin);
-            let a = self.f.config.max_accel.min(along).min((spin_accel - v2 * spin_bend).max(0.0) / spin.max(1e-9));
+            let a = most.min(along).min((spin_accel - v2 * spin_bend).max(0.0) / spin.max(1e-9));
             (v2 + 2.0 * a * ds).sqrt()
         };
         let n = points.len();
@@ -605,15 +689,34 @@ impl PosePlanner {
 
     /// The least time any path this long can take: full acceleration, then full braking.
     fn quickest(&self, length: f64, q: &Query) -> f64 {
-        let (a, top) = (self.f.config.max_accel, self.f.config.max_speed);
+        let (a, top) = (q.start_accel, self.f.config.max_speed);
         let peak = (a * length + 0.5 * (q.speed * q.speed + q.arrive * q.arrive)).sqrt().min(top);
         let ramps = ((2.0 * peak * peak - q.speed * q.speed - q.arrive * q.arrive) / (2.0 * a)).min(length);
         ((2.0 * peak - q.speed - q.arrive) / a).max(0.0) + (length - ramps).max(0.0) / top
     }
 
     fn path(&self, shape: &Shape, turns: &Turns, q: &Query) -> Result<Path, PathError> {
-        let geometry = PathGeometry::from_spline(QuinticSpline::from_beziers(&shape.curves));
-        let spec = self.corner_spec(&shape.curves, q, turns);
+        let mut geometry = PathGeometry::from_spline(QuinticSpline::from_beziers(&shape.curves));
+        let mut spec = self.corner_spec(&shape.curves, q, turns);
+        let last = shape.curves.len();
+        let mut zone = |from: usize, to: usize, max_speed: f64, max_accel: f64| {
+            spec.constraint_zones.push(ConstraintZone { from_waypoint: from as f64, to_waypoint: to as f64, max_speed, max_accel });
+        };
+        for (k, b) in shape.curves.iter().enumerate().filter(|c| shape.owner[c.0].is_some()) {
+            let (u, bend) = sharpest(b);
+            if is_hairpin(b, bend) {
+                let n = 32.0 * u;
+                geometry.add_cusp(geometry.waypoint_s(k) + (0..n as usize).map(|j| arc(b, j as f64 / 32.0, (j + 1) as f64 / 32.0)).sum::<f64>());
+            } else if shape.starts[k + 1] - shape.starts[k] < SHORT_CORNER {
+                zone(k, k + 1, (self.f.robot.traction() / bend.max(1e-9)).sqrt().max(SLOWEST), f64::INFINITY);
+            }
+        }
+        if let Some(k) = self.hard_curves(shape, q) {
+            if k < last {
+                zone(k, last, f64::INFINITY, self.f.config.max_accel);
+            }
+            spec.max_accel = q.start_accel;
+        }
         let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &[], HeadingMode::Hold);
         Path::from_parts(spec, geometry, heading, &self.f.robot, DEFAULT_GRID_METERS)
     }
@@ -760,7 +863,8 @@ impl Pathfinder {
 }
 
 /// The curves round the polygon, and which corner each belongs to (None = a straight).
-fn curves(p: &[Point], size: &[f64]) -> (Vec<[Point; 6]>, Vec<Option<usize>>) {
+/// `straight_first`: metres the first corner leaves straight, if its edge has them.
+fn curves(p: &[Point], size: &[f64], straight_first: f64) -> (Vec<[Point; 6]>, Vec<Option<usize>>) {
     let corners = size.len();
     let edge: Vec<f64> = p.windows(2).map(|w| distance(w[0], w[1])).collect();
     let dir: Vec<Point> = p.windows(2).map(|w| unit(w[0], w[1])).collect();
@@ -782,7 +886,7 @@ fn curves(p: &[Point], size: &[f64]) -> (Vec<[Point; 6]>, Vec<Option<usize>>) {
         }
     };
     for i in 0..corners {
-        let before = if i == 0 { edge[0] } else { edge[i] * bend[i] / (bend[i] + bend[i - 1]) };
+        let before = if i == 0 { (edge[0] - straight_first).max(0.2 * edge[0]) } else { edge[i] * bend[i] / (bend[i] + bend[i - 1]) };
         let after = if i + 1 == corners { edge[i + 1] } else { edge[i + 1] * bend[i] / (bend[i] + bend[i + 1]) };
         let (la, lb) = (size[i] * before.min(2.5 * after), size[i] * after.min(2.5 * before));
         let c = p[i + 1];

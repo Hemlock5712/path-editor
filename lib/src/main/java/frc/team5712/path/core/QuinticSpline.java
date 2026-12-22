@@ -58,6 +58,26 @@ public final class QuinticSpline {
     knotCurvature = new double[segmentCount + 1];
   }
 
+  /** Pieces from the Rust planner: for each its start, its x and y coefficients and its chord. */
+  static QuinticSpline read(NumberReader in) {
+    QuinticSpline spline = new QuinticSpline(in.count());
+    for (int k = 0; k < spline.segmentCount; k++) {
+      spline.originX[k] = in.next();
+      spline.originY[k] = in.next();
+      System.arraycopy(in.next(5), 0, spline.cx, 5 * k, 5);
+      System.arraycopy(in.next(5), 0, spline.cy, 5 * k, 5);
+      spline.chordMeters[k] = in.next();
+    }
+    double[] d = new double[8];
+    for (int i = 0; i <= spline.segmentCount; i++) {
+      boolean last = i == spline.segmentCount;
+      spline.evaluate(last ? i - 1 : i, last ? 1.0 : 0.0, d);
+      spline.knotTangentRadians[i] = Angles.atan2(d[3], d[2]);
+      spline.knotCurvature[i] = (d[2] * d[5] - d[3] * d[4]) / Math.pow(Math.hypot(d[2], d[3]), 3);
+    }
+    return spline;
+  }
+
   /** Builds the spline through these waypoints. */
   public static QuinticSpline through(List<Waypoint> waypoints) {
     return through(waypoints, Double.NaN);

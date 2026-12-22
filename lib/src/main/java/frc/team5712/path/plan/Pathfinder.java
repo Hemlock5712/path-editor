@@ -46,7 +46,7 @@ import java.util.List;
  * </ol>
  * The result is an ordinary {@link Path} for the follower. Deterministic: same inputs, same path.
  */
-public final class Pathfinder {
+public final class Pathfinder implements Planner {
   private final FieldMap field;
   private final RobotConfig robot;
   private final PlannerConfig config;
@@ -222,6 +222,7 @@ public final class Pathfinder {
    * ({@link #APPROACH_METERS} plus the braking distance from the end speed) when that stretch is free and the
    * goal is far enough away; otherwise the direction is dropped.
    */
+  @Override
   public PlanResult plan(Pose start, FieldSpeeds startVelocity, Pose goal, double endSpeed, double endTangent) {
     PlanResult r = planHere(start, startVelocity, goal, endSpeed, endTangent);
     if (bumperGraph == null || (r.ok() && r.clear())) {

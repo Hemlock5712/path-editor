@@ -150,6 +150,17 @@ impl QuinticSpline {
         Ok(Self { pieces, chord })
     }
 
+    /// How many pieces, then for each its start, x and y coefficients and chord.
+    pub(crate) fn write(&self, out: &mut Vec<f64>) {
+        out.push(self.pieces.len() as f64);
+        for (p, chord) in self.pieces.iter().zip(&self.chord) {
+            out.extend(p.origin);
+            out.extend(p.cx);
+            out.extend(p.cy);
+            out.push(*chord);
+        }
+    }
+
     /// Pieces given as quintic Bézier control points, each starting where the last ended.
     pub(crate) fn from_beziers(curves: &[[[f64; 2]; 6]]) -> Self {
         let power = |p: &[[f64; 2]; 6], i: usize| {

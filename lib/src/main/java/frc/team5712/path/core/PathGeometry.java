@@ -102,6 +102,34 @@ public final class PathGeometry {
     this.cusps = findCusps();
   }
 
+  private PathGeometry(NumberReader in) {
+    this.spline = QuinticSpline.read(in);
+    this.waypointS = in.next(spline.segmentCount() + 1);
+    this.lengthMeters = waypointS[waypointS.length - 1];
+    this.pieceCount = in.count();
+    this.pieceS = in.next(pieceCount + 1);
+    this.pieceSegment = new int[pieceCount];
+    this.pieceU0 = new double[pieceCount];
+    this.pieceU1 = new double[pieceCount];
+    this.pieceM0 = new double[pieceCount];
+    this.pieceC2 = new double[pieceCount];
+    this.pieceC3 = new double[pieceCount];
+    for (int i = 0; i < pieceCount; i++) {
+      pieceSegment[i] = in.count();
+      pieceU0[i] = in.next();
+      pieceU1[i] = in.next();
+      pieceM0[i] = in.next();
+      pieceC2[i] = in.next();
+      pieceC3[i] = in.next();
+    }
+    this.cusps = in.next(in.count());
+  }
+
+  /** A shape from the Rust planner with its table already built. */
+  static PathGeometry read(NumberReader in) {
+    return new PathGeometry(in);
+  }
+
   /** Builds the spline through these waypoints and its arc-length table. */
   public static PathGeometry build(List<Waypoint> waypoints) {
     return build(QuinticSpline.through(waypoints));
