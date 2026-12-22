@@ -15,8 +15,7 @@ import java.util.function.Supplier;
  * followed. The WPILib commands wrap this; it has no WPILib in it, so it is tested on its own.
  *
  * <ul>
- *   <li>{@link #start}: plans from the measured pose and velocity to the goal ({@link Pathfinder#plan}; a
- *       start or goal inside a grown obstacle is snapped out) and starts a {@link PathFollower} on it. This
+ *   <li>{@link #start}: plans from the measured pose and velocity to the goal ({@link Planner#plan}) and starts a {@link PathFollower} on it. This
  *       is the one place path work happens at go: a few milliseconds.
  *   <li>{@link #step}: one follower step. If the robot is knocked further than {@link #replanAboveMeters}
  *       off the path (a hard shove), or {@link #requestReplan} was called, it plans again from where it
@@ -132,7 +131,7 @@ public final class OnTheFly {
     plannedGoal = target;
     // the wide berth only when it doesn't send the robot the long way round (a gap it can't use)
     boolean useWide = wide != null
-        && wide.routeLengthMeters(pose, target) <= WIDE_DETOUR_RATIO * pathfinder().routeLengthMeters(pose, target);
+        && wide.routeLengthMeters(pose, target) <= WIDE_DETOUR_RATIO * ((Pathfinder) planner).routeLengthMeters(pose, target);
     PlanResult w = useWide ? wide.plan(pose, velocity, target, endSpeed, endTangent) : null;
     PlanResult r = w;
     lastPlanWide = w != null && w.ok() && w.clear();
@@ -257,8 +256,8 @@ public final class OnTheFly {
     return failure;
   }
 
-  /** The main pathfinder, or null when another {@link Planner} plans. */
-  public Pathfinder pathfinder() {
-    return planner instanceof Pathfinder p ? p : null;
+  /** What plans: the main one, not {@link #preferring}'s. */
+  public Planner planner() {
+    return planner;
   }
 }

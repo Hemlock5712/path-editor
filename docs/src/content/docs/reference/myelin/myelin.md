@@ -120,7 +120,7 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 | `pointNames()` | `Set<String>` | Every named point loaded. Empty when there is no project file. |
 | `point(PointId point)` | `Translation2d` | A named point, in meters, for blue, written as the robot's own pose is written: from the blue corner once `withCornerOrigin` is set, otherwise from the field center. Not turned for red. |
 | `point(String pointName)` | `Translation2d` | The same, by the point's name. Throws `NoSuchElementException`, listing the points that exist, if there is none. |
-| `pathfinder()` | [`Pathfinder`](/reference/plan/pathfinder/) | The pathfinder over `field.json`'s obstacles for the bumpers, built at load. It works in the library's own frame (the field center, +X toward the blue wall) whatever `withCornerOrigin` says. For code that plans by hand. |
+| `planner()` | `Planner` | The planner over `field.json`'s obstacles for the bumpers, built at load. It works in the library's own frame (the field center, +X toward the blue wall) whatever `withCornerOrigin` says. For code that plans by hand. |
 | `loadMillis()` | `double` | How long loading took, in milliseconds: building every path, then the field, the pathfinders and their warm-up. |
 
 ## What load reads

@@ -14,7 +14,6 @@ import frc.team5712.path.core.Waypoint;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.plan.OnTheFly;
 import frc.team5712.path.plan.Pathfinder;
-import frc.team5712.path.plan.PlannerConfig;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -61,9 +60,8 @@ class PathfindEndToEndTest {
   private static final double LOOP = Tolerances.LOOP_SECONDS;
 
   private static Myelin myelin;
+  /** Judges the drives: Java's own geometry over the same field, not the planner that made the paths. */
   private static Pathfinder planner;
-  /** The same field with the wider berth on-the-fly commands try first. */
-  private static Pathfinder widePlanner;
   private static double loadMillis;
   /** One scheduler and one drivetrain mechanism for the suite; each run has its own SimDrive behind them. */
   private static final Scheduler V3 = Scheduler.createIndependentScheduler();
@@ -106,9 +104,7 @@ class PathfindEndToEndTest {
         .withAlliance(() -> currentFrame != FieldFrame.BLUE)
         .withSettings(s -> s.latencySeconds(SimDrive.RESPONSE_DELAY_SECONDS));
     loadMillis = (System.nanoTime() - t0) / 1e6;
-    planner = myelin.pathfinder();
-    widePlanner = new Pathfinder(planner.field(), myelin.robot(),
-        planner.config().withMargin(PlannerConfig.WIDE_MARGIN_METERS));
+    planner = new Pathfinder(myelin.planner().field(), myelin.robot(), myelin.planner().config());
   }
 
   static FollowerConfig config() {
@@ -287,8 +283,8 @@ class PathfindEndToEndTest {
    * planner can prevent, so the suite pushes where the robot can take it.
    */
   static Push placeShove(Pose s, Pose g) {
-    // the plan the command will drive: the wide berth where it fits, as the commands choose it
-    OnTheFly otf = new OnTheFly(planner, config(), () -> g).preferring(widePlanner);
+    // the plan the command will drive
+    OnTheFly otf = new OnTheFly(myelin.planner(), config(), () -> g);
     otf.start(0.0, s, new FieldSpeeds(0, 0, 0));
     var path = otf.lastPlan().path();
     for (double d = 0.25 * path.lengthMeters(); d < 0.6 * path.lengthMeters(); d += 0.05) {
@@ -383,8 +379,8 @@ class PathfindEndToEndTest {
         + "field.json's obstacles and the walls. Arrival: within 3 cm and 1.5° of the goal. The followMovingGoal rows "
         + "follow a library path on its own (no planning) whose end is seen 8 cm and 3° away when the robot is 1.5 m "
         + "out; they must arrive on the moved goal.\n\n");
-    md.append(String.format(Locale.ROOT, "Boot: `Myelin.load` (the path, field.json, the visibility graph and the "
-        + "planner's warm-up) took %.1f ms; %d graph nodes.%n%n", loadMillis, planner.nodeCount()));
+    md.append(String.format(Locale.ROOT, "Boot: `Myelin.load` (the path, field.json, the planner and its "
+        + "warm-up) took %.1f ms. Planned by %s.%n%n", loadMillis, myelin.planner().getClass().getSimpleName()));
     md.append("| runs | pass | worst clearance cm | first plan ms median / p95 / max | re-plans | slowest plan in a run ms |\n");
     md.append("|---|---|---|---|---|---|\n");
     for (String kind : List.of("route", "shove", "thenFollow", "movingGoal", "followMovingGoal")) {

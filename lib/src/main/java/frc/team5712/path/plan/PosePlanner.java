@@ -23,7 +23,7 @@ import java.util.List;
  * hands it the start and goal and wraps the finished path it sends back, so no path maths runs in Java.
  *
  * <p>It needs the {@code myelin_core} library: the file named by the {@code myelin.library} system property, or one on
- * {@code java.library.path}. On trial: robots use {@link Pathfinder} unless they ask for this.
+ * {@code java.library.path}, where a robot project puts the vendordep's. {@link #missing} says whether it is there.
  *
  * <p>One plan at a time per planner; they share its arrays.
  */
@@ -42,9 +42,30 @@ public final class PosePlanner implements Planner, AutoCloseable {
   private final MemorySegment message = arena.allocate(MESSAGE_BYTES);
   private MemorySegment out = arena.allocate(ValueLayout.JAVA_DOUBLE, 16384); // a 50 m path takes about 9,000
   private MemorySegment planner;
+  private final FieldMap field;
+  private final PlannerConfig config;
+
+  private static String missing;
+  private static boolean looked;
+
+  /** Why the library can't be used on this computer, or null when it can. */
+  public static synchronized String missing() {
+    if (!looked) {
+      looked = true;
+      try {
+        Library.PLAN.type(); // loads it
+      } catch (LinkageError | RuntimeException e) {
+        Throwable cause = e instanceof ExceptionInInitializerError && e.getCause() != null ? e.getCause() : e;
+        missing = String.valueOf(cause.getMessage());
+      }
+    }
+    return missing;
+  }
 
   /** Builds the planner for a field, a tenth of a second or so: do it at boot. */
   public PosePlanner(FieldMap field, RobotConfig robot, PlannerConfig config) {
+    this.field = field;
+    this.config = config;
     double[] numbers = numbers(field, robot, config);
     try (Arena once = Arena.ofConfined()) {
       planner = (MemorySegment) Library.NEW.invokeExact(once.allocateFrom(ValueLayout.JAVA_DOUBLE, numbers),
@@ -101,10 +122,21 @@ public final class PosePlanner implements Planner, AutoCloseable {
     }
   }
 
+  @Override
+  public FieldMap field() {
+    return field;
+  }
+
+  @Override
+  public PlannerConfig config() {
+    return config;
+  }
+
   /**
    * The gap from the robot's outline, standing at {@code pose}, to the nearest obstacle or wall; when they overlap, minus
    * how far apart they'd have to move.
    */
+  @Override
   public synchronized double clearanceMeters(Pose pose) {
     try {
       return (double) Library.CLEARANCE.invokeExact(alive(), pose.xMeters(), pose.yMeters(), pose.headingRadians());

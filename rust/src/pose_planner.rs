@@ -14,6 +14,7 @@ use crate::profile::DEFAULT_GRID_METERS;
 use crate::robot::RobotConfig;
 use crate::spline::QuinticSpline;
 use crate::PathError;
+use std::cell::Cell;
 use std::f64::consts::PI;
 
 /// Where a corner's control points sit along its edges (0 = the curve's end, 1 = the corner): the gentlest of a scan.
@@ -27,6 +28,8 @@ const TIGHTEN: f64 = 0.65;
 const CHOOSING_TIGHTENINGS: usize = 5;
 /// How many of the leads get that.
 const CHOOSING_LEADS: usize = 3;
+/// How many shapes the quick tries may test: past this it hardly ever finds one, and takes as long as the rest.
+const QUICK_FITS: usize = 8;
 const CHOOSING_TIGHTEN: f64 = 0.4;
 /// Merging two corners may add this much to the route, metres.
 const MERGE_METERS: f64 = 0.5;
@@ -169,6 +172,9 @@ struct Query {
     start_accel: f64,
     /// The straight run before the path may bend, s.
     reaction: f64,
+    thorough: bool,
+    /// How many more shapes may be tried.
+    fits_left: Cell<usize>,
 }
 
 impl Query {
@@ -178,16 +184,28 @@ impl Query {
     }
 }
 
+/// The room it keeps where the field has it, metres: the odometry can drift further than the 5 cm margin. A path that keeps
+/// this is used unless its route is over DETOUR times as long as the one with only the margin.
+const WIDE_MARGIN: f64 = 0.15;
+const DETOUR: f64 = 1.15;
+
 /// The planner for one field. Building it takes a while; planning only reads it.
 pub struct PosePlanner {
     f: Pathfinder,
     map: PoseMap,
+    /// The same with [`WIDE_MARGIN`].
+    wide: Option<Box<PosePlanner>>,
 }
 
 impl PosePlanner {
     pub fn new(field: FieldMap, robot: RobotConfig, config: PlannerConfig) -> Result<Self, PathError> {
+        let wide = if config.margin < WIDE_MARGIN {
+            Some(Box::new(Self::new(field.clone(), robot.clone(), PlannerConfig { margin: WIDE_MARGIN, ..config.clone() })?))
+        } else {
+            None
+        };
         let f = Pathfinder::new(field, robot, config)?;
-        Ok(Self { map: PoseMap::new(&f), f })
+        Ok(Self { map: PoseMap::new(&f), f, wide })
     }
 
     /// How many points routes can go through, and how many pairs of them join.
@@ -200,12 +218,28 @@ impl PosePlanner {
         self.f.clearance_at(p)
     }
 
-    /// Tries a few control polygons and returns the best curve, clear or not.
+    /// The best path it finds, clear or not, keeping [`WIDE_MARGIN`] where that isn't much of a detour.
     pub fn plan(&self, start: Pose, velocity: Point, goal: Pose, end_speed: f64, end_tangent: f64) -> Result<PosePlan, PathError> {
         let numbers = [start.x, start.y, start.heading, velocity[0], velocity[1], goal.x, goal.y, goal.heading, end_speed];
         if numbers.iter().any(|v| !v.is_finite()) {
             return Err(PathError("the start, goal, velocity and end speed must be finite".into()));
         }
+        let wide = self.wide.as_ref().and_then(|w| w.plan_one(start, velocity, goal, end_speed, end_tangent, false).ok());
+        let wide = wide.filter(|p| p.clear && p.start_speed_ok);
+        if let Some(p) = wide.as_ref().filter(|p| p.route_length <= DETOUR * distance([start.x, start.y], [goal.x, goal.y])) {
+            return Ok(p.clone());
+        }
+        let near = self.plan_one(start, velocity, goal, end_speed, end_tangent, true);
+        match (wide, near) {
+            (Some(w), Ok(n)) if n.clear && n.start_speed_ok && w.route_length > DETOUR * n.route_length => Ok(n),
+            (Some(w), _) => Ok(w),
+            (None, near) => near,
+        }
+    }
+
+    /// Tries a few control polygons and returns the best curve, clear or not. Not `thorough`: only the quick tries, and an
+    /// error when none is clear at the robot's speed.
+    fn plan_one(&self, start: Pose, velocity: Point, goal: Pose, end_speed: f64, end_tangent: f64, thorough: bool) -> Result<PosePlan, PathError> {
         let config = &self.f.config;
         let v = hypot(velocity[0], velocity[1]);
         let moving = v > MOVING;
@@ -218,6 +252,8 @@ impl PosePlanner {
         let mut q = Query {
             start_accel: config.max_accel,
             reaction: REACTION,
+            thorough,
+            fits_left: Cell::new(if thorough { usize::MAX } else { QUICK_FITS }),
             start,
             goal,
             room: (self.f.clearance_at(start).min(config.margin), self.f.clearance_at(goal).min(config.margin)),
@@ -227,7 +263,7 @@ impl PosePlanner {
         let mut best = self.plan_with(&q, velocity, end_tangent);
         // with no way to go at the usual acceleration: brake harder at the start, then also count on no delay
         for (accel, reaction) in [(HARD_START * self.f.robot.traction(), REACTION), (HARD_START * self.f.robot.traction(), 0.0)] {
-            if !moving || accel <= config.max_accel || best.as_ref().is_ok_and(|p| p.clear && p.start_speed_ok) {
+            if !thorough || !moving || accel <= config.max_accel || best.as_ref().is_ok_and(|p| p.clear && p.start_speed_ok) {
                 break;
             }
             (q.start_accel, q.reaction) = (accel, reaction);
@@ -305,10 +341,13 @@ impl PosePlanner {
                 }
             }
         }
-        for (k, all) in tried.iter().enumerate().take_while(|t| t.0 < CHOOSING_LEADS) {
+        for (k, all) in tried.iter().enumerate().take_while(|t| q.thorough && t.0 < CHOOSING_LEADS) {
             if !settled(&best) {
                 all.iter().any(|p| self.fit(p, q, if k == 0 { 0.0 } else { 0.5 * stop }, 1.0, true, &mut best));
             }
+        }
+        if !q.thorough && !settled(&best) {
+            return Err(none());
         }
         // backing off to turn needs length to turn in: back off further
         if best.first().is_none_or(|b| b.rank > 1) {
@@ -567,6 +606,10 @@ impl PosePlanner {
     /// Rounds the polygon's corners, tightening those that come too close, and keeps the result if it is among the
     /// best. True when it is clear. Tries one turn over the whole path first, then turning where there is room. `delay` holds the heading at the start; `first` is the first corner's size to begin with.
     fn fit(&self, p: &[Point], q: &Query, delay: f64, first: f64, choose: bool, best: &mut Vec<Draft>) -> bool {
+        if q.fits_left.get() == 0 {
+            return false;
+        }
+        q.fits_left.set(q.fits_left.get() - 1);
         let mut size = vec![1.0; p.len() - 2];
         if let Some(s) = size.first_mut() {
             *s = first;

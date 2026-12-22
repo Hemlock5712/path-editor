@@ -1,8 +1,8 @@
 # rust: the path maths and the planner in Rust
 
-A port of `lib/`'s `path.core` (spline, geometry, heading, speed plan) and `path.plan` (`Pathfinder`), to find out
-whether the planner should move out of Java. Robots still plan with `lib/` unless asked to use `PosePlanner` (below); the
-editor still runs `editor/core/`. Not ported: `PathFollower`, `OnTheFly`, reading path, robot and field files, the simulator.
+A port of `lib/`'s `path.core` (spline, geometry, heading, speed plan) and `path.plan` (`Pathfinder`), and the planner
+robots use for on-the-fly paths, `PosePlanner` (below). Followed paths are still built in `lib/`, and the editor still runs
+`editor/core/`. Not ported: `PathFollower`, `OnTheFly`, reading path, robot and field files, the simulator.
 
 | What | Command (in this folder) |
 | --- | --- |
@@ -41,9 +41,12 @@ The worst plans are slow because their paths are wrong: see "Planned paths that 
 
 ## The new planner
 
-`PosePlanner` (`pose_planner.rs`, `pose_map.rs`) is meant to replace `Pathfinder`. The old one finds a route for a circle
+`PosePlanner` (`pose_planner.rs`, `pose_map.rs`) plans robots' on-the-fly paths in place of `Pathfinder`; the editor still uses the old one. The old one finds a route for a circle
 and then checks the robot's outline; the new one knows at every point which headings fit. Its routes go between 100 to
 240 points round the obstacles' corners and through the gaps.
+
+It tries for 15 cm of room first, and settles for 5 cm where that isn't found in 8 tries or is over 1.15 times as long.
+The grid stops 30 m across, so a robot with no `field.json` still plans.
 
 1,000 match-like drives on each of the 2023 to 2026 fields (`match_plans`, `../bench/fields/match_*.json`), 2026-12-21, on a
 Windows PC, both planners in Rust. The 2023 to 2025 obstacles are read off field images, to a few centimetres.
@@ -52,10 +55,11 @@ Windows PC, both planners in Rust. The 2023 to 2025 obstacles are read off field
 | --- | --- | --- |
 | Called clear but hits something | 565 | 0 |
 | Says it isn't clear | 9 | 0 |
-| Median, 99th percentile, worst, ms | 0.31, 2.3, 61 | 0.61, 4.6, 11 to 13 |
-| Start-up, ms | 1 | 80 to 180 |
+| Median, 99th percentile, worst, ms | 0.31, 2.2, 55 | 0.97, 8.0, 14 to 18 |
+| Start-up, ms | 1 | 180 to 390 |
 
-The times are three runs of `compare_planners`.
+The times are two runs of `compare_planners` on a quiet PC (2026-12-22). About half of the new planner's time is the try for
+15 cm. Not timed on a Systemcore.
 
 The same 4,000 drives, followed by the real `OnTheFly` and `PathFollower` on the simulated drivetrain (`DriveSurvey` in
 `lib/`, 2026-12-22). Not driven on a robot yet.
@@ -64,9 +68,9 @@ The same 4,000 drives, followed by the real `OnTheFly` and `PathFollower` on the
 | --- | --- | --- |
 | Finished | 3,999 | 4,000 |
 | Hit something by over 5 mm | 576 | 0 |
-| Touched something, up to 5 mm | 64 | 23 |
+| Touched something, up to 5 mm | 64 | 36 |
 | Planned again on the way | 101 | 0 |
-| Total time, s | 13,141 | 11,544 |
+| Total time, s | 13,141 | 11,745 |
 | Furthest off the path, 99th percentile, mm | 482 | 103 |
 
 A moving robot needs care at the start, so the planner:
@@ -75,14 +79,19 @@ A moving robot needs care at the start, so the planner:
 - brakes at up to 0.7 of the traction limit at the start, only if the usual 6 m/s² leaves no clear way to go;
 - stops at a corner that turns back with a radius under 8 cm, so the follower can't mistake one side for the other.
 
-11 of the 4,000 plans still start slower than the robot is going: it is too close to something to slow down in time.
+A few plans still start slower than the robot is going: it is too close to something to slow down in time.
+
+With a mechanism 30 cm out the front, 1,514 drives: 52 hit something, against 243 for `Pathfinder`. Most of the 52 begin or
+end within about 2 cm of an obstacle. The rest are fast starts beside something and tight corners. 45 of them were called
+clear: a path may come as close as its start or goal already is.
 
 ### From Java
 
 `plan/PosePlanner.java` calls this crate (`src/robot_link.rs`) through Java 25's foreign-function API, so there is no C in
 between. One call a plan, into buffers that are kept. The finished path comes back as numbers and Java works nothing out
 again. A panic is caught and becomes a Java exception. `cargo build --release` makes the library,
-`target/release/myelin_core.dll` (`libmyelin_core.so` on the Systemcore). It is not in the vendordep.
+`target/release/myelin_core.dll` (`libmyelin_core.so` on the Systemcore). The vendordep carries it for
+the Systemcore and Windows (`lib/README.md`, "The vendordep"); elsewhere robots' code warns and uses `Pathfinder`.
 
 ## Notes
 

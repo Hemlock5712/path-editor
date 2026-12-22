@@ -2,6 +2,7 @@ package frc.team5712.path.tools;
 
 import frc.team5712.path.core.Angles;
 import frc.team5712.path.core.FieldSpeeds;
+import frc.team5712.path.core.Footprint;
 import frc.team5712.path.core.Path;
 import frc.team5712.path.core.PathSample;
 import frc.team5712.path.core.Pose;
@@ -29,7 +30,8 @@ import java.util.Locale;
  *     -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.DriveSurvey bench/fields/match_2025.json drives.csv
  * </pre>
  *
- * The robot starts with its speed already held, as if handed over by a path. Times are to where it stops.
+ * The robot starts with its speed already held, as if handed over by a path. Times are to where it stops. A third
+ * argument is how far a mechanism sticks out of the front, metres; drives that then start or end touching are left out.
  */
 public final class DriveSurvey {
   private static final double SUBSTEP = 0.005;
@@ -41,7 +43,11 @@ public final class DriveSurvey {
   public static void main(String[] args) throws Exception {
     FieldMap field = FieldMap.read(java.nio.file.Path.of(args[0]));
     RobotConfig robot = RobotConfig.DEFAULT;
-    PlannerConfig config = PlannerConfig.DEFAULT;
+    double extra = args.length > 2 ? Double.parseDouble(args[2]) : 0.0;
+    PlannerConfig bumpers = PlannerConfig.DEFAULT;
+    Footprint f = bumpers.footprint();
+    PlannerConfig config = extra == 0.0 ? bumpers : bumpers.withFootprint(new Footprint("out", f.frontMeters() + extra,
+        f.backMeters(), f.leftMeters(), f.rightMeters(), 0.0));
     PosePlanner fresh = new PosePlanner(field, robot, config);
     Pathfinder main = new Pathfinder(field, robot, config);
     Pathfinder wide = new Pathfinder(field, robot, config.withMargin(PlannerConfig.WIDE_MARGIN_METERS));
@@ -55,6 +61,9 @@ public final class DriveSurvey {
       Pose start = new Pose(n[1], n[2], n[3]);
       FieldSpeeds v = new FieldSpeeds(n[4], n[5], 0.0);
       Pose goal = new Pose(n[6], n[7], n[8]);
+      if (extra != 0.0 && Math.min(fresh.clearanceMeters(start), fresh.clearanceMeters(goal)) < 0.0) {
+        continue;
+      }
       out.append((int) n[0]).append(",old,").append(drive(new OnTheFly(main, follower, () -> goal).preferring(wide), fresh, start, v, goal));
       out.append((int) n[0]).append(",new,").append(drive(new OnTheFly(fresh, follower, () -> goal), fresh, start, v, goal));
     }

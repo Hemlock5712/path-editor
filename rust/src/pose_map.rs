@@ -12,6 +12,9 @@ use std::collections::BinaryHeap;
 use std::f64::consts::PI;
 
 pub(crate) const CELL: f64 = 0.05;
+/// The grid is at most this far across, metres. Off it (an open floor with no field file) the nearest cell answers, and the
+/// finished path is still checked against the real walls.
+const LARGEST: f64 = 30.0;
 pub(crate) const HEADINGS: usize = 72;
 pub(crate) const ALL: u128 = (1 << HEADINGS) - 1;
 /// Room the search likes to keep, metres, and what a metre with less costs extra.
@@ -101,7 +104,8 @@ pub(crate) fn heading_of(i: usize) -> f64 {
 impl PoseMap {
     pub(crate) fn new(f: &Pathfinder) -> Self {
         let (hx, hy) = (f.field.length / 2.0, f.field.width / 2.0);
-        let (nx, ny) = ((2.0 * hx / CELL).ceil() as i32 + 1, (2.0 * hy / CELL).ceil() as i32 + 1);
+        let across = |half: f64| (2.0 * half).min(LARGEST);
+        let (nx, ny) = ((across(hx) / CELL).ceil() as i32 + 1, (across(hy) / CELL).ceil() as i32 + 1);
         let origin = [-0.5 * (nx - 1) as f64 * CELL, -0.5 * (ny - 1) as f64 * CELL];
         let margin = f.config.margin;
         let fp = &f.config.footprint;

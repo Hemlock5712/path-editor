@@ -10,7 +10,9 @@ import frc.team5712.path.core.RobotFile;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.plan.FieldMap;
 import frc.team5712.path.plan.Pathfinder;
+import frc.team5712.path.plan.Planner;
 import frc.team5712.path.plan.PlannerConfig;
+import frc.team5712.path.plan.PosePlanner;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.wpilib.driverstation.DriverStationErrors;
 import org.wpilib.system.Filesystem;
 
 /**
@@ -35,10 +38,10 @@ import org.wpilib.system.Filesystem;
  *
  * <ul>
  *   <li>Every {@code *.path.json}, built with {@code robot.json}'s numbers. A bad file fails here, at boot.
- *   <li>{@code field.json} (the field's size and obstacles, as the editor writes it): the {@link Pathfinder}'s
- *       visibility graph, built once, for on-the-fly paths, and warmed up so the first real plan isn't slowed
- *       by the JIT. Without one the field is an open floor.
- *   <li>robot.json's {@link Footprint}s (the bumpers with a mechanism out): a pathfinder each. A path whose
+ *   <li>{@code field.json} (the field's size and obstacles, as the editor writes it): the {@link PosePlanner},
+ *       built once, for on-the-fly paths, and warmed up so the first real plan isn't slowed by the JIT. A computer
+ *       the planner's library wasn't built for (a Mac, say) gets the older {@link Pathfinder} and a warning. Without one the field is an open floor.
+ *   <li>robot.json's {@link Footprint}s (the bumpers with a mechanism out): a planner each. A path whose
  *       event names a footprint robot.json doesn't have fails here.
  *   <li>The editor's named points ({@code .pathproject.json}).
  *   <li>The events' commands ({@link Myelin#on}).
@@ -66,10 +69,8 @@ final class PathLibrary {
   private final Map<String, Path> paths;
   private final RobotConfig robot;
   private final double buildMillis;
-  private Pathfinder pathfinder;
-  private Pathfinder widePathfinder;
-  /** Each footprint's pathfinder and wide one (the wide one may be null), by name; "bumpers" is the two above. */
-  private Map<String, Pathfinder[]> footprintPathfinders = Map.of();
+  /** Each footprint's planner by name, the bumpers' first; empty until the field is loaded. */
+  private Map<String, Outline> planners = Map.of();
   private boolean fieldFromFile;
   private Map<String, double[]> namedPoints = Map.of();
   /** The Java package the editor generates its names in ({@code settings.javaPackage}), or null. */
@@ -77,6 +78,9 @@ final class PathLibrary {
   /** The class of generated names the editor writes. */
   public static final String NAMES_CLASS = "PathEditorNames";
   private final Map<String, org.wpilib.command3.Command> eventCommands = new HashMap<>();
+
+  /** What plans for one outline. {@code wide} goes with a {@link Pathfinder}: {@link PosePlanner} keeps its own berth. */
+  private record Outline(Planner planner, Pathfinder wide) {}
 
   private PathLibrary(Map<String, Path> paths, RobotConfig robot, double buildMillis) {
     this.paths = Collections.unmodifiableMap(paths);
@@ -207,17 +211,16 @@ final class PathLibrary {
 
   /**
    * Reads {@code file} (field.json) if it exists, else an open floor with no walls or obstacles ({@link
-   * #OPEN_FLOOR_METERS}; the field's walls come with its field.json), and builds the pathfinder
-   * for this robot with {@code planner}'s bumpers and margin, and a second one with {@link
-   * PlannerConfig#WIDE_MARGIN_METERS} that on-the-fly paths try first. A bad file throws, naming it.
+   * #OPEN_FLOOR_METERS}; the field's walls come with its field.json), and builds the planner for this robot with
+   * {@code planner}'s bumpers and margin. A bad file throws, naming it.
    */
   public PathLibrary loadField(File file, PlannerConfig planner) {
     return loadField(file, planner, List.of(planner.footprint()));
   }
 
   /**
-   * {@link #loadField(File, PlannerConfig)}, and the same two pathfinders for each of {@code footprints}
-   * ({@link Footprint#fromRobotFile}), for {@link #pathfinder(String)}. The first is the planner's own.
+   * {@link #loadField(File, PlannerConfig)}, and a planner for each of {@code footprints} ({@link
+   * Footprint#fromRobotFile}), for {@link #planner(String)}. The first is the config's own.
    */
   public PathLibrary loadField(File file, PlannerConfig planner, List<Footprint> footprints) {
     FieldMap field;
@@ -231,25 +234,31 @@ final class PathLibrary {
     } else {
       field = new FieldMap(OPEN_FLOOR_METERS, OPEN_FLOOR_METERS, List.of(), List.of());
     }
-    pathfinder = new Pathfinder(field, robot, planner);
-    widePathfinder = wide(field, planner);
-    // the warm-up is for the JIT, which every pathfinder shares: the bumpers' two are enough
-    warmUpMillis = pathfinder.warmUp(WARM_UP_QUERIES) + (widePathfinder == null ? 0 : widePathfinder.warmUp(WARM_UP_QUERIES));
-    Map<String, Pathfinder[]> byName = new LinkedHashMap<>();
-    byName.put(planner.footprint().name(), new Pathfinder[] {pathfinder, widePathfinder});
+    String missing = PosePlanner.missing();
+    if (missing != null) {
+      DriverStationErrors.reportWarning("Myelin: planning with the older Pathfinder, because the myelin_core library "
+          + "can't be used here (" + missing + ")", false);
+    }
+    Map<String, Outline> byName = new LinkedHashMap<>();
+    byName.put(planner.footprint().name(), outline(field, planner, missing == null));
+    // the warm-up is for the JIT, which every planner shares: the bumpers' is enough
+    Outline bumpers = byName.get(planner.footprint().name());
+    warmUpMillis = bumpers.planner.warmUp(WARM_UP_QUERIES) + (bumpers.wide == null ? 0 : bumpers.wide.warmUp(WARM_UP_QUERIES));
     for (Footprint f : footprints) {
       if (!byName.containsKey(f.name())) {
-        PlannerConfig c = planner.withFootprint(f);
-        byName.put(f.name(), new Pathfinder[] {new Pathfinder(field, robot, c), wide(field, c)});
+        byName.put(f.name(), outline(field, planner.withFootprint(f), missing == null));
       }
     }
-    footprintPathfinders = Collections.unmodifiableMap(byName);
+    planners = Collections.unmodifiableMap(byName);
     return this;
   }
 
-  private Pathfinder wide(FieldMap field, PlannerConfig planner) {
-    return planner.marginMeters() < PlannerConfig.WIDE_MARGIN_METERS
-        ? new Pathfinder(field, robot, planner.withMargin(PlannerConfig.WIDE_MARGIN_METERS)) : null;
+  private Outline outline(FieldMap field, PlannerConfig config, boolean hasLibrary) {
+    if (hasLibrary) {
+      return new Outline(new PosePlanner(field, robot, config), null);
+    }
+    return new Outline(new Pathfinder(field, robot, config), config.marginMeters() < PlannerConfig.WIDE_MARGIN_METERS
+        ? new Pathfinder(field, robot, config.withMargin(PlannerConfig.WIDE_MARGIN_METERS)) : null);
   }
 
   /** The editor's named points ({@code namedPoints} in .pathproject.json), blue frame; none if absent. */
@@ -281,44 +290,37 @@ final class PathLibrary {
     namedPoints = Collections.unmodifiableMap(points);
   }
 
-  /** The pathfinder over field.json's obstacles, its graph built at load. */
-  public Pathfinder pathfinder() {
-    if (pathfinder == null) {
+  /** The planner over field.json's obstacles for the bumpers, built at load. */
+  public Planner planner() {
+    return outlines().values().iterator().next().planner;
+  }
+
+  /** The planner for {@code footprint}'s outline: a name from robot.json's footprints, or {@code "bumpers"}. */
+  public Planner planner(String footprint) {
+    return outline(footprint).planner;
+  }
+
+  /** The wider-margin one an on-the-fly path tries before a {@link Pathfinder}; null with a {@link PosePlanner}. */
+  public Pathfinder widePathfinder(String footprint) {
+    return outline(footprint).wide;
+  }
+
+  /** The footprints there are planners for, the bumpers first. */
+  public Set<String> footprintNames() {
+    return outlines().keySet();
+  }
+
+  private Map<String, Outline> outlines() {
+    if (planners.isEmpty()) {
       loadField(new File("-"), PlannerConfig.DEFAULT); // a library built from a robot alone: an empty field
     }
-    return pathfinder;
+    return planners;
   }
 
-  /** The same field with the wider margin on-the-fly paths try first (null if the main one is already as wide). */
-  public Pathfinder widePathfinder() {
-    pathfinder();
-    return widePathfinder;
-  }
-
-  /**
-   * The pathfinder that plans with {@code footprint}'s outline (a name from robot.json's footprints, or
-   * {@code "bumpers"}): obstacles grown by its reach, and its rectangle swept along the plan.
-   */
-  public Pathfinder pathfinder(String footprint) {
-    return footprintPathfinders(footprint)[0];
-  }
-
-  /** {@link #pathfinder(String)} with the wider margin on-the-fly paths try first (or null). */
-  public Pathfinder widePathfinder(String footprint) {
-    return footprintPathfinders(footprint)[1];
-  }
-
-  /** The footprints there are pathfinders for, the bumpers first. */
-  public Set<String> footprintNames() {
-    pathfinder();
-    return footprintPathfinders.keySet();
-  }
-
-  private Pathfinder[] footprintPathfinders(String footprint) {
-    pathfinder();
-    Pathfinder[] p = footprintPathfinders.get(footprint);
+  private Outline outline(String footprint) {
+    Outline p = outlines().get(footprint);
     if (p == null) {
-      throw new NoSuchElementException("no footprint named " + footprint + " (have " + footprintPathfinders.keySet()
+      throw new NoSuchElementException("no footprint named " + footprint + " (have " + planners.keySet()
           + "; robot.json's footprints)");
     }
     return p;
@@ -348,7 +350,7 @@ final class PathLibrary {
     return namedPoint(point.pointName());
   }
 
-  /** How long reading field.json and building the visibility graph took, milliseconds. */
+  /** How long reading field.json and building the planners took, milliseconds. */
   public double fieldMillis() {
     return fieldMillis;
   }

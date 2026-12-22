@@ -7,7 +7,7 @@ sidebar:
 
 `FieldMap` is the record that holds the fixed field for pathfinding: its length, its width and its obstacles. It is what `field.json` becomes once it is loaded.
 
-Robot code rarely touches it. `Myelin.load` reads `field.json` into a `FieldMap` and builds the pathfinders from it at boot. You meet it through `myelin.pathfinder().field()`, or when building a `Pathfinder` yourself in a test. See [Pathfinding](/guides/pathfinding/).
+Robot code rarely touches it. `Myelin.load` reads `field.json` into a `FieldMap` and builds the planners from it at boot. You meet it through `myelin.planner().field()`, or when building a planner yourself in a test. See [Pathfinding](/guides/pathfinding/).
 
 Package: `frc.team5712.path.plan`.
 
@@ -15,7 +15,7 @@ Package: `frc.team5712.path.plan`.
 
 ```java
 // What was loaded at boot
-FieldMap field = myelin.pathfinder().field();
+FieldMap field = myelin.planner().field();
 System.out.println(field.lengthMeters() + " m by " + field.widthMeters() + " m, "
     + field.obstacles().size() + " obstacles: " + field.names());
 

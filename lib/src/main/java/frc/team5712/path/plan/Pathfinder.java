@@ -113,10 +113,12 @@ public final class Pathfinder implements Planner {
     bootMicros = (System.nanoTime() - t0) / 1e3;
   }
 
+  @Override
   public FieldMap field() {
     return field;
   }
 
+  @Override
   public PlannerConfig config() {
     return config;
   }
@@ -133,28 +135,6 @@ public final class Pathfinder implements Planner {
   /** Time the constructor took (grow + graph), microseconds. */
   public double bootMicros() {
     return bootMicros;
-  }
-
-  /**
-   * Plans {@code queries} times between free points spread over the field and throws the results away, so
-   * the JIT has compiled the planner before the first real query (a cold first plan takes tens of
-   * milliseconds; a warm one a few). Call it once at boot, after the constructor. Returns the time it took,
-   * milliseconds.
-   */
-  public double warmUp(int queries) {
-    long t0 = System.nanoTime();
-    // field-sized plans whatever the floor's size (an open floor with no field file is far larger)
-    double hx = Math.min(xMax - 0.1, 8.0);
-    double hy = Math.min(yMax - 0.1, 4.0);
-    FieldSpeeds still = new FieldSpeeds(0, 0, 0);
-    for (int i = 0; i < queries; i++) {
-      // a fixed spread of points (no randomness at boot): across the field and back along the diagonals
-      double u = (i + 0.5) / queries;
-      Pose a = new Pose(-hx + 2 * hx * u, -hy + 2 * hy * ((i * 7 % queries) + 0.5) / queries, 0.0);
-      Pose b = new Pose(hx - 2 * hx * u, hy - 2 * hy * ((i * 3 % queries) + 0.5) / queries, Math.PI / 2);
-      plan(a, still, b);
-    }
-    return (System.nanoTime() - t0) / 1e6;
   }
 
   /** True when a robot centre at (x, y) is outside every grown obstacle and inside the moved-in walls. */
@@ -211,6 +191,7 @@ public final class Pathfinder implements Planner {
   }
 
   /** Plans from the robot's pose and field velocity to the goal pose (arriving at rest). */
+  @Override
   public PlanResult plan(Pose start, FieldSpeeds startVelocity, Pose goal) {
     return plan(start, startVelocity, goal, 0.0, Double.NaN);
   }
@@ -746,5 +727,10 @@ public final class Pathfinder implements Planner {
       best = Math.min(best, p.distanceToPolygon(qx, qy));
     }
     return best;
+  }
+
+  @Override
+  public double clearanceMeters(Pose pose) {
+    return clearance(pose.xMeters(), pose.yMeters(), pose.headingRadians());
   }
 }

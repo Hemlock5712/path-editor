@@ -7,15 +7,23 @@ and this file when it is empty.
 
 ## The library, no robot needed
 
-- [ ] **Planned paths that loop.** When `Pathfinder` runs out of refits it can return a path many times longer than
+- [ ] **Planned paths that loop, in the editor.** Robots plan with `PosePlanner` now, which doesn't (rust/README.md). The
+      editor's Route around still has this until it runs the Rust planner too. When `Pathfinder` runs out of refits it can return a path many times longer than
       its route, with `clear()` false, and `OnTheFly` drives it when the wide-margin plan isn't clear either. On the
       2026 field: from (-2.628883252101728, -1.0757545760176748, -2.574452337296137) moving at (-0.0067, 2.3567) m/s
       to (1.857181587894983, 2.98494998500765, -0.6558684005202368), the route is 6.1 m and the path 149.1 m. Of
       8,000 random plans (starts anywhere on the floor, half of them moving at up to 4.2 m/s) `OnTheFly` got an
       unclear path 10 times. Refuse or replace such a path, and add the case to the fixtures. It is also the
       slowest plan: 24 ms, where 99 % take under 4.5.
-- [ ] **Planner speed.** Three changes cut a plan to a third with the same paths (rust/README.md, "What made it
-      faster"). Put them in `lib/` and `editor/core/`, regenerate the fixtures, and time both on a Systemcore.
+- [ ] **The Rust planner on a Systemcore.** Not timed or run there yet: `tools/robot_bench.ps1 <address>`.
+- [ ] **The Rust planner in the editor.** Build it for the browser (`wasm32-unknown-unknown`) and use it for Route around.
+      Then `Pathfinder`, its TypeScript port and its fixtures can go.
+- [ ] **The Rust planner on Mac and Linux.** The vendordep has it for the Systemcore and Windows; simulations elsewhere,
+      GitHub's checks included, plan with the old `Pathfinder`. Build the others on GitHub's machines.
+- [ ] **A plan that isn't clear is still driven.** So was the old planner's. Decide what the robot does instead: most are a
+      long mechanism in a corner, or a fast start beside something.
+- [ ] **The bench still plans with `Pathfinder`** (`BenchServer`'s `pathfind` and `otf`), and the docs site's concept pages
+      still explain it.
 - [ ] **bench/RESULTS.md predates alpha-4.** It was last run on 2026-11-28 at 01:34, alpha-4 came out at 11:53.
       Its courses whose robot file gives no spin limits now plan their turns to 540°/s and 720°/s² (0.9 of it),
       so their times and heading numbers will have moved. Re-run it.
