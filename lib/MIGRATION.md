@@ -1,4 +1,4 @@
-# On-the-fly paths plan in Rust (2026-12-22, not published yet)
+# On-the-fly paths plan in Rust (2026-12-22, published as 2027.0.0-alpha-8)
 
 `Myelin.load` plans with `PosePlanner`, which ships as a second artifact, `myelin-core`, that GradleRIO puts on the
 robot and beside a Windows simulation. Replace the whole `Myelin.json`, not only its version. On a computer without the

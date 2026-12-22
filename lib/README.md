@@ -157,16 +157,20 @@ is wrong. A robot file is optional JSON with any of `RobotConfig`'s fields (see 
 
 ## The vendordep
 
-A robot project installs the library as a vendordep: one jar, `frc.team5712:myelin-java` (the library and its
-WPILib commands, without the bench's command-line tools), its sources jar so students can read the code, and
-`Myelin.json` for the robot project's `vendordeps` folder.
+A robot project installs the library as a vendordep: a jar, `frc.team5712:myelin-java` (the library and its
+WPILib commands, without the bench's command-line tools), its sources jar so students can read the code, the Rust
+planner, `frc.team5712:myelin-core`, and `Myelin.json` for the robot project's `vendordeps` folder.
 
 **To install it:** put this file in the robot project's `vendordeps` folder (it also needs the Commands v3
 vendordep, and WPILib 2027 alpha-7):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
-Version 2027.0.0-alpha-5 is there since 2026-11-28. It no longer has the tag filter, the game-piece filter, the
+Version 2027.0.0-alpha-8 is there since 2026-12-22. On-the-fly paths plan in Rust, and `myelin.pathfinder()` is now
+`myelin.planner()` (lib/MIGRATION.md, top). The 2027 template builds and passes its tests with it in simulation; it has not
+run on a Systemcore.
+
+alpha-5 (2026-11-28) no longer has the tag filter, the game-piece filter, the
 piece assist or the rail, which are robot code now, so code that calls them does not compile against it
 (lib/MIGRATION.md, top); it reads the follower's settings from `robot.json`'s `"follower"` section, and adds
 `Myelin.withStatusListener`. Precision-Drive's `library-drive` builds against it from the published address and
