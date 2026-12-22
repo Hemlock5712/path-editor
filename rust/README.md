@@ -46,7 +46,8 @@ and then checks the robot's outline; the new one knows at every point which head
 240 points round the obstacles' corners and through the gaps.
 
 One search finds the routes, which prefer 15 cm of room where that is at most 15 % longer. The first 8 shapes are tested for
-15 cm; if none has it, all are tested for 5 cm.
+15 cm; if none has it, up to 16 for 5 cm, then a few that turn where there is room or stop first. The counts are fixed, not a time
+limit, so a log replays the same. Only a start that is still not clear gets every shape.
 The grid stops 30 m across, so a robot with no `field.json` still plans.
 
 1,000 match-like drives on each of the 2023 to 2026 fields (`match_plans`, `../bench/fields/match_*.json`), 2026-12-21, on a
@@ -56,7 +57,7 @@ Windows PC, both planners in Rust. The 2023 to 2025 obstacles are read off field
 | --- | --- | --- |
 | Called clear but hits something | 565 | 0 |
 | Says it isn't clear | 9 | 0 |
-| Median, 99th percentile, worst, ms | 0.27, 1.9, 50 | 0.57, 4.1, 8.4 |
+| Median, 99th percentile, worst, ms | 0.27, 1.9, 50 | 0.55, 2.7, 7.4 |
 | Start-up, ms | 1 | 75 to 155 |
 
 The times are from `compare_planners` on a quiet PC (Ryzen 7 5800H, 2026-12-22), and repeat within a few percent; with other
@@ -70,21 +71,22 @@ The same 4,000 drives, followed by the real `OnTheFly` and `PathFollower` on the
 | --- | --- | --- |
 | Finished | 3,999 | 4,000 |
 | Hit something by over 5 mm | 576 | 0 |
-| Touched something, up to 5 mm | 64 | 19 |
+| Touched something, up to 5 mm | 64 | 20 |
 | Planned again on the way | 101 | 0 |
-| Total time, s | 13,141 | 11,690 |
-| Furthest off the path, 99th percentile, mm | 482 | 103 |
+| Total time, s | 13,141 | 11,695 |
+| Furthest off the path, 99th percentile, mm | 482 | 104 |
 
 A moving robot needs care at the start, so the planner:
 
 - goes straight on for 0.07 s before the path bends, about as long as the drive takes to respond;
-- brakes at up to 0.7 of the traction limit at the start, only if the usual 6 m/s² leaves no clear way to go;
+- brakes at up to 0.7 of the traction limit at the start, only if the usual 6 m/s² leaves no clear way to go or braking
+  straight ahead at it would come inside the margin;
 - stops at a corner that turns back with a radius under 8 cm, so the follower can't mistake one side for the other.
 
 A few plans still start slower than the robot is going: it is too close to something to slow down in time.
 
-With a mechanism 30 cm out the front, 1,514 drives: 52 hit something, against 243 for `Pathfinder`. Most of the 52 begin or
-end within about 2 cm of an obstacle. The rest are fast starts beside something and tight corners. 45 of them were called
+With a mechanism 30 cm out the front, 1,514 drives: 50 hit something, against 243 for `Pathfinder`. Most of the 50 begin or
+end within about 2 cm of an obstacle. The rest are fast starts beside something and tight corners. 41 of them were called
 clear: a path may come as close as its start or goal already is.
 
 ### From Java

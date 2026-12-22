@@ -124,8 +124,8 @@ or two. Their times are on their own maps and computers, so they don't compare d
 | VAMP (Thomason et al., ICRA 2024) | Checks many poses at once with SIMD | Microseconds for robot arms | No planar robots. The idea can be borrowed |
 | RoboCup small size (TIGERs, ER-Force 2020) | Try timed trajectories through a few points, 100 times a second | under 10 ms for all robots (ER-Force's older planner) | Round robots; heading ignored |
 
-Worth borrowing: testing poses spread along a path together (VAMP), and costs to a known goal worked out beforehand (Smac:
-as low as 1 to 3 ms with them cached).
+Worth borrowing: costs to a known goal worked out beforehand (Smac: as low as 1 to 3 ms with them cached). Testing poses
+spread along a path first (VAMP) would not help: half of our failing shapes fail in their first metre, most by under 2 cm.
 
 ## Not worth it for a three-second, traction-limited move
 

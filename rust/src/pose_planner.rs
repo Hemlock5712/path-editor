@@ -9,7 +9,7 @@ use crate::heading::HeadingProfile;
 use crate::maths::{cos, hypot, sin, sin_cos, wrap};
 use crate::path::{ConstraintZone, HeadingMode, Path, PathSpec, Place, RotationTarget, Waypoint};
 use crate::pathfinder::{distance, FieldMap, Outline, Pathfinder, PlannerConfig, Point, Pose};
-use crate::pose_map::{heading_index, heading_of, Place as MapPlace, PoseMap, ALL, HEADINGS, LIKED_ROOM};
+use crate::pose_map::{heading_index, heading_of, Place as MapPlace, PoseMap, ALL, CELL, HEADINGS, LIKED_ROOM};
 use crate::profile::DEFAULT_GRID_METERS;
 use crate::robot::RobotConfig;
 use crate::spline::QuinticSpline;
@@ -20,16 +20,23 @@ use std::f64::consts::PI;
 /// Where a corner's control points sit along its edges (0 = the curve's end, 1 = the corner): the gentlest of a scan.
 const NEAR: f64 = 0.24;
 const FAR: f64 = 0.64;
-/// How long a moving robot keeps its direction before the corner, in times the seconds it needs to stop.
-const LEADS: [f64; 6] = [0.15, 0.3, 0.5, 0.75, 1.0, 1.5];
+/// How long a moving robot keeps its direction before the corner, in times the seconds it needs to stop. The ones that
+/// most often win come first: a good path early rules out most of the rest.
+const LEADS: [f64; 6] = [0.5, 0.75, 0.3, 1.0, 1.5, 0.15];
 const MAX_TIGHTENINGS: usize = 14;
 const TIGHTEN: f64 = 0.65;
 /// The same while choosing where to turn: each try costs more.
 const CHOOSING_TIGHTENINGS: usize = 5;
 /// How many of the leads get that.
 const CHOOSING_LEADS: usize = 3;
-/// How many shapes the quick tries may test: past this it hardly ever finds one, and takes as long as the rest.
-const QUICK_FITS: usize = 8;
+/// How many shapes may be tested. A count, not a time limit, so that the same inputs always give the same path.
+/// For the wide margin; then for the usual one; then turning where there is room; then stopping first.
+const WIDE_FITS: usize = 8;
+const FITS: usize = 16;
+const CHOOSING_FITS: usize = 5;
+const STOPPING_FITS: usize = 4;
+/// And after one that is clear at the robot's speed, looking for a faster one.
+const MORE_FITS: usize = 4;
 const CHOOSING_TIGHTEN: f64 = 0.4;
 /// Merging two corners may add this much to the route, metres.
 const MERGE_METERS: f64 = 0.5;
@@ -235,16 +242,21 @@ impl PosePlanner {
             start_accel: config.max_accel,
             reaction: REACTION,
             need: config.margin,
-            fits_left: Cell::new(usize::MAX),
+            fits_left: Cell::new(0),
             start,
             goal,
             room: (self.f.clearance_at(start).min(config.margin), self.f.clearance_at(goal).min(config.margin)),
             speed: if moving { v.min(config.max_speed) } else { 0.0 },
             arrive: end_speed.max(0.0).min(config.max_speed),
         };
-        let mut best = self.plan_with(&q, velocity, end_tangent);
         // with no way to go at the usual acceleration: brake harder at the start, then also count on no delay
-        for (accel, reaction) in [(HARD_START * self.f.robot.traction(), REACTION), (HARD_START * self.f.robot.traction(), 0.0)] {
+        let hard = HARD_START * self.f.robot.traction();
+        let known = moving && hard > config.max_accel && self.brakes_too_close(&q, velocity);
+        if known {
+            q.start_accel = hard;
+        }
+        let mut best = self.plan_with(&q, velocity, end_tangent);
+        for (accel, reaction) in [(hard, REACTION), (hard, 0.0)].into_iter().skip(usize::from(known)) {
             if !moving || accel <= config.max_accel || best.as_ref().is_ok_and(|p| p.clear && p.start_speed_ok) {
                 break;
             }
@@ -256,6 +268,18 @@ impl PosePlanner {
             }
         }
         best
+    }
+
+    /// Braking straight ahead at the usual rate comes closer than the margin, or than the start if that is closer: the
+    /// usual rate then rarely leaves a way to go.
+    fn brakes_too_close(&self, q: &Query, velocity: Point) -> bool {
+        let far = q.speed * q.speed / (2.0 * q.start_accel) + q.reaction();
+        let n = (far / CELL).ceil().max(1.0);
+        let along = unit([0.0, 0.0], velocity);
+        (1..=n as usize).any(|k| {
+            let d = far * k as f64 / n;
+            self.f.clearance_at(Pose { x: q.start.x + d * along[0], y: q.start.y + d * along[1], ..q.start }) < q.room.0 - 2e-3
+        })
     }
 
     fn plan_with(&self, q: &Query, velocity: Point, end_tangent: f64) -> Result<PosePlan, PathError> {
@@ -307,6 +331,9 @@ impl PosePlanner {
         let tries = if moving { LEADS.len() } else { 1 };
         // one turn over the whole path where that works; only then turning where there is room
         let settled = |best: &[Draft]| best.first().is_some_and(|b| b.rank == 0);
+        // the last resort tries everything
+        let allow = |fits: usize| q.fits_left.set(if q.reaction > 0.0 { fits } else { usize::MAX });
+        allow(FITS);
         let mut tried: Vec<Vec<Vec<Point>>> = Vec::new();
         for q in self.wide_first(q).iter().chain([q]) {
             best.clear();
@@ -325,6 +352,7 @@ impl PosePlanner {
                 break;
             }
         }
+        allow(CHOOSING_FITS);
         if moving && !settled(&best) {
             // turning can ask for more than the robot's speed allows: put it off
             if let Some(p) = best.first().filter(|b| b.rank == 1).map(|b| b.polygon.clone()) {
@@ -350,10 +378,12 @@ impl PosePlanner {
         }
         // or stop first, straight ahead with the heading held, then go
         if moving && !settled(&best) {
-            let all = polygons(tries, &best);
-            for choose in [false, true] {
-                if !settled(&best) {
-                    all.iter().any(|p| self.fit(p, q, stop, STOP_CORNER, choose, &mut best));
+            allow(STOPPING_FITS);
+            for p in polygons(tries, &best) {
+                for choose in [false, true] {
+                    if !settled(&best) {
+                        self.fit(&p, q, stop, STOP_CORNER, choose, &mut best);
+                    }
                 }
             }
         }
@@ -599,6 +629,9 @@ impl PosePlanner {
             return false;
         }
         q.fits_left.set(q.fits_left.get() - 1);
+        if best.first().is_some_and(|b| b.rank == 0) {
+            q.fits_left.set(q.fits_left.get().min(MORE_FITS));
+        }
         let mut size = vec![1.0; p.len() - 2];
         if let Some(s) = size.first_mut() {
             *s = first;
@@ -660,7 +693,7 @@ impl PosePlanner {
     fn wide_first(&self, q: &Query) -> Option<Query> {
         let room = |p: Pose| self.f.clearance_at(p).min(WIDE_MARGIN);
         (q.need < WIDE_MARGIN && q.start_accel <= self.f.config.max_accel)
-            .then(|| Query { need: WIDE_MARGIN, room: (room(q.start), room(q.goal)), fits_left: Cell::new(QUICK_FITS), ..q.clone() })
+            .then(|| Query { need: WIDE_MARGIN, room: (room(q.start), room(q.goal)), fits_left: Cell::new(WIDE_FITS), ..q.clone() })
     }
 
     /// The curves the start may brake hard on, when it does: those that begin within the usual stopping distance.
