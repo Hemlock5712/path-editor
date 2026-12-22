@@ -621,8 +621,11 @@ impl Pathfinder {
         let mut best = q.iter().fold(f64::INFINITY, |m, c| m.min(half_l - c[0].abs()).min(half_w - c[1].abs()));
         for o in &self.field.obstacles {
             let matters = best.min(enough);
-            if hypot(p[0] - o.cx, p[1] - o.cy) - o.radius - reach < matters && o.separation(q) < matters + 1e-9 {
-                best = best.min(o.distance_to_quad(q));
+            if hypot(p[0] - o.cx, p[1] - o.cy) - o.radius - reach < matters {
+                let gap = o.separation(q);
+                if gap < matters + 1e-9 {
+                    best = best.min(if gap > 1e-6 { o.distance_apart(q) } else { o.distance_to_quad(q) });
+                }
             }
         }
         best

@@ -24,6 +24,18 @@ pub fn sin(x: f64) -> f64 {
     }
 }
 
+/// Both at once, the same bits as each alone.
+pub(crate) fn sin_cos(x: f64) -> (f64, f64) {
+    let Some((n, y0, y1)) = reduce(x) else { return (libm::sin(x), libm::cos(x)) };
+    let (s, c) = (kernel_sin(y0, y1), kernel_cos(y0, y1));
+    match n & 3 {
+        0 => (s, c),
+        1 => (c, -s),
+        2 => (-s, -c),
+        _ => (-c, s),
+    }
+}
+
 pub fn cos(x: f64) -> f64 {
     let Some((n, y0, y1)) = reduce(x) else { return libm::cos(x) };
     match n & 3 {

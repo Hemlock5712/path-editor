@@ -45,7 +45,8 @@ The worst plans are slow because their paths are wrong: see "Planned paths that 
 and then checks the robot's outline; the new one knows at every point which headings fit. Its routes go between 100 to
 240 points round the obstacles' corners and through the gaps.
 
-It tries for 15 cm of room first, and settles for 5 cm where that isn't found in 8 tries or is over 1.15 times as long.
+One search finds the routes, which prefer 15 cm of room where that is at most 15 % longer. The first 8 shapes are tested for
+15 cm; if none has it, all are tested for 5 cm.
 The grid stops 30 m across, so a robot with no `field.json` still plans.
 
 1,000 match-like drives on each of the 2023 to 2026 fields (`match_plans`, `../bench/fields/match_*.json`), 2026-12-21, on a
@@ -55,11 +56,12 @@ Windows PC, both planners in Rust. The 2023 to 2025 obstacles are read off field
 | --- | --- | --- |
 | Called clear but hits something | 565 | 0 |
 | Says it isn't clear | 9 | 0 |
-| Median, 99th percentile, worst, ms | 0.27, 1.9, 50 | 0.82, 6.8, 12 |
-| Start-up, ms | 1 | 180 to 390 |
+| Median, 99th percentile, worst, ms | 0.27, 1.9, 50 | 0.57, 4.1, 8.4 |
+| Start-up, ms | 1 | 75 to 155 |
 
-The times are four runs of `compare_planners` on a quiet PC (2026-12-22), which agree within a few percent; with other
-programs busy they double or triple. Without the try for 15 cm the new planner takes 0.57, 4.4 and 10 ms. Not timed on a Systemcore.
+The times are from `compare_planners` on a quiet PC (Ryzen 7 5800H, 2026-12-22), and repeat within a few percent; with other
+programs busy they double or triple. Not timed on a Systemcore. Its Cortex-A76 ran another planner 4.5 to 7 times slower than
+a desktop Ryzen 9 7950X (VAMP, `../RESEARCH.md`).
 
 The same 4,000 drives, followed by the real `OnTheFly` and `PathFollower` on the simulated drivetrain (`DriveSurvey` in
 `lib/`, 2026-12-22). Not driven on a robot yet.
@@ -68,9 +70,9 @@ The same 4,000 drives, followed by the real `OnTheFly` and `PathFollower` on the
 | --- | --- | --- |
 | Finished | 3,999 | 4,000 |
 | Hit something by over 5 mm | 576 | 0 |
-| Touched something, up to 5 mm | 64 | 36 |
+| Touched something, up to 5 mm | 64 | 19 |
 | Planned again on the way | 101 | 0 |
-| Total time, s | 13,141 | 11,745 |
+| Total time, s | 13,141 | 11,690 |
 | Furthest off the path, 99th percentile, mm | 482 | 103 |
 
 A moving robot needs care at the start, so the planner:

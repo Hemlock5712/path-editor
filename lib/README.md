@@ -102,8 +102,8 @@ is not for tuning (search windows, deadbands of a few millimetres).
 3. **Round it into a normal path.** Each corner becomes a curve inside its own triangle, so a path is never longer
    than its route, and the turn goes where there is room. The bumpers are swept along it and a corner that
    comes too close is tightened. Then the usual speed plan, at 4 m/s and 6 m/s².
-4. **Two margins.** It plans with a 0.15 m berth first and keeps that route if it is at most 1.15 times as long
-   as the 0.05 m one; through a narrow gap the 0.05 m route drives.
+4. **Two margins.** The route prefers 0.15 m of room where that is at most 15 % longer, and the path is tested
+   for that first; through a narrow gap it keeps 0.05 m.
 5. **Re-plan, don't patch.** Knocked more than 0.2 m off the path, or with a moving goal more than 10 cm from
    where it planned to, it plans again from where the robot is, at the speed it is going.
 
@@ -723,7 +723,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   `PlanResult.clear()` is true only when the footprint itself keeps the margin.
 
 - **Planning.** Each command plans when it starts, from the measured pose and velocity, with `OnTheFly` (in `plan`,
-  no WPILib). This is the one place path work happens at go: about 1 ms median and 7 ms at the 99th
+  no WPILib). This is the one place path work happens at go: about 0.6 ms median and 4 ms at the 99th
   percentile on the desktop.
   - A start or goal inside a grown obstacle is snapped out.
   - If the robot ends up more than 20 cm off the plan (`FollowerConfig.replanMeters`, e.g. after a hard shove),

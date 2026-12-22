@@ -7,18 +7,20 @@
 
 use crate::maths::{cos, hypot, sin, wrap};
 use crate::pathfinder::{Pathfinder, Point, Pose};
+use crate::polygon::ConvexPolygon;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::f64::consts::PI;
 
 pub(crate) const CELL: f64 = 0.05;
+const PER_METER: f64 = 1.0 / CELL;
 /// The grid is at most this far across, metres. Off it (an open floor with no field file) the nearest cell answers, and the
 /// finished path is still checked against the real walls.
 const LARGEST: f64 = 30.0;
 pub(crate) const HEADINGS: usize = 72;
 pub(crate) const ALL: u128 = (1 << HEADINGS) - 1;
 /// Room the search likes to keep, metres, and what a metre with less costs extra.
-const LIKED_ROOM: f64 = 0.15;
+pub(crate) const LIKED_ROOM: f64 = 0.15;
 const SNUG_COST: f64 = 0.15;
 const TIGHT_COST: f64 = 0.3;
 /// What a metre costs extra where headings are ruled out, times the share that is: turning there is slow.
@@ -56,6 +58,8 @@ pub(crate) struct PoseMap {
     first: Vec<u32>,
     nodes: Vec<Node>,
     margin: f64,
+    /// Where the robot's middle hits something at any heading: a line through one is never tested further.
+    cores: Vec<ConvexPolygon>,
     points: Vec<Place>,
     /// Point i's links (the other point and the cost) run from link_start[i] to link_start[i + 1].
     link_start: Vec<u32>,
@@ -112,8 +116,13 @@ impl PoseMap {
         // a square turned by 90° is itself
         let square = fp.front == fp.back && fp.left == fp.right && fp.front == fp.left;
         let tested = if square { HEADINGS / 4 } else { HEADINGS };
-        let mut map = Self { nx, ny, origin, circle: Vec::new(), first: Vec::new(), nodes: Vec::new(), margin,
+        let mut map = Self { nx, ny, origin, circle: Vec::new(), first: Vec::new(), nodes: Vec::new(), margin, cores: Vec::new(),
             points: Vec::new(), link_start: Vec::new(), links: Vec::new() };
+        // less what falls between a line's steps and its cells' centres, and the corners' rounding
+        let core = fp.front.min(fp.back).min(fp.left).min(fp.right) - TOUCH - 1.25 * CELL - 0.005;
+        if core > 0.0 {
+            map.cores = f.field.obstacles.iter().filter_map(|o| o.grow(core, PI / 12.0)).collect();
+        }
         for c in 0..(nx * ny) as usize {
             map.first.push(map.nodes.len() as u32);
             let p = map.center(c);
@@ -216,13 +225,20 @@ impl PoseMap {
     }
 
     fn cell(&self, p: Point) -> usize {
-        let i = (((p[0] - self.origin[0]) / CELL).round() as i32).clamp(0, self.nx - 1);
-        let j = (((p[1] - self.origin[1]) / CELL).round() as i32).clamp(0, self.ny - 1);
-        (i * self.ny + j) as usize
+        // `as u32` stops at 0 and drops the fraction, so adding a half rounds; `round` is a function call on a PC
+        let i = (((p[0] - self.origin[0]) * PER_METER + 0.5) as u32).min(self.nx as u32 - 1);
+        let j = (((p[1] - self.origin[1]) * PER_METER + 0.5) as u32).min(self.ny as u32 - 1);
+        (i * self.ny as u32 + j) as usize
     }
 
     fn nodes_of(&self, c: usize) -> std::ops::Range<usize> {
         self.first[c] as usize..self.first[c + 1] as usize
+    }
+
+    /// Never more than the room a circle round the robot has at a place, and cheap.
+    pub(crate) fn least_room(&self, p: Point) -> f64 {
+        let c = self.cell(p);
+        self.circle[c] as f64 - near(self.center(c), p)
     }
 
     /// The headings that keep the margin at a place, else those that fit, else all of them.
@@ -384,6 +400,9 @@ impl PoseMap {
     /// The cost of driving straight from a to b, turning on the way from one of the headings `from` to one of `to`;
     /// None when it doesn't fit.
     pub(crate) fn straight(&self, f: &Pathfinder, a: Point, from: u128, b: Point, to: u128) -> Option<f64> {
+        if self.cores.iter().any(|o| o.blocks_segment(a, b)) {
+            return None;
+        }
         let d = hypot(b[0] - a[0], b[1] - a[1]);
         let n = (d / CELL).ceil().max(1.0);
         let mut can = from;

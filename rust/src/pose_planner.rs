@@ -6,10 +6,10 @@
 
 use crate::geometry::PathGeometry;
 use crate::heading::HeadingProfile;
-use crate::maths::{cos, hypot, sin, wrap};
+use crate::maths::{cos, hypot, sin, sin_cos, wrap};
 use crate::path::{ConstraintZone, HeadingMode, Path, PathSpec, Place, RotationTarget, Waypoint};
 use crate::pathfinder::{distance, FieldMap, Outline, Pathfinder, PlannerConfig, Point, Pose};
-use crate::pose_map::{heading_index, heading_of, Place as MapPlace, PoseMap, ALL, HEADINGS};
+use crate::pose_map::{heading_index, heading_of, Place as MapPlace, PoseMap, ALL, HEADINGS, LIKED_ROOM};
 use crate::profile::DEFAULT_GRID_METERS;
 use crate::robot::RobotConfig;
 use crate::spline::QuinticSpline;
@@ -49,6 +49,10 @@ const HARD_START: f64 = 0.7;
 /// The planned start may be this much slower than the robot, m/s.
 const START_SPEED_SLACK: f64 = 0.05;
 const MOVING: f64 = 0.1;
+/// With this much more than the margin on the map, the outline itself isn't checked, metres.
+const PLENTY: f64 = 0.1;
+/// With less than this much more than the margin, the quick distance looks along the robot's sides too, metres.
+const FINE: f64 = 0.1;
 const TURN_ON_SPOT: f64 = 1e-3;
 /// The step of the quick speed estimate that ranks the shapes; the chosen one gets the full speed plan.
 const ESTIMATE_STEP: f64 = 0.1;
@@ -161,6 +165,7 @@ fn curvature(b: &[Point; 6], u: f64) -> f64 {
     (x * dd(1) - y * dd(0)).abs() / hypot(x, y).powi(3).max(1e-12)
 }
 
+#[derive(Clone)]
 struct Query {
     start: Pose,
     goal: Pose,
@@ -172,7 +177,8 @@ struct Query {
     start_accel: f64,
     /// The straight run before the path may bend, s.
     reaction: f64,
-    thorough: bool,
+    /// The clearance the path has to keep, metres.
+    need: f64,
     /// How many more shapes may be tried.
     fits_left: Cell<usize>,
 }
@@ -184,28 +190,20 @@ impl Query {
     }
 }
 
-/// The room it keeps where the field has it, metres: the odometry can drift further than the 5 cm margin. A path that keeps
-/// this is used unless its route is over DETOUR times as long as the one with only the margin.
-const WIDE_MARGIN: f64 = 0.15;
-const DETOUR: f64 = 1.15;
+/// The room it keeps where the route has it, metres: the odometry can drift further than the 5 cm margin. The map's costs
+/// already lead routes round where that is at most 15 % longer.
+const WIDE_MARGIN: f64 = LIKED_ROOM;
 
 /// The planner for one field. Building it takes a while; planning only reads it.
 pub struct PosePlanner {
     f: Pathfinder,
     map: PoseMap,
-    /// The same with [`WIDE_MARGIN`].
-    wide: Option<Box<PosePlanner>>,
 }
 
 impl PosePlanner {
     pub fn new(field: FieldMap, robot: RobotConfig, config: PlannerConfig) -> Result<Self, PathError> {
-        let wide = if config.margin < WIDE_MARGIN {
-            Some(Box::new(Self::new(field.clone(), robot.clone(), PlannerConfig { margin: WIDE_MARGIN, ..config.clone() })?))
-        } else {
-            None
-        };
         let f = Pathfinder::new(field, robot, config)?;
-        Ok(Self { map: PoseMap::new(&f), f, wide })
+        Ok(Self { map: PoseMap::new(&f), f })
     }
 
     /// How many points routes can go through, and how many pairs of them join.
@@ -224,22 +222,6 @@ impl PosePlanner {
         if numbers.iter().any(|v| !v.is_finite()) {
             return Err(PathError("the start, goal, velocity and end speed must be finite".into()));
         }
-        let wide = self.wide.as_ref().and_then(|w| w.plan_one(start, velocity, goal, end_speed, end_tangent, false).ok());
-        let wide = wide.filter(|p| p.clear && p.start_speed_ok);
-        if let Some(p) = wide.as_ref().filter(|p| p.route_length <= DETOUR * distance([start.x, start.y], [goal.x, goal.y])) {
-            return Ok(p.clone());
-        }
-        let near = self.plan_one(start, velocity, goal, end_speed, end_tangent, true);
-        match (wide, near) {
-            (Some(w), Ok(n)) if n.clear && n.start_speed_ok && w.route_length > DETOUR * n.route_length => Ok(n),
-            (Some(w), _) => Ok(w),
-            (None, near) => near,
-        }
-    }
-
-    /// Tries a few control polygons and returns the best curve, clear or not. Not `thorough`: only the quick tries, and an
-    /// error when none is clear at the robot's speed.
-    fn plan_one(&self, start: Pose, velocity: Point, goal: Pose, end_speed: f64, end_tangent: f64, thorough: bool) -> Result<PosePlan, PathError> {
         let config = &self.f.config;
         let v = hypot(velocity[0], velocity[1]);
         let moving = v > MOVING;
@@ -252,8 +234,8 @@ impl PosePlanner {
         let mut q = Query {
             start_accel: config.max_accel,
             reaction: REACTION,
-            thorough,
-            fits_left: Cell::new(if thorough { usize::MAX } else { QUICK_FITS }),
+            need: config.margin,
+            fits_left: Cell::new(usize::MAX),
             start,
             goal,
             room: (self.f.clearance_at(start).min(config.margin), self.f.clearance_at(goal).min(config.margin)),
@@ -263,7 +245,7 @@ impl PosePlanner {
         let mut best = self.plan_with(&q, velocity, end_tangent);
         // with no way to go at the usual acceleration: brake harder at the start, then also count on no delay
         for (accel, reaction) in [(HARD_START * self.f.robot.traction(), REACTION), (HARD_START * self.f.robot.traction(), 0.0)] {
-            if !thorough || !moving || accel <= config.max_accel || best.as_ref().is_ok_and(|p| p.clear && p.start_speed_ok) {
+            if !moving || accel <= config.max_accel || best.as_ref().is_ok_and(|p| p.clear && p.start_speed_ok) {
                 break;
             }
             (q.start_accel, q.reaction) = (accel, reaction);
@@ -324,15 +306,25 @@ impl PosePlanner {
         let mut best: Vec<Draft> = Vec::new();
         let tries = if moving { LEADS.len() } else { 1 };
         // one turn over the whole path where that works; only then turning where there is room
-        let mut tried: Vec<Vec<Vec<Point>>> = Vec::new();
-        for k in 0..tries {
-            let all = polygons(k, &best);
-            for p in &all {
-                self.fit(p, q, 0.0, 1.0, false, &mut best);
-            }
-            tried.push(all);
-        }
         let settled = |best: &[Draft]| best.first().is_some_and(|b| b.rank == 0);
+        let mut tried: Vec<Vec<Vec<Point>>> = Vec::new();
+        for q in self.wide_first(q).iter().chain([q]) {
+            best.clear();
+            for k in 0..tries {
+                if q.fits_left.get() == 0 {
+                    break;
+                }
+                if k == tried.len() {
+                    tried.push(polygons(k, &best));
+                }
+                for p in &tried[k] {
+                    self.fit(p, q, 0.0, 1.0, false, &mut best);
+                }
+            }
+            if settled(&best) {
+                break;
+            }
+        }
         if moving && !settled(&best) {
             // turning can ask for more than the robot's speed allows: put it off
             if let Some(p) = best.first().filter(|b| b.rank == 1).map(|b| b.polygon.clone()) {
@@ -341,13 +333,10 @@ impl PosePlanner {
                 }
             }
         }
-        for (k, all) in tried.iter().enumerate().take_while(|t| q.thorough && t.0 < CHOOSING_LEADS) {
+        for (k, all) in tried.iter().enumerate().take_while(|t| t.0 < CHOOSING_LEADS) {
             if !settled(&best) {
                 all.iter().any(|p| self.fit(p, q, if k == 0 { 0.0 } else { 0.5 * stop }, 1.0, true, &mut best));
             }
-        }
-        if !q.thorough && !settled(&best) {
-            return Err(none());
         }
         // backing off to turn needs length to turn in: back off further
         if best.first().is_none_or(|b| b.rank > 1) {
@@ -667,6 +656,13 @@ impl PosePlanner {
         }
     }
 
+    /// The same with [`WIDE_MARGIN`], for a few tries.
+    fn wide_first(&self, q: &Query) -> Option<Query> {
+        let room = |p: Pose| self.f.clearance_at(p).min(WIDE_MARGIN);
+        (q.need < WIDE_MARGIN && q.start_accel <= self.f.config.max_accel)
+            .then(|| Query { need: WIDE_MARGIN, room: (room(q.start), room(q.goal)), fits_left: Cell::new(QUICK_FITS), ..q.clone() })
+    }
+
     /// The curves the start may brake hard on, when it does: those that begin within the usual stopping distance.
     fn hard_curves(&self, shape: &Shape, q: &Query) -> Option<usize> {
         let usual = self.f.config.max_accel;
@@ -785,7 +781,7 @@ impl PosePlanner {
     /// room it steps as far as the outline can move without using it up. Unless `full` it stops at a straight that is
     /// too close, which no tightening helps, and leaves a corner at its first bad point.
     fn too_close(&self, shape: &Shape, turns: &Turns, q: &Query, full: bool) -> (f64, Vec<Option<usize>>) {
-        let need = self.f.config.margin;
+        let need = q.need;
         let outline = Outline::new(&self.f.config.footprint);
         let heading = HeadingProfile::along(turns);
         // the most the outline moves per metre, along and round, and how far on that holds
@@ -799,8 +795,9 @@ impl PosePlanner {
             (1.0 + outline.reach * (b.1 - a.1).abs() * 2.2 / (b.0 - a.0), b.0 - s)
         };
         let clearance = |p: Point, th: f64| {
-            let o = outline.at(p[0], p[1], sin(th), cos(th));
-            let room = self.f.room(p, &o, outline.reach);
+            let (sn, c) = sin_cos(th);
+            let o = outline.at(p[0], p[1], sn, c);
+            let room = self.f.room(p, &o, outline.reach, need + FINE);
             if room >= need { room } else { self.f.signed_clearance(p, &o, need) }
         };
         let (at_start, at_goal) = (q.room.0 - 2e-3, q.room.1 - 2e-3);
@@ -814,7 +811,9 @@ impl PosePlanner {
             let fastest = 5.0 * b.windows(2).map(|w| distance(w[0], w[1])).fold(0.0, f64::max);
             let (mut u, mut s) = (0.0, shape.starts[k]);
             loop {
-                let c = clearance(bezier(b, u), heading.at(s).radians);
+                let p = bezier(b, u);
+                let least = self.map.least_room(p);
+                let c = if least >= need + PLENTY { least } else { clearance(p, heading.at(s).radians) };
                 min = min.min(c);
                 if c >= need {
                     left_start = true;
@@ -859,12 +858,16 @@ impl Pathfinder {
         near - self.config.footprint.reach()
     }
 
-    /// Never more than the outline's clearance, and cheap.
-    fn room(&self, p: Point, q: &[Point; 4], reach: f64) -> f64 {
+    /// Never more than the outline's clearance, and cheap. Under `fine` it looks closer, for a better bound.
+    fn room(&self, p: Point, q: &[Point; 4], reach: f64, fine: f64) -> f64 {
         let walls = q.iter().fold(f64::INFINITY, |m, c| m.min(self.field.length / 2.0 - c[0].abs()).min(self.field.width / 2.0 - c[1].abs()));
         self.field.obstacles.iter().fold(walls, |best, o| {
             let near = distance(p, [o.cx, o.cy]) - o.radius - reach;
-            if near >= best { best } else { best.min(near.max(o.separation(q))) }
+            if near >= best {
+                return best;
+            }
+            let room = near.max(o.separation(q));
+            best.min(if room < fine.min(best) { o.gap_from(q, room) } else { room })
         })
     }
 

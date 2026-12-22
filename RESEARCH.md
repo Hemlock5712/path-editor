@@ -111,6 +111,22 @@ problem non-convex; the usual answer is to handle jerk in the online layer (item
 - **Iterative learning** for the paths an auto repeats (Kapania & Gerdes 2019). Cheap, but it cannot help once the
   tyres are at their limit.
 
+## On-the-fly planners: what is published (2026-12-22)
+
+No library found does the whole job: a rectangle that turns freely, a start at speed, a path with speeds, in a millisecond
+or two. Their times are on their own maps and computers, so they don't compare directly with ours.
+
+| | What it is | Reported time | Missing for us |
+| --- | --- | --- | --- |
+| RVG (Zhang, Ye & Yu, ICRA 2025) | Shortest paths for a polygon that moves and turns freely, on a graph built once: our planner's design | 6 ms search at 36 headings, i9-14900K | Straight lines that may touch obstacles; no speeds. C++ |
+| Nav2 Smac state lattice (Macenski et al. 2024) | Grid search over position and heading | 39 to 43 ms, Ryzen 5 5600X, far larger maps | No speeds or start velocity |
+| Fast path planning through safe boxes (Marcucci et al. 2024) | Graph search, then convex optimisation of a smooth curve | 17 ms on a small problem, i9 laptop | No heading |
+| VAMP (Thomason et al., ICRA 2024) | Checks many poses at once with SIMD | Microseconds for robot arms | No planar robots. The idea can be borrowed |
+| RoboCup small size (TIGERs, ER-Force 2020) | Try timed trajectories through a few points, 100 times a second | under 10 ms for all robots (ER-Force's older planner) | Round robots; heading ignored |
+
+Worth borrowing: testing poses spread along a path together (VAMP), and costs to a known goal worked out beforehand (Smac:
+as low as 1 to 3 ms with them cached).
+
 ## Not worth it for a three-second, traction-limited move
 
 Full minimum-time optimal control in place of the two passes; TOPP-RA for its own sake; tube MPC; factor-graph
@@ -153,3 +169,6 @@ Verschueren et al., acados (arXiv 1910.13753) · Frison & Diehl, HPIPM (arXiv 20
 acados MPCC on a Jetson TX2 (arXiv 1908.10609) ·
 Kabzan et al., AMZ Driverless, JFR 2020 (arXiv 1905.05150) · KIT19d (arXiv 2010.02828) ·
 PREEMPT_RT on a Raspberry Pi 5 (arXiv 2604.19275).
+
+On planners, read directly unless noted: RVG (arXiv 2409.03920, in part) · Smac (arXiv 2401.13078) · safe boxes (IEEE T-RO 2024,
+in part) · VAMP (arXiv 2309.14545, in part) · ER-Force extended team description 2020.
