@@ -723,7 +723,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   `PlanResult.clear()` is true only when the footprint itself keeps the margin.
 
 - **Planning.** Each command plans when it starts, from the measured pose and velocity, with `OnTheFly` (in `plan`,
-  no WPILib). This is the one place path work happens at go: about 1 ms median and 8 ms at the 99th
+  no WPILib). This is the one place path work happens at go: about 1 ms median and 7 ms at the 99th
   percentile on the desktop.
   - A start or goal inside a grown obstacle is snapped out.
   - If the robot ends up more than 20 cm off the plan (`FollowerConfig.replanMeters`, e.g. after a hard shove),

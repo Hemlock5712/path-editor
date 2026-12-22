@@ -55,11 +55,11 @@ Windows PC, both planners in Rust. The 2023 to 2025 obstacles are read off field
 | --- | --- | --- |
 | Called clear but hits something | 565 | 0 |
 | Says it isn't clear | 9 | 0 |
-| Median, 99th percentile, worst, ms | 0.31, 2.2, 55 | 0.97, 8.0, 14 to 18 |
+| Median, 99th percentile, worst, ms | 0.27, 1.9, 50 | 0.82, 6.8, 12 |
 | Start-up, ms | 1 | 180 to 390 |
 
-The times are two runs of `compare_planners` on a quiet PC (2026-12-22). About half of the new planner's time is the try for
-15 cm. Not timed on a Systemcore.
+The times are four runs of `compare_planners` on a quiet PC (2026-12-22), which agree within a few percent; with other
+programs busy they double or triple. Without the try for 15 cm the new planner takes 0.57, 4.4 and 10 ms. Not timed on a Systemcore.
 
 The same 4,000 drives, followed by the real `OnTheFly` and `PathFollower` on the simulated drivetrain (`DriveSurvey` in
 `lib/`, 2026-12-22). Not driven on a robot yet.
