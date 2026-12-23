@@ -53,6 +53,33 @@ function pressable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === "BUTTON" || target.getAttribute("role") === "slider" || target.getAttribute("role") === "option");
 }
 
+/** The keys the editor and the Run page share: play, step, and the next or previous path. */
+function playbackKey(e: KeyboardEvent): boolean {
+  switch (e.key) {
+    case " ":
+      e.preventDefault();
+      togglePlay();
+      return true;
+    case ",":
+      stepPlayback(-0.1);
+      return true;
+    case ".":
+      stepPlayback(0.1);
+      return true;
+    case "Home":
+      playback.set({ t: 0, playing: false });
+      return true;
+    case "[":
+      cyclePath(-1);
+      return true;
+    case "]":
+      cyclePath(1);
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function onKeyDown(e: KeyboardEvent): void {
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
@@ -100,8 +127,10 @@ export function onKeyDown(e: KeyboardEvent): void {
   }
   if (ctrl || e.altKey) return;
   if ((e.key === " " || e.key === "Enter") && pressable(e.target)) return;
+  if (ui.get().page === "run" && playbackKey(e)) return;
   // the editing keys belong to the editor page
   if (ui.get().page !== "editor") return;
+  if (playbackKey(e)) return;
   const step = e.shiftKey ? 0.05 : 0.01;
   switch (e.key) {
     case "Delete":
@@ -136,25 +165,6 @@ export function onKeyDown(e: KeyboardEvent): void {
       nudge(dx, dy);
       return;
     }
-    case " ":
-      e.preventDefault();
-      togglePlay();
-      return;
-    case ",":
-      stepPlayback(-0.1);
-      return;
-    case ".":
-      stepPlayback(0.1);
-      return;
-    case "Home":
-      playback.set({ t: 0, playing: false });
-      return;
-    case "[":
-      cyclePath(-1);
-      return;
-    case "]":
-      cyclePath(1);
-      return;
     case "?":
       ui.set({ helpOpen: true });
       return;

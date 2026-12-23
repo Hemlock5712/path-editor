@@ -13,7 +13,7 @@ import type { FlowState } from "../state/flow.ts";
 import { drawDeleteHandle, drawFlow, drawZoneChips, type ItemRef } from "./drawItems.ts";
 
 /** The field image's field rectangle in image pixels (AdvantageScope's 2026 field, as on master). */
-const IMAGE_FIELD = { x: 524, y: 95, w: 3378 - 524, h: 1489 - 95 };
+export const IMAGE_FIELD = { x: 524, y: 95, w: 3378 - 524, h: 1489 - 95 };
 
 /** A tangent handle is this long (metres) at tangentScale 1. */
 export const TANGENT_HANDLE_METERS = 0.6;

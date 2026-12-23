@@ -9,6 +9,7 @@ import { openSettings } from "../state/ui.ts";
 import { Card, formatNumber, NumberField, Switch } from "../ui/controls.tsx";
 import { SIM_COLOURS } from "./draw.ts";
 import { OVERRUN_SECONDS, type SimPreview } from "./preview.ts";
+import { bumpWords } from "./bumpWords.ts";
 import { sim, simSettings, type SimSettings } from "./state.ts";
 import "./sim.css";
 
@@ -138,6 +139,8 @@ export function SimCard() {
         ). It assumes the floor grips: slip sensing and adaptive grip run only on the robot.
       </p>
       <Switch label="Sim preview on" checked={enabled} onChange={(on) => set({ enabled: on })} />
+      <Switch label="Drive over the bumps" checked={s.bumps} testId="sim-bumps" onChange={(on) => set({ bumps: on })} />
+      {enabled && s.bumps && result?.ok && result.bump && <p className="hint">{bumpWords(result)}</p>}
       <Switch label="Shove the robot" checked={s.shoveOn} testId="sim-shove" onChange={(on) => set({ shoveOn: on })} />
       {s.shoveOn && (
         <div className="grid2">

@@ -20,6 +20,7 @@ import {
   type RobotConfig,
   type Shove,
 } from "../../../core/src/index.ts";
+import { airTimes, BumpGround, type AirTime, type Bump, type Stance } from "./bump.ts";
 
 export interface SimInput {
   readonly spec: PathSpec;
@@ -29,6 +30,19 @@ export interface SimInput {
   readonly follower?: FollowerOptions;
   /** A hit during the run, field frame (blue), or null. */
   readonly shove: Shove | null;
+  /** The bumps on the field (none: a flat floor). */
+  readonly bumps?: readonly Bump[];
+}
+
+/** What a bump did to the run. */
+export interface BumpEffect {
+  /** Every loop: how high the robot is and how it tilts. */
+  readonly stances: readonly Stance[];
+  readonly air: readonly AirTime[];
+  /** The finish against the same run on a flat floor, seconds (NaN if either didn't finish). */
+  readonly costSeconds: number;
+  /** The furthest off the path on the flat floor, metres. */
+  readonly flatCrossTrackMeters: number;
 }
 
 /** Seconds simulated after the follower finishes (as the golden traces do). */
@@ -83,6 +97,8 @@ export interface SimPreview {
   readonly endHeadingErrorRadians: number;
   readonly events: readonly SimEvent[];
   readonly shove: Shove | null;
+  /** Null when the robot crossed no bump. */
+  readonly bump: BumpEffect | null;
   readonly millis: number;
 }
 
@@ -106,7 +122,9 @@ export function simulate(input: SimInput): SimResult {
   // simulated drivetrain's own delay: a follower tuned to the drivetrain it is on.
   const config = followerConfig(input.robot, { latencySeconds: responseDelaySeconds(drive), ...input.follower });
   const planSeconds = path.totalTimeSeconds;
-  const trace = runFollowerSim(path, config, drive, "BLUE", input.shove, AFTER_SECONDS, planSeconds + OVERRUN_SECONDS);
+  const ground = input.bumps?.length ? new BumpGround(input.bumps, input.robot, drive.gripMetersPerSecondSquared) : null;
+  const trace = runFollowerSim(path, config, drive, "BLUE", input.shove, AFTER_SECONDS, planSeconds + OVERRUN_SECONDS, ground);
+  const flat = ground?.touched ? simulate({ ...input, bumps: [] }) : null;
 
   const n = trace.t.length;
   const finishSeconds = trace.finishLoop >= 0 ? trace.finishLoop * LOOP_SECONDS : Number.NaN;
@@ -174,6 +192,7 @@ export function simulate(input: SimInput): SimResult {
     endHeadingErrorRadians: wrap(trace.heading[last]! - goal.headingRadians),
     events,
     shove: input.shove,
+    bump: ground && flat?.ok ? { stances: ground.stances, air: airTimes(trace.t, ground.stances), costSeconds: finishSeconds - flat.finishSeconds, flatCrossTrackMeters: flat.maxCrossTrackMeters } : null,
     millis: performance.now() - t0,
   };
 }

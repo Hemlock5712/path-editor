@@ -8,7 +8,9 @@ import { isDrawn, type Project, type SimPreviewSettings } from "../model/project
 import { simFloorCapMetersPerSecondSquared } from "../model/traction.ts";
 import { activePath, editor } from "../state/editor.ts";
 import { createStore } from "../state/store.ts";
-import type { SimInput, SimResult } from "./preview.ts";
+import { ui } from "../state/ui.ts";
+import { bumpsOf } from "./bump.ts";
+import type { SimInput, SimPreview, SimResult } from "./preview.ts";
 import { SimRunner } from "./runner.ts";
 
 export interface SimSettings {
@@ -19,6 +21,8 @@ export interface SimSettings {
   readonly shoveAtSeconds: number;
   readonly shoveDvx: number;
   readonly shoveDvy: number;
+  /** Drive over the field's bumps, not a flat floor. */
+  readonly bumps: boolean;
 }
 
 export const DEFAULT_SIM_SETTINGS: SimSettings = {
@@ -27,6 +31,7 @@ export const DEFAULT_SIM_SETTINGS: SimSettings = {
   shoveAtSeconds: 1.0,
   shoveDvx: 0.0,
   shoveDvy: 1.5,
+  bumps: true,
 };
 
 const STORAGE_KEY = "pathEditor.simPreview";
@@ -64,6 +69,11 @@ export interface SimState {
 
 export const sim = createStore<SimState>({ input: null, result: null });
 
+/** The run of the path as it is now; null while it is being simulated, or when it can't be. */
+export function currentRun(s: SimState = sim.get()): SimPreview | null {
+  return s.result?.ok && s.input?.spec === activePath().spec ? s.result : null;
+}
+
 /**
  * The project's sim drivetrain as the core's DriveSettings. The floor's tread μ caps the chassis at
  * min(μ·g, g·tip/h) with the robot's centre of mass (simFloorCapMetersPerSecondSquared).
@@ -88,15 +98,17 @@ export function simInput(project: Project, spec: PathSpec, s: SimSettings): SimI
     drive: driveOf(project.settings.simPreview, project.robot.config),
     shove: shoveOf(s),
     follower: project.robot.follower,
+    bumps: s.bumps ? bumpsOf(project.field) : [],
   };
 }
 
 /** Starts feeding the sim worker; returns a stop function. */
 export function startSim(runner = new SimRunner()): () => void {
-  let last: { spec: PathSpec; robot: unknown; drive: unknown; settings: SimSettings } | null = null;
+  let last: { spec: PathSpec; robot: unknown; field: unknown; drive: unknown; settings: SimSettings } | null = null;
   const update = () => {
     const settings = simSettings.get();
-    if (!settings.enabled) {
+    // the Run page always shows the simulated robot, whether or not the editor's preview is on
+    if (!settings.enabled && ui.get().page !== "run") {
       if (last) {
         last = null;
         runner.clear();
@@ -107,8 +119,8 @@ export function startSim(runner = new SimRunner()): () => void {
     const s = editor.get();
     const spec = activePath(s).spec;
     const drive = s.project.settings.simPreview;
-    if (last && last.spec === spec && last.robot === s.project.robot && last.drive === drive && last.settings === settings) return;
-    last = { spec, robot: s.project.robot, drive, settings };
+    if (last && last.spec === spec && last.robot === s.project.robot && last.field === s.project.field && last.drive === drive && last.settings === settings) return;
+    last = { spec, robot: s.project.robot, field: s.project.field, drive, settings };
     if (!isDrawn(spec)) {
       // nothing to drive yet
       runner.clear();
@@ -119,7 +131,7 @@ export function startSim(runner = new SimRunner()): () => void {
     runner.request(input, (result) => sim.set({ input, result }));
   };
   update();
-  const unsubscribers = [editor.subscribe(update), simSettings.subscribe(update)];
+  const unsubscribers = [editor.subscribe(update), simSettings.subscribe(update), ui.subscribe(update)];
   return () => {
     for (const u of unsubscribers) u();
     runner.dispose();

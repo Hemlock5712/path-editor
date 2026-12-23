@@ -18,6 +18,27 @@ export interface DriveSettings {
   readonly gripMetersPerSecondSquared?: number;
 }
 
+/** The chassis as a Ground sees it: field frame, metres and radians. */
+export interface GroundState {
+  readonly x: number;
+  readonly y: number;
+  readonly heading: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly omega: number;
+}
+
+/**
+ * A floor that isn't flat (the editor's only; lib's SimDrivetrain has none). It says how much the velocity
+ * changes in one substep, given the velocity the drive is asked for and the lag's share k of the way to it, or
+ * null where the floor is flat: then the drivetrain does exactly what it does without one.
+ */
+export interface Ground {
+  step(dt: number, k: number, state: GroundState, target: readonly [number, number, number]): readonly [number, number, number] | null;
+  /** Once per 20 ms loop, as the trace is written. */
+  loop(): void;
+}
+
 /** The end-to-end suite's drivetrain. */
 export const DEFAULT_DRIVE: DriveSettings = { latencySeconds: 0.02, lagSeconds: 0.04, substepSeconds: 0.001 };
 
@@ -33,17 +54,19 @@ export class SimDrivetrain {
   private readonly substep: number;
   private readonly kSubstep: number;
   private readonly grip: number;
+  private readonly ground: Ground | null;
   private readonly inFlight: number[][] = [];
   private target: number[];
   private t = 0;
-  private x: number;
-  private y: number;
-  private heading: number;
-  private vx: number;
-  private vy: number;
-  private omega: number;
+  x: number;
+  y: number;
+  heading: number;
+  vx: number;
+  vy: number;
+  omega: number;
 
-  constructor(pose: Pose, velocity: FieldSpeeds, drive: DriveSettings) {
+  constructor(pose: Pose, velocity: FieldSpeeds, drive: DriveSettings, ground: Ground | null = null) {
+    this.ground = ground;
     this.latency = drive.latencySeconds;
     this.lag = drive.lagSeconds;
     this.substep = drive.substepSeconds;
@@ -88,9 +111,12 @@ export class SimDrivetrain {
           dvy *= this.grip / a;
         }
       }
+      let dw = (this.target[3]! - this.omega) * k;
+      const onGround = this.ground?.step(dt, k, this, [this.target[1]!, this.target[2]!, this.target[3]!]);
+      if (onGround) [dvx, dvy, dw] = onGround;
       this.vx += dvx;
       this.vy += dvy;
-      this.omega += (this.target[3]! - this.omega) * k;
+      this.omega += dw;
       this.x += 0.5 * (vx0 + this.vx) * dt;
       this.y += 0.5 * (vy0 + this.vy) * dt;
       this.heading += 0.5 * (w0 + this.omega) * dt;
@@ -145,12 +171,13 @@ export function runFollowerSim(
   shove: Shove | null,
   afterSeconds: number,
   maxSeconds: number,
+  ground: Ground | null = null,
 ): FollowTrace {
   const start = path.sample(0.0);
   const v0 = path.spec.startMetersPerSecond;
   const startPose = flipPose(frame, { xMeters: start.xMeters, yMeters: start.yMeters, headingRadians: start.headingRadians });
   const startVel = flipSpeeds(frame, { vxMetersPerSecond: v0 * start.tangentX, vyMetersPerSecond: v0 * start.tangentY, omegaRadPerSec: 0.0 });
-  const sim = new SimDrivetrain(startPose, startVel, drive);
+  const sim = new SimDrivetrain(startPose, startVel, drive, ground);
   const follower = new PathFollower(path, config);
   const trace: FollowTrace = {
     t: [], x: [], y: [], heading: [], vx: [], vy: [], omega: [], s: [], crossTrack: [], phase: [], events: [], finishLoop: -1,
@@ -183,6 +210,7 @@ export function runFollowerSim(
         }
       }
     }
+    ground?.loop();
     trace.t.push(t);
     trace.x.push(p.xMeters);
     trace.y.push(p.yMeters);

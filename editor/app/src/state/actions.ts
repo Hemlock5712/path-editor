@@ -4,7 +4,8 @@ import { deleteWaypoint, moveWaypoint, removeConstraintZone, removeEvent, remove
 import { moveNamedPoint, removeNamedPoint } from "../model/namedPoints.ts";
 import { makeEditorPath, startSpec, uniquePathName } from "../model/project.ts";
 import { round5 } from "../model/positions.ts";
-import { analysis, playback } from "./analysis.ts";
+import { playback } from "./analysis.ts";
+import { playbackEnd } from "./playbackEnd.ts";
 import { deletePath, insertPath } from "./commands.ts";
 import { activePath, editor, editPath, editProject, execute, notify, refuseLinkedCopy, select, setActivePath, setTool, setView, type Selection } from "./editor.ts";
 import type { ItemRef } from "../ui/drawItems.ts";
@@ -142,17 +143,17 @@ export function cyclePath(step: number): void {
 }
 
 export function togglePlay(): void {
-  const result = analysis.get().result;
-  if (!result || !result.ok) return;
+  const end = playbackEnd();
+  if (end === null) return;
   const p = playback.get();
   if (p.playing) playback.set({ playing: false });
-  else playback.set({ playing: true, t: p.t >= result.totalTimeSeconds - 1e-6 ? 0 : p.t });
+  else playback.set({ playing: true, t: p.t >= end - 1e-6 ? 0 : p.t });
 }
 
 export function stepPlayback(dt: number): void {
-  const result = analysis.get().result;
-  if (!result || !result.ok) return;
-  const t = Math.min(result.totalTimeSeconds, Math.max(0, playback.get().t + dt));
+  const end = playbackEnd();
+  if (end === null) return;
+  const t = Math.min(end, Math.max(0, playback.get().t + dt));
   playback.set({ t, playing: false });
 }
 
