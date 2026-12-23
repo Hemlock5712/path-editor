@@ -5,8 +5,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { FieldFrame } from "../../../core/src/index.ts";
 import { IMAGE_FIELD, speedColour } from "../ui/draw.ts";
 import type { FieldDoc } from "../model/project.ts";
+import { stationAt, type Station } from "./stations.ts";
 import { bumpsOf, groundHeight, type Bump } from "../sim/bump.ts";
 import { buildChassis, type ChassisSize, type ChassisWheel } from "./chassis.ts";
 import type { CondensedMesh } from "./condense.ts";
@@ -37,8 +39,6 @@ export interface Pose3 {
 }
 
 const RIBBON_METERS = 0.09;
-/** Across the blue wall, metres (AdvantageScope's 2026 field; the tower stands between the last two). */
-const DRIVER_STATIONS_Y = [-3.08, -1.25, 1.83];
 const TOP_FOV = 12;
 /** Pixels the Top camera leaves for the buttons above and the timeline below. */
 const TOP_ROOM = 64;
@@ -125,6 +125,9 @@ export class RunScene {
   /** The plain chassis's wheels (none on a model: its wheels are part of its body). */
   private wheels: ChassisWheel[] = [];
   private mode: CameraMode = "follow";
+  /** Whose side it is: the Driver camera stands behind this alliance's wall. */
+  private frame: FieldFrame = "BLUE";
+  private station: Station = 2;
   private fieldLength = 16.54;
   private fieldWidth = 8.07;
   private readonly fog = new THREE.Fog("#1b1c1e", 22, 60);
@@ -326,10 +329,18 @@ export class RunScene {
     } else if (top) {
       this.lookDown();
     } else {
-      const station = DRIVER_STATIONS_Y.reduce((a, b) => (Math.abs(b - p.y) < Math.abs(a - p.y) ? b : a));
-      this.camera.position.set(this.fieldLength / 2 + 0.9, station, 1.75);
+      const at = stationAt(this.station, this.frame, this.fieldLength);
+      this.camera.position.set(at.x, at.y, 1.75);
     }
     this.changed = true;
+  }
+
+  /** Whose side the run is on, and which of its driver stations to watch from. Only the Driver camera moves for it. */
+  setStation(station: Station, frame: FieldFrame): void {
+    if (station === this.station && frame === this.frame) return;
+    this.station = station;
+    this.frame = frame;
+    if (this.mode === "driver") this.setCamera("driver");
   }
 
   /** The field from straight above, the way up the editor has it, in the room the buttons and the timeline leave. */

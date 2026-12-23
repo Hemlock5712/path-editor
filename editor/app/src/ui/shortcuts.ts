@@ -129,6 +129,10 @@ export function onKeyDown(e: KeyboardEvent): void {
   if ((e.key === " " || e.key === "Enter") && pressable(e.target)) return;
   if (ui.get().page !== "editor") return;
   if (playbackKey(e)) return;
+  if (key === "a") {
+    toggleAlliance();
+    return;
+  }
   // the editing keys belong to the field you draw on
   if (ui.get().view3d) return;
   const step = e.shiftKey ? 0.05 : 0.01;
@@ -209,9 +213,6 @@ export function onKeyDown(e: KeyboardEvent): void {
       return;
     case "o":
       setTool("obstacle");
-      return;
-    case "a":
-      toggleAlliance();
       return;
     case "f":
       fitView();

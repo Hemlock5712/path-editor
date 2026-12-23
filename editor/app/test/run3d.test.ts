@@ -7,7 +7,8 @@ import { cleanName, condense } from "../src/run3d/condense.ts";
 import { placePlain } from "../src/run3d/plainGlb.ts";
 import { partOffset, rides, START, type Motion } from "../src/run3d/motion.ts";
 import { wheelsAt, wheelTrack } from "../src/run3d/wheels.ts";
-import { runPoseAt, runSpeeds } from "../src/run3d/run.ts";
+import { runOnField, runPoseAt, runSpeeds } from "../src/run3d/run.ts";
+import { stationAt } from "../src/run3d/stations.ts";
 import { boxGlb } from "./tinyGlb.ts";
 
 const motion = (m: Partial<Motion>): Motion => ({ id: "m", event: "out", part: 0, kind: "turn", axis: "y", to: 90, seconds: 1, ...m });
@@ -60,6 +61,38 @@ describe("the run between loops", () => {
 
   it("has the speed the robot really went", () => {
     for (const v of runSpeeds(run)) expect(v).toBeCloseTo(2);
+  });
+});
+
+describe("the run on red", () => {
+  const stance = { z: 0.1, tiltX: 0.2, tiltY: 0.05 };
+  const run = { t: [0, 0.02], x: [6, 5.9], y: [1, 1], heading: [0, 0], bump: { stances: [stance, stance] } } as unknown as Parameters<typeof runOnField>[0];
+
+  it("is left alone on blue", () => {
+    expect(runOnField(run, "BLUE")).toBe(run);
+  });
+
+  it("is turned half-way round, slopes too", () => {
+    const p = runPoseAt(runOnField(run, "RED_HALF_TURN"), 0);
+    expect([p.x, p.y, p.z, p.tiltX, p.tiltY]).toEqual([-6, -1, 0.1, -0.2, -0.05]);
+    expect(Math.cos(p.heading)).toBeCloseTo(-1);
+  });
+
+  it("is mirrored on a mirrored field", () => {
+    const p = runPoseAt(runOnField(run, "RED_MIRROR"), 0);
+    expect([p.x, p.y, p.z, p.tiltX, p.tiltY]).toEqual([-6, 1, 0.1, -0.2, 0.05]);
+    expect(Math.cos(p.heading)).toBeCloseTo(-1);
+  });
+});
+
+describe("the driver stations", () => {
+  const at = (frame: Parameters<typeof stationAt>[1]) => ([1, 2, 3] as const).map((s) => stationAt(s, frame, 16));
+
+  it("are behind the alliance's own wall, numbered from the driver's left", () => {
+    // blue looks towards -x, so its left is -y; red looks towards +x, so its left is +y
+    expect(at("BLUE")).toEqual([{ x: 8.9, y: -3.08 }, { x: 8.9, y: -1.25 }, { x: 8.9, y: 1.83 }]);
+    expect(at("RED_HALF_TURN")).toEqual([{ x: -8.9, y: 3.08 }, { x: -8.9, y: 1.25 }, { x: -8.9, y: -1.83 }]);
+    expect(at("RED_MIRROR")).toEqual([{ x: -8.9, y: 1.83 }, { x: -8.9, y: -1.25 }, { x: -8.9, y: -3.08 }]);
   });
 });
 

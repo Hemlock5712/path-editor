@@ -1,9 +1,29 @@
 // Reads a simulated run between its 20 ms loops, so the 3D robot moves smoothly on any screen.
 
+import { flipHeading, flipPoint, type FieldFrame } from "../../../core/src/index.ts";
 import type { Stance } from "../sim/bump.ts";
 import type { SimPreview } from "../sim/preview.ts";
 
 type Track = Pick<SimPreview, "t" | "x" | "y" | "heading"> & { readonly bump?: { readonly stances: readonly Stance[] } | null };
+
+/** The run where it really happens on this alliance's side: paths and their runs are stored for blue. */
+export function runOnField(run: SimPreview, frame: FieldFrame): SimPreview {
+  if (frame === "BLUE") return run;
+  const at = run.x.map((x, i) => flipPoint(frame, { x, y: run.y[i]! }));
+  return {
+    ...run,
+    x: at.map((p) => p.x),
+    y: at.map((p) => p.y),
+    heading: run.heading.map((h) => flipHeading(frame, h)),
+    bump: run.bump && {
+      ...run.bump,
+      stances: run.bump.stances.map((s) => {
+        const tilt = flipPoint(frame, { x: s.tiltX, y: s.tiltY }); // a slope turns with the field, as a direction does
+        return { ...s, tiltX: tilt.x, tiltY: tilt.y };
+      }),
+    },
+  };
+}
 
 /** The robot at time t (held at either end), turning the short way round. */
 export function runPoseAt(run: Track, t: number): { x: number; y: number; heading: number; z: number; tiltX: number; tiltY: number } {

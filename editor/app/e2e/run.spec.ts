@@ -38,6 +38,34 @@ test("plays the simulated run to its end, and leaves the editor's playback as it
   expect(errors).toEqual([]);
 });
 
+test("shows the run for either alliance, with the driver behind that alliance's wall", async ({ page }, info) => {
+  await drawPath(page);
+  await page.getByTestId("view-3d").click();
+  await page.getByRole("radio", { name: "Driver" }).click();
+  const red = page.getByRole("radio", { name: "Red" });
+  await expect(red).toHaveAttribute("aria-checked", "false");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: info.outputPath("driver-blue.png") });
+  await page.keyboard.press("a");
+  await expect(red).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: "Driver" })).toHaveAttribute("data-tip", "From behind the red wall");
+  await page.waitForTimeout(500);
+  const stations = page.getByRole("radiogroup", { name: "Driver station" });
+  for (const n of ["1", "2", "3"]) {
+    await stations.getByRole("radio", { name: n }).click();
+    await expect(stations.getByRole("radio", { name: n })).toHaveAttribute("aria-checked", "true");
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: info.outputPath(`driver-red-${n}.png`) });
+  }
+  await page.getByRole("radio", { name: "Top" }).click();
+  await expect(stations).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath("top-red.png") });
+  // it is the editor's own switch
+  await page.getByTestId("view-2d").click();
+  await expect(page.getByTestId("view-menu")).toContainText("Red view");
+});
+
 test("drives over the bump, says what it did, and can be told not to", async ({ page }) => {
   await drawPath(page); // straight across the blue bump
   await page.getByTestId("view-3d").click();
