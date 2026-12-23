@@ -1,11 +1,12 @@
 // The 3D view's robot and field models, in AdvantageScope's folder format (config.json, model.glb, and
 // model_0.glb onwards for the parts that move), or a robot as one .glb from CAD. The user picks them and they never
-// leave their computer, or in development from AdvantageScope's own folders (advantagescope-dev.ts). The slimmed
-// models are kept in IndexedDB, so the next visit shows them at once.
+// leave their computer. In development they also come from AdvantageScope's own folders (advantagescope-dev.ts).
+// Team 5712's robot ships with the editor, and is the one shown until another is chosen. The slimmed models are kept in IndexedDB, so the next visit shows them at once.
 
 import { createStore } from "../state/store.ts";
 import type { CondensedMesh, CondenseOptions } from "./condense.ts";
 import { placePlain } from "./plainGlb.ts";
+import robotUrl from "./robots/2026.robot?url";
 import type { ModelAnswer, ModelJob } from "./modelWorker.ts";
 
 export interface Turn {
@@ -36,6 +37,8 @@ export interface Asset {
   readonly files: Readonly<Record<string, Blob | string>>;
   /** Changes when the files do. */
   readonly signature: string;
+  /** It ships with the editor, as one file (pack.ts). */
+  readonly packed?: string;
 }
 
 export interface Model {
@@ -63,7 +66,10 @@ export interface ModelsState {
   readonly error: string | null;
 }
 
-export const models = createStore<ModelsState>({ robot: null, field: null, loadingRobot: null, loadingField: null, found: [], error: null });
+/** Team 5712's robot, from tools/pack-robot.mjs. */
+export const OUR_ROBOT: Asset = { kind: "robot", name: "5712's 2026 robot", config: { name: "5712's 2026 robot" }, files: {}, signature: robotUrl, packed: robotUrl };
+
+export const models = createStore<ModelsState>({ robot: null, field: null, loadingRobot: null, loadingField: null, found: [OUR_ROBOT], error: null });
 
 /** Raise when condense.ts or the options below change what a file turns into. */
 const VERSION = 3;
@@ -84,31 +90,33 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-async function remembered(kind: ModelKind): Promise<Model | null> {
+/** Last time's model: null if the plain one was chosen, undefined if nothing was. */
+async function remembered(kind: ModelKind): Promise<Model | null | undefined> {
   try {
     const db = await database();
     return await new Promise((resolve) => {
       const get = db.transaction("models").objectStore("models").get(kind);
       get.onsuccess = () => {
-        const saved = get.result as { version: number; model: Model } | undefined;
-        resolve(saved?.version === VERSION ? saved.model : null);
+        const saved = get.result as { version: number; model: Model | null } | undefined;
+        resolve(saved?.version === VERSION ? saved.model : undefined);
         db.close();
       };
       get.onerror = () => {
-        resolve(null);
+        resolve(undefined);
         db.close();
       };
     });
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-async function remember(kind: ModelKind, model: Model | null): Promise<void> {
+/** Keeps the choice: a model, null for the plain one, undefined for what the editor opens with. */
+async function remember(kind: ModelKind, model: Model | null | undefined): Promise<void> {
   try {
     const db = await database();
     const write = db.transaction("models", "readwrite");
-    if (model) write.objectStore("models").put({ version: VERSION, model }, kind);
+    if (model !== undefined) write.objectStore("models").put({ version: VERSION, model }, kind);
     else write.objectStore("models").delete(kind);
     write.oncomplete = write.onabort = () => db.close();
   } catch {
@@ -118,12 +126,12 @@ async function remember(kind: ModelKind, model: Model | null): Promise<void> {
 
 // ------------------------------------------------------------------------------ loading
 
-function slim(job: ModelJob): Promise<CondensedMesh> {
+function read(job: ModelJob): Promise<Extract<ModelAnswer, { ok: true }>> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./modelWorker.ts", import.meta.url), { type: "module" });
     worker.onmessage = (e: MessageEvent<ModelAnswer>) => {
       worker.terminate();
-      if (e.data.ok) resolve(e.data.mesh);
+      if (e.data.ok) resolve(e.data);
       else reject(new Error(e.data.error));
     };
     worker.onerror = (e) => {
@@ -145,18 +153,26 @@ export async function loadAsset(asset: Asset): Promise<void> {
   const { kind } = asset;
   const mine = ++newest[kind];
   const show = (loading: Loading | null) => models.set(kind === "robot" ? { loadingRobot: loading } : { loadingField: loading });
-  const names = ["model.glb", ...(asset.config.components ?? []).map((_, i) => `model_${i}.glb`)];
+  const names = asset.packed ? ["model"] : ["model.glb", ...(asset.config.components ?? []).map((_, i) => `model_${i}.glb`)];
   let done = 0;
   models.set({ error: null });
   show({ name: asset.name, done, of: names.length });
   try {
+    if (asset.packed) {
+      const { meshes, config } = await read({ source: asset.packed });
+      if (newest[kind] !== mine) return;
+      const base = meshes[0]!;
+      models.set({ [kind]: { kind, name: asset.name, signature: asset.signature, config: { ...(config as AssetConfig), name: asset.name }, base, parts: meshes.slice(1) } });
+      await remember(kind, undefined);
+      return;
+    }
     const meshes = new Array<CondensedMesh>(names.length);
     const queue = names.map((name, i) => ({ name, i }));
     const work = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const source = asset.files[next.name];
         if (!source) throw new Error(`the folder has no ${next.name}`);
-        meshes[next.i] = await slim({ source, options: OPTIONS[kind] });
+        meshes[next.i] = (await read({ source, options: OPTIONS[kind] })).meshes[0]!;
         if (newest[kind] === mine) show({ name: asset.name, done: ++done, of: names.length });
       }
     };
@@ -232,24 +248,27 @@ export function setPlainFront(degrees: number): void {
 
 let started: Promise<void> | null = null;
 
-/** The models the 3D view opens with, once they are ready: last time's models, or in development the ones AdvantageScope has. */
+/** The models the 3D view opens with, once they are ready: last time's, else our robot; in development, also the field AdvantageScope has. */
 export function startModels(): Promise<void> {
   return (started ??= firstModels());
 }
 
 async function firstModels(): Promise<void> {
   const [robot, field] = await Promise.all([remembered("robot"), remembered("field")]);
-  models.set({ robot, field });
-  if (!import.meta.env.DEV) return;
+  models.set({ robot: robot ?? null, field: field ?? null });
+  await Promise.all([robot === undefined && loadAsset(OUR_ROBOT), import.meta.env.DEV && advantageScopeModels(robot, field)]);
+}
+
+async function advantageScopeModels(robot: Model | null | undefined, field: Model | null | undefined): Promise<void> {
   try {
     const listed = (await (await fetch("/@advantagescope/index.json")).json()) as { config: AssetConfig; files: Record<string, string>; signature: string }[];
     const found = listed.filter((l) => !l.config.isFTC).map((l) => assetFrom(l.config, l.files, l.signature));
     models.set((s) => ({ found: [...s.found, ...found] }));
-    // the 2026 robot and field unless another was chosen
-    const first = (kind: ModelKind) => found.find((a) => a.kind === kind && a.name.startsWith("2026")) ?? null;
+    // the 2026 field unless another was chosen
+    const firstField = found.find((a) => a.kind === "field" && a.name.startsWith("2026"));
     const loads: Promise<void>[] = [];
     for (const [kind, now] of [["robot", robot], ["field", field]] as const) {
-      const asset = now ? (found.find((a) => a.kind === kind && a.name === now.name && a.signature !== now.signature) ?? null) : first(kind);
+      const asset = now ? (found.find((a) => a.kind === kind && a.name === now.name && a.signature !== now.signature) ?? null) : kind === "field" && field === undefined ? firstField : null;
       if (asset) loads.push(loadAsset(asset));
     }
     await Promise.all(loads);

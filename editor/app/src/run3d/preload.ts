@@ -18,7 +18,7 @@ let picture = FIELD_PICTURE;
 export const fieldPicture = () => picture;
 
 /** Shares of the bar, about what each takes. */
-const SHARE = { code: 0.3, field: 0.7 };
+const SHARE = { code: 0.2, robot: 0.4, field: 0.4 };
 
 let view: Promise<typeof import("../ui/editor/Run3D.tsx")> | null = null;
 
@@ -53,14 +53,15 @@ export async function startPreload(): Promise<void> {
   if (running || preload.get().state === "ready") return;
   running = true;
   let code = 0;
+  let robot = 0;
   let field = 0;
-  const show = () => preload.set((p) => ({ state: "loading", done: Math.max(p.done, SHARE.code * code + SHARE.field * field) }));
+  const show = () => preload.set((p) => ({ state: "loading", done: Math.max(p.done, SHARE.code * code + SHARE.robot * robot + SHARE.field * field) }));
   preload.set({ done: 0, state: "loading" });
   // a model being prepared: its files are the bar
   const unsubscribe = models.subscribe(() => {
-    const jobs = [models.get().loadingRobot, models.get().loadingField].filter((l) => l !== null);
-    if (jobs.length === 0) return;
-    field = Math.max(field, jobs.reduce((sum, j) => sum + j.done, 0) / jobs.reduce((sum, j) => sum + j.of, 0));
+    const { loadingRobot, loadingField } = models.get();
+    if (loadingRobot) robot = Math.max(robot, loadingRobot.done / loadingRobot.of);
+    if (loadingField) field = Math.max(field, loadingField.done / loadingField.of);
     show();
   });
   try {
@@ -70,6 +71,8 @@ export async function startPreload(): Promise<void> {
         show();
       }),
       startModels().then(async () => {
+        robot = 1;
+        show();
         if (models.get().field) return;
         // without a field model the floor is the picture; offline, the view does without it
         await loadPicture((share) => {
