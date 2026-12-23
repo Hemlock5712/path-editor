@@ -1,124 +1,122 @@
 ---
-title: Tracking game pieces
-description: Turn a camera's detections into steady positions on the field, one per piece. Robot code you own and tune.
+title: Tracking a game piece
+description: Turn a camera's angles into one steady spot on the field. Robot code you own and tune.
 sidebar:
   order: 2
 ---
 
-A detector gives a list of boxes in each photo. Used raw, pieces flicker in and out, swap places in the list,
-and jump about in range. The piece filter keeps one steady position per piece, so whatever uses them (the
-[intake assist](/robot/intake-assist/), or a drive to a piece) has something stable to aim at.
+A detector reports where pieces are in each photo. Used raw, those spots flicker and jump. `PieceTracker` follows
+one piece and keeps one steady guess of where it is.
 
 This is **robot code, not part of the library**. Its numbers depend on your camera and your game piece.
 
 ## The approach
 
-1. **Keep pieces in the wheel-odometry frame**, as the [tag filter](/robot/tag-alignment/) keeps its tag. A
-   piece then stays put on the floor while the robot drives, and a vision correction cannot move it.
-2. **Know which piece is which.** A detection close to a piece already known is that piece, seen again.
-3. **A camera measures angles, not distance.** Looking down at the floor from a low height, a small error in
-   the angle is a small error to the side and a large error in range. At 2 m it is about ten times larger in
-   range. So each sighting is trusted a lot to the side and little in range, until the robot is close.
-4. **One stray detection is not a piece.** A piece counts once it has been seen twice, and is forgotten when
-   it has not been seen for half a second.
+1. **Follow the line of sight to the floor.** The camera gives two angles. Where that line meets the height of
+   the piece's center is the piece.
+2. **Keep the piece in the wheels' pose**, as the [tag tracker](/robot/tag-alignment/) keeps its tag.
+3. **Follow one piece.** It is the one already tracked, or else the nearest.
+4. **Blend and skip strays** the same way as the tag tracker.
+5. **Forget it when it is gone.** A piece not seen for half a second was picked up or pushed away.
 
 ## The code
 
-Two classes in `frc.robot.subsystems.vision`:
-
 | Class | Job |
 | --- | --- |
-| [`PieceTracker`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/subsystems/vision/PieceTracker.java) | Reads the camera, turns each detection's two angles into a spot on the floor (`CameraRay`), and hands every photo over. |
-| [`PieceFilter`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/subsystems/vision/PieceFilter.java) | The maths: matching, weighing and forgetting. |
+| `CameraRay` | Turns two angles into a spot on the floor |
+| `PieceTracker` | Picks the piece, blends the photos and forgets |
+| `PieceIO` | What the camera reports. It decides nothing, so a log replay can decide again. |
 
-### How wrong one sighting can be
-
-An angle error `e` moves the spot `e × range` to the side. Along the line of sight the ray meets the floor at a
-shallow angle, so the same error moves it much further.
+### Turn the angles into a spot
 
 ```java
-double side = angleNoiseRadians * range;
-double along = angleNoiseRadians * (range * range + dropMeters * dropMeters) / dropMeters;
+// An arrow from the lens toward the piece: 1 m forward, then turned the way the camera is turned
+double right = Math.tan(Math.toRadians(txDegrees));
+double up = Math.tan(Math.toRadians(tyDegrees));
+Translation3d arrow = new Translation3d(1.0, -right, up).rotateBy(robotToCamera.getRotation());
+
+Translation3d lens = robotToCamera.getTranslation();
+double drop = lens.getZ() - pieceHeight;    // how far down the piece is, meters
+double arrows = drop / -arrow.getZ();       // how many arrows long the line is
+return Optional.of(lens.plus(arrow.times(arrows)).toTranslation2d());
 ```
 
-`dropMeters` is how far the lens is above the pieces' centers. A higher camera is a steeper ray and a better
-range.
+Before the last two lines, `CameraRay` returns empty if the line looks level or up. It never meets the floor.
 
-### Is this a piece I already have?
+:::note
+Left and right are sharp. Distance comes from how steeply the line points down, so far away a small angle error is
+a big distance error.
+:::
+
+### Pick the piece in each photo
 
 ```java
-boolean close = across < Math.max(SAME_PIECE_METERS, 3.0 * acrossNoise)
-    && alongSight < SAME_RANGE_METERS;
-```
+Translation2d near = guess != null ? guess : robotThen.get().getTranslation();
 
-To the side the camera is sharp, so the allowance is small. In range it is not only noisy but often wrong the
-same way photo after photo (a piece height or a camera tilt slightly off), which no averaging shows. So range
-gets a fixed, generous allowance, and the nearer sighting then corrects the estimate.
+// Of the pieces in this photo within MAX_DISTANCE_METERS, take the closest to near
+.min(Comparator.comparingDouble(piece -> piece.getDistance(near)))
+```
 
 ### Blend it in
 
-A matched detection updates that piece with a two-dimensional Kalman update: the same "move by how unsure I am
-over how unsure plus how noisy" as the tag filter, with the noise stretched along the line of sight. A
-detection that matches nothing starts a new piece.
-
-### Hand the pieces out
-
 ```java
-if (t.sightings >= SIGHTINGS_TO_COUNT) {
-  out.add(new Translation2d(t.x, t.y));
-}
+photos++;
+double share = Math.max(1.0 / photos, MIN_SHARE);   // the first photo is the whole guess
+guess = guess == null ? photo : guess.interpolate(photo, share);
+lastSeen = timestamp;
 ```
 
-`fieldPieces(odometryNow, fieldNow, now)` then places each on the field pose, measured from where the robot is
-now in odometry.
+### Read it
 
-:::caution
-Hand over **every** photo, an empty one too. An empty photo is how the filter learns a piece has gone.
-:::
+| Method | What it gives |
+| --- | --- |
+| `getFieldPiece()` | The piece on the field, or empty with no piece |
+| `hasLock()` | True after three good photos. It stays true when the piece goes under the bumper. |
+| `reset()` | Forgets the piece. Call it whenever you set the robot's pose. |
 
 ## The numbers
 
-Constants at the top of `PieceFilter`, plus the camera's position in `PieceTracker`. None has been set on a
-real robot.
+Constants at the top of `PieceTracker`. None has been set on a real robot.
 
-| Number | Starts at | Raise it and | Lower it and |
+| Constant | Starts at | Raise it and | Lower it and |
 | --- | --- | --- | --- |
-| `MEMORY_SECONDS` | 0.5 s | A piece survives a longer dropout, and a picked-up piece lingers | Pieces flicker when the detector misses a frame |
-| `SIGHTINGS_TO_COUNT` | 2 | Fewer false pieces, later first sight | A single false detection becomes a piece |
-| `SAME_PIECE_METERS` | 0.15 m | Two pieces side by side merge into one | One piece splits into two |
-| `SAME_RANGE_METERS` | 0.5 m | Two pieces in a line merge | A far piece splits as the robot closes in |
-| `DRIFT_METERS` | 0.004 m | Follows a nudged piece sooner | Steadier, slower to notice a piece has moved |
-| angle noise (constructor) | 0.3° | Steadier, slower | Follows each photo more closely |
+| `MIN_CONFIDENCE` | 0.5 | Fewer false pieces, more missed ones | More of both |
+| `MAX_DISTANCE_METERS` | 3.0 m | Sees pieces sooner, with worse distances | Waits until the distance is better |
+| `MAX_AGE_SECONDS` | 0.25 s | Uses later photos | Skips more when the camera is slow |
+| `MIN_SHARE` | 0.2 | Follows each photo more closely | Steadier, slower to settle |
+| `STRAY_METERS` | 0.25 m | Two pieces close together can blend into one | Skips more good photos of a far piece |
+| `STRAYS_TO_RESTART` | 3 | Slower to give up a wrong guess | Changes piece more easily |
+| `PHOTOS_TO_LOCK` | 3 | A later, safer lock | Locks on fewer photos |
+| `FORGET_AFTER_SECONDS` | 0.5 s | A picked-up piece lingers | Loses the piece when the detector misses a few photos |
 
-Get the camera's height and tilt in `PieceTracker` right before touching any of these. A tilt one degree off
-puts every piece the same distance too near or too far, and no filter number fixes that.
+Get the camera's height and tilt right before you touch any of these. A wrong tilt puts every piece too near or
+too far, and no number here fixes that.
 
 ## What to log
 
-`PieceTracker` publishes under `PieceTracker/`.
+`PieceTracker` publishes under `Pieces/`. The camera's own reports are logged there too.
 
 | Entry | What it tells you |
 | --- | --- |
-| `Pieces` | How many pieces count |
-| `Tracks` | How many are being tracked, those seen only once too |
-| `FieldPieces` | Where they are, to draw on the field view |
+| `Photos` | How many photos the guess is built from |
+| `Locked` | Whether it has had enough good photos |
+| `Field` | The piece on the field, to draw on the field view |
 
 Reading a log:
 
-- **`Tracks` is often above `Pieces`.** The detector is producing one-off false detections. Raise its
-  confidence threshold before raising `SIGHTINGS_TO_COUNT`.
-- **One piece on the floor, two in `FieldPieces`.** The piece is splitting: check the camera's height and tilt,
-  then raise `SAME_RANGE_METERS`.
-- **A piece slides toward the robot as it closes in.** Expected: the near sighting is correcting the far one.
-  If it slides a long way, the tilt or the piece height is off.
+- **`Field` slides as the robot closes in.** A little is normal, because near photos are better. A lot means the
+  tilt or the piece's height is wrong.
+- **`Photos` keeps dropping back.** The guess is starting over. Look for false detections, or two pieces close
+  together.
 
 ## What it does not do
 
 - **It does not detect anything.** The camera's pipeline does.
-- **It does not tell kinds of piece apart.** Run one filter per kind.
-- **A piece has no identity your code can read.** To stay with one, compare positions, as the intake assist does.
+- **It does not follow two pieces.** It gives you one.
+- **It does not tell kinds of piece apart.** The kind is in the camera's report, and nothing uses it yet.
 
 ## More
 
-- [Intake assist](/robot/intake-assist/): what uses these pieces.
-- [Aligning on a tag](/robot/tag-alignment/): the same filter for one object.
+- [Find the piece](/setup/find-the-piece/): the setup step that adds this.
+- [Intake assist](/robot/intake-assist/): what uses the piece.
+- [Aligning on a tag](/robot/tag-alignment/): the same blend for a tag.
