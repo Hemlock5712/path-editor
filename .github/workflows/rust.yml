@@ -1,4 +1,4 @@
-# The Rust planner's library (rust/) for Mac and desktop Linux, which can't be built on the Windows PC that publishes the
+# The Rust library (rust/) for Mac and desktop Linux, which can't be built on the Windows PC that publishes the
 # vendordep. Runs the Rust tests on both, and keeps the libraries as the run's artifacts. Run it by hand (Actions > Rust
 # library > Run workflow); a push that changes rust/ runs it too. It publishes nothing: download both artifacts into one
 # folder and pass it to `lib/gradlew -p lib vendordep -PrustLibraries=<folder>` (lib/README.md, "The vendordep").
@@ -59,11 +59,11 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      # what a simulation on this kind of computer does: Java loads the library just built and plans with it
-      - name: Java plans with it
+      # what a simulation on this kind of computer does: Java loads the library just built, and builds and plans paths with it
+      - name: Java builds and plans paths with it
         working-directory: .
         run: |
-          sh lib/gradlew -p lib test --tests '*PosePlannerTest' -PmyelinLibrary="$(ls "$PWD"/rust/out/*)"
+          sh lib/gradlew -p lib test -PmyelinLibrary="$(ls "$PWD"/rust/out/*)"
           grep 'PosePlannerTest.*skipped="0"' lib/build/test-results/test/*PosePlannerTest.xml
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

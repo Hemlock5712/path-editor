@@ -482,7 +482,7 @@ class OursPathfind(Follower):
 PATHFIND_METHODS = {
     "pp_pathfind": (PathfindingCommand, {}, "PathPlanner pathfinding (AD*, kP 5)"),
     "pp_pathfind_hold": (PathfindingCommand, {"hold": True}, "PathPlanner pathfinding (AD*, kP 5) + hold"),
-    "ours_pathfind": (OursPathfind, {}, "Ours (visibility graph + A* + quintic, our follower)"),
+    "ours_pathfind": (OursPathfind, {}, "Ours (our planner and follower)"),
     "ours_pathfind_m10": (OursPathfind, {"margin": 0.10}, "Ours, bumper margin 0.10 m"),
     "ours_pathfind_m15": (OursPathfind, {"margin": 0.15}, "Ours, bumper margin 0.15 m"),
 }
@@ -527,7 +527,7 @@ def run_pathfind(job):
     if cls is OursPathfind:
         p = follower.plan
         extra.update(path_m=p["lengthMeters"], route_m=p["routeLengthMeters"], plan_ms=p["planMs"],
-                     bridge_ms=follower.bridge_ms, refits=p["refits"], plan_clear=float(p["clear"]),
+                     bridge_ms=follower.bridge_ms, tightenings=p["tightenings"], plan_clear=float(p["clear"]),
                      plan_clearance_cm=100 * p["minClearanceMeters"])
     dist, eth, t_5cm, t_settle = end_metrics(r, goal)
     clear, hits = swept_clearance(r["x"], r["y"], r["th"], field)

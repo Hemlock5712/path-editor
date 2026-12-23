@@ -23,7 +23,7 @@ fn main() {
             let mut setup = vec![r.mass_kg, r.moment_of_inertia, r.module_radius, r.wheel_radius, r.drive_gear_ratio, m.nominal_volts,
                 m.stall_torque, m.stall_current, m.free_speed, r.motor_count as f64, r.stator_limit_amps, r.friction_coefficient,
                 r.max_wheel_speed, r.max_spin, r.max_spin_accel, r.center_of_mass_height, r.tip_distance, r.traction_share,
-                0.85, 0.85, 0.05, 30f64.to_radians(), 8.0, 0.02, 4.0, 6.0, front, 0.425, 0.425, 0.425,
+                0.05, 4.0, 6.0, front, 0.425, 0.425, 0.425,
                 field.length, field.width, field.obstacles.len() as f64];
             for o in json["obstacles"].as_array().unwrap() {
                 let corners = o["polygon"].as_array().unwrap();

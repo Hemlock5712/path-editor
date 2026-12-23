@@ -7,9 +7,10 @@ control practice outside FRC and what to try next, and [PLAN.md](PLAN.md) for wh
 | Folder | What's in it |
 | --- | --- |
 | `bench/` | Python sim bench (`alignsim`) that races our follower against PathPlanner, Choreo, BLine and CTRE |
-| `lib/` | Robot library (Java, WPILib 2027), the reference version of the path maths |
+| `lib/` | Robot library (Java, WPILib 2027): the follower and what robot code calls |
+| `rust/` | The path maths and the planner, which the robot and the editor both use; see [rust/README.md](rust/README.md) |
 | `editor/` | Web editor (React + TypeScript, `editor/app`), whose path maths and planner are `rust/` built for the browser (`editor/core`); see [editor/README.md](editor/README.md) |
-| `fixtures/` | Shared test vectors that the Java and TS maths must both reproduce |
+| `fixtures/` | Shared test vectors that Rust, Java and TypeScript must all reproduce |
 | `docs/` | The documentation website for the vendordep (Astro Starlight); see [docs/README.md](docs/README.md) |
 
 Bench requirements: Python 3.11+, `numpy`, `opencv-python-headless`, and `matplotlib` for plots.

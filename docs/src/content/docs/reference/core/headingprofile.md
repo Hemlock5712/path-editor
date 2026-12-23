@@ -22,24 +22,19 @@ double radians = atTwoMeters.radians();
 double radiansPerMeter = atTwoMeters.radiansPerMeter();
 ```
 
-## Static builders
+## What it is built from
 
-| Method | What it does |
-| --- | --- |
-| `HeadingProfile build(PathGeometry geometry, List<RotationTarget> targets, List<FacePointZone> zones, HeadingMode mode)` | Builds the profile for a curve. |
-| `HeadingProfile build(PathGeometry geometry, List<RotationTarget> targets, List<FacePointZone> zones)` | The same with `HeadingMode.FACE_TRAVEL`, which was the behavior before heading modes existed. |
-
-## What build does with its inputs
+`Path.build` makes it from the path's rotation targets, face-point zones and [heading mode](/reference/core/headingmode/).
 
 | Input | What happens |
 | --- | --- |
-| `HeadingMode.HOLD` and no targets | One target is added at the start of the path with the direction the path starts out in. The robot holds that heading for the whole path |
+| `HeadingMode.HOLD` and no targets | The robot holds the direction the path starts out in for the whole path |
 | `HeadingMode.FACE_TRAVEL` and no targets | The heading is the direction of travel |
 | Each target's place | Converted to meters. A waypoint-relative place or a distance outside the path is clamped to the path |
 | The order of the targets | Sorted by distance. Targets at the same distance keep the order they were given in |
 | Each target's heading | Unwrapped so that the turn from the previous target is the short way around |
 | Each zone's `blendMeters` | Clamped to half the zone's length |
-| Waypoint headings | Not turned into targets here. `Path.withWaypointHeadings` does that, and `Path.build` calls it first |
+| Waypoint headings | Turned into targets first |
 
 ## Methods
 

@@ -6,7 +6,7 @@
 //! the robot only fits through at some headings. Which of them join in a straight line is worked out once.
 
 use crate::maths::{cos, hypot, sin, wrap};
-use crate::pathfinder::{Pathfinder, Point, Pose};
+use crate::floor::{Floor, Point, Pose};
 use crate::polygon::ConvexPolygon;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -106,7 +106,7 @@ pub(crate) fn heading_of(i: usize) -> f64 {
 }
 
 impl PoseMap {
-    pub(crate) fn new(f: &Pathfinder) -> Self {
+    pub(crate) fn new(f: &Floor) -> Self {
         let (hx, hy) = (f.field.length / 2.0, f.field.width / 2.0);
         let across = |half: f64| (2.0 * half).min(LARGEST);
         let (nx, ny) = ((across(hx) / CELL).ceil() as i32 + 1, (across(hy) / CELL).ceil() as i32 + 1);
@@ -159,7 +159,7 @@ impl PoseMap {
         map
     }
 
-    fn find_points(&mut self, f: &Pathfinder) {
+    fn find_points(&mut self, f: &Floor) {
         for room in [self.margin, LIKED_ROOM.max(self.margin)] {
             for o in &f.field.obstacles {
                 let Some(grown) = o.grow(f.config.footprint.reach() + room + 1e-3, CORNER_STEP) else { continue };
@@ -195,7 +195,7 @@ impl PoseMap {
         [(3, 0), (0, 3), (2, 2), (2, -2)].iter().any(|(a, b)| room(i + a, j + b) < here && room(i - a, j - b) < here)
     }
 
-    fn link(&mut self, f: &Pathfinder) {
+    fn link(&mut self, f: &Floor) {
         let n = self.points.len();
         let mut to: Vec<Vec<(u32, f32)>> = vec![Vec::new(); n];
         for i in 0..n {
@@ -242,7 +242,7 @@ impl PoseMap {
     }
 
     /// The headings that keep the margin at a place, else those that fit, else all of them.
-    pub(crate) fn headings(&self, f: &Pathfinder, p: Point) -> u128 {
+    pub(crate) fn headings(&self, f: &Floor, p: Point) -> u128 {
         let c = self.cell(p);
         if self.circle[c] as f64 >= self.margin + CELL || f.circle_room(p) >= self.margin {
             return ALL;
@@ -253,7 +253,7 @@ impl PoseMap {
 
     /// The nearest free points a tight place has a straight way to, and the cost. The nearest free point of all when it
     /// has none.
-    fn exits(&self, f: &Pathfinder, p: Place) -> Vec<(Place, f64)> {
+    fn exits(&self, f: &Floor, p: Place) -> Vec<(Place, f64)> {
         if f.circle_room(p.at) >= self.margin {
             return Vec::new();
         }
@@ -275,7 +275,7 @@ impl PoseMap {
         f.snap(p.at).map(|x| (open(x), FORCED_COST * near(x, p.at))).into_iter().collect()
     }
 
-    fn is_open(&self, f: &Pathfinder, p: Point) -> bool {
+    fn is_open(&self, f: &Floor, p: Point) -> bool {
         let c = self.cell(p);
         let (room, off) = (self.circle[c] as f64, near(self.center(c), p));
         room - off >= self.margin || (room + off >= self.margin && f.circle_room(p) >= self.margin)
@@ -283,7 +283,7 @@ impl PoseMap {
 
     /// The best way from each start to the goal, both ends included, and its cost. One search outward from the goal
     /// (A*). Whether two places really join is only checked when the search would use it.
-    pub(crate) fn routes(&self, f: &Pathfinder, starts: &[Place], goal: Place) -> Vec<Option<(f64, Vec<Point>)>> {
+    pub(crate) fn routes(&self, f: &Floor, starts: &[Place], goal: Place) -> Vec<Option<(f64, Vec<Point>)>> {
         // every place by number: the map's points, the goal, the goal's exits, the starts, the starts' exits
         let map = self.points.len();
         let mut extra = vec![goal];
@@ -399,7 +399,7 @@ impl PoseMap {
 
     /// The cost of driving straight from a to b, turning on the way from one of the headings `from` to one of `to`;
     /// None when it doesn't fit.
-    pub(crate) fn straight(&self, f: &Pathfinder, a: Point, from: u128, b: Point, to: u128) -> Option<f64> {
+    pub(crate) fn straight(&self, f: &Floor, a: Point, from: u128, b: Point, to: u128) -> Option<f64> {
         if self.cores.iter().any(|o| o.blocks_segment(a, b)) {
             return None;
         }

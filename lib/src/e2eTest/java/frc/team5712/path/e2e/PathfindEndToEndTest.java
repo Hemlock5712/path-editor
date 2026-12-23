@@ -13,7 +13,7 @@ import frc.team5712.path.core.RotationTarget;
 import frc.team5712.path.core.Waypoint;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.plan.OnTheFly;
-import frc.team5712.path.plan.Pathfinder;
+import frc.team5712.path.tools.ClearanceJudge;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -60,8 +60,9 @@ class PathfindEndToEndTest {
   private static final double LOOP = Tolerances.LOOP_SECONDS;
 
   private static Myelin myelin;
-  /** Judges the drives: Java's own geometry over the same field, not the planner that made the paths. */
-  private static Pathfinder planner;
+  private static ClearanceJudge judge;
+  /** The bumpers' half-diagonal and the 5 cm margin. */
+  private static final double ROOM_TO_TURN = 0.651;
   private static double loadMillis;
   /** One scheduler and one drivetrain mechanism for the suite; each run has its own SimDrive behind them. */
   private static final Scheduler V3 = Scheduler.createIndependentScheduler();
@@ -104,7 +105,7 @@ class PathfindEndToEndTest {
         .withAlliance(() -> currentFrame != FieldFrame.BLUE)
         .withSettings(s -> s.latencySeconds(SimDrive.RESPONSE_DELAY_SECONDS));
     loadMillis = (System.nanoTime() - t0) / 1e6;
-    planner = new Pathfinder(myelin.planner().field(), myelin.robot(), myelin.planner().config());
+    judge = new ClearanceJudge(myelin.planner().field(), myelin.planner().config().footprint());
   }
 
   static FollowerConfig config() {
@@ -130,7 +131,7 @@ class PathfindEndToEndTest {
       double x = (r.nextDouble() - 0.5) * 15.6;
       double y = (r.nextDouble() - 0.5) * 7.2;
       double h = (r.nextDouble() * 2 - 1) * Math.PI;
-      if (planner.isFree(x, y) && planner.clearance(x, y, h) > 0.15) {
+      if (judge.centerClearance(x, y) > ROOM_TO_TURN && judge.clearance(x, y, h) > 0.15) {
         return new Pose(x, y, h);
       }
     }
@@ -175,7 +176,7 @@ class PathfindEndToEndTest {
       for (int j = 1; j <= 4; j++) { // the true pose every 5 ms
         drive.advanceTo(t - LOOP + j * LOOP / 4);
         Pose q = drive.truePose();
-        double c = planner.clearance(q.xMeters(), q.yMeters(), q.headingRadians());
+        double c = judge.clearance(q.xMeters(), q.yMeters(), q.headingRadians());
         if (c < minClear) {
           minClear = c;
           worstAt = String.format(Locale.ROOT, "t %.2f s at (%.2f, %.2f, %.0f°)", t - LOOP + j * LOOP / 4, q.xMeters(),
@@ -291,9 +292,9 @@ class PathfindEndToEndTest {
       var p = path.sample(d);
       double nx = -p.tangentY();
       double ny = p.tangentX();
-      double here = planner.clearance(p.xMeters(), p.yMeters(), p.headingRadians());
-      double left = planner.clearance(p.xMeters() + 0.9 * nx, p.yMeters() + 0.9 * ny, p.headingRadians());
-      double right = planner.clearance(p.xMeters() - 0.9 * nx, p.yMeters() - 0.9 * ny, p.headingRadians());
+      double here = judge.clearance(p.xMeters(), p.yMeters(), p.headingRadians());
+      double left = judge.clearance(p.xMeters() + 0.9 * nx, p.yMeters() + 0.9 * ny, p.headingRadians());
+      double right = judge.clearance(p.xMeters() - 0.9 * nx, p.yMeters() - 0.9 * ny, p.headingRadians());
       if (here > 0.5 && Math.max(left, right) > 0.4) {
         double sign = left >= right ? 1 : -1;
         return new Push(p.seconds(), 0.3, 0.7 * sign * nx, 0.7 * sign * ny);

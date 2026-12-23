@@ -23,7 +23,7 @@ import org.wpilib.telemetry.TelemetryTable;
  *       s, x, y, heading, t, v per sample, flattened, in the field frame the robot runs it in),
  *       PlanEvents and PlanEventMeters (the path's events and where they are), and PlanSeconds;
  *   <li>{@code /Telemetry/Path/<name>/}, for an on-the-fly path, at each plan: PlanOk, PlanMicros, Replans,
- *       StartSnap, GoalSnap, MinClearance, PlanFailure ({@link #plan}); the plan itself goes out as Plan;
+ *       MinClearance, PlanClear, PlanFailure ({@link #plan}); the plan itself goes out as Plan;
  *   <li>{@code /Telemetry/PathFollower/}: Active (the running path's name, "" when none), LastEvent and
  *       EventsFired, shared by every follow command.
  * </ul>
@@ -92,16 +92,13 @@ final class PathTelemetry {
   }
 
   /**
-   * An on-the-fly path was planned (or re-planned): PlanOk, PlanMicros, Replans, StartSnap and GoalSnap (m,
-   * how far a start or goal inside an obstacle was moved out), MinClearance (m, bumpers to the nearest
-   * obstacle or wall along the plan) and PlanFailure ("" when it planned).
+   * An on-the-fly path was planned (or re-planned): PlanOk, PlanMicros, Replans, MinClearance (m, bumpers to the
+   * nearest obstacle or wall along the plan), PlanClear and PlanFailure ("" when it planned).
    */
   public void plan(PlanResult r, int replans) {
     table.log("PlanOk", r.ok());
     table.log("PlanMicros", r.totalMicros());
     table.log("Replans", replans);
-    table.log("StartSnap", r.startSnapMeters());
-    table.log("GoalSnap", r.goalSnapMeters());
     table.log("MinClearance", r.ok() ? r.minClearanceMeters() : Double.NaN);
     table.log("PlanClear", r.ok() && r.clear());
     table.log("PlanFailure", r.failure() == null ? "" : r.failure());

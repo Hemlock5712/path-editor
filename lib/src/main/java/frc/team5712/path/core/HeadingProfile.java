@@ -1,10 +1,11 @@
 package frc.team5712.path.core;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The robot's planned heading as a function of distance along the path, with its first two
- * derivatives so the velocity profile can budget for the spin.
+ * derivatives. Rust works out the targets' distances and rates (rust/src/heading.rs); this reads the heading at a distance.
  *
  * <p><b>In plain words.</b> Which way the robot faces at each point along the path. It holds a heading, faces where
  * it is driving, or turns smoothly from one rotation target to the next, and it can be pulled to face a point
@@ -21,8 +22,7 @@ import java.util.List;
  *       quintic over the whole stretch. At the first and the last target, and wherever the turn
  *       reverses, the spin stops there (dθ/ds = 0: the minimum-jerk blend {@code 10τ³ − 15τ⁴ + 6τ⁵}).
  *       Where the turn carries on the same way, the robot passes the target still turning, at the
- *       harmonic mean of the two stretches' average rates ({@link #passThroughSlopes}), which never
- *       overshoots a target. d²θ/ds² is zero at every target, so dθ/ds and d²θ/ds² are continuous.
+ *       harmonic mean of the two stretches' average rates, which never overshoots a target. d²θ/ds² is zero at every target, so dθ/ds and d²θ/ds² are continuous.
  *   <li><b>Face-point zones,</b> in order. Inside a zone the heading is pulled to the direction from
  *       the path point to the zone's point, eased in and out with the same blend.
  * </ol>
@@ -32,7 +32,7 @@ public final class HeadingProfile {
   // Rotation targets sorted by s, headings unwrapped so each step is the shortest turn
   private final double[] targetS;
   private final double[] targetRadians;
-  private final double[] targetSlope; // dθ/ds at each target (passThroughSlopes)
+  private final double[] targetSlope; // dθ/ds at each target
   // Face-point zones in authored order
   private final double[] zoneStartS;
   private final double[] zoneEndS;
@@ -40,111 +40,40 @@ public final class HeadingProfile {
   private final double[] zonePointX;
   private final double[] zonePointY;
 
-  private HeadingProfile(
-      PathGeometry geometry,
-      double[] targetS,
-      double[] targetRadians,
-      double[] zoneStartS,
-      double[] zoneEndS,
-      double[] zoneBlendMeters,
-      double[] zonePointX,
-      double[] zonePointY) {
-    this.targetSlope = passThroughSlopes(targetS, targetRadians);
+  /** Reads what {@code HeadingProfile::write} (rust/src/heading.rs) wrote. */
+  HeadingProfile(PathGeometry geometry, NumberReader in) {
     this.geometry = geometry;
-    this.targetS = targetS;
-    this.targetRadians = targetRadians;
-    this.zoneStartS = zoneStartS;
-    this.zoneEndS = zoneEndS;
-    this.zoneBlendMeters = zoneBlendMeters;
-    this.zonePointX = zonePointX;
-    this.zonePointY = zonePointY;
+    int targets = in.count();
+    targetS = new double[targets];
+    targetRadians = new double[targets];
+    targetSlope = new double[targets];
+    for (int j = 0; j < targets; j++) {
+      targetS[j] = in.next();
+      targetRadians[j] = in.next();
+      targetSlope[j] = in.next();
+    }
+    int zones = in.count();
+    zoneStartS = new double[zones];
+    zoneEndS = new double[zones];
+    zoneBlendMeters = new double[zones];
+    zonePointX = new double[zones];
+    zonePointY = new double[zones];
+    for (int j = 0; j < zones; j++) {
+      zoneStartS[j] = in.next();
+      zoneEndS[j] = in.next();
+      zoneBlendMeters[j] = in.next();
+      zonePointX[j] = in.next();
+      zonePointY[j] = in.next();
+    }
   }
 
-  /** Through headings already unwrapped, at ascending metres along the path. */
-  static HeadingProfile through(PathGeometry geometry, double[] s, double[] radians) {
-    double[] none = {};
-    return new HeadingProfile(geometry, s, radians, none, none, none, none, none);
-  }
-
-  /** The heading profile as before heading modes: face travel when there are no targets. */
-  public static HeadingProfile build(
-      PathGeometry geometry, List<RotationTarget> targets, List<FacePointZone> zones) {
-    return build(geometry, targets, zones, HeadingMode.FACE_TRAVEL);
-  }
-
-  public static HeadingProfile build(
-      PathGeometry geometry, List<RotationTarget> targets, List<FacePointZone> zones, HeadingMode mode) {
-    if (mode == HeadingMode.HOLD && targets.isEmpty()) {
-      // nothing set: hold the direction the path starts out in
-      GeometrySample start = geometry.sample(0.0);
-      targets = List.of(RotationTarget.atMeters(0.0, Angles.atan2(start.tangentY(), start.tangentX())));
+  /** The headings it turns between, by distance. */
+  List<RotationTarget> targets() {
+    List<RotationTarget> out = new ArrayList<>(targetS.length);
+    for (int j = 0; j < targetS.length; j++) {
+      out.add(RotationTarget.atMeters(targetS[j], targetRadians[j]));
     }
-    // Resolve to metres and insertion-sort by s (a handful of targets; stable, so ties keep the
-    // authored order; and no lambdas, whose first use costs tens of milliseconds at boot)
-    int nt = targets.size();
-    double[] ts = new double[nt];
-    double[] heading = new double[nt];
-    for (int j = 0; j < nt; j++) {
-      RotationTarget t = targets.get(j);
-      double s = t.byWaypoint() ? geometry.sAtWaypoint(t.waypoint()) : clamp(t.meters(), geometry);
-      int at = j;
-      while (at > 0 && ts[at - 1] > s) {
-        ts[at] = ts[at - 1];
-        heading[at] = heading[at - 1];
-        at--;
-      }
-      ts[at] = s;
-      heading[at] = t.headingRadians();
-    }
-    double[] tr = new double[nt];
-    for (int j = 0; j < nt; j++) {
-      tr[j] = j == 0 ? heading[0] : tr[j - 1] + Angles.wrap(heading[j] - tr[j - 1]);
-    }
-
-    int nz = zones.size();
-    double[] za = new double[nz];
-    double[] zb = new double[nz];
-    double[] zblend = new double[nz];
-    double[] zx = new double[nz];
-    double[] zy = new double[nz];
-    for (int j = 0; j < nz; j++) {
-      FacePointZone z = zones.get(j);
-      za[j] = geometry.sAtWaypoint(z.fromWaypoint());
-      zb[j] = geometry.sAtWaypoint(z.toWaypoint());
-      zblend[j] = Math.min(z.blendMeters(), 0.5 * (zb[j] - za[j]));
-      zx[j] = z.point().x();
-      zy[j] = z.point().y();
-    }
-    return new HeadingProfile(geometry, ts, tr, za, zb, zblend, zx, zy);
-  }
-
-  /**
-   * dθ/ds at each target: zero at the first and the last, and where the turn reverses or pauses (the
-   * stretches either side turn opposite ways, or one doesn't turn); otherwise the harmonic mean of the
-   * two stretches' average rates, {@code 2·δa·δb / (δa + δb)}. That is at most twice the smaller rate,
-   * and a quintic with zero d²θ/ds² at its ends and end rates within twice its own average rate turns
-   * one way only, so the heading never overshoots a target.
-   */
-  static double[] passThroughSlopes(double[] s, double[] radians) {
-    int n = s.length;
-    double[] m = new double[n];
-    for (int i = 1; i < n - 1; i++) {
-      double la = s[i] - s[i - 1];
-      double lb = s[i + 1] - s[i];
-      if (!(la > 0.0) || !(lb > 0.0)) {
-        continue; // a jump at a shared position: stop there
-      }
-      double da = (radians[i] - radians[i - 1]) / la;
-      double db = (radians[i + 1] - radians[i]) / lb;
-      if (da * db > 0.0) {
-        m[i] = 2.0 * da * db / (da + db);
-      }
-    }
-    return m;
-  }
-
-  private static double clamp(double s, PathGeometry g) {
-    return s < 0.0 ? 0.0 : (s > g.lengthMeters() ? g.lengthMeters() : s);
+    return out;
   }
 
   /** The heading at {@code s}. */
@@ -181,7 +110,7 @@ public final class HeadingProfile {
   }
 
   /**
-   * From target j to target j + 1: a quintic through both headings with the rates {@link #passThroughSlopes} gives at
+   * From target j to target j + 1: a quintic through both headings with the planned rate at
    * each and zero d²θ/ds² at both (the smoothstep turn plus two rate terms).
    */
   private HeadingSample betweenTargets(int j, double s) {

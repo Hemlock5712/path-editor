@@ -69,5 +69,5 @@ A robot file that breaks these rules fails at boot with a message naming the foo
 ## More
 
 - [On-the-fly paths](/concepts/on-the-fly/) and the [path file](/files/path-file/)
-- [Footprint](/reference/core/footprint/) and [Pathfinder](/reference/plan/pathfinder/)
+- [Footprint](/reference/core/footprint/) and [PosePlanner](/reference/plan/poseplanner/)
 - [Myelin](/reference/myelin/myelin/) and [PathCommand](/reference/myelin/pathcommand/): `withFootprint`.

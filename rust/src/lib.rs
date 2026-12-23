@@ -9,13 +9,14 @@ mod browser_link;
 mod clearance;
 #[cfg(target_arch = "wasm32")]
 mod optimiser;
+pub mod floor;
+mod numbers;
 mod pose_map;
 pub mod pose_planner;
 pub mod geometry;
 pub mod heading;
 pub mod maths;
 pub mod path;
-pub mod pathfinder;
 pub mod polygon;
 pub mod profile;
 pub mod robot;
@@ -23,7 +24,7 @@ pub mod robot_link;
 pub mod spline;
 
 pub use path::{ConstraintZone, FacePointZone, HeadingMode, Path, PathSample, PathSpec, Place, RotationTarget, Waypoint};
-pub use pathfinder::{FieldMap, Footprint, Pathfinder, PlanResult, PlannerConfig, Pose};
+pub use floor::{FieldMap, Floor, Footprint, PlannerConfig, Pose};
 pub use polygon::ConvexPolygon;
 pub use robot::{Motor, RobotConfig};
 

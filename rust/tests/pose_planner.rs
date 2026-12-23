@@ -4,7 +4,7 @@ use myelin_core::pose_planner::PosePlanner;
 use myelin_core::*;
 use serde_json::Value;
 
-fn planner() -> (PosePlanner, Pathfinder) {
+fn planner() -> (PosePlanner, Floor) {
     planner_for(&read("fixtures/plan/field_2026.json"))
 }
 
@@ -12,7 +12,7 @@ fn read(file: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(format!("{}/../{file}", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap()
 }
 
-fn planner_for(json: &Value) -> (PosePlanner, Pathfinder) {
+fn planner_for(json: &Value) -> (PosePlanner, Floor) {
     let n = |v: &Value| v.as_f64().unwrap();
     let obstacles = json["obstacles"].as_array().unwrap().iter().map(|o| {
         let p: Vec<[f64; 2]> = o["polygon"].as_array().unwrap().iter().map(|p| [n(&p[0]), n(&p[1])]).collect();
@@ -20,7 +20,7 @@ fn planner_for(json: &Value) -> (PosePlanner, Pathfinder) {
     });
     let field = FieldMap { length: n(&json["field"]["length_m"]), width: n(&json["field"]["width_m"]), obstacles: obstacles.collect() };
     let config = PlannerConfig::default();
-    (PosePlanner::new(field.clone(), RobotConfig::default(), config).unwrap(), Pathfinder::new(field, RobotConfig::default(), config).unwrap())
+    (PosePlanner::new(field.clone(), RobotConfig::default(), config).unwrap(), Floor::new(field, RobotConfig::default(), config).unwrap())
 }
 
 fn length(p: &[[f64; 2]]) -> f64 {
@@ -69,6 +69,18 @@ fn random_plans_never_loop_and_clear_means_clear() {
 }
 
 #[test]
+fn bad_input_is_an_error_not_a_panic() {
+    let (planner, _) = planner();
+    let at = |x| Pose { x, y: 0.5, heading: 0.0 };
+    assert!(planner.plan(at(f64::NAN), [0.0, 0.0], at(1.0), 0.0, f64::NAN).is_err());
+    assert!(planner.plan(at(0.0), [f64::INFINITY, 0.0], at(1.0), 0.0, f64::NAN).is_err());
+    // on the spot, off the field, and a hair apart
+    for goal in [0.0, 40.0, 1e-7, 0.005] {
+        let _ = planner.plan(at(0.0), [0.0, 0.0], at(goal), 0.0, f64::NAN);
+    }
+}
+
+#[test]
 fn turns_on_the_spot_and_checks_the_swing() {
     let (planner, f) = planner();
     let open = Pose { x: 0.0, y: 0.0, heading: 0.0 };
@@ -90,7 +102,7 @@ fn turns_on_the_spot_and_checks_the_swing() {
 #[test]
 fn leaves_and_enters_the_narrow_gaps() {
     let (planner, f) = planner();
-    // each starts or ends in a gap between an obstacle and the field wall, where the old route search has no way through
+    // each starts or ends in a gap between an obstacle and the field wall, where a robot counted as a circle has no way through
     for (s, g) in [
         ([-3.71, 3.39, -24.0], [-0.40, 3.40, 1.0]),
         ([-5.02, 2.36, 70.0], [-3.59, 3.40, 120.0]),

@@ -1,13 +1,13 @@
 // The Rust library (rust/, built by tools/build-wasm.mjs) in the browser and in Node: the path maths, and the same planner,
 // through the same functions (rust/src/robot_link.rs), as the robot's Java calls. Whole arrays go in and come back; nothing is
-// worked out here. The array layouts are in robot_link.rs and browser_link.rs.
+// worked out here. The array layouts are in numbers.rs, robot_link.rs and browser_link.rs.
 
 import type { Footprint } from "./footprint.ts";
 import type { RobotConfig } from "./robot.ts";
 import type { PathSpec, Waypoint } from "./spec.ts";
 
 /** Matches LAYOUT in rust/src/robot_link.rs. */
-const LAYOUT = 1;
+const LAYOUT = 2;
 const QUERY_NUMBERS = 10;
 const MESSAGE_BYTES = 512;
 /** A 50 m path takes about 9,000; more is made when one doesn't fit. */
@@ -125,7 +125,7 @@ export function pathNumbers(p: PathSpec, robot: RobotConfig, gridMeters: number)
   return Float64Array.from([...robotNumbers(robot), gridMeters, ...specNumbers(p)]);
 }
 
-/** In the order read_spec (browser_link.rs) takes them. */
+/** In the order read_spec (numbers.rs) takes them. */
 export function specNumbers(p: PathSpec): number[] {
   return [
     p.maxMetersPerSecond, p.maxMetersPerSecondSquared, p.startMetersPerSecond, p.endMetersPerSecond, p.headingMode === "hold" ? 1 : 0,
@@ -137,7 +137,7 @@ export function specNumbers(p: PathSpec): number[] {
   ];
 }
 
-/** In the order read_robot (robot_link.rs) takes them. */
+/** In the order read_robot (numbers.rs) takes them. */
 export function robotNumbers(r: RobotConfig): number[] {
   const m = r.driveMotor;
   return [
@@ -160,8 +160,6 @@ export interface PlanQuery {
 
 export interface PlannerSetup {
   readonly robot: RobotConfig;
-  readonly bumperLengthMeters: number;
-  readonly bumperWidthMeters: number;
   readonly marginMeters: number;
   readonly maxMetersPerSecond: number;
   readonly maxMetersPerSecondSquared: number;
@@ -176,8 +174,7 @@ export function plannerNumbers(p: PlannerSetup): number[] {
   const f = p.footprint;
   return [
     ...robotNumbers(p.robot),
-    // the arc step, refits and check step are only for the old planner's own search; Java sends the same defaults
-    p.bumperLengthMeters, p.bumperWidthMeters, p.marginMeters, (30 * Math.PI) / 180, 8, 0.02,
+    p.marginMeters,
     p.maxMetersPerSecond, p.maxMetersPerSecondSquared, f.frontMeters, f.backMeters, f.leftMeters, f.rightMeters,
     p.fieldLengthMeters, p.fieldWidthMeters, p.obstacles.length,
     ...p.obstacles.flatMap((o) => [o.length, ...o.flat()]),
@@ -205,7 +202,7 @@ export interface PosePlan {
 /** Numbers for each piece of the curve: its origin, its x and y powers 1 to 5, its chord. */
 const PIECE = 13;
 
-/** Reads what write_plan (robot_link.rs) wrote; the path part is Path::write (path.rs). */
+/** Reads what write_plan (robot_link.rs) wrote; the path part is Path::write_planned (path.rs). */
 function readPlan(n: Float64Array): PosePlan {
   const corners = Array.from({ length: n[4]! }, (_, i): [number, number] => [n[5 + 2 * i]!, n[6 + 2 * i]!]);
   // the path: four limits, the pieces, the metres at each waypoint, the arc-length table, the cusps, the headings
@@ -219,7 +216,7 @@ function readPlan(n: Float64Array): PosePlan {
   const entries = waypointS + count + 1;
   const cusps = entries + 1 + (n[entries]! + 1) + 6 * n[entries]!;
   const turns = cusps + 1 + n[cusps]!;
-  const headings = Array.from({ length: n[turns]! }, (_, i) => ({ s: n[turns + 1 + 2 * i]!, radians: n[turns + 2 + 2 * i]! }));
+  const headings = Array.from({ length: n[turns]! }, (_, i) => ({ s: n[turns + 1 + 3 * i]!, radians: n[turns + 2 + 3 * i]! }));
   return {
     clear: n[0] !== 0,
     minClearanceMeters: n[1]!,

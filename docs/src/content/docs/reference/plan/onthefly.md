@@ -20,7 +20,7 @@ PathCommand toDepot = myelin.driveTo(Points.DEPOT, Rotation2d.k180deg);
 OnTheFly run = toDepot.onTheFly();
 if (run != null && run.lastPlan() != null) {
   System.out.println("re-plans " + run.replans() + ", slowest plan "
-      + run.maxPlanMicros() + " us, wide margin " + run.lastPlanWide());
+      + run.maxPlanMicros() + " us");
 }
 
 // Driving one by hand, with no commands. pose, velocity and goal are the library's
@@ -33,13 +33,9 @@ if (byHand.start(now, pose, velocity)) {
 }
 ```
 
-## Constants
+## When it plans again
 
-| Constant | What it is |
-| --- | --- |
-| `WIDE_DETOUR_RATIO` | `1.15`. The wider-margin route is used only when it is at most this many times as long as the main one |
-
-When it plans again is in the [`FollowerConfig`](/reference/follow/followerconfig/) it is given: `replanMeters` (0.20 m, the starting value for `replanAbove`), `replanCooldownSeconds` (0.5 s), `goalReplanMeters` (0.10 m) and `goalReplanCooldownSeconds` (0.2 s).
+The distances and times are in the [`FollowerConfig`](/reference/follow/followerconfig/) it is given: `replanMeters` (0.20 m, the starting value for `replanAbove`), `replanCooldownSeconds` (0.5 s), `goalReplanMeters` (0.10 m) and `goalReplanCooldownSeconds` (0.2 s).
 
 ## Constructors
 
@@ -53,7 +49,6 @@ Call these before `start`. Each returns the same object, so they chain.
 
 | Method | What it does |
 | --- | --- |
-| `preferring(Pathfinder widerMargin)` | For a `Pathfinder` only; a `PosePlanner` picks its own margin. Tries `widerMargin` first: a pathfinder for the same field with a wider margin, such as `PlannerConfig.WIDE_MARGIN_METERS`. Its plan is used when its route is at most `WIDE_DETOUR_RATIO` times as long as the main pathfinder's. `null` means the main pathfinder only, which is the default. |
 | `arriving(double metersPerSecond, double tangentRadians)` | Arrives at this speed, in m/s, traveling in this direction, in radians. Used for a hand-over into a drawn path. The default is to arrive at rest from any direction. |
 | `replanAbove(double meters)` | Re-plans when the robot is further than this from the path. The default is 0.20 m. `Double.POSITIVE_INFINITY` means never on its own. |
 | `withMovingGoal(Supplier<Optional<Pose>> goal)` | The path's end follows this goal, in the real field frame. An empty value keeps the last one. When it gives a value at start, that value is the goal planned to, in place of the constructor's. |
@@ -79,7 +74,7 @@ Before stepping the follower, `step` re-plans if the run has not finished and an
 | Cause | All of these hold |
 | --- | --- |
 | Off the path | The follower is tracking, the cross-track error is above the `replanAbove` distance, and `replanCooldownSeconds` have passed since the last plan |
-| The goal moved | There is a moving goal, the follower is tracking, the goal is more than `goalReplanMeters` from the goal the path was planned to, and `GOAL_REPLAN_COOLDOWN_SECONDS` have passed since the last plan |
+| The goal moved | There is a moving goal, the follower is tracking, the goal is more than `goalReplanMeters` from the goal the path was planned to, and `goalReplanCooldownSeconds` have passed since the last plan |
 | You asked | `requestReplan()` was called |
 
 ## Reading the run
@@ -88,7 +83,6 @@ Before stepping the follower, `step` re-plans if the run has not finished and an
 | --- | --- |
 | `PathFollower follower()` | The follower on the current plan. Null before a plan and when there is no route. |
 | `PlanResult lastPlan()` | The most recent plan. Null before `start`. |
-| `boolean lastPlanWide()` | True when the last plan came from the wider-margin pathfinder. |
 | `int replans()` | Re-plans so far this run, automatic and requested. |
 | `double maxPlanMicros()` | The slowest plan this run, in microseconds. |
 | `String failure()` | Why there is no route, or null. |
@@ -102,12 +96,8 @@ Before stepping the follower, `step` re-plans if the run has not finished and an
 - **Everything is in the real field frame**: the pose, the velocity, the goal. A goal authored in the blue frame has to be flipped for the red alliance before it is handed in. `Myelin.driveTo` does that.
 - **The commands set a run up for you.** Build one yourself only when you drive the library without WPILib commands, as its own tests do.
 
-:::note
-`maxPlanMicros()` counts only the plan that was used at each planning step. When both pathfinders were tried, the time of the one not used is not included.
-:::
-
 ## More
 
 - [On-the-fly paths](/concepts/on-the-fly/) and [Moving goals](/concepts/moving-goals/): the behavior.
-- [Pathfinder](/reference/plan/pathfinder/) and [PlanResult](/reference/plan/planresult/): the planner and what it returns.
+- [PosePlanner](/reference/plan/poseplanner/) and [PlanResult](/reference/plan/planresult/): the planner and what it returns.
 - [PathCommand](/reference/myelin/pathcommand/) and [Myelin](/reference/myelin/myelin/): the command that builds a run, and where it comes from.

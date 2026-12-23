@@ -7,19 +7,21 @@ is the design as built, `TODO.md` is the open work, `RESEARCH.md` is what to try
 
 | Folder | What | Check it with |
 | --- | --- | --- |
-| `lib/` | Java library (WPILib 2027 alpha-7, JDK 25). The reference maths; `src/wpilib` is what robot code imports | `lib/gradlew -p lib check` |
+| `lib/` | Java library (WPILib 2027 alpha-7, JDK 25): the follower, the files, and reading a built path. `rust/` builds the paths, so nothing runs without its library. `src/wpilib` is what robot code imports | `lib/gradlew -p lib check` |
 | `editor/core/` | What the editor is built on: `rust/`'s path maths in the browser (`src/rust.ts`; the TypeScript only reads its arrays), and TypeScript ports of the path files, the follower and its simulator. Must reproduce `fixtures/` exactly | `cd editor/core && npm test` |
 | `editor/app/` | The editor (React + Vite) | `cd editor/app && npm test` (`npm run e2e` drives Edge) |
-| `rust/` | Port of the maths, and the planner robots use for on-the-fly paths (`lib/`'s `PosePlanner` calls it, and so does the editor's Route around). The editor builds every path with it. Must reproduce `fixtures/`. `node tools/build-wasm.mjs` builds it for the browser | `cd rust && cargo test --release`; `node tools/compare_planners.mjs` (browser build = native) |
-| `fixtures/` | Test vectors both Java and TS must reproduce. Regenerate with `lib/gradlew -p lib fixtures` | both suites |
+| `rust/` | The only path maths and the only planner: the robot (`lib/`'s `Path.build` and `PosePlanner`) and the editor both call it. Must reproduce `fixtures/`. `node tools/build-wasm.mjs` builds it for the browser | `cd rust && cargo test --release`; `node tools/compare_planners.mjs` (browser build = native) |
+| `fixtures/` | Test vectors Rust, Java and TS must reproduce, first made by the Java maths Rust replaced. `lib/gradlew -p lib fixtures` writes them again, now from Rust: a changed number is a change in how robots drive | all three suites |
 | `bench/` | Python sim that races the follower against PathPlanner, Choreo, BLine | `python bench/matched.py ...`, see `bench/RESULTS.md` |
 | `docs/` | The vendordep's docs site (Astro Starlight) | `cd docs && npm run build` |
 | everything | Editor authors paths, Java follower drives them in sim | `node tools/e2e.mjs` |
 
 Build Java with `JAVA_HOME=C:/Users/Public/wpilib/2027_alpha7/jdk`.
 
-- A change to the path maths goes in `lib/` and `rust/` together, with fixtures regenerated. A change to how a path is
-  *read* at a distance or time also goes in `editor/core/` (`geometry.ts`, `heading.ts`, `profile.ts`).
+- A change to the path maths goes in `rust/` only, with fixtures regenerated. A change to how a path is *read* at a
+  distance or time goes in `rust/`, `lib/` and `editor/core/` (`geometry.ts`, `heading.ts`, `profile.ts`).
+- A change to the numbers Rust and Java or the browser pass each other needs a new `LAYOUT` (`rust/src/robot_link.rs`,
+  `RustLibrary.java`).
 - A claim about speed or accuracy is measured on the bench before it goes in a README or on a robot.
 - **Never change a published vendordep version** (robot projects cache it): publish a new one. See
   `lib/README.md`, "The vendordep".

@@ -21,7 +21,7 @@ pub fn drives(json: &Value, count: usize) -> Vec<Drive> {
     let n = |v: &Value| v.as_f64().unwrap();
     let map = field(json);
     let (length, width) = (map.length, map.width);
-    let f = Pathfinder::new(map, RobotConfig::default(), PlannerConfig::default()).unwrap();
+    let f = Floor::new(map, RobotConfig::default(), PlannerConfig::default()).unwrap();
     let spots: Vec<Pose> = json["spots"].as_array().unwrap().iter().filter_map(|s| {
         let p = Pose { x: n(&s["pose"][0]), y: n(&s["pose"][1]), heading: n(&s["pose"][2]).to_radians() };
         let room = f.clearance_at(p);

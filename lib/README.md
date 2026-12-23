@@ -129,12 +129,13 @@ The rest of this file is the detail and the measurements behind each piece.
 | --- | --- | --- |
 | `frc.team5712.path.core` | geometry, heading and velocity profiles, frame flips, path files | nothing |
 | `frc.team5712.path.follow` | `PathFollower`: one controller from path to pose | core |
-| `frc.team5712.path.plan` | `PosePlanner`: obstacle-avoiding paths during a match, in Rust (`../rust/README.md`); `Pathfinder`: the older one, for computers without the library; `OnTheFly`: plan, follow, re-plan | core |
-| `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge), `DriveSurvey` (drives both planners' paths in the simulator) | core, follow, plan |
+| `frc.team5712.path.plan` | `PosePlanner`: obstacle-avoiding paths during a match, in Rust (`../rust/README.md`); `OnTheFly`: plan, follow, re-plan | core |
+| `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge), `DriveSurvey` (drives planned paths in the simulator), `ClearanceJudge` (measures gaps for the tests, on its own maths) | core, follow, plan |
 | `frc.team5712.myelin` (source set `src/wpilib`) | what robot code imports: `Myelin`, its Commands v3 commands, the driver assist, telemetry | WPILib 2027 |
 
-The core and the follower have no dependencies, so they test in seconds. The core is also
-ported to Rust (`rust/`), which the editor builds its paths with.
+Rust (`rust/`) works out every path's curve, headings and speeds, on the robot and in the editor. `Path.build` sends it
+the path and the robot, and Java reads the arrays it sends back (`RustLibrary`). Building needs Rust installed
+(`rustup`); the gradle tasks build the library themselves.
 
 ## Running it (from the repo root)
 
@@ -486,7 +487,7 @@ One JSON object per line on stdin, one reply per line on stdout. Errors reply
 | `{"op": "step", "t", "pose", "vel"}` | `{"cmd": [vx, vy, omega], "acc": [ax, ay, alpha], "done", "phase", "s", "crossTrack", "micros"}`, plus `"forces": [[fx, fy], ...]` (newtons, field-relative, one per module) after a load with `"modules"` |
 | `{"op": "goal", "pose": [x, y, heading] \| null}`: the moving goal's next value (null = no estimate) | `{"ok": true}` |
 | `{"op": "geometry", "step": 0.02}`: the built path, sampled | `{"x": [...], "y": [...]}` |
-| `{"op": "pathfind", "field": <field file tree>, "start": pose, "vel": vel, "goal": pose}` plus optional `"robot"`, `"options"`, `"margin"`, `"maxSpeed"`, `"maxAccel"`: plans with our pathfinder and loads the result like `load` | `{"ok", "lengthMeters", "totalTimeSeconds", "planMs", "searchMs", "smoothMs", "profileMs", "routeLengthMeters", "straightLineMeters", "startSnapMeters", "goalSnapMeters", "refits", "clear", "minClearanceMeters", "waypoints"}`, plus `"bootMs"` when the pathfinder was (re)built |
+| `{"op": "pathfind", "field": <field file tree>, "start": pose, "vel": vel, "goal": pose}` plus optional `"robot"`, `"options"`, `"margin"`, `"maxSpeed"`, `"maxAccel"`: plans with `PosePlanner` and loads the result like `load` | `{"ok", "lengthMeters", "totalTimeSeconds", "planMs", "routeLengthMeters", "straightLineMeters", "tightenings", "clear", "minClearanceMeters", "waypoints"}`, plus `"bootMs"` when the planner was (re)built |
 | `{"op": "quit"}` | `{"ok": true}`, then exits |
 
 `bench/followers/ours_v2.py` starts one server per bench worker process and keeps it for all that
@@ -552,10 +553,10 @@ shares. See the notes below for what that means for the boot budget.
 
 ## Pathfinding
 
-Robots plan with `PosePlanner` (`../rust/README.md`, "The new planner"). This section is the older `Pathfinder`, which
-the editor's Route around matches and a computer without the Rust library falls back to.
+Robots and the editor's Route around plan with the same Rust planner; `../rust/README.md`, "The planner", has how it
+works and its timings.
 
-`Pathfinder` (`frc.team5712.path.plan`) is built once at boot from a `FieldMap`. Calling `plan(pose, velocity,
+`PosePlanner` (`frc.team5712.path.plan`) is built once at boot from a `FieldMap`. Calling `plan(pose, velocity,
 goal)` returns a `PlanResult` whose `path()` is an ordinary `Path` for the `PathFollower`.
 
 **Field file** (`deploy/paths/field.json`; `bench/fields/obstacles_v1.json` is the example and the test resource):
@@ -579,78 +580,13 @@ either has to convert what crosses between it and the follower, until a WPILib r
 (the measured pose, moving goals) as `(L/2 - x, W/2 - y, heading + 180°)`, and velocities, in and out, as
 `(-vx, -vy, omega)`.
 
-**Boot.**
-- Each obstacle is grown by the bumpers' half-diagonal plus `marginMeters` (default 5 cm), so the result is safe
-  in any heading.
-- The grown shape is a Minkowski sum with a disc. Each corner's arc is cut into steps of at most 30°, and the arc
-  points sit at r / cos(step / 2), so the polygon contains the exact sum and overshoots it by at most 2.3 cm.
-- The walls are moved in by the same distance.
-- The visibility graph joins every pair of grown corners whose straight segment misses every grown interior
-  (Cyrus-Beck clipping, touching allowed). On the bench field: 83 corners.
-
-**Query.**
-1. A start or goal inside a grown obstacle, or too close to a wall, is snapped to the nearest free point. The path
-   still starts at the robot and ends at the goal, through the snapped points, and the result reports the snap
-   distances.
-2. Start and goal are joined to the graph, and A* (Euclidean heuristic, lowest index on ties) finds the shortest
-   route around the grown shapes.
-3. The route's corners become quintic spline waypoints. The first tangent is the robot's velocity direction when it
-   is moving faster than 0.1 m/s; the other tangents are automatic. The heading blends from the current heading to
-   the goal's.
-4. The oriented bumper rectangle is swept every 2 cm with the planned heading. Each stretch closer than the margin
-   to an obstacle or a wall gets the route point under its worst spot added as a waypoint, and the spline is
-   refit, up to 8 times. Snapped end stretches are not checked.
-5. The core `VelocityProfile` is built: start speed = the robot's speed along the path, end at rest, 4 m/s and
-   6 m/s² by default.
-
-**Timings** (this PC, `PlannerPerformanceTest` and `PlanCli`, other work running):
-
-| | |
-| --- | --- |
-| Query, warm, 9.2 m route through six obstacles | 1.9-2.3 ms median (best 1.2-1.6 ms, 95th percentile 4.8-8.1 ms) |
-| The same, by part | search 0.08 ms, smoothing and sweep 1.7 ms, profile 0.15 ms |
-| Queries on the other three bench routes | 0.47-1.0 ms median |
-| First query in a fresh JVM | 17-35 ms on the bench routes (class loading and the interpreter) |
-| Boot (grow + graph) in a fresh JVM | 32-135 ms |
-
-The sweep dominates and could be cut, but the warm query is already inside the 5 ms budget. The roboRIO has not
-been measured.
-
-**Tests** (`PathfinderTest`):
-- shortest-route lengths against an independent hull-wrap calculation (60 random single-obstacle cases), plus a
-  straight line, symmetry and a blocked field;
-- 300 random start/goal pairs whose routes never enter a grown obstacle;
-- 300 random pairs (random headings, a third moving) whose swept bumpers keep the margin on the profiled path
-  (34 needed refits, none failed, closest 5.1 cm);
-- determinism, snapping, a moving start, the end heading, and file errors.
-
-### Notes on the pathfinder
-
-- **The obstacles are grown by the half-diagonal, for any heading.** The swept check then uses the real heading.
-  A heading-aware grow would allow tighter gaps but needs a configuration-space search.
-- **Smoothing adds waypoints only.** Tangent magnitudes stay at the core's defaults. Inserting the route point under
-  a violation always converges here because the corner-to-corner route itself keeps the margin.
-- **Short hops and turns on the spot** plan in the core, not as a special case in the planner (see below).
-- **Concave obstacles become their convex hulls,** which is conservative.
-- **Not done yet:** dynamic obstacles (the field is static; a moving goal is supported, a moving robot in the way
-  isn't). The command wrapper and loading field.json are done: see "On-the-fly paths on the robot" below.
-- **Two margins (2026-10-23).** The pathfinder's own margin stays 0.05 m (the editor's Route around and the TS
-  port use it). On-the-fly commands also get a second pathfinder at 0.15 m (`PlannerConfig.WIDE_MARGIN_METERS`,
-  `OnTheFly.preferring`) and use its plan when its route is at most 1.15 times as
-  long; through a narrow gap, or where the wide route would go the long way round, the 0.05 m plan drives. On the
-  bench's six fields (240 starts and goals, wheel odometry) runs touching an obstacle went 8 → 3 with no route
-  lost, the wide route at most 1.12 times as long (95th percentile time 1.05 times), planning +0.2 ms median.
-  Earlier, 0.10 m and 0.15 m alone shut gaps and forced detours up to three times longer; the detour limit and
-  the fallback are what make the wider berth safe to use.
-
 ### On-the-fly paths on the robot
 
 `Myelin.load()` also loads, from `deploy/paths`:
 
 - `field.json`, the editor's format (`{"schema": 2, "field": {"length_m", "width_m"}, "obstacles": [{"name", "polygon"}]}`).
-  It builds the `Pathfinder` (grown obstacles and visibility graph) once, then warms it up with 40 throwaway plans so
-  the JIT has compiled it before the first real one. On the desktop that's about 100 ms at boot on the 2026 field, 80 ms of it the
-  warm-up. A bad file throws at boot, naming the file. With no field.json the field is empty (walls only) at the
+  It builds a `PosePlanner` for each footprint, 75 to 155 ms each on a desktop, and warms up the bumpers' one with 40
+  throwaway plans. A bad file throws at boot, naming the file. With no field.json the field is empty (walls only) at the
   2026 size.
 - The bumper size from `robot.json` (`bumperLengthMeters`, `bumperWidthMeters`).
 - The editor's named points (`namedPoints` in `.pathproject.json`).
@@ -676,7 +612,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   last 0.3 m DriveToPose's law drives straight to it. That piece knows no obstacles, so on an on-the-fly path a
   goal that has moved more than 10 cm from where the path was planned to is planned to again, round them
   (`FollowerConfig.goalReplanMeters`, at most every 0.2 s). Either alone falls short on the bench: the re-plan alone
-  missed a game piece by 10 cm on a drive-through (a library path has no pathfinder), and the piece alone
+  missed a game piece by 10 cm on a drive-through (a library path has no planner), and the piece alone
   touched an obstacle in 36 of 72 on-the-fly moving-goal runs with a perfect pose. Together: every run
   finishes, none touching (`bench/h2h.py`). The pathfinding e2e suite runs it on blue and red, with the goal seen 8 cm and 3°
   away once the robot is 1.5 m out. The goal is followed as given: hand over one that is already filtered
@@ -720,27 +656,18 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   use that outline from the event on, keeping a stowed one for its `retractSeconds`. Following a path doesn't use
   them. `Myelin.load` builds a planner per footprint at boot, and fails if a path names one robot.json
   doesn't have. `myelin.withFootprint(() -> intake.isOut() ? "intakeOut" : "bumpers")` (or the same on one command)
-  plans with that outline, read as each command starts. Obstacles are grown by the footprint's far corner, which
-  clears it in any heading but can close gaps it fits through nose-first (a 0.35 m intake shuts the 2026 field's
-  hub-to-trench gaps), so such a pathfinder also tries a graph grown for the bumpers alone, still sweeping the
-  footprint. A route on that graph can run too close for the footprint (an intake facing the hub), so where a refit
-  finds the route point itself short of the margin, it pushes the new waypoint straight off whatever is nearest
-  until the footprint clears it (`Pathfinder.clearOf`); a bumpers-only plan never needs this and is unchanged.
-  A footprint longer one way than the other that still can't get through as its heading blends (too long to cross
-  a gap side-on) is smoothed again with each refit's waypoint turned narrow side across the way it's going, nose or
-  tail first, whichever is the smaller turn; those headings become rotation targets (and Route around writes them
-  into the path as waypoint headings). That pass is kept only if it clears, so it costs nothing when the first does.
+  plans with that outline, read as each command starts. The planner
+  works out which headings the outline fits at everywhere, and turns the robot on the way where it has to.
   `PlanResult.clear()` is true only when the footprint itself keeps the margin.
 
 - **Planning.** Each command plans when it starts, from the measured pose and velocity, with `OnTheFly` (in `plan`,
   no WPILib). This is the one place path work happens at go: about 0.6 ms median and 3 ms at the 99th
   percentile on the desktop.
-  - A start or goal inside a grown obstacle is snapped out.
   - If the robot ends up more than 20 cm off the plan (`FollowerConfig.replanMeters`, e.g. after a hard shove),
     it plans again from where it is, at the speed it's going, at most once per 0.5 s.
     `command.onTheFly().requestReplan()` asks for a re-plan at any time.
 - **Hand-over.** `driveToThenFollow` arrives along the path's start direction at the path's start speed. Inside the
-  pathfinder, `plan(..., endSpeed, endTangent)` ends the route with a straight approach of 0.5 m plus the braking
+  planner, `plan(..., endSpeed, endTangent)` ends the route with a straight approach of 0.5 m plus the braking
   distance. So a path that starts moving gets a rolling hand-over, and one that starts at rest gets a stop.
 - **Frames.** It plans in the real field frame, because field.json's obstacles are where they physically are. On
   red, authored goals (poses, named points, a path's start) are flipped with the alliance's frame, read when the
@@ -748,14 +675,10 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
 - **Telemetry** goes out under `Path/<name>`, like a followed path's, so the Telemetry page draws it:
   - Plan, published again at every re-plan.
   - Each loop's state.
-  - The planning figures: PlanOk, PlanMicros, Replans, StartSnap, GoalSnap, MinClearance and PlanFailure.
+  - The planning figures: PlanOk, PlanMicros, Replans, MinClearance, PlanClear and PlanFailure.
 - **The follower fix this needed.** A rolling end used to finish as soon as the robot was past the end's line. An
   on-the-fly path can start beyond that line, so now the robot also has to be within the projection window
   (0.5 m) of the end. The Java and TS followers both changed. The golden traces didn't change.
-
-The Rust port (`rust/src/pathfinder.rs`) matches this planner. The
-check is `fixtures/plan/plans.json` (`PlanFixtureGen`): 13 starts and goals on the 2026 field, to 1e-9.
-The planner's trig goes through `StrictMath` (fdlibm) for that.
 
 **The 2026 field** (`fixtures/plan/field_2026.json`) is the editor's default field.json, byte for byte, so the robot,
 the editor and the tests use one set of obstacles:

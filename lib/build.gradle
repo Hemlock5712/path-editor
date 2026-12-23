@@ -28,7 +28,7 @@ tasks.named('jar') {
     archiveFileName = 'pathcore.jar'
 }
 
-// The planner's Rust library for this computer; -PmyelinLibrary=none tests robots without it
+// The Rust library for this computer (cargo build --release in rust/). Nothing here builds a path without it
 def rustLibrary = (project.findProperty('myelinLibrary')
     ?: file('../rust/target/release/' + System.mapLibraryName('myelin_core')).absolutePath).toString()
 
@@ -36,7 +36,6 @@ tasks.named('test') {
     useJUnitPlatform()
     // The fixture test compares against ../fixtures; the performance test prints its timings
     systemProperty 'fixtures.dir', file('../fixtures').absolutePath
-    // PosePlannerTest needs the Rust planner (cargo build --release in rust/) and is skipped without it
     systemProperty 'myelin.library', rustLibrary
     inputs.files(fileTree('../rust/target/release') { include '*myelin_core.*' }).optional()
     jvmArgs '--enable-native-access=ALL-UNNAMED'
@@ -155,7 +154,8 @@ if (wpilibMaven.isDirectory()) {
         classpath = sourceSets.e2eTest.runtimeClasspath
         mainClass = 'frc.team5712.path.e2e.Nt4TelemetryServer'
         systemProperty 'java.library.path', nativesDir.get().asFile.absolutePath
-        jvmArgs '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED',
+        systemProperty 'myelin.library', rustLibrary
+        jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED',
             '--add-opens=java.base/java.lang=ALL-UNNAMED', '-Xmx256m'
         args((project.findProperty('nt4Port') ?: '5810').toString(), (project.findProperty('nt4Seconds') ?: '60').toString())
     }
@@ -191,7 +191,7 @@ if (wpilibMaven.isDirectory()) {
 
     // ------------------------------------------------------------------------------ the vendordep
     // What a robot project installs: one jar (the library and its WPILib commands), its sources so students
-    // can read them, the Rust planner built for the robot and for Windows, and Myelin.json, the file that goes in the robot project's vendordeps folder.
+    // can read them, the Rust library, and Myelin.json, the file that goes in the robot project's vendordeps folder.
     //   gradlew -p lib vendordep                      -> lib/build/vendordep/{maven/..., Myelin.json}
     //   -PvendordepVersion=2027.0.0-alpha-2           the version to publish
     //   -PvendordepMavenUrl=<where maven/ is served>  written into Myelin.json (a file:/// URL to try it locally)
@@ -261,8 +261,8 @@ if (wpilibMaven.isDirectory()) {
                 version = vendordepVersion
                 rustZips.values().each { artifact it }
                 pom {
-                    name = 'Myelin planner'
-                    description = 'The Rust planner that myelin-java calls.'
+                    name = 'Myelin core'
+                    description = 'The Rust path maths and planner that myelin-java calls.'
                     url = 'https://github.com/Hemlock5712/path-editor'
                 }
             }
@@ -304,7 +304,7 @@ if (wpilibMaven.isDirectory()) {
                 mavenUrls: [vendordepMavenUrl],
                 jsonUrl: vendordepMavenUrl.replaceAll('maven/?$', '') + 'Myelin.json',
                 javaDependencies: [[groupId: 'frc.team5712', artifactId: 'myelin-java', version: vendordepVersion]],
-                // other platforms are skipped: a simulation there plans with the older Pathfinder
+                // on other platforms a robot project builds, but Myelin.load stops with a message
                 jniDependencies: [[groupId: 'frc.team5712', artifactId: 'myelin-core', version: vendordepVersion,
                                    skipInvalidPlatforms: true, isJar: false, validPlatforms: rustPlatforms.keySet() as List]],
                 cppDependencies: [],
@@ -332,5 +332,7 @@ tasks.register('fixtures', JavaExec) {
     description = 'Writes fixtures/*.json, the vectors the TypeScript port must reproduce.'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'frc.team5712.path.tools.FixtureGen'
+    systemProperty 'myelin.library', rustLibrary
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
     args file('../fixtures').absolutePath
 }

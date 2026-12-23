@@ -8,6 +8,7 @@ import frc.team5712.path.core.Pose;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.sim.SimDrivetrain;
+import frc.team5712.path.tools.ClearanceJudge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -28,17 +29,19 @@ class OnTheFlyTest {
     }
   }
 
-  static final Pathfinder PLANNER = new Pathfinder(field2026(), RobotConfig.DEFAULT, PlannerConfig.DEFAULT);
+  static final PosePlanner PLANNER = new PosePlanner(field2026(), RobotConfig.DEFAULT, PlannerConfig.DEFAULT);
+  /** Not the planner that made the paths. */
+  static final ClearanceJudge JUDGE = new ClearanceJudge(field2026(), PlannerConfig.DEFAULT.footprint());
   static final FollowerConfig CONFIG = FollowerConfig.defaults(RobotConfig.DEFAULT).toBuilder()
       .latencySeconds(SimDrivetrain.responseDelaySeconds(0.02, 0.04)).build();
 
-  /** A random pose whose robot centre is free with 10 cm to spare. */
+  /** A random pose with 15 cm to spare. */
   static Pose randomFree(Random r) {
     while (true) {
       double x = (r.nextDouble() - 0.5) * 15.5;
       double y = (r.nextDouble() - 0.5) * 7.0;
       double h = (r.nextDouble() * 2 - 1) * Math.PI;
-      if (PLANNER.isFree(x, y) && PLANNER.clearance(x, y, h) > 0.15) {
+      if (JUDGE.clearance(x, y, h) > 0.15) {
         return new Pose(x, y, h);
       }
     }
@@ -61,7 +64,7 @@ class OnTheFlyTest {
       for (int j = 1; j <= 4; j++) { // the true pose every 5 ms
         sim.advanceTo(t - LOOP + j * LOOP / 4);
         Pose p = sim.pose();
-        minClear = Math.min(minClear, PLANNER.clearance(p.xMeters(), p.yMeters(), p.headingRadians()));
+        minClear = Math.min(minClear, JUDGE.clearance(p));
       }
       if (t >= shoveAt && t < shoveAt + shoveSeconds) {
         sim.shove(dvx, dvy);
@@ -113,58 +116,10 @@ class OnTheFlyTest {
   }
 
   @Test
-  void aStartInsideAnObstacleIsSnappedOut() {
+  void aStartInsideAnObstacleStillDrivesOutAndSaysSo() {
     Pose s = new Pose(-3.4, 0.3, 0.0); // on the blue hub
     PlanResult r = PLANNER.plan(s, new FieldSpeeds(0, 0, 0), new Pose(-6.0, 2.0, 0.0));
-    assertTrue(r.ok() && r.startSnapped(), r.toString());
-  }
-
-  @Test
-  void theWideBerthIsUsedWhereThereIsRoomAndTheTightOneThroughAGap() {
-    // a wall across the middle of an empty field with a 1.4 m gap: the 0.85 m robot needs 1.30 m at the 5 cm
-    // margin, 1.50 m at the wide 15 cm one
-    double[][] lower = {{-0.15, -4.0}, {0.15, -4.0}, {0.15, -0.7}, {-0.15, -0.7}};
-    double[][] upper = {{-0.15, 0.7}, {0.15, 0.7}, {0.15, 4.0}, {-0.15, 4.0}};
-    FieldMap wall = new FieldMap(16.54, 8.07, List.of("lower", "upper"),
-        List.of(ConvexPolygon.of(lower), ConvexPolygon.of(upper)));
-    Pathfinder tight = new Pathfinder(wall, RobotConfig.DEFAULT, PlannerConfig.DEFAULT);
-    Pathfinder wide = new Pathfinder(wall, RobotConfig.DEFAULT, PlannerConfig.DEFAULT.withMargin(PlannerConfig.WIDE_MARGIN_METERS));
-    FieldSpeeds still = new FieldSpeeds(0, 0, 0);
-    OnTheFly through = new OnTheFly(tight, CONFIG, () -> new Pose(3.0, 0.0, 0.0)).preferring(wide);
-    assertTrue(through.start(0.0, new Pose(-3.0, 0.0, 0.0), still));
-    assertTrue(!through.lastPlanWide(), "the wide berth can't use the gap: the tight plan goes through it");
-    OnTheFly beside = new OnTheFly(tight, CONFIG, () -> new Pose(-1.5, 3.0, 0.0)).preferring(wide);
-    assertTrue(beside.start(0.0, new Pose(-3.0, -2.0, 0.0), still));
-    assertTrue(beside.lastPlanWide(), "on this side of the wall there is room for the wide berth");
-  }
-
-  @Test
-  void aRouteTheSmootherCouldNotClearLosesToAClearWideOne() {
-    // no refits: the spline through the route's corners is left to bow into the obstacles
-    PlannerConfig d = PlannerConfig.DEFAULT;
-    Pathfinder noRefits = new Pathfinder(field2026(), RobotConfig.DEFAULT, new PlannerConfig(d.bumperLengthMeters(),
-        d.bumperWidthMeters(), d.marginMeters(), d.arcStepRadians(), 0, d.checkStepMeters(), d.maxMetersPerSecond(),
-        d.maxMetersPerSecondSquared()));
-    Pathfinder wide = new Pathfinder(field2026(), RobotConfig.DEFAULT, d.withMargin(PlannerConfig.WIDE_MARGIN_METERS));
-    FieldSpeeds still = new FieldSpeeds(0, 0, 0);
-    Random r = new Random(7);
-    for (int i = 0; i < 200; i++) {
-      Pose a = randomFree(r);
-      Pose b = randomFree(r);
-      PlanResult tight = noRefits.plan(a, still, b, 0, Double.NaN);
-      PlanResult w = wide.plan(a, still, b, 0, Double.NaN);
-      if (!tight.ok() || tight.clear() || !w.ok() || !w.clear()) {
-        continue;
-      }
-      OnTheFly alone = new OnTheFly(noRefits, CONFIG, () -> b);
-      assertTrue(alone.start(0.0, a, still), "with nothing better it still drives");
-      assertTrue(!alone.lastPlan().clear());
-      OnTheFly withWide = new OnTheFly(noRefits, CONFIG, () -> b).preferring(wide);
-      assertTrue(withWide.start(0.0, a, still));
-      assertTrue(withWide.lastPlanWide() && withWide.lastPlan().clear(), "the clear wide route wins, even the long way");
-      return;
-    }
-    throw new AssertionError("no start and goal where the smoother needed refits");
+    assertTrue(r.ok() && r.minClearanceMeters() < 0, r.toString());
   }
 
   @Test
@@ -185,7 +140,7 @@ class OnTheFlyTest {
       t = now[0] = k * LOOP;
       sim.advanceTo(t);
       Pose p = sim.pose();
-      minClear = Math.min(minClear, PLANNER.clearance(p.xMeters(), p.yMeters(), p.headingRadians()));
+      minClear = Math.min(minClear, JUDGE.clearance(p));
       sim.command(otf.step(t, p, sim.velocity()));
     }
     sim.command(new FieldSpeeds(0, 0, 0));
@@ -205,15 +160,6 @@ class OnTheFlyTest {
     assertEquals(1.0, end.tangentX(), 1e-6);
     assertEquals(1.5, end.metersPerSecond(), 1e-9);
     assertTrue(otf.rollingEnd());
-  }
-
-  /** fixtures/plan/plans.json must be what this code writes; run `lib/gradlew -p lib fixtures` if not. */
-  @Test
-  void committedPlanFixturesAreUpToDate() throws IOException {
-    java.nio.file.Path dir = java.nio.file.Path.of(System.getProperty("fixtures.dir", "../fixtures"));
-    String committed = Files.readString(dir.resolve(frc.team5712.path.tools.PlanFixtureGen.OUT));
-    assertEquals(frc.team5712.path.tools.PlanFixtureGen.fixture(dir), committed.replace("\r\n", "\n"),
-        "fixtures/plan/plans.json is stale: run lib/gradlew -p lib fixtures");
   }
 
   @Test

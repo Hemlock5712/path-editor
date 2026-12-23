@@ -27,7 +27,8 @@ class PerformanceTest {
   void coldStartInAFreshJvm() throws IOException, InterruptedException {
     String javaExe = java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java").toString();
     Process p =
-        new ProcessBuilder(javaExe, "-cp", System.getProperty("java.class.path"), PerformanceTest.class.getName())
+        new ProcessBuilder(javaExe, "--enable-native-access=ALL-UNNAMED",
+                "-D" + RustLibrary.PROPERTY + "=" + System.getProperty(RustLibrary.PROPERTY), "-cp", System.getProperty("java.class.path"), PerformanceTest.class.getName())
             .redirectErrorStream(true)
             .start();
     String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();

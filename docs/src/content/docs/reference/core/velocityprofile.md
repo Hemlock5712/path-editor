@@ -29,16 +29,11 @@ double whereAfterOneSecond = profile.sAtTime(1.0);      // meters along the path
 | `DEFAULT_GRID_METERS` | `0.03`. The default grid spacing, in meters |
 | `MIN_CELLS` | `16`. The fewest grid cells on any path, so that a short hop's turn is resolved |
 
-## Static builders
+## What it is built from
 
-| Method | What it does |
-| --- | --- |
-| `VelocityProfile build(PathGeometry geometry, HeadingProfile heading, PathSpec spec, RobotConfig robot)` | Builds with `DEFAULT_GRID_METERS`. |
-| `VelocityProfile build(PathGeometry geometry, HeadingProfile heading, PathSpec spec, RobotConfig robot, double gridMeters)` | Builds with a grid of about `gridMeters`. |
-
-Both throw `IllegalStateException` when the plan cannot move through a cell, because the speed is zero at both of its ends. The message starts `the profile stalls at s =` and gives the distance in meters.
-
-## What build reads
+`Path.build` makes it, with a grid of `DEFAULT_GRID_METERS` unless given another. It throws `IllegalArgumentException` when the
+plan cannot move through a cell, because the speed is zero at both of its ends. The message starts
+`the profile stalls at s =` and gives the distance in meters.
 
 | Input | What it takes from it |
 | --- | --- |

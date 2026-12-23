@@ -118,8 +118,6 @@ export function routeAround(
       const planner = plannerFor(
         plannerNumbers({
           robot: setup.robot,
-          bumperLengthMeters: setup.bumperLengthMeters,
-          bumperWidthMeters: setup.bumperWidthMeters,
           marginMeters: CHECKS.bumperMarginMeters,
           maxMetersPerSecond: Number.isFinite(spec.maxMetersPerSecond) ? spec.maxMetersPerSecond : DEFAULT_SPEED,
           maxMetersPerSecondSquared: Number.isFinite(spec.maxMetersPerSecondSquared) ? spec.maxMetersPerSecondSquared : DEFAULT_ACCEL,

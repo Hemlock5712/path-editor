@@ -41,7 +41,7 @@ HeadingMode mode = HeadingMode.fromFileName("faceTravel");
 - **A swerve robot's heading is independent of where it travels**, so the default is to hold.
 
 :::note
-`PathSpec` and schema 3 and 4 path files default to `HOLD`. The three-argument `HeadingProfile.build` defaults to `FACE_TRAVEL`, to match older code.
+`PathSpec` and schema 3 and 4 path files default to `HOLD`.
 :::
 
 ## More

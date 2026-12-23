@@ -10,7 +10,6 @@ import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.plan.FieldMap;
 import frc.team5712.path.plan.OnTheFly;
-import frc.team5712.path.plan.Pathfinder;
 import frc.team5712.path.plan.PlannerConfig;
 import frc.team5712.path.plan.PosePlanner;
 import frc.team5712.path.sim.FollowerSim;
@@ -21,7 +20,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Drives every start and goal in a file with each planner: the real {@link OnTheFly} and follower on the simulated
+ * Drives every start and goal in a file: the real {@link OnTheFly} and follower on the simulated
  * drivetrain, measuring how close the robot itself comes to things. One CSV line a drive on standard output.
  *
  * <pre>
@@ -48,24 +47,21 @@ public final class DriveSurvey {
     Footprint f = bumpers.footprint();
     PlannerConfig config = extra == 0.0 ? bumpers : bumpers.withFootprint(new Footprint("out", f.frontMeters() + extra,
         f.backMeters(), f.leftMeters(), f.rightMeters(), 0.0));
-    PosePlanner fresh = new PosePlanner(field, robot, config);
-    Pathfinder main = new Pathfinder(field, robot, config);
-    Pathfinder wide = new Pathfinder(field, robot, config.withMargin(PlannerConfig.WIDE_MARGIN_METERS));
+    PosePlanner planner = new PosePlanner(field, robot, config);
     FollowerConfig follower = FollowerConfig.builder(robot).latencySeconds(SimDrivetrain.responseDelaySeconds(
         SimDrivetrain.DEFAULT_LATENCY_SECONDS, SimDrivetrain.DEFAULT_LAG_SECONDS)).build();
     List<String> lines = Files.readAllLines(java.nio.file.Path.of(args[1]));
     StringBuilder out = new StringBuilder(
-        "i,planner,clear,planned_room,room,plan_time,time,cross_track,heading_error,replans,finished,end_error,micros\n");
+        "i,clear,planned_room,room,plan_time,time,cross_track,heading_error,replans,finished,end_error,micros\n");
     for (String line : lines.subList(1, lines.size())) {
       double[] n = java.util.Arrays.stream(line.split(",")).mapToDouble(Double::parseDouble).toArray();
       Pose start = new Pose(n[1], n[2], n[3]);
       FieldSpeeds v = new FieldSpeeds(n[4], n[5], 0.0);
       Pose goal = new Pose(n[6], n[7], n[8]);
-      if (extra != 0.0 && Math.min(fresh.clearanceMeters(start), fresh.clearanceMeters(goal)) < 0.0) {
+      if (extra != 0.0 && Math.min(planner.clearanceMeters(start), planner.clearanceMeters(goal)) < 0.0) {
         continue;
       }
-      out.append((int) n[0]).append(",old,").append(drive(new OnTheFly(main, follower, () -> goal).preferring(wide), fresh, start, v, goal));
-      out.append((int) n[0]).append(",new,").append(drive(new OnTheFly(fresh, follower, () -> goal), fresh, start, v, goal));
+      out.append((int) n[0]).append(',').append(drive(new OnTheFly(planner, follower, () -> goal), planner, start, v, goal));
     }
     System.out.print(out);
   }

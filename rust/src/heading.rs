@@ -80,17 +80,9 @@ impl HeadingProfile {
         between(&t[k - 1], &t[k], s)
     }
 
-    /// How many targets, then metres and unwrapped radians for each. Planned paths have no face-point zones.
-    pub(crate) fn write(&self, out: &mut Vec<f64>) {
-        debug_assert!(self.zones.is_empty());
-        out.push(self.targets.len() as f64);
-        out.extend(self.targets.iter().flat_map(|t| [t.s, t.radians]));
-    }
-
     /// How many targets, then metres, unwrapped radians and rate for each; how many face-point zones, then start, end,
     /// blend, x and y for each.
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn write_whole(&self, out: &mut Vec<f64>) {
+    pub(crate) fn write(&self, out: &mut Vec<f64>) {
         out.push(self.targets.len() as f64);
         out.extend(self.targets.iter().flat_map(|t| [t.s, t.radians, t.slope]));
         out.push(self.zones.len() as f64);

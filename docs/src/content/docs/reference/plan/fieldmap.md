@@ -95,5 +95,5 @@ Any other key is ignored.
 ## More
 
 - [Field file](/files/field-file/): every key of the file.
-- [ConvexPolygon](/reference/plan/convexpolygon/) and [Pathfinder](/reference/plan/pathfinder/): what uses the map.
+- [ConvexPolygon](/reference/plan/convexpolygon/) and [PosePlanner](/reference/plan/poseplanner/): what uses the map.
 - [The field frame](/concepts/field-frame/): where the origin is.

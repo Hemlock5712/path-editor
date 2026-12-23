@@ -195,21 +195,18 @@ impl Path {
         Ok(Self { spec, geometry, heading, profile })
     }
 
-    /// Everything a follower reads, for Java's `Path.read`.
-    pub(crate) fn write(&self, out: &mut Vec<f64>) {
+    /// The limits a new end would be planned with, then everything [`Self::write`] writes.
+    pub(crate) fn write_planned(&self, out: &mut Vec<f64>) {
         // a plan that brakes hard at the start has a zone with the usual limit after it: what a new end would plan with
         let accel = self.spec.constraint_zones.iter().map(|z| z.max_accel).fold(self.spec.max_accel, f64::min);
         out.extend([self.spec.max_speed, accel, self.spec.start_speed, self.spec.end_speed]);
-        self.geometry.write(out);
-        self.heading.write(out);
-        self.profile.write(out);
+        self.write(out);
     }
 
-    /// The curve, the headings with any face-point zones, and the speeds, for the editor.
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn write_whole(&self, out: &mut Vec<f64>) {
+    /// The curve, the headings with any face-point zones, and the speeds, for the editor and for Java's `Path.build`.
+    pub(crate) fn write(&self, out: &mut Vec<f64>) {
         self.geometry.write(out);
-        self.heading.write_whole(out);
+        self.heading.write(out);
         self.profile.write(out);
     }
 

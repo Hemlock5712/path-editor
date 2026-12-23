@@ -5,9 +5,9 @@ import frc.team5712.path.core.Json;
 import frc.team5712.path.core.Pose;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.plan.FieldMap;
-import frc.team5712.path.plan.Pathfinder;
 import frc.team5712.path.plan.PlanResult;
 import frc.team5712.path.plan.PlannerConfig;
+import frc.team5712.path.plan.PosePlanner;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,7 +18,8 @@ import java.util.Map;
  * Plans once in a fresh JVM (the cold time), then {@code --repeat} more times (warm), and prints JSON.
  *
  * <pre>
- * java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.PlanCli field.json \
+ * java --enable-native-access=ALL-UNNAMED -Dmyelin.library=rust/target/release/myelin_core.dll \
+ *     -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.PlanCli field.json \
  *     startX startY startDeg goalX goalY goalDeg [vx vy] [--repeat 2000]
  * </pre>
  */
@@ -40,25 +41,24 @@ public final class PlanCli {
     }
     long t0 = System.nanoTime();
     FieldMap field = FieldMap.read(java.nio.file.Path.of(a.get(0)));
-    Pathfinder pf = new Pathfinder(field, RobotConfig.DEFAULT, PlannerConfig.DEFAULT);
+    PosePlanner planner = new PosePlanner(field, RobotConfig.DEFAULT, PlannerConfig.DEFAULT);
     double bootMs = (System.nanoTime() - t0) / 1e6;
     Pose start = new Pose(d(a, 1), d(a, 2), Math.toRadians(d(a, 3)));
     Pose goal = new Pose(d(a, 4), d(a, 5), Math.toRadians(d(a, 6)));
     FieldSpeeds v = a.size() == 9 ? new FieldSpeeds(d(a, 7), d(a, 8), 0) : new FieldSpeeds(0, 0, 0);
     long t1 = System.nanoTime();
-    PlanResult first = pf.plan(start, v, goal);
+    PlanResult first = planner.plan(start, v, goal);
     double coldMs = (System.nanoTime() - t1) / 1e6;
     double[] warm = new double[repeat];
     for (int i = 0; i < repeat; i++) {
       long t = System.nanoTime();
-      pf.plan(start, v, goal);
+      planner.plan(start, v, goal);
       warm[i] = (System.nanoTime() - t) / 1e6;
     }
     java.util.Arrays.sort(warm);
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("ok", first.ok());
     out.put("bootMs", bootMs);
-    out.put("graphNodes", (double) pf.nodeCount());
     out.put("coldMs", coldMs);
     if (repeat > 0) {
       out.put("warmMedianMs", warm[repeat / 2]);

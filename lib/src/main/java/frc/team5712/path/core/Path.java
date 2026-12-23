@@ -1,8 +1,8 @@
 package frc.team5712.path.core;
 
 /**
- * A ready-to-follow path: geometry, heading profile and velocity profile, built once (at boot) and
- * then only read. Immutable and safe to share between threads.
+ * A ready-to-follow path: geometry, heading profile and velocity profile, built once (at boot) by the Rust library
+ * ({@link RustLibrary}) and then only read. Immutable and safe to share between threads.
  */
 public final class Path {
   private final PathSpec spec;
@@ -10,11 +10,13 @@ public final class Path {
   private final HeadingProfile heading;
   private final VelocityProfile profile;
 
-  private Path(PathSpec spec, PathGeometry geometry, HeadingProfile heading, VelocityProfile profile) {
-    this.spec = spec;
-    this.geometry = geometry;
-    this.heading = heading;
-    this.profile = profile;
+  /** Reads what {@code Path::write} (rust/src/path.rs) wrote for this spec; null: a planned path, whose spec comes from it. */
+  private Path(PathSpec spec, NumberReader in) {
+    double[] limits = spec == null ? in.next(4) : null;
+    geometry = new PathGeometry(in);
+    heading = new HeadingProfile(geometry, in);
+    profile = new VelocityProfile(in, geometry.lengthMeters());
+    this.spec = spec == null ? planned(limits) : spec;
   }
 
   /** Builds everything with the default profile grid. */
@@ -32,32 +34,18 @@ public final class Path {
    */
   public static Path build(PathSpec spec, RobotConfig robot, double gridMeters, double startCurvature) {
     spec = pureRotation(withWaypointHeadings(spec));
-    PathGeometry geometry = PathGeometry.build(spec.waypoints(), startCurvature);
-    HeadingProfile heading = HeadingProfile.build(geometry, spec.rotationTargets(), spec.facePointZones(), spec.headingMode());
-    VelocityProfile profile = VelocityProfile.build(geometry, heading, spec, robot, gridMeters);
-    return new Path(spec, geometry, heading, profile);
+    return new Path(spec, RustLibrary.build(spec, robot, gridMeters, startCurvature));
   }
 
   /**
-   * A path the Rust planner built ({@code Path::write} in rust/src/path.rs), as it is: nothing is worked out again. Its
-   * spec has a waypoint at each end of each curve and the headings as targets by distance.
+   * A path the Rust planner built ({@code Path::write_planned} in rust/src/path.rs), as it is. Its spec has a waypoint at
+   * each end of each curve and the headings as targets by distance.
    */
   public static Path read(NumberReader in) {
-    double maxSpeed = in.next();
-    double maxAccel = in.next();
-    double startSpeed = in.next();
-    double endSpeed = in.next();
-    PathGeometry geometry = PathGeometry.read(in);
-    int targets = in.count();
-    double[] s = new double[targets];
-    double[] radians = new double[targets];
-    java.util.List<RotationTarget> turns = new java.util.ArrayList<>(targets);
-    for (int i = 0; i < targets; i++) {
-      s[i] = in.next();
-      radians[i] = in.next();
-      turns.add(RotationTarget.atMeters(s[i], radians[i]));
-    }
-    VelocityProfile profile = VelocityProfile.read(in, geometry.lengthMeters());
+    return new Path(null, in);
+  }
+
+  private PathSpec planned(double[] limits) {
     java.util.List<Waypoint> waypoints = new java.util.ArrayList<>(geometry.waypointCount());
     double[] p = new double[8];
     for (int i = 0; i < geometry.waypointCount(); i++) {
@@ -65,9 +53,8 @@ public final class Path {
       geometry.spline().evaluate(last ? i - 1 : i, last ? 1.0 : 0.0, p);
       waypoints.add(Waypoint.at(p[0], p[1]));
     }
-    PathSpec spec = new PathSpec(waypoints, turns, java.util.List.of(), java.util.List.of(), maxSpeed, maxAccel,
-        startSpeed, endSpeed);
-    return new Path(spec, geometry, HeadingProfile.through(geometry, s, radians), profile);
+    return new PathSpec(waypoints, heading.targets(), java.util.List.of(), java.util.List.of(), limits[0], limits[1], limits[2],
+        limits[3]);
   }
 
   /**
