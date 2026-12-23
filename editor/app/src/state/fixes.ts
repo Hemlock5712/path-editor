@@ -1,5 +1,5 @@
 // Fix-it buttons for the checks: the one or two edits that usually answer each one, as one undo step
-// (or, for a collision, the optimiser or Route around, shown dashed until applied).
+// (or, for a collision, the optimiser, shown dashed until applied).
 
 import { BUMPERS, makeConstraintZone, makeFacePointZone, makePathEvent, makeRotationTarget } from "../../../core/src/index.ts";
 import type { Check } from "../compute/analysis.ts";
@@ -7,7 +7,7 @@ import { addConstraintZone, addFacePointZone, setTangent, updateConstraintZone, 
 import { round5, waypointAtS } from "../model/positions.ts";
 import { geometryOf } from "./analysis.ts";
 import { activePath, editPath, select } from "./editor.ts";
-import { startOptimise, startRouteAround } from "./optimiser.ts";
+import { startOptimise } from "./optimiser.ts";
 
 export interface Fix {
   readonly label: string;
@@ -38,8 +38,7 @@ export function fixesFor(check: Check): Fix[] {
     }
     case "bumper":
       return [
-        { label: "Route around", tip: "Plan a way round with the robot's planner (shown dashed until you Apply)", run: startRouteAround },
-        { label: "Optimise", tip: "Reshape the curve clear of it, if it can (shown dashed until you Apply)", run: () => startOptimise() },
+        { label: "Optimise", tip: "Find a way clear of it (shown dashed until you Apply)", run: () => startOptimise() },
       ];
     case "curvature": {
       const cap = check.capMetersPerSecond;

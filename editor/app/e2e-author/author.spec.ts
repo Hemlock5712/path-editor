@@ -9,6 +9,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { clickIn, closeMenu, inMenu, openList, openMore } from "../e2e/ui.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
 const OUT = process.env.E2E_OUT ?? join(REPO, "e2e", "out");
@@ -308,7 +309,7 @@ const SECTION_TABS: Record<string, string> = {
 /** Opens the overview's tab with one of its sections. */
 async function openSection(page: Page, title: string): Promise<void> {
   await overview(page);
-  await page.getByTestId(`inspector-tab-${SECTION_TABS[title]}`).click();
+  await openList(page, SECTION_TABS[title]!);
 }
 
 /** Picks an option in one of the app's selects. */
@@ -338,15 +339,16 @@ async function selectWaypoint(page: Page, i: number): Promise<void> {
 async function setWaypoint(page: Page, i: number, [x, y, tangent]: readonly [number, number, number?], heading?: number): Promise<void> {
   await selectWaypoint(page, i);
   const g = waypointGroup(page, i);
-  await setNumber(g.getByLabel("x", { exact: true }), x);
-  await setNumber(g.getByLabel("y", { exact: true }), y);
+  await setNumber(g.getByLabel("Across", { exact: true }), x);
+  await setNumber(g.getByLabel("Up", { exact: true }), y);
   // a blank heading makes a middle waypoint pass-through (the ends always keep theirs)
   if (heading !== undefined) await setNumber(g.getByTestId("waypoint-heading"), heading);
   else if (i > 0 && i < (await page.getByRole("list", { name: "Waypoints" }).getByRole("listitem").count()) - 1) {
     await expect(g.getByTestId("waypoint-pass-through")).toBeChecked();
   }
   if (tangent !== undefined) {
-    // the travel direction is set by hand behind "Shape the curve here"
+    await openMore(page);
+    // the travel direction is set by hand behind "Shape the curve by hand"
     const shape = page.getByTestId("shape-curve");
     if ((await shape.getAttribute("aria-checked")) !== "true") await shape.click();
     await setNumber(g.getByLabel("Travel direction", { exact: true }), tangent);
@@ -354,12 +356,14 @@ async function setWaypoint(page: Page, i: number, [x, y, tangent]: readonly [num
 }
 
 async function author(page: Page, plan: PathPlan, first: boolean): Promise<void> {
-  if (!first) await page.getByTestId("new-path").click();
+  if (!first) await clickIn(page, "path-menu", "new-path");
+  await page.getByTestId("path-menu").click();
   await page.getByTestId("rename-path").click();
   const name = page.getByTestId("path-name");
   await name.fill(plan.name);
   await name.press("Enter");
   await expect(page.getByTestId(`tab-${plan.name}`)).toHaveAttribute("aria-selected", "true");
+  await closeMenu(page, "path-menu");
 
   // waypoints: a new project's path is empty, so two double-clicks make its start and end; a new path
   // starts with just its start (selected), and Add after makes its end. Add after on the last one adds
@@ -369,20 +373,26 @@ async function author(page: Page, plan: PathPlan, first: boolean): Promise<void>
       const p = await fieldPoint(page, x, 0);
       await page.mouse.dblclick(p.x, p.y);
     }
+    await page.getByRole("button", { name: /^Point 1,/ }).click(); // its dot on the timeline
     await expect(waypointGroup(page, 1)).toBeVisible();
   } else {
+    await page.getByTestId("tool-select").click();
+    await openMore(page);
     await waypointGroup(page, 0).getByTestId("add-after").click();
   }
+  await openMore(page);
   for (let i = 2; i < plan.waypoints.length; i++) await waypointGroup(page, i - 1).getByTestId("add-after").click();
   for (let i = 0; i < plan.waypoints.length; i++) await setWaypoint(page, i, plan.waypoints[i]!, plan.headings.find((h) => h.wp === i)?.deg);
 
-  if (plan.startSpeed !== undefined || plan.endSpeed !== undefined) await openSection(page, "Start and end state");
-  if (plan.startSpeed !== undefined) await setNumber(page.getByLabel("Start speed"), plan.startSpeed);
-  if (plan.endSpeed !== undefined) await setNumber(page.getByLabel("End speed"), plan.endSpeed);
+  await inMenu(page, "path-menu", async () => {
+    if (plan.startSpeed !== undefined) await setNumber(page.getByLabel("Start speed"), plan.startSpeed);
+    if (plan.endSpeed !== undefined) await setNumber(page.getByLabel("End speed"), plan.endSpeed);
+  });
 
   if (plan.namedPoint) {
     const { wp, x, y } = plan.namedPoint;
     await selectWaypoint(page, wp);
+    await openMore(page);
     await page.getByRole("button", { name: `New point at waypoint ${wp}` }).click();
     const card = page.getByRole("group", { name: /^Point / });
     await setNumber(card.getByLabel("x", { exact: true }), x);
@@ -472,7 +482,7 @@ test("author the end-to-end suite in the editor and save it", async ({ page }) =
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
   await page.goto("/");
 
-  await page.getByTestId("open-folder").click();
+  await clickIn(page, "project-menu", "open-folder");
   await expect(page.getByTestId("status")).toContainText("No path files");
 
   // the robot: spin limits a little under the follower's own (540°/s, 720°/s²), so the plan leaves
@@ -497,7 +507,7 @@ test("author the end-to-end suite in the editor and save it", async ({ page }) =
   // the editor's preview of every path, read back tab by tab once the worker has planned it
   const previews = [];
   for (const plan of chosen) {
-    await page.getByTestId(`tab-${plan.name}`).click();
+    await clickIn(page, "path-menu", `tab-${plan.name}`);
     previews.push(await page.evaluate(() => (window as unknown as { pathEditorTest: { preview(): Promise<unknown> } }).pathEditorTest.preview()));
   }
   writeFileSync(join(OUT, "preview.json"), JSON.stringify({ chains: CHAINS, paths: previews }, null, 2) + "\n");

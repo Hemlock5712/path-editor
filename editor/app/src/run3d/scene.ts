@@ -1,4 +1,4 @@
-// The Run page's 3D scene (three.js): the field, the robot and its moving parts, the path as a ribbon
+// The 3D view's 3D scene (three.js): the field, the robot and its moving parts, the path as a ribbon
 // coloured by speed, and the cameras. World axes are the field frame's: metres, x towards the blue wall, z up.
 // It draws only when something changed, so a paused run costs nothing.
 
@@ -10,6 +10,7 @@ import type { FieldDoc } from "../model/project.ts";
 import { bumpsOf, groundHeight, type Bump } from "../sim/bump.ts";
 import { buildChassis, type ChassisSize, type ChassisWheel } from "./chassis.ts";
 import type { CondensedMesh } from "./condense.ts";
+import { fieldPicture } from "./preload.ts";
 import type { Model, Turn } from "./models.ts";
 import type { PartOffset } from "./motion.ts";
 import type { WheelPose } from "./wheels.ts";
@@ -126,7 +127,7 @@ export class RunScene {
   private mode: CameraMode = "follow";
   private fieldLength = 16.54;
   private fieldWidth = 8.07;
-  private readonly fog = new THREE.Fog("#0b0e13", 22, 60);
+  private readonly fog = new THREE.Fog("#1b1c1e", 22, 60);
   private bumps: readonly Bump[] = [];
   private readonly resizer: ResizeObserver;
   private changed = true;
@@ -141,7 +142,7 @@ export class RunScene {
     this.renderer.domElement.setAttribute("role", "img");
     host.append(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color("#0b0e13");
+    this.scene.background = new THREE.Color("#1b1c1e");
     const room = new RoomEnvironment();
     const maker = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = maker.fromScene(room, 0.04).texture;
@@ -155,7 +156,7 @@ export class RunScene {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.01;
     Object.assign(this.sun.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 1, far: 14 });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ color: "#0b0e13" }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ color: "#1b1c1e" }));
     floor.position.z = -0.03;
     this.scene.add(this.sun, this.sun.target, floor, this.robot, this.field, this.path);
 
@@ -199,7 +200,7 @@ export class RunScene {
       const carpet = new THREE.Mesh(new THREE.PlaneGeometry(doc.lengthMeters, doc.widthMeters), new THREE.MeshStandardMaterial({ color: "#5b6169", roughness: 1 }));
       carpet.receiveShadow = true;
       field.add(carpet);
-      new THREE.TextureLoader().load("/field-2026.png", (t) => {
+      new THREE.TextureLoader().load(fieldPicture(), (t) => {
         const { width, height } = t.image as { width: number; height: number };
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 8;

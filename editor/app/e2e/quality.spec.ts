@@ -1,6 +1,7 @@
 // Regressions from the quality pass: things a new student ran into.
 
 import { expect, test, type Page } from "@playwright/test";
+import { openList } from "./ui.ts";
 
 const doc = (page: Page) =>
   page.evaluate(() => (window as unknown as { pathEditorTest: { doc(): { file: { waypoints: { x: number; y: number; headingDegrees?: number }[] } | null; selection: unknown } } }).pathEditorTest.doc());
@@ -81,6 +82,7 @@ test("a typed heading of 190° is kept as -170°", async ({ page }) => {
     [-6, -2],
     [-3, -2],
   ]);
+  await page.getByRole("button", { name: /^Point 1,/ }).click(); // its dot on the timeline
   const heading = page.getByTestId("waypoint-heading");
   await heading.fill("190");
   await heading.press("Enter");
@@ -95,15 +97,16 @@ test("two waypoints on the same spot: the plan says it can't, and offers to dele
     [-2, -2],
   ]);
   await page.keyboard.press("Escape");
+  await openList(page, "path");
   await page.getByRole("list", { name: "Waypoints" }).getByRole("listitem").nth(1).getByRole("button").first().click();
-  const x = page.getByRole("group", { name: "Waypoint 1", exact: true }).getByLabel("x", { exact: true });
+  const x = page.getByRole("group", { name: "Waypoint 1", exact: true }).getByLabel("Across", { exact: true });
   await x.fill("-2");
   await x.press("Enter");
   await expect(page.getByTestId("path-stats")).toContainText("can't plan");
   await page.getByTestId("checks-badge").click();
   await expect(page.locator(".checks-popover")).toContainText("waypoints 1 and 2 are at the same place");
   await page.getByTestId("fix-same-place").click();
-  await expect(page.getByTestId("path-stats")).toContainText(" s,");
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
   expect((await doc(page)).file!.waypoints).toHaveLength(2);
 });
 
@@ -129,4 +132,112 @@ test("leaving with unsaved changes asks first", async ({ page }) => {
   });
   await page.reload({ timeout: 3000 }).catch(() => undefined);
   expect(asked).toBe("beforeunload");
+});
+
+const click = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ places: boolean; hint: string | null }>((done) =>
+        // two frames: the field has been drawn with the pointer where it is now
+        requestAnimationFrame(() => requestAnimationFrame(() => done((window as unknown as { pathEditorTest: { click(): { places: boolean; hint: string | null } } }).pathEditorTest.click()))),
+      ),
+  );
+const selected = async (page: Page) => (await doc(page)).selection;
+
+test("Draw: over a robot the ghost goes and a label says the click selects; it does what it said", async ({ page }) => {
+  await draw(page, [
+    [-6, -2],
+    [-3, -2],
+    [0, 1],
+  ]);
+  const empty = await fieldPoint(page, 3, -2);
+  await page.mouse.move(empty.x, empty.y);
+  expect(await click(page)).toEqual({ places: true, hint: null });
+  await page.screenshot({ path: "test-results/pick-place.png" });
+
+  const start = await fieldPoint(page, -6, -2);
+  for (const off of [0, 15]) {
+    await page.mouse.move(start.x + off, start.y);
+    expect(await click(page)).toEqual({ places: false, hint: "Select 0" });
+  }
+  await expect(page.getByTestId("field")).toHaveCSS("cursor", "pointer");
+  await page.screenshot({ path: "test-results/pick-select.png" });
+  await page.mouse.click(start.x, start.y);
+  expect(await selected(page)).toEqual({ kind: "waypoint", index: 0 });
+  // now selected, and the pointer hasn't moved: still no ghost
+  expect(await click(page)).toEqual({ places: false, hint: null });
+  expect((await doc(page)).file!.waypoints).toHaveLength(3);
+  await page.mouse.move(empty.x, empty.y);
+  expect((await click(page)).places).toBe(true);
+});
+
+test("points on top of each other: the label names them, and clicks go through them without moving any", async ({ page }) => {
+  await draw(page, [
+    [-6, -2],
+    [-2, -2.5],
+    [-1, 1.5],
+    [-6, -2],
+  ]);
+  const before = (await doc(page)).file!.waypoints;
+  expect(before).toHaveLength(4);
+  const pile = await fieldPoint(page, -6, -2);
+  const other = await fieldPoint(page, -2, -2.5);
+  await page.mouse.click(other.x, other.y);
+  await page.waitForTimeout(700); // apart from a double-click
+  await page.mouse.move(pile.x + 3, pile.y);
+  expect(await click(page)).toEqual({ places: false, hint: "Select 3 (0 is here too)" });
+  await page.screenshot({ path: "test-results/pick-pile.png" });
+  await page.mouse.click(pile.x, pile.y);
+  expect(await selected(page)).toEqual({ kind: "waypoint", index: 3 });
+  await page.waitForTimeout(700);
+  // quick clicks go through the pile too
+  for (const index of [0, 3, 0]) {
+    expect((await click(page)).hint).toBe(`Click for ${index} (0, 3 are here)`);
+    await page.mouse.click(pile.x, pile.y);
+    expect(await selected(page)).toEqual({ kind: "waypoint", index });
+  }
+  expect((await doc(page)).file!.waypoints).toEqual(before);
+
+  // the selected one is the one that drags, and only it
+  const away = await fieldPoint(page, -5, 0);
+  await page.mouse.move(pile.x, pile.y);
+  await page.mouse.down();
+  await page.mouse.move(away.x, away.y, { steps: 5 });
+  await page.mouse.up();
+  const after = (await doc(page)).file!.waypoints;
+  expect([after[3]!.x, after[3]!.y]).toEqual([-6, -2]);
+  expect(after[0]!.x).toBeCloseTo(-5, 1);
+});
+
+test("points close together: the label's point is the one a click selects, all the way across", async ({ page }) => {
+  await draw(page, [
+    [-6, -2],
+    [-2, -2],
+    [2, 1],
+  ]);
+  // bring the end within 8 px of point 1
+  const one = await fieldPoint(page, -2, -2);
+  const end = await fieldPoint(page, 2, 1);
+  await page.mouse.move(end.x, end.y);
+  await page.mouse.down();
+  await page.mouse.move(one.x + 8, one.y, { steps: 5 });
+  await page.mouse.up();
+  const start = await fieldPoint(page, -6, -2);
+  const seen: number[] = [];
+  for (let x = -8; x <= 16; x += 3) {
+    await page.waitForTimeout(650);
+    await page.mouse.click(start.x, start.y);
+    await page.waitForTimeout(650);
+    await page.mouse.move(one.x + x, one.y);
+    const said = await click(page);
+    expect(said.places).toBe(false);
+    await page.mouse.click(one.x + x, one.y);
+    const got = ((await selected(page)) as { index: number }).index;
+    expect(said.hint).toBe(`Select ${got}`);
+    seen.push(got);
+  }
+  // one change of mind on the way across, no flicker
+  expect(seen).toEqual([...seen].sort());
+  expect(new Set(seen)).toEqual(new Set([1, 2]));
+  expect((await doc(page)).file!.waypoints).toHaveLength(3);
 });

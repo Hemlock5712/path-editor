@@ -2,6 +2,7 @@
 // where each event fired against its authored flag, the shove, the finish, and the simulated robot at the
 // playback time (beside the plan's).
 
+import { FONT } from "../ui/fieldArt.ts";
 import { LOOP_SECONDS } from "../../../core/src/index.ts";
 import { robotOutline } from "../ui/draw.ts";
 import type { FieldView } from "../ui/fieldView.ts";
@@ -83,7 +84,7 @@ export function drawSim(ctx: CanvasRenderingContext2D, m: SimDrawModel): void {
   }
 
   // each event: a diamond where the robot was when it fired, tied to its authored point
-  ctx.font = "10px system-ui, sans-serif";
+  ctx.font = `12px ${FONT}`;
   for (const e of p.events) {
     if (e.loop < 0) continue;
     const [ax, ay] = view.toCanvas(e.x, e.y);
@@ -104,7 +105,7 @@ export function drawSim(ctx: CanvasRenderingContext2D, m: SimDrawModel): void {
     ctx.lineTo(fx - 6, fy);
     ctx.closePath();
     ctx.fill();
-    ctx.fillText(`${e.name} ${(e.offsetMeters * 100).toFixed(1)} cm`, fx + 8, fy + 12);
+    ctx.fillText(`${e.name} ${(e.offsetMeters * 100).toFixed(1)} cm`, fx + 8, fy + 32);
   }
 
   // where it finished

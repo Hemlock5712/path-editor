@@ -25,8 +25,8 @@ Name each footprint in [the robot file](/files/robot-file/). The footprint `bump
 
 1. A [path event](/concepts/path-events/) with a `footprint` key switches the outline. A path that begins with a
    mechanism already out carries `startFootprint`.
-2. From the event on, the editor draws the new outline. Its clearance checks, its optimizer and its Route around
-   tool all use it.
+2. From the event on, the editor draws the new outline. Its clearance checks and its optimizer
+   both use it.
 3. When a later event switches to a smaller outline, the editor keeps the larger one for its `retractSeconds`.
 4. At boot, `Myelin.load` builds a [planner](/concepts/pathfinder/) for each footprint. It
    stops the robot program if a path names a footprint that `robot.json` does not have.

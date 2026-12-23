@@ -1,26 +1,20 @@
-/* The sim preview: its row in the playback bar and its inspector card. */
+/* The sim preview: its numbers under the timeline and its card in the lists panel. */
 
 .sim-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s3);
-  padding: var(--s1) var(--s2) var(--s1) var(--s2);
-  border-bottom: 1px solid var(--border-strong);
-  font-size: var(--fs-sm);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
-.sim-label {
-  color: #fb923c;
-  font-weight: 600;
+.sim-numbers {
+  color: var(--muted);
 }
 
-.sim-numbers {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  color: var(--muted);
+.sim-numbers > * + * {
+  margin-left: var(--s4);
 }
 
 .sim-numbers strong {

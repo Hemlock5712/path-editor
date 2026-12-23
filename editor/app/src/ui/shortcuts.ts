@@ -53,7 +53,7 @@ function pressable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === "BUTTON" || target.getAttribute("role") === "slider" || target.getAttribute("role") === "option");
 }
 
-/** The keys the editor and the Run page share: play, step, and the next or previous path. */
+/** The keys both views of the field share: play, step, and the next or previous path. */
 function playbackKey(e: KeyboardEvent): boolean {
   switch (e.key) {
     case " ":
@@ -115,22 +115,22 @@ export function onKeyDown(e: KeyboardEvent): void {
     undo();
     return;
   }
-  if (ctrl && key === "c" && ui.get().page === "editor" && !window.getSelection()?.toString()) {
+  if (ctrl && key === "c" && ui.get().page === "editor" && !ui.get().view3d && !window.getSelection()?.toString()) {
     e.preventDefault();
     copySelection();
     return;
   }
-  if (ctrl && key === "v" && ui.get().page === "editor") {
+  if (ctrl && key === "v" && ui.get().page === "editor" && !ui.get().view3d) {
     e.preventDefault();
     void paste();
     return;
   }
   if (ctrl || e.altKey) return;
   if ((e.key === " " || e.key === "Enter") && pressable(e.target)) return;
-  if (ui.get().page === "run" && playbackKey(e)) return;
-  // the editing keys belong to the editor page
   if (ui.get().page !== "editor") return;
   if (playbackKey(e)) return;
+  // the editing keys belong to the field you draw on
+  if (ui.get().view3d) return;
   const step = e.shiftKey ? 0.05 : 0.01;
   switch (e.key) {
     case "Delete":

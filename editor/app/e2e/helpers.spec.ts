@@ -2,6 +2,7 @@
 // Measure, facing the next waypoint, copy and paste, and the pose offered beside a field element.
 
 import { expect, test, type Page } from "@playwright/test";
+import { closeCard, openMore } from "./ui.ts";
 
 type Doc = {
   file: {
@@ -31,6 +32,7 @@ async function clickField(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function dblField(page: Page, x: number, y: number, shift = true): Promise<void> {
+  await closeCard(page);
   const p = await fieldPoint(page, x, y);
   if (shift) await page.keyboard.down("Shift");
   await page.mouse.dblclick(p.x, p.y);
@@ -53,14 +55,14 @@ async function draw(page: Page, points: [number, number][]): Promise<void> {
   await page.goto("/");
   await fieldSettled(page);
   for (const [x, y] of points) await dblField(page, x, y);
-  await expect(page.getByTestId("path-stats")).toContainText(" s,");
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
 }
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
 });
 
-test("checks offer fixes: Route around for a hit, Snap for an event off the path", async ({ page }) => {
+test("checks offer fixes: Optimise for a hit, Snap for an event off the path", async ({ page }) => {
   // across the red hub (x < 0)
   await draw(page, [
     [-6.5, -1.5],
@@ -73,7 +75,7 @@ test("checks offer fixes: Route around for a hit, Snap for an event off the path
   const checks = page.getByTestId("checks");
   await expect(checks).toContainText("Bumpers hit red hub");
   await page.screenshot({ path: "test-results/fixes.png" });
-  await checks.getByRole("button", { name: "Route around" }).first().click();
+  await checks.getByRole("button", { name: "Optimise" }).first().click();
   await expect(page.getByTestId("optimise-apply")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("optimise-apply").click();
   await expect(page.getByTestId("checks-badge")).not.toHaveClass(/error/);
@@ -136,6 +138,7 @@ test("Measure, Face next, copy and paste, and the pose offered beside the hub", 
 
   // Face next: the start turns toward the end
   await clickField(page, -6.5, -1.5);
+  await openMore(page);
   await page.getByTestId("face-next").click();
   expect((await doc(page)).file!.waypoints[0]!.headingDegrees).toBeCloseTo(0, 6);
 

@@ -7,6 +7,7 @@ import { geometryOf } from "../../state/analysis.ts";
 import { DEFAULT_VIEW, editor } from "../../state/editor.ts";
 import { selectedRun, telemetry } from "../../state/telemetry.ts";
 import { sampleAt, type Pose, type RecordedRun } from "../../nt4/recorder.ts";
+import { ui } from "../../state/ui.ts";
 import { drawFieldImage, drawGrid } from "../draw.ts";
 import { FieldView } from "../fieldView.ts";
 
@@ -42,7 +43,7 @@ function planPoint(run: RecordedRun, s: number): { x: number; y: number } | null
 function draw(ctx: CanvasRenderingContext2D, width: number, height: number, image: HTMLImageElement | null): void {
   const project = editor.get().project;
   const view = new FieldView(width, height, project.field.lengthMeters, project.field.widthMeters, DEFAULT_VIEW, "RED_HALF_TURN");
-  ctx.fillStyle = "#0b0e13";
+  ctx.fillStyle = "#1b1c1e";
   ctx.fillRect(0, 0, width, height);
   drawFieldImage(ctx, { view, image, project });
   drawGrid(ctx, { view, image, project });
@@ -172,12 +173,14 @@ export function TrackingField() {
         draw(ctx, rect.width, rect.height, image.current);
       });
     };
-    const img = new Image();
-    img.onload = () => {
-      image.current = img;
-      redraw();
-    };
-    img.src = `${import.meta.env.BASE_URL}field-2026.png`;
+    if (ui.get().fieldPhoto) {
+      const img = new Image();
+      img.onload = () => {
+        image.current = img;
+        redraw();
+      };
+      img.src = `${import.meta.env.BASE_URL}field-2026.png`;
+    }
     const observer = new ResizeObserver(redraw);
     observer.observe(wrap.current!);
     const unsubscribe = telemetry.subscribe(redraw);

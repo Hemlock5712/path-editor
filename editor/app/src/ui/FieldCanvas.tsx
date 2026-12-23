@@ -66,12 +66,15 @@ import {
   TANGENT_HANDLE_METERS,
   waypointHandle,
   waypointPose,
+  EVENT_TAG,
 } from "./draw.ts";
 import { FieldView } from "./fieldView.ts";
+import { nextInPile, pickNearest, pointHint, type Pick } from "./pick.ts";
 
 type Drag =
   | { kind: "pan"; startX: number; startY: number; cx0: number; cy0: number; moved: boolean; button: number; vx: number; vy: number; lastX: number; lastY: number; lastT: number }
-  | { kind: "waypoint"; index: number; label: string }
+  /** `under`: the point a click without a drag goes on to, in a pile. */
+  | { kind: "waypoint"; index: number; label: string; startX: number; startY: number; moved: boolean; under: number | null }
   | { kind: "turn"; index: number }
   | { kind: "tangent"; index: number }
   | { kind: "rotation"; index: number }
@@ -86,7 +89,7 @@ type Drag =
   | { kind: "measure" };
 
 type Hit =
-  | { kind: "waypoint"; index: number }
+  | { kind: "waypoint"; index: number; pile: readonly number[] }
   | { kind: "turn"; index: number }
   | { kind: "tangent"; index: number }
   | { kind: "rotation"; index: number }
@@ -111,7 +114,7 @@ const MAGNET_METERS = 0.3;
 const GRID_METERS = 0.25;
 /** Headings snap to this unless Alt is held. */
 const HEADING_STEP = (15 * Math.PI) / 180;
-/** Dragging from the path inserts a point once the pointer has moved this far, pixels. */
+/** A press is a drag once the pointer has moved this far, pixels: on the path (it inserts a point) or a robot. */
 const DRAG_START_PX = 4;
 
 /** What each tool does, shown on the field. */
@@ -148,10 +151,10 @@ function drawNext(
   return { after, from: w ? { x: w.xMeters, y: w.yMeters } : null, to: hover };
 }
 
-/** Room kept clear for the bars floating over the field (tool and view bars on top, playback below), pixels. */
-const EDITOR_INSETS = { top: 60, right: 16, bottom: 92, left: 16 };
+/** The field fits the whole canvas: nothing floats over it for long. */
+const EDITOR_INSETS = { top: 6, right: 6, bottom: 6, left: 6 };
 
-/** What the current tool does, one line (shown in the playback panel; a running flow has its own bar). */
+/** What the current tool does, one line (shown under the timeline; a running flow has its own bar). */
 export function CanvasHint() {
   const tool = useStore(editor, (s) => s.tool);
   const drawing = useStore(editor, (s) => drawingHint(activePath(s).spec.waypoints.length));
@@ -165,12 +168,16 @@ export function CanvasHint() {
   );
 }
 
-function makeView(s: EditorState, width: number, height: number): FieldView {
+export function makeView(s: EditorState, width: number, height: number): FieldView {
   return new FieldView(width, height, s.project.field.lengthMeters, s.project.field.widthMeters, s.view, s.project.settings.redFrame, EDITOR_INSETS);
 }
 
 /** The view the field was last drawn with (the browser tests map field points to pixels through it). */
 let shownView: FieldView | null = null;
+
+/** What a click where the pointer is would do, as last drawn (for the browser tests). */
+let shownClick: { readonly places: boolean; readonly hint: string | null } = { places: false, hint: null };
+export const clickPreview = () => shownClick;
 
 /** A blue-frame field point in pixels from the field canvas's top-left, as last drawn. */
 export function fieldToCanvas(x: number, y: number): [number, number] | null {
@@ -280,8 +287,11 @@ export function FieldCanvas() {
   /** When the last press was: a press long after it starts a new click sequence. */
   const lastPressRef = useRef(-Infinity);
   const liveOverlay = useStore(ui, (u) => u.liveOverlay);
-  /** Draw: the field point under the pointer (the next point's preview), and the last click that added one. */
-  const drawHoverRef = useRef<{ x: number; y: number } | null>(null);
+  const fieldPhoto = useStore(ui, (u) => u.fieldPhoto);
+  /** The pointer over the canvas, pixels (null: elsewhere). What is under it is worked out as it is drawn, so a
+   *  click, an undo or a zoom under a still pointer never leaves a stale preview. */
+  const pointerRef = useRef<{ px: number; py: number; shift: boolean } | null>(null);
+  /** Draw: the last click that added a point. */
   const lastDrawRef = useRef({ t: -Infinity, px: 0, py: 0, index: -1 });
 
   // ---------------------------------------------------------------------------- drawing
@@ -301,9 +311,17 @@ export function FieldCanvas() {
     const pb = playback.get();
     const view = makeView(s, width, height);
     shownView = view;
+    const at = dragRef.current ? null : pointerRef.current;
+    const under = at ? hitTest(at.px, at.py) : null;
+    if (!dragRef.current) hoverRef.current = under && (under.kind === "waypoint" || under.kind === "turn" || under.kind === "rotation") ? { kind: under.kind, index: under.index } : null;
+    // Draw previews the robot a click would place, and only then: over anything else the click selects it
+    const drawing = s.tool === "draw" && !flow.get().kind;
+    const next = drawing ? drawNext(s, at && !under ? snappedAt(view, s, at) : null) : null;
+    const hint = under && !flow.get().kind && s.tool !== "measure" ? clickHint(under, s, drawing) : null;
+    shownClick = { places: next?.to != null, hint };
     drawField(ctx, {
       view,
-      image: imageRef.current,
+      image: ui.get().fieldPhoto ? imageRef.current : null,
       project: s.project,
       active,
       geometry: geometryOf(active.spec),
@@ -317,18 +335,18 @@ export function FieldCanvas() {
       live: ui.get().liveOverlay ? live.get().robot : null,
       liveProgress: ui.get().liveOverlay && live.get().active ? { pathName: live.get().active, progressMeters: live.get().progressMeters } : null,
       hover: hoverRef.current,
-      time: reducedMotion() ? 0 : performance.now(),
       geometryOf,
       ghost: optimiser.get().pathId === active.id ? optimiser.get().preview : null,
-      ghostHeadings: optimiser.get().routed?.headings ?? 0,
-      tight: optimiser.get().tight?.hits === false ? optimiser.get().tight : null,
+      ghostHeadings: optimiser.get().found?.routed?.headings ?? 0,
+      tight: optimiser.get().found?.tight?.hits === false ? optimiser.get().found!.tight : null,
       deletable: hoverItemRef.current ?? itemOfSelection(s.selection),
       deleteHot: deleteHotRef.current,
       flow: flow.get(),
       flowHover: fieldHoverRef.current,
       measure: s.tool === "measure" ? measureRef.current : null,
-      drawNext: s.tool === "draw" && !flow.get().kind ? drawNext(s, drawHoverRef.current) : null,
-      blocked: optimiser.get().pathId === active.id && optimiser.get().status === "done" && optimiser.get().tight?.hits !== false ? (optimiser.get().result?.blockedAt ?? null) : null,
+      drawNext: next,
+      clickHint: at && hint ? { px: at.px, py: at.py, text: hint } : null,
+      blocked: optimiser.get().pathId === active.id && optimiser.get().found?.tight?.hits !== false ? (optimiser.get().result?.blockedAt ?? null) : null,
     });
     const simResult = sim.get().result;
     if (simSettings.get().enabled && simResult?.ok && sim.get().input?.spec === active.spec) {
@@ -337,21 +355,30 @@ export function FieldCanvas() {
     }
   };
 
+  /** Where a click at the pointer puts a point. */
+  const snappedAt = (v: FieldView, s: EditorState, at: { px: number; py: number; shift: boolean }) => {
+    const [fx, fy] = v.toField(at.px, at.py);
+    return { x: snapMeters(fx, at.shift, s.view.gridSnap), y: snapMeters(fy, at.shift, s.view.gridSnap) };
+  };
+
+  /** What a click on this does, where that isn't plain: Draw might have placed a point, or points are in a pile. */
+  const clickHint = (hit: Hit, s: EditorState, placing: boolean): string | null => {
+    const selected = s.selection?.kind === "waypoint" ? s.selection.index : -1;
+    if (hit.kind === "waypoint") return pointHint(hit, selected, placing);
+    if (!placing) return null;
+    if (hit.kind === "delete") return "Delete";
+    // a linked copy turns and bends with its source
+    if (activePath(s).mirrorOf && (hit.kind === "turn" || hit.kind === "rotation" || hit.kind === "tangent")) return null;
+    if (hit.kind === "turn") return `Turn ${hit.index}`;
+    if (hit.kind === "rotation") return "Turn heading";
+    if (hit.kind === "tangent") return "Bend the path";
+    const title = selectionTitle(selectionOf(hit), { events: activePath(s).spec.events, obstacles: s.project.field.obstacles, points: s.project.namedPoints });
+    return `Select ${title}`;
+  };
+
   const schedule = () => {
     if (frameRef.current === 0) frameRef.current = requestAnimationFrame(draw);
   };
-
-  useEffect(() => {
-    if (reducedMotion()) return;
-    let frame = 0;
-    const tick = () => {
-      if (editor.get().selection?.kind === "waypoint") schedule();
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => schedule(), [liveOverlay]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -408,13 +435,21 @@ export function FieldCanvas() {
     ]);
   };
 
+  // the photo is big: fetched the first time it is asked for
   useEffect(() => {
-    const img = new Image();
-    img.onload = () => {
-      imageRef.current = img;
-      schedule();
-    };
-    img.src = `${import.meta.env.BASE_URL}field-2026.png`;
+    if (fieldPhoto && !imageRef.current) {
+      const img = new Image();
+      img.onload = () => {
+        imageRef.current = img;
+        schedule();
+      };
+      img.src = `${import.meta.env.BASE_URL}field-2026.png`;
+    }
+    schedule();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fieldPhoto]);
+
+  useEffect(() => {
     const unsubs = [
       editor.subscribe(schedule),
       analysis.subscribe(schedule),
@@ -478,10 +513,17 @@ export function FieldCanvas() {
       const at = ref ? deleteAnchor(items, ref) : null;
       if (ref && at && Math.hypot(at[0] - px, at[1] - py) <= DELETE_RADIUS + 3) return { kind: "delete", ref };
     }
-    for (let i = spec.waypoints.length - 1; i >= 0; i--) {
+    const selected = s.selection?.kind === "waypoint" ? s.selection.index : -1;
+    const dots = spec.waypoints.map((w) => v.toCanvas(w.xMeters, w.yMeters));
+    const waypointHit = (p: Pick): Hit => ({ kind: "waypoint", index: p.index, pile: p.pile });
+    const dot = pickNearest(dots, [px, py], (_, d) => d <= HIT_PX + 2, selected);
+    const knobs = spec.waypoints.map((_, i) => {
       const h = waypointHandle(model, i);
-      if (near(v, px, py, h[2], h[3])) return { kind: "turn", index: i };
-    }
+      return v.toCanvas(h[2], h[3]);
+    });
+    const knob = pickNearest(knobs, [px, py], (_, d) => d <= HIT_PX, selected);
+    // another robot's knob isn't drawn, so it doesn't cover a point that is
+    if (knob && (!dot || knob.index === selected)) return { kind: "turn", index: knob.index };
     for (let i = spec.rotationTargets.length - 1; i >= 0; i--) {
       const h = rotationHandle(model, spec.rotationTargets[i]!);
       if (h && near(v, px, py, h[2], h[3])) return { kind: "rotation", index: i };
@@ -490,16 +532,14 @@ export function FieldCanvas() {
       const h = tangentHandle(model, s.selection.index);
       if (h && near(v, px, py, h.x, h.y)) return { kind: "tangent", index: s.selection.index };
     }
-    for (let i = spec.waypoints.length - 1; i >= 0; i--) {
-      const w = spec.waypoints[i]!;
-      if (near(v, px, py, w.xMeters, w.yMeters, HIT_PX + 2)) return { kind: "waypoint", index: i };
-    }
+    if (dot) return waypointHit(dot);
     if (g) {
       for (let i = spec.events.length - 1; i >= 0; i--) {
         const p = g.sample(Math.max(0, Math.min(g.lengthMeters, eventMeters(spec.events[i]!, g))));
         const [cx, cy] = v.toCanvas(p.xMeters, p.yMeters);
-        // the flag stands above the point: accept the pole and the pennant
-        if (Math.abs(px - cx - 4) <= 9 && py <= cy - 4 && py >= cy - 24) return { kind: "event", index: i };
+        // the tag stands above the point: accept it (about 7 px a letter) and its pole
+        const right = 7 * spec.events[i]!.name.length + 6;
+        if (px >= cx - EVENT_TAG.left && px <= cx + right && py <= cy - 4 && py >= cy - EVENT_TAG.top) return { kind: "event", index: i };
       }
     }
     for (const p of s.project.namedPoints) if (near(v, px, py, p.x, p.y)) return { kind: "point", id: p.id };
@@ -525,9 +565,8 @@ export function FieldCanvas() {
       }
     }
     if (grabs) {
-      for (let i = spec.waypoints.length - 1; i >= 0; i--) {
-        if (insideFootprint(model, i, fx, fy)) return { kind: "waypoint", index: i };
-      }
+      const body = pickNearest(dots, [px, py], (i) => insideFootprint(model, i, fx, fy), selected);
+      if (body) return waypointHit(body);
     }
     const obstacles = s.project.field.obstacles;
     const editingObstacles = s.tool === "obstacle" || s.selection?.kind === "obstacle";
@@ -768,6 +807,7 @@ export function FieldCanvas() {
       return;
     }
     // a linked copy follows its source: its own robots and markers don't move
+    const under = hit?.kind === "waypoint" && s.selection?.kind === "waypoint" && s.selection.index === hit.index && hit.pile.length > 1 ? nextInPile(hit) : null;
     const pathItem = hit && hit.kind !== "point" && hit.kind !== "vertex" && hit.kind !== "obstacle";
     if (hit && pathItem && activePath(s).mirrorOf) {
       // (a waypoint on a named point moves the point, which is shared: that's allowed)
@@ -779,7 +819,7 @@ export function FieldCanvas() {
         canvasRef.current!.setPointerCapture(e.pointerId);
         return;
       }
-      select(selectionOf(hit));
+      select(under === null ? selectionOf(hit) : { kind: "waypoint", index: under });
       refuseLinkedCopy();
       return;
     }
@@ -790,7 +830,7 @@ export function FieldCanvas() {
         const [rx, ry] = view().toRaw(px, py);
         dragRef.current = { kind: "obstacle", index: hit.index, startX: rx, startY: ry };
       } else if (hit.kind === "waypoint") {
-        dragRef.current = { kind: "waypoint", index: hit.index, label: activePath(s).links[hit.index] ? "Move point" : "Move waypoint" };
+        dragRef.current = { kind: "waypoint", index: hit.index, label: activePath(s).links[hit.index] ? "Move point" : "Move waypoint", startX: px, startY: py, moved: false, under };
       } else {
         dragRef.current = hit;
       }
@@ -816,13 +856,16 @@ export function FieldCanvas() {
     const [px, py] = pointer(e);
     const drag = dragRef.current;
     const v = view();
+    pointerRef.current = { px, py, shift: e.shiftKey };
+    // a click that shakes a little doesn't move the robot
+    if (drag?.kind === "waypoint" && !drag.moved) {
+      if (Math.hypot(px - drag.startX, py - drag.startY) < DRAG_START_PX) return;
+      drag.moved = true;
+    }
+    if (drag && drag.kind !== "measure" && drag.kind !== "pan" && !ui.get().dragging) ui.set({ dragging: true });
     const s = editor.get();
     if (!drag) {
-      if (s.tool === "draw") {
-        const [fx, fy] = v.toField(px, py);
-        drawHoverRef.current = { x: snapMeters(fx, e.shiftKey, s.view.gridSnap), y: snapMeters(fy, e.shiftKey, s.view.gridSnap) };
-        schedule();
-      } else drawHoverRef.current = null;
+      schedule();
       const f = flow.get();
       if (f.kind) {
         const [fx, fy] = v.toField(px, py);
@@ -834,11 +877,6 @@ export function FieldCanvas() {
       const hoverS = hit && hit.px <= reach ? hit.s : Number.NaN;
       if (!(Number.isNaN(hoverS) && Number.isNaN(playback.get().hoverS))) playback.set({ hoverS });
       const under = hitTest(px, py);
-      const hover: HoverTarget = under && (under.kind === "waypoint" || under.kind === "turn" || under.kind === "rotation") ? { kind: under.kind, index: under.index } : null;
-      if (hover?.kind !== hoverRef.current?.kind || hover?.index !== hoverRef.current?.index) {
-        hoverRef.current = hover;
-        schedule();
-      }
       // the × stays while the pointer goes from the item to it
       const item = itemOf(under);
       const hot = under?.kind === "delete";
@@ -858,7 +896,9 @@ export function FieldCanvas() {
           ? ROTATE_CURSOR
           : under.kind === "tangent" || under.kind === "vertex"
             ? "crosshair"
-            : "move"
+            : s.tool === "draw" && under.kind === "waypoint" && !(s.selection?.kind === "waypoint" && s.selection.index === under.index)
+              ? "pointer"
+              : "move"
         : s.tool === "select" || s.tool === "draw"
           ? Number.isFinite(hoverS)
             ? "copy"
@@ -1018,6 +1058,7 @@ export function FieldCanvas() {
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
+    if (ui.get().dragging) ui.set({ dragging: false });
     if (canvasRef.current!.hasPointerCapture(e.pointerId)) canvasRef.current!.releasePointerCapture(e.pointerId);
     if (!drag) return;
     if (drag.kind === "measure") return;
@@ -1050,6 +1091,9 @@ export function FieldCanvas() {
       return;
     }
     endGesture(dragLabel(drag));
+    // a click on the selected point of a pile: the one under it
+    if (drag.kind === "waypoint" && !drag.moved && drag.under !== null) select({ kind: "waypoint", index: drag.under });
+    schedule();
   };
 
 
@@ -1116,13 +1160,14 @@ export function FieldCanvas() {
       const from = deselectedRef.current;
       deselectedRef.current = null;
       lastPressRef.current = -Infinity;
-      if (!from || from.pathId !== path.id || from.index === hit.index) return;
-      if (hit.index === from.index + 1) {
+      if (!from || from.pathId !== path.id || hit.pile.includes(from.index)) return; // (in its own pile the clicks go through it)
+      if (hit.pile.includes(from.index + 1)) {
         notify("That waypoint already follows the selected one.");
         return;
       }
       const w = path.spec.waypoints[hit.index]!;
       addAfter(from.index, w.xMeters, w.yMeters);
+      editor.set({ quiet: editor.get().selection });
       return;
     }
     // on a knob or a marker the clicks selected it; an obstacle is just more field here, and a named point
@@ -1148,6 +1193,7 @@ export function FieldCanvas() {
     }
     const [fx, fy] = view().toField(px, py);
     addAfter(after, snapMeters(fx, e.shiftKey, s.view.gridSnap), snapMeters(fy, e.shiftKey, s.view.gridSnap));
+    editor.set({ quiet: editor.get().selection });
   };
 
   const onWheel = (e: WheelEvent) => {
@@ -1217,7 +1263,7 @@ export function FieldCanvas() {
         className="field-canvas"
         tabIndex={0}
         role="application"
-        aria-label="Field. Drag robots to move them and their knobs to turn them; every item can also be edited in the side panel."
+        aria-label="Field. Drag robots to move them and their knobs to turn them; every item can also be edited on its card."
         data-testid="field"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1226,7 +1272,7 @@ export function FieldCanvas() {
         onPointerLeave={() => {
           if (dragRef.current) return;
           playback.set({ hoverS: Number.NaN });
-          drawHoverRef.current = null;
+          pointerRef.current = null;
           hoverItemRef.current = null;
           deleteHotRef.current = false;
           schedule();
@@ -1259,7 +1305,8 @@ function waypointMenu(index: number, x: number, y: number): void {
       icon: <Compass size={14} />,
       run: () => {
         if (passThrough) editPath("Set heading", (p) => setHeading(p, index, planned()));
-        // the inspector's heading field takes the typed angle
+        // the card's heading field takes the typed angle
+        editor.set({ quiet: null });
         setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="waypoint-heading"]')?.focus(), 0);
       },
     },

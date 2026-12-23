@@ -107,8 +107,8 @@ export function startSim(runner = new SimRunner()): () => void {
   let last: { spec: PathSpec; robot: unknown; field: unknown; drive: unknown; settings: SimSettings } | null = null;
   const update = () => {
     const settings = simSettings.get();
-    // the Run page always shows the simulated robot, whether or not the editor's preview is on
-    if (!settings.enabled && ui.get().page !== "run") {
+    // the 3D view always shows the simulated robot, whether or not the editor's preview is on
+    if (!settings.enabled && !ui.get().view3d) {
       if (last) {
         last = null;
         runner.clear();

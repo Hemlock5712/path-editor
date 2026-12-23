@@ -84,6 +84,8 @@ export interface SimPreview {
   readonly planSeconds: number;
   /** When the follower finished (NaN = it didn't, within the plan plus OVERRUN_SECONDS). */
   readonly finishSeconds: number;
+  /** When it was at the end for good, still settling: within the finish's tolerances from then on (a rolling end: the finish). */
+  readonly arriveSeconds: number;
   /** Sim minus plan, seconds (NaN if it didn't finish). */
   readonly gapSeconds: number;
   /** When the terminal phase began and how long it took to settle on the goal (NaN for a rolling end). */
@@ -143,6 +145,12 @@ export function simulate(input: SimInput): SimResult {
   }
   const goal = path.sample(path.lengthMeters);
   const last = n - 1;
+  // back from the finish to the first loop from which it never left the tolerances
+  let arrived = trace.finishLoop;
+  const there = (i: number) =>
+    Math.hypot(trace.x[i]! - goal.xMeters, trace.y[i]! - goal.yMeters) < config.positionToleranceMeters &&
+    Math.abs(wrap(trace.heading[i]! - goal.headingRadians)) < config.headingToleranceRadians;
+  if (terminalLoop >= 0) while (arrived > 0 && there(arrived - 1)) arrived--;
 
   // Events fire in order along the path; two events may share a name, so pair them up name by name in that order
   const authoredS = input.spec.events.map((e) => Math.min(path.lengthMeters, Math.max(0, eventMeters(e, path.geometry))));
@@ -183,6 +191,7 @@ export function simulate(input: SimInput): SimResult {
     phase: trace.phase,
     planSeconds,
     finishSeconds,
+    arriveSeconds: arrived >= 0 ? arrived * LOOP_SECONDS : Number.NaN,
     gapSeconds: finishSeconds - planSeconds,
     terminalSeconds,
     settleSeconds: finishSeconds - terminalSeconds,

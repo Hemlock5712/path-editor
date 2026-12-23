@@ -157,7 +157,7 @@ export function TrackingCharts({ run }: { run: RecordedRun }) {
         testId="chart-speed"
         series={[
           { label: "planned", colour: "#94a3b8", ys: col(samples, (s) => s.plannedSpeed), dashed: true },
-          { label: "actual", colour: "#4ca6ff", ys: col(samples, (s) => s.speed) },
+          { label: "actual", colour: "#8fb8ff", ys: col(samples, (s) => s.speed) },
         ]}
         {...common}
       />

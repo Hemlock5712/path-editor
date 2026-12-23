@@ -330,6 +330,57 @@ gives it (6 seeds, perfect pose; time to settle on the true goal, 2.00 s with no
 
 `intake_drive_through` at 4 cm of noise: the piece is passed 0.7 cm off averaged, 3.1 cm as given.
 
+## The finish: what a stop costs (2026-12-23)
+
+A path that stops at its end takes longer than its plan, because the next command waits until the follower says it
+is finished. `bench/finish.py` measures that wait (`lost`: finished minus the plan's time) for 12 paths (the ten
+above, a 1 m straight and a 2 m move with a 60° turn) planned at 6, 9 and 11.84 m/s². Perfect pose; errors are the
+true robot's. "Quicker rule" is `settledMetersPerSecond` 0.2 for 0.05 and `settleSeconds` 0.04 for 0.1. "Worst after"
+is the furthest from the end in the second after it said it was finished.
+
+```
+python bench/finish.py sweep | stop | check | robots | noise | disturbed
+```
+
+360 runs each (10 seeds; the settings were picked on another seed; the plans average 2.16 s):
+
+| | Lost, ms | Past the end, cm: mean (worst) | Worst after, cm / ° | Off its path, cm: mean of the peaks | Wheel slip, wheel-s |
+|---|---|---|---|---|---|
+| As shipped, velocity only | 202 | 1.6 (4.7) | 1.49 / 0.70 | 2.6 | 2.79 |
+| + quicker rule | 60 | 1.6 (4.7) | 1.95 / 0.77 | 2.6 | 2.79 |
+| Look-ahead 70 ms | 150 | 0.3 (1.7) | 1.50 / 0.52 | 4.5 | 2.73 |
+| Feed-forward | 246 | 0.0 (0.0) | 0.18 / 0.74 | 2.7 | 2.41 |
+| **Feed-forward + quicker rule** | **79** | **0.0 (0.0)** | **0.76 / 0.82** | 2.7 | 2.41 |
+| Feed-forward + quicker rule, look-ahead 40 ms | 56 | 0.0 (0.0) | 0.73 / 0.73 | 1.9 | 2.42 |
+| Feed-forward + quicker rule, look-ahead 30 ms | 37 | 0.0 (0.7) | 0.74 / 0.76 | 1.9 | 2.51 |
+
+Lost, ms, on robots the planner has wrong (planned at 9 m/s², 4 seeds), and disturbed (all three limits, 10 seeds):
+
+| | As shipped | + quicker rule | FF + quicker rule | the same, 40 ms | the same, 30 ms |
+|---|---|---|---|---|---|
+| +20 ms of delay | 361 | 256 | 73 | 60 | 166 |
+| +40 ms of delay | 695 | 563 | 234 | 296 | 371 |
+| Softer drive loop (half the gain) | 313 | 180 | 91 | 62 | 45 |
+| Stiffer drive loop (twice the gain) | 134 | 38 | 77 | 57 | 43 |
+| Centre of mass 0.25 m | 265 | 155 | 105 | 70 | 48 |
+| μ 1.0 | 591 | 492 | 402 | 535 | 687 |
+| 68 kg | 255 | 87 | 83 | 61 | 46 |
+| Pose jitter, 4 mm and 0.2° (as planned) | 301 | 75 | 79 | 62 | 40 |
+| S-curve, shoved | 895 | 818 | 645 | 783 | 923 |
+| S-curve, slippery floor | 891 | 790 | 746 | 936 | 1142 |
+
+- **The feed-forward alone makes the finish later**, not earlier: with nothing to overshoot, the robot eases the last
+  centimetre in and waits longer to be under 5 cm/s. What it buys is a stop that can be trusted early.
+- **The rule is most of the wait.** With the feed-forward, finishing at 0.2 m/s leaves the robot within 0.8 cm. With
+  velocity only it can be 2 cm off (2.2 on a robot with less grip or a jittery pose), and still 1.6 cm of overshoot.
+- **Leave the look-ahead at 50 ms.** 30 to 40 ms is 20 to 40 ms quicker on the robot as planned, and slower on one
+  that answers 40 ms later than planned or has less grip.
+- Every run finished. A steeper ease-in (20 for 12) and a steeper heading ease-in (10 for 5) made no useful
+  difference with any of these.
+
+Not measured: a real robot, wheel odometry, a camera's jumps, or a torque-current drive loop. Nothing in the library
+was changed: all of it is `withWheelForces` and two keys in `robot.json`'s `"follower"` section.
+
 ## On the fly
 
 Six fields × 40 pairs, every planner at 4 m/s and 6 m/s². Success = finished, no bumper contact, within 2 cm

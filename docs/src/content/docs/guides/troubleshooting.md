@@ -15,7 +15,7 @@ Thrown by `Myelin.load(...)` or by the lines right after it.
 | Message | Cause | Fix |
 | --- | --- | --- |
 | `path <file>: ...` | A path file could not be read or built. The rest of the message says why. | Open the path in the editor and save it again. |
-| `field <file>: ...` | `field.json` is damaged. | Save the field again from the editor's Settings page. |
+| `field <file>: ...` | `field.json` is damaged. | Save the field again from the editor's Robot page. |
 | `named points in <file>: ...` | `.pathproject.json` has a named point that is not a number. | Save the project again from the editor. |
 | `PathEditorNames doesn't match deploy/paths: ... Save the project in Myelin, then build and deploy again.` | The generated names class and the deployed files come from different saves. | Save in the editor, build, and deploy, in that order. |
 | `robot.json has no such footprint: ... (have ...)` | A path starts with, or an event switches to, a footprint the robot file does not define. | Add the footprint to the robot, or fix the event, in the editor. |

@@ -2,6 +2,7 @@
 // and reports when it finished against the plan; a shove changes the run.
 
 import { expect, test, type Page } from "@playwright/test";
+import { clickIn, openList } from "./ui.ts";
 
 async function dblField(page: Page, x: number, y: number): Promise<void> {
   const box = (await page.getByTestId("field").boundingBox())!;
@@ -18,23 +19,23 @@ test.beforeEach(async ({ page }) => {
 
 test("the sim preview runs and reports a time", async ({ page }) => {
   await page.goto("/");
+  await page.waitForFunction(() => (window as unknown as { pathEditorTest?: { toCanvas(x: number, y: number): unknown } }).pathEditorTest?.toCanvas(0, 0));
   // a new project's path is empty: double-click its start and end
   await dblField(page, -6.5, -1.5);
   await dblField(page, -4, -1.5);
-  await page.keyboard.press("Escape"); // the inspector's path overview, with its cards
-  await expect(page.getByTestId("time")).toContainText(/\/ \d+(\.\d+)? s/);
-  // the switch is in the playback bar; the results take a row above it
-  await page.getByTestId("sim-toggle").click();
-  await expect(page.getByTestId("sim-toggle")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape"); // nothing selected
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
+  // the switch is in the View menu; the results show under the timeline
+  await clickIn(page, "view-menu", "sim-toggle");
   const time = page.getByTestId("sim-time");
-  await expect(time).toContainText(/Sim \d+(\.\d+)? s vs plan \d+(\.\d+)? s \([+−]\d+(\.\d+)? s\)/);
+  await expect(time).toContainText(/Sim arrives \d+(\.\d+)? s \(plan \d+(\.\d+)? s\), settles by \d+(\.\d+)? s/);
   // the shove (1.5 m/s sideways at 1 s by default) pushes the robot off the path
   const bar = page.getByRole("group", { name: "Sim preview" });
   await expect(bar).toContainText(/cross-track max \d+(\.\d+)? cm/);
   const calm = await bar.textContent();
-  // the shove is in the inspector's Sim preview card
-  await page.getByTestId("inspector-tab-optimise").click();
+  // the shove is in the lists panel's Sim preview card
+  await openList(page, "optimise");
   await page.getByTestId("sim-shove").click();
   await expect(bar).not.toHaveText(calm!);
-  await expect(time).toContainText(/Sim \d+(\.\d+)? s vs plan/);
+  await expect(time).toContainText(/Sim arrives \d+(\.\d+)? s \(plan/);
 });

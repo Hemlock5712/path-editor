@@ -2,6 +2,7 @@
 // flow is a few clicks and a small form; Esc cancels; the whole flow is one undo step.
 
 import { expect, test, type Page } from "@playwright/test";
+import { closeCard, clickIn, inMenu, openList } from "./ui.ts";
 
 type Doc = {
   active: string;
@@ -36,6 +37,7 @@ async function clickField(page: Page, x: number, y: number, button: "left" | "ri
 }
 
 async function dblField(page: Page, x: number, y: number): Promise<void> {
+  await closeCard(page);
   const p = await fieldPoint(page, x, y);
   await page.keyboard.down("Shift");
   await page.mouse.dblclick(p.x, p.y);
@@ -61,7 +63,7 @@ async function drawRun(page: Page): Promise<void> {
   await dblField(page, -6.5, -1.5);
   await dblField(page, -4, -1.5);
   await dblField(page, 0, -1.5);
-  await expect(page.getByTestId("path-stats")).toContainText(" s,");
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
   await page.keyboard.press("Escape");
 }
 
@@ -114,7 +116,8 @@ test("a speed zone in three steps (about five actions), and one undo takes it aw
 
 test("a heading: click the path, turn the ghost robot's knob or type an angle", async ({ page }) => {
   await drawRun(page);
-  await page.getByTestId("flow-rotation").click();
+  await page.getByTestId("tool-more").click();
+  await page.getByRole("menuitem", { name: /Turn the robot/ }).click();
   await clickField(page, -2, -1.5);
   await expect(page.getByTestId("flow-step")).toContainText("Step 2 of 2");
   await page.screenshot({ path: "test-results/flow-heading.png" });
@@ -179,13 +182,13 @@ test("removing things: the × on the field, right-click Delete, the Delete key a
   expect((await doc(page)).file!.events).toHaveLength(1);
   expect((await doc(page)).file!.constraintZones).toHaveLength(1);
 
-  // hover the event's flag: a × shows by it; clicking the × deletes it
+  // hover the event's tag: a × shows by it; clicking the × deletes it
   const flag = await fieldPoint(page, -5, -1.5);
   await page.mouse.move(flag.x + 4, flag.y - 18);
   await page.mouse.move(flag.x + 5, flag.y - 17);
   await page.screenshot({ path: "test-results/remove-hover.png" });
-  await page.mouse.move(flag.x - 10, flag.y - 26);
-  await page.mouse.click(flag.x - 10, flag.y - 26);
+  await page.mouse.move(flag.x - 10, flag.y - 36);
+  await page.mouse.click(flag.x - 10, flag.y - 36);
   await expect.poll(async () => (await doc(page)).file!.events.length).toBe(0);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await doc(page)).file!.events.length).toBe(1);
@@ -209,18 +212,18 @@ test("removing things: the × on the field, right-click Delete, the Delete key a
   // the event again: select it from its row and press Delete; then the row's trash
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Escape");
-  await page.getByTestId("inspector-tab-events").click();
+  await openList(page, "events");
   await page.getByTestId("event-item-0").click();
   await page.keyboard.press("Delete");
   await expect.poll(async () => (await doc(page)).file!.events.length).toBe(0);
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Escape");
-  await page.getByTestId("inspector-tab-zones").click();
+  await openList(page, "zones");
   await page.getByRole("button", { name: "Delete constraint zone 1" }).click();
   await expect.poll(async () => (await doc(page)).file!.constraintZones.length).toBe(0);
 });
 
-test("mirror a path with a named point as a linked copy (three actions): the twin and the copy stay in step", async ({ page }) => {
+test("mirror a path with a named point as a linked copy (four actions): the twin and the copy stay in step", async ({ page }) => {
   await drawRun(page);
   // a named point at the end: the run's end double-clicked onto it links it
   await page.keyboard.press("n");
@@ -239,6 +242,7 @@ test("mirror a path with a named point as a linked copy (three actions): the twi
     actions++;
     await what();
   };
+  await act(() => page.getByTestId("path-menu").click());
   await act(() => page.getByTestId("transform-path").click());
   await act(() => page.getByTestId("transform-mirrorTopBottom").check());
   // (a linked copy is the default)
@@ -246,7 +250,7 @@ test("mirror a path with a named point as a linked copy (three actions): the twi
   await page.screenshot({ path: "test-results/mirror-dialog.png" });
   await act(() => page.getByTestId("transform-apply").click());
   console.log(`mirror a path with named points: ${actions} actions`);
-  expect(actions).toBeLessThanOrEqual(3);
+  expect(actions).toBeLessThanOrEqual(4);
 
   d = await doc(page);
   expect(d.active).toBe("Path1Mirror");
@@ -261,8 +265,10 @@ test("mirror a path with a named point as a linked copy (three actions): the twi
   const twin = d.namedPoints.find((p) => p.name === "Score L (mirror)")!;
   expect(twin.twin).toBe(score.id);
   expect(d.links.at(-1)).toBe(twin.id);
-  await expect(page.getByTestId("link-Path1Mirror")).toContainText("follows Path1");
-  await expect(page.getByTestId("link-Path1")).toContainText("followed by Path1Mirror");
+  await inMenu(page, "path-menu", async () => {
+    await expect(page.getByTestId("link-Path1Mirror")).toContainText("follows Path1");
+    await expect(page.getByTestId("link-Path1")).toContainText("followed by Path1Mirror");
+  });
   await page.mouse.move(2, 2);
   await page.screenshot({ path: "test-results/mirror-linked.png" });
 
@@ -290,7 +296,7 @@ test("mirror a path with a named point as a linked copy (three actions): the twi
   expect(d.paths.find((p) => p.name === "Path1Mirror")!.file!.waypoints.at(-1)).toMatchObject({ x: 2.5, y: 3 });
 
   // edit the source: the copy follows
-  await page.getByTestId("tab-Path1").click();
+  await clickIn(page, "path-menu", "tab-Path1");
   const mid = await fieldPoint(page, -4, -1.5);
   await page.mouse.move(mid.x, mid.y);
   await page.mouse.down();
@@ -303,7 +309,34 @@ test("mirror a path with a named point as a linked copy (three actions): the twi
   expect(d.paths.find((p) => p.name === "Path1Mirror")!.file!.waypoints[1]).toMatchObject({ x: -4, y: 2 });
 
   // unlink: the copy is its own path
-  await page.getByTestId("unlink-Path1").click();
-  await expect(page.getByTestId("link-Path1")).toHaveCount(0);
+  await clickIn(page, "path-menu", "unlink-Path1");
+  await inMenu(page, "path-menu", () => expect(page.getByTestId("link-Path1")).toHaveCount(0));
   expect((await doc(page)).paths.find((p) => p.name === "Path1Mirror")!.mirrorOf).toBeNull();
+});
+
+test("the timeline: an event drags along it as one undo step, and a point's dot opens its card", async ({ page }) => {
+  await drawRun(page);
+  await page.keyboard.press("m");
+  await clickField(page, -5, -1.5);
+  await page.getByTestId("flow-name").fill("intake");
+  await page.getByTestId("flow-name").press("Enter");
+  await page.keyboard.press("Escape");
+  const at = async () => (await doc(page)).file!.events[0]!.atWaypoint!;
+  const before = await at();
+  const mark = (await page.getByTestId("mark-event-0").locator("span").boundingBox())!;
+  const x = mark.x + mark.width / 2;
+  await page.mouse.move(x, mark.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + 200, mark.y + 8, { steps: 6 });
+  await page.mouse.up();
+  expect(await at()).toBeGreaterThan(before + 0.2);
+  await page.keyboard.press("Control+z");
+  expect(await at()).toBe(before);
+
+  await page.getByRole("button", { name: /^Point 1,/ }).click();
+  await expect(page.getByTestId("inspector")).toContainText("Point 1");
+  // put away, the point stays selected to build on from
+  await page.getByTestId("inspector-back").click();
+  await expect(page.getByTestId("inspector")).toHaveCount(0);
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 1 });
 });

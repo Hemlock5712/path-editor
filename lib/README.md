@@ -428,7 +428,7 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 | `PathId`, `EventId`, `PointId` | what the editor's generated names implement |
 
 - **Names are constants.** The editor writes `PathEditorNames.java` into the robot project on every save
-  (package set in its Settings > Project; `frc.robot` by default): three enums, `Paths`, `Events` and `Points`,
+  (package set in its Robot > Project; `frc.robot` by default): three enums, `Paths`, `Events` and `Points`,
   each constant carrying its exact name and implementing `PathId`, `EventId` or `PointId`. Every method that
   takes a name takes one of these, so a misspelt or renamed path, event or point is a compile error. The plain
   String works too, for a project without the generated file.
@@ -672,7 +672,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
 - **Frames.** It plans in the real field frame, because field.json's obstacles are where they physically are. On
   red, authored goals (poses, named points, a path's start) are flipped with the alliance's frame, read when the
   command starts. `driveToMeasured` and moving goals are taken as given.
-- **Telemetry** goes out under `Path/<name>`, like a followed path's, so the Telemetry page draws it:
+- **Telemetry** goes out under `Path/<name>`, like a followed path's, so the Review page draws it:
   - Plan, published again at every re-plan.
   - Each loop's state.
   - The planning figures: PlanOk, PlanMicros, Replans, MinClearance, PlanClear and PlanFailure.

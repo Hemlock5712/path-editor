@@ -3,6 +3,7 @@
 
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { clickIn, openList } from "../e2e/ui.ts";
 
 const OUT = join(import.meta.dirname, "..", "screenshots");
 const SIZES = [
@@ -52,23 +53,23 @@ for (const size of SIZES) {
       await dblField(page, x!, y!);
     }
     await page.keyboard.press("Escape");
-    await page.getByTestId("charts-toggle").click();
+    await clickIn(page, "view-menu", "charts-toggle");
     await settle(page);
     await shot("2-drawn-path");
 
-    await page.getByTestId("charts-toggle").click();
+    await clickIn(page, "view-menu", "charts-toggle");
 
-    // the sim preview: its switch and numbers in the playback bar, its card in the inspector
-    await page.getByTestId("sim-toggle").click();
+    // the sim preview: its switch in View, its numbers under the timeline, its card in the lists panel
+    await clickIn(page, "view-menu", "sim-toggle");
     await expect(page.getByTestId("sim-time")).toBeVisible();
-    await page.getByTestId("inspector-tab-optimise").click();
+    await openList(page, "optimise");
     await page.getByTestId("play").click();
     await page.waitForTimeout(1500);
     await page.getByTestId("play").click();
     await settle(page);
     await shot("2b-sim-preview");
-    await page.getByTestId("sim-toggle").click();
-    await page.getByTestId("inspector-tab-path").click();
+    await clickIn(page, "view-menu", "sim-toggle");
+    await openList(page, "path");
 
     await page.getByRole("list", { name: "Waypoints" }).getByRole("listitem").nth(2).getByRole("button").first().click();
     await settle(page);
@@ -82,22 +83,9 @@ for (const size of SIZES) {
     await settle(page);
     await shot("5-telemetry");
 
-    await page.getByTestId("page-bench").click();
-    await expect(page.getByTestId("bench-benchmark")).toBeVisible();
+    await clickIn(page, "project-menu", "page-bench");
+    await expect(page.getByTestId("bench-differences")).toBeVisible();
     await settle(page);
     await shot("6-bench");
-    await page.getByTestId("bench-charts").scrollIntoViewIfNeeded();
-    await settle(page);
-    await shot("6b-bench-charts");
-    await page.getByRole("radio", { name: "Per target" }).click();
-    await settle(page);
-    await shot("6c-bench-per-target");
-    await page.getByRole("radio", { name: "All targets" }).click();
-    await page.getByTestId("bench-optimised").scrollIntoViewIfNeeded();
-    await settle(page);
-    await shot("6d-bench-optimised");
-    await page.locator("#bench-detail").scrollIntoViewIfNeeded();
-    await settle(page);
-    await shot("6e-bench-detail");
   });
 }

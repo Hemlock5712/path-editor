@@ -507,7 +507,7 @@ function plannerFor(length: number, width: number, obstacles: [number, number][]
 
 /**
  * Plans from rest. The follower here takes the TypeScript Path, so the curve is rebuilt through the plan's own points,
- * as the editor's Route around does: the same on a straight run, up to 4 cm longer round the hub.
+ * as the editor's Optimise path does when it routes round: the same on a straight run, up to 4 cm longer round the hub.
  */
 function planTrip(planner: RustPosePlanner, from: Trip, to: Trip) {
   const pose = ([x, y, h]: Trip) => [x, y, deg(h)] as const;

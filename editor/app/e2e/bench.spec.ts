@@ -2,6 +2,7 @@
 // speed, when something goes wrong, without vision, course by course, and how it was tested.
 
 import { expect, test } from "@playwright/test";
+import { clickIn } from "./ui.ts";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
@@ -10,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 test("the bench page tells the comparison in plain words", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
-  await page.getByTestId("page-bench").click();
+  await clickIn(page, "project-menu", "page-bench");
   await expect(page.getByRole("heading", { name: "Path followers, head to head" })).toBeVisible();
   // tip or grip, the robot's traction rule: Choreo finishes none of its runs
   await expect(page.getByTestId("bench-tile-finish")).toContainText("Choreo 0");

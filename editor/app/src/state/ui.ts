@@ -1,4 +1,4 @@
-// The app's own state (not the document's): which page is showing, the pane sizes, the charts drawer,
+// The app's own state (not the document's): which page is showing, the lists panel, the charts drawer,
 // the settings tab, the command palette, toasts and the context menu. Layout choices are remembered in
 // this browser.
 
@@ -7,8 +7,8 @@ import { bench, loadSnapshot } from "./bench.ts";
 import { editor } from "./editor.ts";
 import { createStore } from "./store.ts";
 
-export type Page = "editor" | "run" | "telemetry" | "bench" | "settings";
-/** The inspector's tabs, with nothing selected. */
+export type Page = "editor" | "telemetry" | "bench" | "settings";
+/** The lists panel's tabs. */
 export type InspectorTab = "path" | "heading" | "events" | "zones" | "points" | "optimise";
 export const INSPECTOR_TABS: readonly InspectorTab[] = ["path", "heading", "events", "zones", "points", "optimise"];
 
@@ -16,11 +16,17 @@ export type SettingsTab = "robot" | "follower" | "defaults" | "field" | "project
 
 export interface UiState {
   readonly page: Page;
+  /** Draw shows the simulated run in 3D instead of the field to draw on. */
+  readonly view3d: boolean;
   readonly settingsTab: SettingsTab;
-  readonly railWidth: number;
-  /** The Paths rail folded to a strip of swatches, for a bigger field. */
-  readonly railCollapsed: boolean;
-  readonly inspectorWidth: number;
+  /** The lists panel (every waypoint, event and zone, and the optimiser's settings), beside the field. */
+  readonly listsOpen: boolean;
+  /** The real field's photo instead of the plain drawing. */
+  readonly fieldPhoto: boolean;
+  /** Something on the field is being dragged: the card on it steps aside. */
+  readonly dragging: boolean;
+  /** The point card's second half is unfolded. */
+  readonly cardMore: boolean;
   readonly inspectorTab: InspectorTab;
   readonly chartsOpen: boolean;
   readonly paletteOpen: boolean;
@@ -37,11 +43,10 @@ function remembered(): Partial<UiState> {
   try {
     const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Partial<UiState>;
     return {
-      railWidth: typeof saved.railWidth === "number" ? saved.railWidth : undefined,
-      inspectorWidth: typeof saved.inspectorWidth === "number" ? saved.inspectorWidth : undefined,
       inspectorTab: INSPECTOR_TABS.includes(saved.inspectorTab as InspectorTab) ? saved.inspectorTab : undefined,
       chartsOpen: saved.chartsOpen === true,
-      railCollapsed: saved.railCollapsed === true,
+      listsOpen: saved.listsOpen === true,
+      fieldPhoto: saved.fieldPhoto === true,
       liveOverlay: saved.liveOverlay !== false,
     };
   } catch {
@@ -49,15 +54,14 @@ function remembered(): Partial<UiState> {
   }
 }
 
-export const RAIL = { min: 180, max: 360, initial: 232 };
-export const INSPECTOR = { min: 280, max: 480, initial: 320 };
-
 export const ui = createStore<UiState>({
   page: "editor",
+  view3d: false,
   settingsTab: "robot",
-  railWidth: RAIL.initial,
-  railCollapsed: false,
-  inspectorWidth: INSPECTOR.initial,
+  listsOpen: false,
+  fieldPhoto: false,
+  dragging: false,
+  cardMore: false,
   inspectorTab: "path",
   chartsOpen: false,
   paletteOpen: false,
@@ -73,9 +77,8 @@ ui.subscribe(() => {
     localStorage.setItem(
       LAYOUT_KEY,
       JSON.stringify({
-        railWidth: s.railWidth,
-        railCollapsed: s.railCollapsed,
-        inspectorWidth: s.inspectorWidth,
+        listsOpen: s.listsOpen,
+        fieldPhoto: s.fieldPhoto,
         inspectorTab: s.inspectorTab,
         chartsOpen: s.chartsOpen,
         liveOverlay: s.liveOverlay,
@@ -86,10 +89,15 @@ ui.subscribe(() => {
   }
 });
 
+/** Goes to a page; Draw opens on the field you draw on. */
 export function setPage(page: Page): void {
-  if (ui.get().page === page) return;
-  ui.set({ page });
+  if (ui.get().page === page && !ui.get().view3d) return;
+  ui.set({ page, view3d: false });
   if (page === "bench" && !bench.get().data && !bench.get().loadingSnapshot) void loadSnapshot();
+}
+
+export function setView3d(view3d: boolean): void {
+  if (ui.get().view3d !== view3d) ui.set({ page: "editor", view3d });
 }
 
 export function openSettings(tab?: SettingsTab): void {
@@ -151,4 +159,9 @@ export function openContextMenu(x: number, y: number, label: string, items: read
 
 export function closeContextMenu(): void {
   if (contextMenu.get().at) contextMenu.set({ at: null, items: [] });
+}
+
+/** Opens the lists panel on one of its tabs. */
+export function showLists(tab: InspectorTab): void {
+  ui.set({ listsOpen: true, inspectorTab: tab });
 }

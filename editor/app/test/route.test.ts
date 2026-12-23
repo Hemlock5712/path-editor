@@ -101,6 +101,6 @@ describe("route around, when a waypoint itself is in an obstacle", () => {
       maxMetersPerSecond: 4,
     });
     const r = routeAround(makeEditorPath("P", inHub, 0), planned(inHub), setup, plannerFor);
-    expect(r).toEqual({ ok: false, reason: "Waypoint 1's bumpers are inside the red hub. Move it out first: Route around goes between your waypoints and doesn't move them." });
+    expect(r).toEqual({ ok: false, reason: "Waypoint 1's bumpers are inside the red hub. Move it out first." });
   });
 });

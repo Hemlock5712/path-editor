@@ -1,7 +1,7 @@
 // Which outline the robot has where along a path: the path's start footprint, switched by events that name
 // one (deployIntake → "intakeOut", stowIntake → "bumpers"). A bigger outline counts from the moment its event
 // fires; one being left keeps counting for its retractSeconds after (the mechanism is still coming in), as the
-// smallest rectangle around both. Pure, for the analysis, the optimiser and Route around alike.
+// smallest rectangle around both. Pure, for the analysis, the optimiser and its routes alike.
 
 import {
   BUMPERS,
