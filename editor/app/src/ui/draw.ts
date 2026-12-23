@@ -10,6 +10,7 @@ import type { EditorPath, Project } from "../model/project.ts";
 import type { Selection, Tool } from "../state/editor.ts";
 import type { FieldView } from "./fieldView.ts";
 import type { FlowState } from "../state/flow.ts";
+import { drawFieldArt, FONT } from "./fieldArt.ts";
 import { drawDeleteHandle, drawFlow, drawZoneChips, type ItemRef } from "./drawItems.ts";
 
 /** The field image's field rectangle in image pixels (AdvantageScope's 2026 field, as on master). */
@@ -19,21 +20,23 @@ export const IMAGE_FIELD = { x: 524, y: 95, w: 3378 - 524, h: 1489 - 95 };
 export const TANGENT_HANDLE_METERS = 0.6;
 
 export const COLOURS = {
-  background: "#0b0f14",
-  grid: "rgba(255,255,255,0.07)",
-  axis: "rgba(255,255,255,0.22)",
+  background: "#1b1c1e",
+  grid: "rgba(255,255,255,0.045)",
+  axis: "rgba(255,255,255,0.09)",
   obstacle: "rgba(248,113,113,0.13)",
+  /** An obstacle nobody is working on: the field's own drawing already shows it. */
+  obstacleQuiet: "rgba(243,242,239,0.2)",
   obstacleEdge: "rgba(248,113,113,0.7)",
   collision: "#ef4444",
-  waypoint: "#f8fafc",
-  selected: "#fbbf24",
+  waypoint: "#f3f2ef",
+  selected: "#8fb8ff",
   linked: "#facc15",
   rotation: "#22d3ee",
   face: "#c084fc",
   /** A heading Route around's planner adds, until it is applied. */
   planned: "#c4a7ff",
-  constraint: "rgba(250,204,21,0.35)",
-  event: "#34d399",
+  constraint: "rgba(120,205,255,0.32)",
+  event: "#8fd6b4",
   eventLit: "#a7f3d0",
   error: "#ef4444",
   warning: "#f59e0b",
@@ -90,8 +93,6 @@ export interface DrawModel {
   readonly blocked?: BlockedAt | null;
   /** The item under the pointer, highlighted. */
   readonly hover?: { readonly kind: "waypoint" | "turn" | "rotation"; readonly index: number } | null;
-  /** A clock (ms) for the selection outline's slow march; 0 holds it still. */
-  readonly time?: number;
   /** The item showing a delete × (under the pointer, or selected), and whether the pointer is on the ×. */
   readonly deletable?: ItemRef | null;
   readonly deleteHot?: boolean;
@@ -139,10 +140,18 @@ export function headingAtS(st: Stations, s: number): number {
   return a + f * Math.atan2(Math.sin(b - a), Math.cos(b - a));
 }
 
-/** Speed colour: cyan (slow) to orange (fast). */
+/** Slow, middling, fast: blue, yellow, orange. */
+const SPEED_RAMP = [
+  [120, 205, 255],
+  [255, 232, 120],
+  [255, 170, 92],
+] as const;
+
 export function speedColour(fraction: number): string {
-  const k = Math.max(0, Math.min(1, fraction));
-  return `hsl(${190 - 165 * k}, 90%, ${55 + 5 * k}%)`;
+  const f = 2 * Math.max(0, Math.min(1, fraction));
+  const i = f < 1 ? 0 : 1;
+  const mix = (c: 0 | 1 | 2) => Math.round(SPEED_RAMP[i]![c] + (SPEED_RAMP[i + 1]![c] - SPEED_RAMP[i]![c]) * (f - i));
+  return `rgb(${mix(0)}, ${mix(1)}, ${mix(2)})`;
 }
 
 export function rotationTargetS(t: RotationTarget, geometry: PathGeometry): number {
@@ -157,6 +166,7 @@ export function drawField(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   drawGrid(ctx, m);
   drawObstacles(ctx, m);
   for (const p of m.project.paths) if (p.id !== m.active.id) drawOtherPath(ctx, m, p);
+  drawPathEdge(ctx, m);
   drawZones(ctx, m);
   drawChecks(ctx, m);
   drawMechanismStretches(ctx, m);
@@ -185,10 +195,10 @@ export function drawField(ctx: CanvasRenderingContext2D, m: DrawModel): void {
 /** What the field backdrop needs: the view, the image, and the field's size. */
 export type FieldBackdrop = Pick<DrawModel, "view" | "image"> & { readonly project: Pick<Project, "field"> };
 
-let fieldCache: { image: HTMLImageElement; w: number; h: number; canvas: HTMLCanvasElement } | null = null;
+let fieldCache: { image: HTMLImageElement | null; w: number; h: number; canvas: HTMLCanvasElement } | null = null;
 
-/** The field image turned and scaled to w × h px, made once per size. */
-function scaledField(image: HTMLImageElement, w: number, h: number): HTMLCanvasElement | null {
+/** The field w × h px (its photo, or drawn plain without one), made once per size. */
+function scaledField(image: HTMLImageElement | null, w: number, h: number, field: Project["field"]): HTMLCanvasElement | null {
   if (fieldCache && fieldCache.image === image && fieldCache.w === w && fieldCache.h === h) return fieldCache.canvas;
   if (w < 1 || h < 1 || typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -196,7 +206,8 @@ function scaledField(image: HTMLImageElement, w: number, h: number): HTMLCanvasE
   canvas.height = h;
   const c = canvas.getContext("2d");
   if (!c) return null;
-  c.drawImage(image, IMAGE_FIELD.x, IMAGE_FIELD.y, IMAGE_FIELD.w, IMAGE_FIELD.h, 0, 0, w, h);
+  if (image) c.drawImage(image, IMAGE_FIELD.x, IMAGE_FIELD.y, IMAGE_FIELD.w, IMAGE_FIELD.h, 0, 0, w, h);
+  else drawFieldArt(c, w, h, field.lengthMeters, field.widthMeters);
   fieldCache = { image, w, h, canvas };
   return canvas;
 }
@@ -205,31 +216,21 @@ export function drawFieldImage(ctx: CanvasRenderingContext2D, m: FieldBackdrop):
   const { view } = m;
   const L = m.project.field.lengthMeters;
   const W = m.project.field.widthMeters;
-  // The field itself never flips: corners in the displayed frame
+  // The field itself never flips (red on the left, blue on the right: blue's wall is at +x, as in WPILib 2027).
+  // Drawing it is the costliest thing on a frame, so it's done once per size, in screen pixels, and copied after.
   const [x0, y0] = view.toCanvasRaw(-L / 2, W / 2);
   const w = L * view.scale;
   const h = W * view.scale;
-  if (m.image) {
-    // The image has red on the left and blue on the right: blue's wall is at +x, as in WPILib 2027. Scaling the big
-    // image is the costliest thing on a frame, so it's done once per size and the copy is drawn after.
-    const backdrop = scaledField(m.image, Math.round(w), Math.round(h));
-    ctx.globalAlpha = 0.85;
-    if (backdrop) ctx.drawImage(backdrop, x0, y0, w, h);
-    ctx.globalAlpha = 1;
-  } else {
-    ctx.fillStyle = "#1f2937";
-    ctx.fillRect(x0, y0, w, h);
-  }
-  ctx.strokeStyle = "rgba(255,255,255,0.5)";
-  ctx.lineWidth = 1;
+  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  // zoomed right in, a full-size copy would be huge: past this it is stretched a little
+  const k = Math.min(dpr, 4096 / w);
+  const backdrop = scaledField(m.image, Math.round(w * k), Math.round(h * k), m.project.field);
+  ctx.globalAlpha = m.image ? 0.72 : 1;
+  if (backdrop) ctx.drawImage(backdrop, x0, y0, w, h);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "#5d6067";
+  ctx.lineWidth = 2;
   ctx.strokeRect(x0, y0, w, h);
-  ctx.font = "600 11px system-ui, sans-serif";
-  ctx.fillStyle = "#fca5a5";
-  ctx.fillText("RED", x0 + 6, y0 - 6);
-  ctx.fillStyle = "#93c5fd";
-  ctx.textAlign = "right";
-  ctx.fillText("BLUE", x0 + w - 6, y0 - 6);
-  ctx.textAlign = "left";
 }
 
 export function drawGrid(ctx: CanvasRenderingContext2D, m: FieldBackdrop): void {
@@ -250,10 +251,6 @@ export function drawGrid(ctx: CanvasRenderingContext2D, m: FieldBackdrop): void 
     const [bx, by] = toPx(L, y);
     line(ctx, ax, ay, bx, by);
   }
-  const [ox, oy] = toPx(0, 0);
-  ctx.fillStyle = COLOURS.axis;
-  ctx.font = "10px system-ui, sans-serif";
-  ctx.fillText("(0, 0)", ox + 4, oy - 4);
 }
 
 function line(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number): void {
@@ -277,12 +274,16 @@ function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
       else ctx.lineTo(px, py);
     });
     ctx.closePath();
-    ctx.fillStyle = COLOURS.obstacle;
-    ctx.fill();
-    ctx.strokeStyle = selected ? COLOURS.selected : COLOURS.obstacleEdge;
+    const working = selected || m.tool === "obstacle";
+    if (working) {
+      ctx.fillStyle = COLOURS.obstacle;
+      ctx.fill();
+    }
+    ctx.strokeStyle = selected ? COLOURS.selected : working ? COLOURS.obstacleEdge : COLOURS.obstacleQuiet;
     ctx.lineWidth = selected ? 2 : 1;
     ctx.stroke();
-    if (selected || m.tool === "obstacle") {
+    if (!working) return;
+    {
       for (const [x, y] of o.polygon) {
         const [px, py] = view.toCanvasRaw(x, y);
         ctx.fillStyle = COLOURS.obstacleEdge;
@@ -290,7 +291,7 @@ function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
       }
     }
     const [cx, cy] = o.polygon.reduce(([sx, sy], [x, y]) => [sx + x / o.polygon.length, sy + y / o.polygon.length], [0, 0]);
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = `11px ${FONT}`;
     const [lx, ly] = view.toCanvasRaw(cx, cy);
     const w = ctx.measureText(o.name).width;
     // the field's own labels give way: faded under a named point's label or a waypoint's robot
@@ -304,7 +305,7 @@ function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
 
 /** Where the active path's robots and the named points' labels are, canvas px (the field's labels avoid them). */
 function busyBoxes(ctx: CanvasRenderingContext2D, m: DrawModel): { x0: number; x1: number; y0: number; y1: number }[] {
-  ctx.font = "10px system-ui, sans-serif";
+  ctx.font = `11px ${FONT}`;
   const out = m.project.namedPoints.map((p) => {
     const [x, y] = m.view.toCanvas(p.x, p.y);
     return { x0: x - 10, x1: x + 11 + ctx.measureText(p.name).width, y0: y - 19, y1: y + 10 };
@@ -400,13 +401,28 @@ function drawBlocked(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   line(ctx, sx - 5, sy, sx + 5, sy);
   line(ctx, sx, sy - 5, sx, sy + 5);
   ctx.fillStyle = "#e2e8f0";
-  ctx.font = "11px system-ui, sans-serif";
+  ctx.font = `12px ${FONT}`;
   ctx.fillText("add a waypoint here?", sx + 13, sy + 4);
 }
 
 /** The speed colours, precomputed: drawing a long path picks from these instead of building one per segment. */
 const SPEED_STEPS = 48;
 const SPEED_COLOURS = Array.from({ length: SPEED_STEPS + 1 }, (_, k) => speedColour(k / SPEED_STEPS));
+
+/** A dark edge under the path keeps it clear of whatever it crosses. */
+function drawPathEdge(ctx: CanvasRenderingContext2D, m: DrawModel): void {
+  const g = m.geometry;
+  if (!g) return;
+  ctx.lineWidth = 11;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(27,28,30,0.85)";
+  ctx.beginPath();
+  polyline(m.view, g, 0, g.lengthMeters, Math.max(0.02, 2 / m.view.scale)).forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.stroke();
+  ctx.lineJoin = "miter";
+  ctx.lineCap = "butt";
+}
 
 function drawPath(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const g = m.geometry;
@@ -417,9 +433,9 @@ function drawPath(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const a = m.analysis;
   let vmax = 0.1;
   if (a) for (const v of a.stations.v) if (v > vmax) vmax = v;
-  ctx.lineWidth = 4;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  ctx.lineWidth = 5.5;
   let colour = -1;
   for (let i = 1; i < pts.length; i++) {
     const [x0, y0, s0] = pts[i - 1]!;
@@ -518,7 +534,7 @@ function drawZones(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const spec = m.active.spec;
   spec.constraintZones.forEach((z, i) => {
     const sel = m.selection?.kind === "constraint" && m.selection.index === i;
-    band(ctx, m, g.sAtWaypoint(z.fromWaypoint), g.sAtWaypoint(z.toWaypoint), sel ? "rgba(250,204,21,0.6)" : COLOURS.constraint, 14);
+    band(ctx, m, g.sAtWaypoint(z.fromWaypoint), g.sAtWaypoint(z.toWaypoint), sel ? "rgba(120,205,255,0.55)" : COLOURS.constraint, 14);
   });
   spec.facePointZones.forEach((z, i) => {
     const sel = m.selection?.kind === "face" && m.selection.index === i;
@@ -543,7 +559,7 @@ function drawZones(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     line(ctx, px - 10, py, px + 10, py);
     line(ctx, px, py - 10, px, py + 10);
     ctx.fillStyle = COLOURS.face;
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = `11px ${FONT}`;
     ctx.fillText(`face ${i + 1}`, px + 9, py - 9);
   });
 }
@@ -709,7 +725,7 @@ function drawRotationTargets(ctx: CanvasRenderingContext2D, m: DrawModel): void 
     if (!h) return;
     const sel = m.selection?.kind === "rotation" && m.selection.index === i;
     ctx.lineWidth = sel ? 3 : 2;
-    drawRobot(ctx, m, h[0], h[1], t.headingRadians, sel ? COLOURS.selected : COLOURS.rotation, sel ? "rgba(251,191,36,0.18)" : "rgba(34,211,238,0.15)");
+    drawRobot(ctx, m, h[0], h[1], t.headingRadians, sel ? COLOURS.selected : COLOURS.rotation, sel ? "rgba(143,184,255,0.18)" : "rgba(34,211,238,0.15)");
     drawRotateHandle(ctx, m, h, sel ? COLOURS.selected : COLOURS.rotation, true, sel);
   });
 }
@@ -756,12 +772,13 @@ function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number): void {
 function drawWaypoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const spec = m.active.spec;
   const selected = m.selection?.kind === "waypoint" ? m.selection.index : -1;
-  // every waypoint is a robot pose: its footprint, solid where its heading is set, dashed (at the
-  // plan's heading) where the robot passes through
+  // every waypoint is a robot pose: its footprint where its heading is set. A pass-through point is only its dot,
+  // until it is under the pointer or selected: then dashed, at the plan's heading
   spec.waypoints.forEach((_, i) => {
     const p = waypointPose(m, i);
     const sel = i === selected;
     const hovered = m.hover && (m.hover.kind === "waypoint" || m.hover.kind === "turn") && m.hover.index === i;
+    if (!p.set && !sel && !hovered) return;
     if (hovered && !sel) {
       // a soft halo under the robot the pointer is on
       ctx.save();
@@ -770,29 +787,13 @@ function drawWaypoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
       drawRobot(ctx, m, p.x, p.y, p.heading, "#f8fafc", null);
       ctx.restore();
     }
-    if (sel) {
-      // the selection: an outline just outside the bumpers, marching slowly
-      const { bumperLengthMeters: L, bumperWidthMeters: W } = m.project.robot;
-      const pad = 6 / m.view.scale;
-      const pts = robotOutline(m.view, p.x, p.y, p.heading, L + 2 * pad, W + 2 * pad);
-      ctx.save();
-      ctx.setLineDash([5, 4]);
-      ctx.lineDashOffset = -((m.time ?? 0) / 60) % 9;
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = COLOURS.selected;
-      ctx.beginPath();
-      pts.forEach(([x, y], k) => (k === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
     ctx.lineWidth = sel ? 3 : hovered ? 2.5 : 2;
     if (!p.set) ctx.setLineDash([6, 4]);
     const colour = sel ? COLOURS.selected : p.set ? COLOURS.waypoint : "rgba(248,250,252,0.55)";
-    drawRobot(ctx, m, p.x, p.y, p.heading, colour, sel ? "rgba(251,191,36,0.15)" : p.set ? "rgba(248,250,252,0.08)" : null);
+    drawRobot(ctx, m, p.x, p.y, p.heading, colour, sel ? "rgba(143,184,255,0.15)" : p.set ? "rgba(248,250,252,0.08)" : null);
     ctx.setLineDash([]);
     drawMechanism(ctx, m, p.x, p.y, p.heading, m.analysis?.waypointS[i] ?? Number.NaN);
-    drawRotateHandle(ctx, m, waypointHandle(m, i), sel ? COLOURS.selected : p.set ? COLOURS.waypoint : "rgba(248,250,252,0.6)", p.set, sel);
+    if (sel || hovered) drawRotateHandle(ctx, m, waypointHandle(m, i), sel ? COLOURS.selected : p.set ? COLOURS.waypoint : "rgba(248,250,252,0.6)", p.set, sel);
   });
   if (selected >= 0 && m.view.view.shapeCurve) {
     const h = tangentHandle(m, selected);
@@ -817,15 +818,23 @@ function drawWaypoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     ctx.arc(x, y, i === selected ? 7 : 5, 0, 2 * Math.PI);
     ctx.fillStyle = i === selected ? COLOURS.selected : linked ? COLOURS.linked : COLOURS.waypoint;
     ctx.fill();
-    ctx.strokeStyle = "#0f172a";
+    ctx.strokeStyle = COLOURS.background;
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = "#e2e8f0";
-    ctx.font = i === selected ? "600 12px system-ui, sans-serif" : "11px system-ui, sans-serif";
-    ctx.fillText(String(i), x + 9, y + 13);
+    ctx.font = i === selected ? `600 13px ${FONT}` : `12px ${FONT}`;
+    ctx.strokeStyle = COLOURS.background;
+    ctx.lineWidth = 3;
+    ctx.lineJoin = "round";
+    ctx.strokeText(String(i), x + 9, y + 18);
+    ctx.lineJoin = "miter";
+    ctx.fillText(String(i), x + 9, y + 18);
     if (m.active.pinned[i]) drawPin(ctx, x - 12, y + 12);
   });
 }
+
+/** An event's tag: how far left of the event it starts, and its edges above it, px. */
+export const EVENT_TAG = { left: 8, top: 36, bottom: 15 };
 
 function drawEvents(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const g = m.geometry;
@@ -838,26 +847,20 @@ function drawEvents(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     const t = placed?.[i]?.t ?? Infinity;
     const lit = m.showPlaybackRobot && m.playbackT >= t;
     const sel = m.selection?.kind === "event" && m.selection.index === i;
-    // a flag: pole and pennant
-    ctx.strokeStyle = sel ? COLOURS.selected : COLOURS.event;
+    // its name on a tag, standing on the spot
+    const colour = sel ? COLOURS.selected : lit ? COLOURS.eventLit : COLOURS.event;
+    ctx.strokeStyle = colour;
     ctx.lineWidth = 2;
-    line(ctx, x, y, x, y - 22);
+    line(ctx, x, y - 5, x, y - EVENT_TAG.bottom);
+    ctx.font = `600 13px ${FONT}`;
     ctx.beginPath();
-    ctx.moveTo(x, y - 22);
-    ctx.lineTo(x + 13, y - 17);
-    ctx.lineTo(x, y - 12);
-    ctx.closePath();
-    ctx.fillStyle = lit ? COLOURS.eventLit : sel ? COLOURS.selected : COLOURS.event;
+    ctx.roundRect(x - EVENT_TAG.left, y - EVENT_TAG.top, ctx.measureText(e.name).width + 14, EVENT_TAG.top - EVENT_TAG.bottom, 6);
+    ctx.fillStyle = sel ? COLOURS.selected : lit ? COLOURS.eventLit : "rgba(40,41,44,0.95)";
     ctx.fill();
-    if (lit) {
-      ctx.beginPath();
-      ctx.arc(x, y, 9, 0, 2 * Math.PI);
-      ctx.strokeStyle = COLOURS.eventLit;
-      ctx.stroke();
-    }
-    ctx.font = lit ? "600 11px system-ui, sans-serif" : "11px system-ui, sans-serif";
-    ctx.fillStyle = lit ? COLOURS.eventLit : "#d1fae5";
-    ctx.fillText(e.name, x + 15, y - 14);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = sel || lit ? "#10203f" : "#f3f2ef";
+    ctx.fillText(e.name, x - EVENT_TAG.left + 7, y - EVENT_TAG.bottom - 6);
   });
 }
 
@@ -875,7 +878,7 @@ function drawNamedPoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     ctx.lineWidth = sel ? 2.5 : 1.5;
     ctx.stroke();
     ctx.fillStyle = COLOURS.linked;
-    ctx.font = "10px system-ui, sans-serif";
+    ctx.font = `11px ${FONT}`;
     ctx.fillText(p.name, x + 11, y - 8);
   }
 }
@@ -927,7 +930,7 @@ function drawHover(ctx: CanvasRenderingContext2D, m: DrawModel): void {
 
 /** A small dark label with light text, its top-left at (x, y). */
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): void {
-  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.font = `600 12px ${FONT}`;
   const w = ctx.measureText(text).width + 12;
   ctx.fillStyle = "rgba(11,14,19,0.86)";
   ctx.beginPath();
@@ -1038,18 +1041,21 @@ function drawLegend(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const a = m.analysis;
   if (!a) return;
   const vmax = Math.max(...a.stations.v);
-  // under the tool bar, clear of the playback bar along the bottom
-  const x = 16;
-  const y = 74;
-  const w = 120;
+  // bottom left, on a pill of its own
+  const w = 90;
+  const text = `${vmax.toFixed(1)} m/s`;
+  ctx.font = `500 13px ${FONT}`;
+  const x = 12;
+  const y = m.view.height - 40;
+  ctx.fillStyle = "rgba(40,41,44,0.92)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w + 48 + ctx.measureText(text).width, 28, 10);
+  ctx.fill();
   for (let i = 0; i < w; i++) {
     ctx.fillStyle = SPEED_COLOURS[Math.round((i / (w - 1)) * SPEED_STEPS)]!;
-    ctx.fillRect(x + i, y, 1, 8);
+    ctx.fillRect(x + 28 + i, y + 11, 1, 6);
   }
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "10px system-ui, sans-serif";
-  ctx.fillText("0", x, y - 3);
-  ctx.textAlign = "right";
-  ctx.fillText(`${vmax.toFixed(2)} m/s`, x + w, y - 3);
-  ctx.textAlign = "left";
+  ctx.fillStyle = "#f3f2ef";
+  ctx.fillText("0", x + 11, y + 18);
+  ctx.fillText(text, x + 37 + w, y + 18);
 }

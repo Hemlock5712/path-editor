@@ -41,6 +41,7 @@ test("plays the simulated run to its end, and leaves the editor's playback as it
 test("drives over the bump, says what it did, and can be told not to", async ({ page }) => {
   await drawPath(page); // straight across the blue bump
   await page.getByTestId("page-run").click();
+  await page.getByTestId("run-models").click();
   await expect(page.getByTestId("run-bump-words")).toContainText("than on a flat floor");
   await expect(page.getByTestId("run-bump")).toBeVisible();
   await page.getByTestId("run-bumps").click();
@@ -64,6 +65,7 @@ test("loads a picked robot, moves its parts, and remembers both", async ({ page 
 
   await drawPath(page);
   await page.getByTestId("page-run").click();
+  await page.getByTestId("run-models").click();
   await expect(page.getByTestId("run-robot")).toContainText("Plain chassis");
   await page.getByLabel("Choose an AdvantageScope model folder").setInputFiles(folder);
   await expect(page.getByTestId("run-robot")).toContainText("Test robot");
@@ -72,6 +74,7 @@ test("loads a picked robot, moves its parts, and remembers both", async ({ page 
 
   await page.reload();
   await page.getByTestId("page-run").click();
+  await page.getByTestId("run-models").click();
   await expect(page.getByTestId("run-robot")).toContainText("Test robot");
   await expect(page.getByTestId("run-motion")).toHaveCount(1);
 });
@@ -82,6 +85,7 @@ test("a folder with no model in it says so", async ({ page }, info) => {
   writeFileSync(join(folder, "notes.txt"), "nothing");
   await page.goto("/");
   await page.getByTestId("page-run").click();
+  await page.getByTestId("run-models").click();
   await page.getByLabel("Choose an AdvantageScope model folder").setInputFiles(folder);
   await expect(page.getByRole("alert")).toContainText("no AdvantageScope model");
 });

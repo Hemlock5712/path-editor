@@ -55,7 +55,7 @@ function Connection() {
   const running = s.status === "connected" || s.status === "connecting";
   return (
     <>
-      <h2>Telemetry</h2>
+      <h2>Live robot</h2>
       <p className="hint">The robot (or a simulation) over NT4. Read-only: it never publishes. Every run of the path follower is recorded.</p>
       <TextField label="Team number or address" value={settings.address} testId="live-address" onCommit={(address) => update({ address })} />
       <p className="hint">Connects to {host}. Use localhost for a simulation.</p>

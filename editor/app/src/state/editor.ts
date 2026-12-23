@@ -45,6 +45,8 @@ export interface EditorState {
   readonly project: Project;
   readonly activePathId: string;
   readonly selection: Selection | null;
+  /** The selection whose card stays away: a point just double-clicked in (the next goes nearby), or one put away. */
+  readonly quiet: Selection | null;
   readonly tool: Tool;
   readonly view: ViewState;
   readonly draftObstacle: readonly (readonly [number, number])[] | null;
@@ -81,6 +83,7 @@ function initialState(project: Project): EditorState {
     project,
     activePathId: project.paths[0]!.id,
     selection: null,
+    quiet: null,
     tool: startTool(project, "select"),
     view: DEFAULT_VIEW,
     draftObstacle: null,
@@ -263,7 +266,13 @@ export function inGesture(): boolean {
 
 export function select(selection: Selection | null): void {
   const s = editor.get();
-  editor.set({ selection: validSelection(s.project, activePath(s), selection) });
+  editor.set({ selection: validSelection(s.project, activePath(s), selection), quiet: null });
+}
+
+/** Selects something from the timeline or a list to edit it: its card shows, so Draw is over. */
+export function openItem(selection: Selection): void {
+  setTool("select");
+  select(selection);
 }
 
 export function setTool(tool: Tool): void {

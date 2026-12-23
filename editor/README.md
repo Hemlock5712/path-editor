@@ -59,7 +59,7 @@ Open the robot project's root folder (the one with `build.gradle`). The editor w
 | `src/main/deploy/paths/field.json` | field size and obstacle polygons (`"schema": 2`; a file without it is read turned half a turn) | `FieldMap.read` |
 | `src/main/deploy/paths/robot.json` | the robot (`RobotConfig`'s keys) plus `bumperLengthMeters` / `bumperWidthMeters` | `RobotFile`, `PlannerConfig.fromRobotFile` |
 | `src/main/deploy/paths/.pathproject.json` | editor-only: tab order and colours, named points (with their headings and twins) and which waypoints follow them, locked waypoints, linked copies, the red-frame and enum settings, the view | the editor only |
-| `src/main/java/<package>/PathEditorNames.java` | the project's names as constants: `Paths` (every path file), `Events` (every event name the paths use) and `Points` (the named points), implementing lib's `PathId`, `EventId` and `PointId`; package set in Settings > Project (`frc.robot` by default). It replaces the old `PathName.java`, which saving deletes | robot code (checked against deploy by `PathLibrary.loadAll()` at boot) |
+| `src/main/java/<package>/PathEditorNames.java` | the project's names as constants: `Paths` (every path file), `Events` (every event name the paths use) and `Points` (the named points), implementing lib's `PathId`, `EventId` and `PointId`; package set in Robot > Project (`frc.robot` by default). It replaces the old `PathName.java`, which saving deletes | robot code (checked against deploy by `PathLibrary.loadAll()` at boot) |
 
 - **Only changed files are written.** `field.json` and `robot.json` are only created once you edit them.
 - **Unknown keys are kept.** That applies to the keys in `field.json` and `robot.json` that the editor
@@ -71,38 +71,36 @@ Open the robot project's root folder (the one with `build.gradle`). The editor w
 
 ## Layout
 
-The editor is built as an app in a window: no page scroll, its own controls, menus and dialogs, laid out
-after PathPlanner's.
+The editor is built as an app in a window: no page scroll, its own controls, menus and dialogs. What you use on
+every path is on screen; the rest is one click away, in a menu or on the selected item's card.
 
-- **Top bar.** The project and its file actions, the pages (**Editor**, **Telemetry**, **Bench**), the
-  command palette (**Ctrl+K**: every command by name, with its shortcut), help (**?**) and **Settings**
-  (**Ctrl+,**).
-- **Editor page.**
-  - **Paths rail (left).** One card per path with a small preview: New (from the active path's end, ready
-    to draw; double-clicking the rail's empty space does the same), Duplicate, Rename (F2 or double-click),
-    Delete (undoable), and a right-click menu. The active path's card has a dot when its checks found an
-    error (red) or a warning (amber). The rail folds to a strip of path swatches for a bigger field.
-  - **Field (centre).** The tools (Draw first) and Undo/Redo float top left. The checks badge (its popover
-    lists them; "Planning…" while a new plan is worked out), blue/red view, grid snap, footprints and Fit
-    float top right. Along the bottom: the path's name and plan (length, time, top speed) and what the
-    current tool does, over the playback bar. The field fits the room between the bars. The charts are a
-    drawer underneath, closed until opened.
-  - **Inspector (right).** With nothing selected: **Optimise path**, then tabs: **Path** (waypoints, global
-    constraints, start and end state), **Heading** (the heading mode, rotation targets, point-towards
-    zones), **Events**, **Zones** (constraint zones), **Points** (named points) and **Optimise** (optimiser
-    settings, sim preview). Each tab shows how many items it has. With something selected: only that item,
-    with Back (Esc) to its tab and, for waypoints, previous/next. A waypoint shows x, y and heading on one
-    row, then pass-through, Face next, Add after and Delete; the rest is under **More**.
-  - The rail and the inspector resize by dragging their edges; the sizes, the folded rail and the tab are
-    remembered.
-- **Settings page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
+- **Top bar.** The project (its menu opens, uploads and downloads it, and has help and the docs), the active path
+  (its menu has the other paths and this one's settings), the pages (**Draw**, **Run**, **Review**, **Robot**), undo,
+  redo, the command palette (**Ctrl+K**: every command by name, with its shortcut) and **Save**.
+- **Draw page.**
+  - **Path menu.** One card per path with a small preview: New (from the active path's end, ready to draw), Copy,
+    Rename (F2), Mirror and Delete (undoable). A path whose checks found an error has a red dot, a warning an amber
+    one. Beside them, the active path's speed limits, start and end speed and heading mode.
+  - **Tools (left).** Select, Draw, Event, Slow zone, Aim at, and **More**: turn partway, named point, obstacle,
+    measure.
+  - **Field.** Drawn by the editor; **View** (top right) can show the photo instead, and has the red view, grid
+    snap, robot outlines, the simulated robot, the lists, the charts and Fit.
+  - **The card.** Whatever is selected has a card beside it: a point's shows Across, Up, Facing and whether the
+    robot drives through or turns to face; the rest is folded under **Lock, name or shape this point**. It steps
+    aside during a drag, and stays away for a point just added by a double-click, until you click the point.
+  - **Timeline (bottom).** Speed over time. Drag it to move the clock; drag an event along it; click a point, zone
+    or event to open its card. Under it: the checks (the badge lists them), the clearance and what the current tool
+    does. To its right: the time, the top speed and **Optimise path**.
+  - **Lists** (View, off until asked for): every point, heading, event, zone and named point as rows, the
+    optimiser's settings and the sim preview's card.
+- **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).
 - **Run page** (a prototype). The Sim preview's run in 3D: the robot drives the active path on the field, and one
   timeline shows its speed, its events and where the bumpers hit. Drag to look round; Space plays. The
   **Top** camera looks straight down, the way up the editor has the field.
   - **Models** are AdvantageScope's asset folders (`config.json`, `model.glb`, `model_0.glb`…). Choose one with
-    **Choose a model folder**: it stays on the computer, slimmed in the browser (the 2026 robot goes from 6.5
+    **Models and motion**, **Choose a model folder**: it stays on the computer, slimmed in the browser (the 2026 robot goes from 6.5
     million triangles to under a million) and remembered. With none, a plain swerve
     chassis of the robot settings' size drives on the field picture, its wheels steering and rolling with the run.
     `npm run dev` finds the ones AdvantageScope has on this computer by itself (`advantagescope-dev.ts`).
@@ -110,7 +108,7 @@ after PathPlanner's.
     which** puts a hood on its turret. It is an animation, not the robot's command, and is kept in this browser,
     not in the project.
   - It climbs the bumps, and the timeline shades where no wheel is on the ground (see Sim preview, below).
-- **Telemetry page.** The NT4 connection and live data. The connection stays up on the other pages, and a
+- **Review page.** The NT4 connection and live data. The connection stays up on the other pages, and a
   switch shows the live robot on the editor's field.
 - **Feel.** Number fields scrub when you drag their label (Shift for finer) and step with the arrow keys or
   their steppers. They show 3 decimals for metres, 1 for degrees and 2 for speeds, and every decimal while
@@ -118,23 +116,23 @@ after PathPlanner's.
   The field pans with a little inertia and zooms smoothly toward the pointer. Ctrl+wheel, pinch and
   Ctrl +/−/0 zoom the field, never the page. There is no text selection or drag ghost on the app's chrome.
   Motion is 120-180 ms and off with the system's reduced-motion setting.
-- **Screenshots.** `npm run screenshots` saves the empty editor, a drawn path, a selected waypoint, Settings
-  and Telemetry at 1440×900 and 1280×800 to `app/screenshots/`.
+- **Screenshots.** `npm run screenshots` saves the empty editor, a drawn path, a selected waypoint, Robot
+  and Review at 1440×900 and 1280×800 to `app/screenshots/`.
 
 ## Features
 
 **Field.**
-- The 2026 field image, with grid lines every metre, in the WPILib 2027 field frame: the origin at the centre and
+- The 2026 field, drawn or as a photo, with grid lines every metre, in the WPILib 2027 field frame: the origin at the centre and
   +X towards the blue alliance wall, so blue is on the right. A project saved before that (blue on the left) is
   turned half a turn when it opens, and saved in the new frame.
 - Wheel to zoom about the pointer. Drag the empty field, or right- or middle-drag anywhere, to pan.
   **Fit** (F) resets the view.
 - **Blue/red view** (A). Paths are always stored for blue. The red view draws them through the
-  project's red frame (a half-turn about the centre, or a mirror; set in Settings > Project), and edits
+  project's red frame (a half-turn about the centre, or a mirror; set in Robot > Project), and edits
   made there are converted back to blue. Obstacles are physical, so they never flip.
 - The path line is the robot's centre, coloured by planned speed. Every waypoint is drawn as the robot
   there (its bumper footprint). Faint footprints between waypoints are optional (every 0.5, 1 or 2 m).
-- A one-line hint over the playback bar says what the current tool does. A quick start shows on the
+- A one-line hint under the timeline says what the current tool does. A quick start shows on the
   first run; **?** shows it again with the keyboard shortcuts.
 
 **Drawing a swerve path.** A swerve's heading is its own, so a waypoint is a robot pose: a position and,
@@ -150,7 +148,7 @@ optionally, a heading.
   point is its own undo step.
 - **In Select (V),** a single click never adds a point: it selects or deselects. Double-clicking the field
   adds a point after the selected waypoint, as before. A new path (**+**) starts with just its start, at the
-  last path's end, selected. **Add after** in a waypoint's inspector does the same from the keyboard
+  last path's end, selected. **Add after** on a waypoint's card does the same from the keyboard
   (halfway to the next point, or 1 m past the end), and right-clicking the field offers it too.
   Drag a robot to move it; Delete or right-click removes it. Pressing on the path and dragging inserts a
   point there.
@@ -162,8 +160,8 @@ optionally, a heading.
   becomes pass-through.
 - **Guided adding.** Headings, events, zones and named points are each added in a few steps. A step bar
   over the field says which step is next (the current one lit), Esc cancels, and nothing changes until the
-  last step, so the whole thing is one undo step. The toolbar, the keys, the command palette and the
-  inspector's **+** buttons all start the same flows:
+  last step, so the whole thing is one undo step. The tools, the keys, the command palette and the
+  lists' **+** buttons all start the same flows:
   - **Heading** (R): click the path, then turn the ghost robot there by its knob (letting go sets it) or
     type an angle. Afterwards, drag its robot along the path, or its knob to turn it.
   - **Event marker** (M): click the path, then name it. The project's names are offered as
@@ -180,7 +178,7 @@ optionally, a heading.
 - **+** starts a new path where the active one ends, facing the way the robot ends up. A named point's
   **Start a path here** starts one there, linked to it.
 - Travel direction is automatic, so double-clicks alone make a smooth path. **Shape the curve by hand** (in the
-  waypoint's inspector) shows its tangent handle, to set the direction and `tangentScale` by hand; **Reset
+  waypoint's card) shows its tangent handle, to set the direction and `tangentScale` by hand; **Reset
   to auto** undoes that.
 - **Obstacle** (O): click corners, then double-click or press Enter to finish.
 - **Select** (V): drag robots, knobs, face points, named points, events (they slide along the path) and
@@ -188,12 +186,12 @@ optionally, a heading.
   speed limit, or "faces n") that selects it.
 - **Removing things.** Hover an event, a heading, a zone's chip or a named point and a small × shows by it
   (the selected one keeps its ×): click it to delete. Right-click any of them for **Delete**; the Delete key
-  deletes the selection; every row in the inspector's lists has a trash icon. All of them undo.
+  deletes the selection; every row in the lists has a trash icon. All of them undo.
 - **Measure lengths** (L): drag between two points for the distance, direction and Δx, Δy. Its ends snap to
   waypoints and named points, and to 5 cm with Shift.
 - Hovering the path shows the stretch under the pointer: which waypoints, its length and the plan's time
   on it.
-- **Facing.** **Face next** (the waypoint's inspector, or its right-click menu) turns a waypoint toward the
+- **Facing.** **Face next** (the waypoint's card, or its right-click menu) turns a waypoint toward the
   next one (the last one: the way it arrives). **Face target** turns it toward a named point or a field
   element's centre.
 - **Poses by field elements.** Double-click a waypoint down beside a field element and a toast offers the
@@ -207,7 +205,7 @@ optionally, a heading.
 - Add, insert, drag, delete and nudge (arrow keys: 1 cm, or 5 cm with Shift). Q and E turn the selected
   waypoint, heading or named point 5° left or right; with the field focused, Tab and Shift+Tab step through
   the waypoints, and past either end move on to the next control. Typed headings are kept in (-180°, 180°]. **Locked** (the waypoint's
-  inspector, its right-click menu, or **Optimiser settings**) keeps a waypoint where it is whatever the
+  card, its right-click menu, or **Optimiser settings**) keeps a waypoint where it is whatever the
   optimiser does (a padlock marks it). Pass-through is only about heading: it never fixes or frees a point.
 - The path's Global constraints and Start and end state cards set the top speed, the maximum acceleration
   and the start and end speeds.
@@ -223,12 +221,12 @@ optionally, a heading.
 
 **Named events.**
 - Placed on the path by clicking. Each is stored as `atWaypoint` (it stays on its stretch when the path
-  changes) or `atMeters`; switch in the event's inspector.
+  changes) or `atMeters`; switch on the event's card.
 - The name field suggests every event name already used in the project.
-- The inspector shows each event's distance along the path and its fire time in the plan.
+- The card shows each event's distance along the path and its fire time in the plan.
 - Event markers on the field and the charts light up as the playback passes them.
 
-**Flip and mirror** (the Paths rail's flip button, a path's right-click menu, or the palette).
+**Flip and mirror** (**Mirror** in the path menu, a path's right-click menu, or the palette).
 - **Flip** turns a path half-way round the field's centre (the other alliance's version). **Mirror top ↔
   bottom** (y → −y) makes the other side's auto. **Mirror left ↔ right** (x → −x) turns it end to end.
 - Everything on the path turns with it: waypoints, headings, tangents, rotation targets and face points.
@@ -239,18 +237,18 @@ optionally, a heading.
   with **Unlink**.
 - Named points the path uses get **twins** ("Score L" ↔ "Score L (mirror)"), made the first time and reused
   after. The pair stays in step: move either one and the other moves to match, and with it every waypoint on
-  it. The point's inspector shows the twin, with **Unlink**.
+  it. The point's card shows the twin, with **Unlink**.
 - Links between paths, and between twin points, are kept in the sidecar (`.pathproject.json`).
 
 **Named points (linked targets).**
-- Field points shared across paths. Link any waypoint to one, from the waypoint's inspector (pick a point,
+- Field points shared across paths. Link any waypoint to one, from the waypoint's card (pick a point,
   or make one there).
 - Moving the point, by dragging it, dragging a linked waypoint or typing, moves every linked waypoint
   in every path, as one undo step.
 
 **Obstacles.**
 - Edits the polygons in `field.json`: draw, drag corners, drag whole obstacles, rename and delete
-  (on the field, or in **Settings → Field**).
+  (on the field, or in **Robot → Field**).
 - Each polygon is used as its convex hull, as `FieldMap` does. The editor always writes `field.json`, in
   `FieldMap`'s format, so the robot loads the same obstacles. A project's own `field.json` keeps its own.
 - **The 2026 field (REBUILT) by default**, origin at the centre, blue at x > 0. The positions come from WPILib's
@@ -274,7 +272,7 @@ core's plan, and each has its fix-it buttons in the list:
 - an event or heading off the path: **Snap to the path**; a zone running off it: **Clip to the path**;
 - a start or end speed the plan can't hold: **Start at …** or **End at …** the speed it can.
 
-A zone's inspector also has **Split at the middle**.
+A zone's card also has **Split at the middle**.
 
 - **Tight bend.** The steady cornering speed `sqrt(μg/|κ|)` is under half the path's top speed.
 - **Turn too sharp for its distance.** The planned heading slows the plan to under 75 % of the same path
@@ -319,7 +317,7 @@ Hit tests and snapping use the core's geometry on the main thread, which is chea
 
 ## The phase 6 authoring suite
 
-`e2e-author/author.spec.ts` builds the end-to-end paths entirely through the UI: the inspector and Settings, plus Event-tool clicks
+`e2e-author/author.spec.ts` builds the end-to-end paths entirely through the UI: the cards, the lists and the Robot page, plus Event-tool clicks
 on the path. The paths are the bench courses, a short hop, a turn on the spot, zones, a named point and a rolling
 pair. It saves them with the editor's save flow into a folder on disk (a directory handle whose writes go through
 Playwright to the file system). It reads each path's preview through `window.pathEditorTest.preview()`, a
@@ -328,16 +326,16 @@ and each event's s and t(s). `E2E_ONLY=Straight,Hairpin` authors just those path
 
 ## Sim preview
 
-**Sim** in the playback bar runs the robot's own follower on a simulated drivetrain. It is a TS port of
+**Simulated robot** in the View menu runs the robot's own follower on a simulated drivetrain. It is a TS port of
 `PathFollower` that matches Java exactly: `core/src/follow.ts`, checked against the golden traces in
 `fixtures/follow`. It runs in a worker (`app/src/sim/`) whenever the path, the robot or a sim setting changes.
 
-- **The playback bar** shows when it finished against the plan, the settle time and the cross-track max.
+- **The line under the timeline** shows when it finished against the plan, the settle time and the cross-track max.
 - **The field** shows the simulated trace, shaded by cross-track error; where each event fired against its
-  flag; the shove; and the simulated robot (dashed) at the playback time, next to the plan's.
-- **The inspector's Sim preview card** has a shove (a hit at a chosen time), cross-track over time (click to
+  tag; the shove; and the simulated robot (dashed) at the playback time, next to the plan's.
+- **The Sim preview card** (Lists, Tune) has a shove (a hit at a chosen time), cross-track over time (click to
   seek), and a table of when each event fired against the plan.
-- **The drivetrain** is in **Settings > Sim preview**: command latency, velocity lag and floor grip. It is
+- **The drivetrain** is in **Robot > Sim preview**: command latency, velocity lag and floor grip. It is
   saved in the project's sidecar file, not robot.json, because it describes the sim, not the robot. The
   defaults are the end-to-end suite's: 20 ms, 40 ms, no grip cap.
 - **The bumps** (the 2026 field's size only; `app/src/sim/bump.ts`). The robot is one body on four stiff springs: it
@@ -349,8 +347,8 @@ and each event's s and t(s). `E2E_ONLY=Straight,Hairpin` authors just those path
 
 ## Optimiser
 
-Shaping a path is mostly the optimiser's job: draw the poses, then press **Optimise path** at the top of the
-inspector. It is enabled for any path with a start and an end.
+Shaping a path is mostly the optimiser's job: draw the poses, then press **Optimise path** at the bottom right of the
+Draw page. It is enabled for any path with a start and an end.
 
 - **Curves and speeds (the default).** Waypoint positions and headings never move. It changes only the curve:
   the tangent's direction (up to 60° either way) and scale (half to double) at every waypoint, the ends
@@ -389,7 +387,7 @@ inspector. It is enabled for any path with a start and an end.
 - **Budget and repeatability.** The budget (3 s by default) sets how many plans it tries: 500 per second of
   budget. So the same path, budget and seed give the same result on any machine. The clock only stops a slow
   machine at twice the budget.
-- **Results.** The field shows the best path so far, dashed. The inspector gives the before and after times.
+- **Results.** The field shows the best path so far, dashed. A note on the field gives the before and after times.
   **Apply** is one undo step (it refuses if the path changed meanwhile); **Discard** keeps the path.
 - **Method.** Nelder-Mead with adaptive coefficients, restarted around the best point as it converges, in
   Rust (`rust/src/optimiser.rs`); `app/src/compute/optimiser.ts` says which waypoints it may change and reads the
@@ -414,7 +412,7 @@ the in-browser optimiser byte for byte.
 
 ## Bench comparison
 
-The **Bench** page (`ui/BenchView.tsx`, data in `bench/matchedData.ts`) is a read-only comparison of ours with
+The **How Myelin compares** page (in the project menu; `ui/BenchView.tsx`, data in `bench/matchedData.ts`) is a read-only comparison of ours with
 Choreo, PathPlanner, path2 and BLine, every library planning to the same limits on the same simulated robot.
 It reads one committed snapshot, `app/public/bench/matched.json`, written by `python bench/matched.py export`
 (see `bench/matched.py` for how the limits are matched, and `bench/MATCHED.md` for the tables).
@@ -433,7 +431,7 @@ floor), speed (time to finish all courses, and the planned time), when something
 - **Time sync.** It sends `[-1, 0, int, its time]` and the server answers with its own clock. The client keeps
   the shortest round trip's offset, as ntcore's client does.
 - **Connection.** It reconnects when the robot goes away. It is read-only.
-- **The Telemetry page** shows how well the robot tracks a path. The connect box takes a team number
+- **The Review page** shows how well the robot tracks a path. The connect box takes a team number
   (5712 → 10.57.12.2) or an address (`localhost` for a simulation) and the pose topic.
   - **Recording.** Every run of the follower is recorded loop by loop (`nt4/recorder.ts`), from
     PathFollower/Active naming a path until it goes back to "". The last 10 runs are listed, and each can be
@@ -450,7 +448,7 @@ floor), speed (time to finish all courses, and the planned time), when something
   - **The summary** gives cross-track RMS and max, final position and heading error, the time against the plan,
     and the events fired against the path's.
 - **On the editor's field.** The robot (pink), the reference, and the follower's progress, drawn on the path when
-  the editor shows the path the robot is running (a switch on the Telemetry page turns this off).
+  the editor shows the path the robot is running (a switch on the Review page turns this off).
 - **Topics.** It reads what `PathTelemetry` publishes.
   - `/Telemetry/PathFollower/{Active, EventsFired, LastEvent}`.
   - Each loop, `/Telemetry/Path/<path>/{Phase, Progress, Remaining, CrossTrack, AlongTrack, HeadingError, Speed,
@@ -470,11 +468,11 @@ That is WPILib's ntcore as an NT4 server, from the alpha-7 jars and desktop nati
 - the time sync works. The harness publishes ntcore's own clock (ns) and flushes each loop. On arrival, the
   client's estimate of server time sits at or just after that clock: measured median 0.8 ms, never earlier than
   half a round trip, with about a 1 ms round trip;
-- a whole run, recorded as the Telemetry page records it, matches the follower's own account of it. At the end
+- a whole run, recorded as the Review page records it, matches the follower's own account of it. At the end
   of each run the harness publishes `Harness/RunSummary` from the follower's values each loop. Measured: 183 of
   183 loops, cross-track RMS 0.389 cm (follower 0.389), max 1.105 cm (1.105), final error 0.16 cm (0.15).
 
-`npm run e2e:live` runs the Telemetry page against the same harness in a browser. It records runs, checks the
+`npm run e2e:live` runs the Review page against the same harness in a browser. It records runs, checks the
 summary and the graphs, and saves `screenshots/telemetry-during-run.png` and `telemetry-after-run.png`.
 
 It hasn't been on a robot yet.
@@ -486,7 +484,7 @@ Network Access**. The browser asks once per site: "local network" for the robot 
 simulation on localhost. Until that is allowed, the connection fails with
 `net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`. Granting it, the same connections opened.
 
-- **What the Telemetry page does.** On https it checks the permission (`navigator.permissions.query` with
+- **What the Review page does.** On https it checks the permission (`navigator.permissions.query` with
   `local-network` or `loopback-network`). If the browser will ask, the page says to allow it. If it was
   blocked, the page says where to re-allow it (the site settings, left of the address bar).
 - **Other browsers.** If the browser has no such permission (the query throws), it blocks `ws://` from https
@@ -496,7 +494,7 @@ simulation on localhost. Until that is allowed, the connection fails with
   policy.
 - **Running locally always works.** `npm --prefix editor/app run dev` serves the editor over http on this
   computer, where none of this applies.
-- **Tests.** `e2e/https.spec.ts` serves the production build at the real site's origin and checks the Telemetry page's
+- **Tests.** `e2e/https.spec.ts` serves the production build at the real site's origin and checks the Review page's
   notes, before and after the permission is granted. The Chrome background is
   [the Local Network Access permission prompt](https://developer.chrome.com/blog/local-network-access) and
   [its extension to WebSockets (Chrome 147)](https://groups.google.com/a/chromium.org/g/blink-dev/c/O6GMKt44Ups).

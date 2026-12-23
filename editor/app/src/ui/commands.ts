@@ -2,7 +2,7 @@
 // take their labels and shortcuts from it.
 
 import { canOpenFolders } from "../io/files.ts";
-import { cyclePath, duplicatePath, fitView, newPath, removeActivePath, toggleAlliance, togglePlay, zoomBy } from "../state/actions.ts";
+import { cyclePath, duplicatePath, fitView, newPath, removeActivePath, stepPlayback, toggleAlliance, togglePlay, zoomBy } from "../state/actions.ts";
 import { editor, redo, setTool, setView, undo, type Tool } from "../state/editor.ts";
 import { startOptimise, startRouteAround } from "../state/optimiser.ts";
 import { startFlow, type FlowKind } from "../state/flow.ts";
@@ -61,12 +61,15 @@ export const COMMANDS: readonly Command[] = [
   { id: "zoom-in", label: "Zoom in", group: "View", shortcut: "Ctrl+=", run: () => zoomBy(1.25) },
   { id: "zoom-out", label: "Zoom out", group: "View", shortcut: "Ctrl+-", run: () => zoomBy(0.8) },
   { id: "grid", label: "Snap to the grid on or off", group: "View", run: () => setView({ gridSnap: !editor.get().view.gridSnap }) },
+  { id: "lists", label: "Show or hide the lists of points, events and zones", group: "View", run: () => ui.set({ listsOpen: !ui.get().listsOpen }) },
+  { id: "step-back", label: "Playback back a tenth of a second", group: "View", shortcut: ",", run: () => stepPlayback(-0.1) },
+  { id: "step-forward", label: "Playback on a tenth of a second", group: "View", shortcut: ".", run: () => stepPlayback(0.1) },
   { id: "charts", label: "Show or hide the charts", group: "View", run: () => ui.set({ chartsOpen: !ui.get().chartsOpen }) },
-  { id: "page-editor", label: "Go to the editor", group: "Go", run: () => setPage("editor") },
-  { id: "page-run", label: "Go to the 3D run", group: "Go", run: () => setPage("run") },
-  { id: "page-telemetry", label: "Go to telemetry (live robot)", group: "Go", run: () => setPage("telemetry") },
+  { id: "page-editor", label: "Go to Draw", group: "Go", run: () => setPage("editor") },
+  { id: "page-run", label: "Go to Run (3D)", group: "Go", run: () => setPage("run") },
+  { id: "page-telemetry", label: "Go to Review (live robot, telemetry)", group: "Go", run: () => setPage("telemetry") },
   { id: "page-bench", label: "Go to the bench comparison", group: "Go", run: () => setPage("bench") },
-  { id: "settings", label: "Settings", group: "Go", shortcut: "Ctrl+,", run: () => openSettings() },
+  { id: "settings", label: "Go to Robot (settings)", group: "Go", shortcut: "Ctrl+,", run: () => openSettings() },
   { id: "settings-robot", label: "Settings: robot", group: "Go", run: () => openSettings("robot") },
   { id: "settings-field", label: "Settings: field and obstacles", group: "Go", run: () => openSettings("field") },
   { id: "help", label: "Quick start and keyboard shortcuts", group: "Help", shortcut: "?", run: () => ui.set({ helpOpen: true }) },

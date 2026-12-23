@@ -1,4 +1,4 @@
-// The app's window: the top bar, the page (editor, telemetry, bench or settings), the status bar, and
+// The app's window: the top bar, the page (Draw, Run, Review, Robot or the bench), and
 // the app-wide layers (tooltips, toasts, menus, the palette, dialogs). Starts the analysis worker and the
 // playback clock.
 
@@ -8,11 +8,9 @@ import { playback, startAnalysis } from "./state/analysis.ts";
 import { editor, isDirty } from "./state/editor.ts";
 import { playbackEnd } from "./state/playbackEnd.ts";
 import { useStore } from "./state/store.ts";
-import { INSPECTOR, RAIL, ui } from "./state/ui.ts";
+import { ui } from "./state/ui.ts";
 import { BenchView } from "./ui/BenchView.tsx";
-import { ProjectRail, RailStrip } from "./ui/editor/ProjectRail.tsx";
-import { Stage } from "./ui/editor/Stage.tsx";
-import { Inspector } from "./ui/inspector/Inspector.tsx";
+import { EditorPage } from "./ui/editor/Stage.tsx";
 import { SettingsPage } from "./ui/pages/SettingsPage.tsx";
 import { TelemetryPage } from "./ui/pages/TelemetryPage.tsx";
 import { isTauri } from "./io/native.ts";
@@ -20,8 +18,8 @@ import { reopenLastProject } from "./state/session.ts";
 import { listenToNativeMenu } from "./ui/nativeMenu.ts";
 import { onKeyDown } from "./ui/shortcuts.ts";
 import { TransformDialog } from "./ui/editor/TransformDialog.tsx";
-import { CommandPalette, ConfirmHost, ContextMenuHost, HelpDialog, installAppBehaviour, Splitter, Toasts, TooltipHost } from "./ui/shell.tsx";
-import { StatusBar, TopBar } from "./ui/TopBar.tsx";
+import { CommandPalette, ConfirmHost, ContextMenuHost, HelpDialog, installAppBehaviour, Toasts, TooltipHost } from "./ui/shell.tsx";
+import { TopBar } from "./ui/TopBar.tsx";
 
 /** The 3D page brings three.js with it, so it loads when it is first opened. */
 const RunPage = lazy(() => import("./ui/pages/RunPage.tsx"));
@@ -46,38 +44,6 @@ function usePlaybackClock(): void {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, []);
-}
-
-function EditorPage() {
-  const railWidth = useStore(ui, (s) => s.railWidth);
-  const railCollapsed = useStore(ui, (s) => s.railCollapsed);
-  const inspectorWidth = useStore(ui, (s) => s.inspectorWidth);
-  return (
-    <div className="split">
-      <aside className={railCollapsed ? "pane side rail-strip" : "pane side"} style={railCollapsed ? undefined : { width: railWidth }} aria-label="Project">
-        {railCollapsed ? <RailStrip /> : <ProjectRail />}
-      </aside>
-      {railCollapsed ? (
-        <div className="rail-edge" />
-      ) : (
-        <Splitter label="Resize the paths rail" side="left" width={railWidth} min={RAIL.min} max={RAIL.max} onResize={(w) => ui.set({ railWidth: w })} />
-      )}
-      <div className="pane main">
-        <Stage />
-      </div>
-      <Splitter
-        label="Resize the inspector"
-        side="right"
-        width={inspectorWidth}
-        min={INSPECTOR.min}
-        max={INSPECTOR.max}
-        onResize={(w) => ui.set({ inspectorWidth: w })}
-      />
-      <aside className="pane side" style={{ width: inspectorWidth }} aria-label="Inspector" data-testid="inspector">
-        <Inspector />
-      </aside>
-    </div>
-  );
 }
 
 export function App() {
@@ -136,7 +102,6 @@ export function App() {
         {page === "bench" && <BenchView />}
         {page === "settings" && <SettingsPage />}
       </div>
-      <StatusBar />
       <TooltipHost />
       <Toasts />
       <ContextMenuHost />

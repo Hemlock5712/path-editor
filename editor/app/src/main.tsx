@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import "@fontsource-variable/figtree/index.css";
 import "./theme.css";
 import { loadRust } from "./compute/loadRust.ts";
 import { isTauri } from "./io/native.ts";

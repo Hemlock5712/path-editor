@@ -1,7 +1,7 @@
-// The left rail: the project's paths as cards with a small preview of each on the field. Click to open
-// one; double-click (or F2, or Rename) to rename it; right-click for more.
+// The path menu, under the path's name in the top bar: the project's paths with a small preview of each (click to
+// open one; double-click, F2 or Rename to rename it; right-click for more), and the open path's own settings.
 
-import { Copy, CornerDownRight, FlipHorizontal2, Link2, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, CornerDownRight, FlipHorizontal2, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isValidPathName, type EditorPath, type Project } from "../../model/project.ts";
 import { duplicatePath, newPath, removeActivePath, unlinkActivePath } from "../../state/actions.ts";
@@ -9,9 +9,11 @@ import { analysis, geometryOf } from "../../state/analysis.ts";
 import { useStore } from "../../state/store.ts";
 import { editPath, notify, setActivePath } from "../../state/editor.ts";
 import { openContextMenu, ui } from "../../state/ui.ts";
-import { formatNumber, IconButton } from "../controls.tsx";
-import { useEditor } from "../panels/common.tsx";
-import { Pane } from "../shell.tsx";
+import { withSpec } from "../../model/edits.ts";
+import { BUMPERS, tractionMetersPerSecondSquared, wheelSpeedCapMetersPerSecond } from "../../../../core/src/index.ts";
+import { Button, formatNumber, NumberField, Popover, SelectField } from "../controls.tsx";
+import { FootprintSelect } from "../inspector/Items.tsx";
+import { useActivePath, useEditor } from "../panels/common.tsx";
 
 /** A path drawn small: the field's outline and the path, in its colour. */
 function Preview({ path, field }: { path: EditorPath; field: Project["field"] }) {
@@ -20,13 +22,13 @@ function Preview({ path, field }: { path: EditorPath; field: Project["field"] })
     const c = ref.current;
     if (!c) return;
     const dpr = window.devicePixelRatio || 1;
-    const W = 72;
-    const H = 36;
+    const W = 92;
+    const H = 46;
     c.width = W * dpr;
     c.height = H * dpr;
     const ctx = c.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#0d1a14";
+    ctx.fillStyle = "#303134";
     ctx.fillRect(0, 0, W, H);
     const k = Math.min((W - 4) / field.lengthMeters, (H - 4) / field.widthMeters);
     const px = (x: number) => W / 2 + x * k;
@@ -40,7 +42,8 @@ function Preview({ path, field }: { path: EditorPath; field: Project["field"] })
     ctx.stroke();
     const g = geometryOf(path.spec);
     ctx.strokeStyle = path.colour;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.beginPath();
     if (g) {
@@ -56,7 +59,7 @@ function Preview({ path, field }: { path: EditorPath; field: Project["field"] })
     ctx.stroke();
     const start = path.spec.waypoints[0];
     if (start) {
-      ctx.fillStyle = "#fbbf24";
+      ctx.fillStyle = "#f3f2ef";
       ctx.fillRect(px(start.xMeters) - 1.5, py(start.yMeters) - 1.5, 3, 3);
     }
   }, [path.spec, path.colour, field]);
@@ -137,41 +140,7 @@ function useActiveLevel(): "error" | "warning" | "ok" | null {
   });
 }
 
-/** The rail folded: one swatch per path (click to open it), New path and the way back out. */
-export function RailStrip() {
-  const paths = useEditor((s) => s.project.paths);
-  const activeId = useEditor((s) => s.activePathId);
-  return (
-    <div className="rail-strip-body">
-      <IconButton label="Show the paths rail" onClick={() => ui.set({ railCollapsed: false })} testId="expand-rail">
-        <PanelLeftOpen size={16} />
-      </IconButton>
-      <IconButton label="New path, starting where this one ends" onClick={() => newPath()} testId="new-path">
-        <Plus size={16} />
-      </IconButton>
-      <span className="rail-strip-sep" />
-      <div role="tablist" aria-label="Paths" aria-orientation="vertical" className="rail-swatches">
-        {paths.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="tab"
-            aria-selected={p.id === activeId}
-            aria-label={p.name}
-            className="rail-swatch"
-            data-tip={p.name}
-            data-testid={`tab-${p.name}`}
-            onClick={() => setActivePath(p.id)}
-          >
-            <span style={{ background: p.colour }} />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function ProjectRail() {
+function PathList() {
   const paths = useEditor((s) => s.project.paths);
   const field = useEditor((s) => s.project.field);
   const activeId = useEditor((s) => s.activePathId);
@@ -191,31 +160,8 @@ export function ProjectRail() {
   };
 
   return (
-    <Pane
-      title="Paths"
-      actions={
-        <>
-          <IconButton label="New path, starting where this one ends" onClick={() => newPath()} testId="new-path">
-            <Plus size={16} />
-          </IconButton>
-          <IconButton label="Duplicate this path" onClick={duplicatePath} testId="duplicate-path">
-            <Copy size={15} />
-          </IconButton>
-          <IconButton label="Flip or mirror this path" onClick={() => ui.set({ transformOpen: true })} testId="transform-path">
-            <FlipHorizontal2 size={15} />
-          </IconButton>
-          <IconButton label="Rename this path" shortcut="F2" onClick={() => setRenaming(activeId)} testId="rename-path">
-            <Pencil size={15} />
-          </IconButton>
-          <IconButton label="Delete this path" onClick={removeActivePath} disabled={paths.length <= 1} testId="delete-path">
-            <Trash2 size={15} />
-          </IconButton>
-          <IconButton label="Fold the paths rail (more room for the field)" onClick={() => ui.set({ railCollapsed: true })} testId="collapse-rail">
-            <PanelLeftClose size={15} />
-          </IconButton>
-        </>
-      }
-    >
+    <section className="path-list" aria-label="Paths">
+      <h2>Paths</h2>
       <ul
         className="path-cards"
         role="tablist"
@@ -279,6 +225,110 @@ export function ProjectRail() {
           );
         })}
       </ul>
-    </Pane>
+      <Button onClick={() => newPath()} title="A new path, starting where this one ends" testId="new-path">
+        <Plus size={16} />
+        New path
+      </Button>
+      <div className="path-actions">
+        <Button onClick={() => setRenaming(activeId)} title="Rename this path|F2" testId="rename-path">
+          Rename
+        </Button>
+        <Button onClick={duplicatePath} title="Duplicate this path" testId="duplicate-path">
+          Copy
+        </Button>
+        <Button onClick={() => ui.set({ transformOpen: true })} title="Flip or mirror this path" testId="transform-path">
+          Mirror
+        </Button>
+        <Button variant="danger" onClick={removeActivePath} disabled={paths.length <= 1} title="Delete this path" testId="delete-path">
+          Delete
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** The open path's own limits and ends: blank limits are the robot's. */
+function PathSettings() {
+  const path = useActivePath();
+  const spec = path.spec;
+  const robot = useEditor((s) => s.project.robot);
+  return (
+    <section className="path-settings" aria-label="Path settings">
+      <h2>{path.name} settings</h2>
+      <div className="grid2">
+        <NumberField
+          label="Top speed"
+          unit="m/s"
+          value={spec.maxMetersPerSecond}
+          blank={`robot ${formatNumber(wheelSpeedCapMetersPerSecond(robot.config), 1)}`}
+          blankValue={Infinity}
+          min={0.01}
+          title="Blank: the robot's own. Set it only to make this path slower"
+          onCommit={(v) => editPath("Top speed", (p) => withSpec(p, { maxMetersPerSecond: v }))}
+        />
+        <NumberField
+          label="Max accel"
+          unit="m/s²"
+          value={spec.maxMetersPerSecondSquared}
+          blank={`robot ${formatNumber(tractionMetersPerSecondSquared(robot.config), 1)}`}
+          blankValue={Infinity}
+          min={0.01}
+          title="Blank: the robot's own. Set it only to make this path gentler"
+          onCommit={(v) => editPath("Max acceleration", (p) => withSpec(p, { maxMetersPerSecondSquared: v }))}
+        />
+        <NumberField
+          label="Start speed"
+          unit="m/s"
+          value={spec.startMetersPerSecond}
+          min={0}
+          title="Above 0 when the path before hands its speed on"
+          onCommit={(v) => editPath("Start speed", (p) => withSpec(p, { startMetersPerSecond: v }))}
+        />
+        <NumberField
+          label="End speed"
+          unit="m/s"
+          value={spec.endMetersPerSecond}
+          min={0}
+          title="Above 0 is a rolling end: the robot hands its speed to the next path"
+          onCommit={(v) => editPath("End speed", (p) => withSpec(p, { endMetersPerSecond: v }))}
+        />
+      </div>
+      <SelectField
+        label="Between set headings"
+        value={spec.headingMode}
+        options={[
+          { value: "hold", label: "Blend from one to the next" },
+          { value: "faceTravel", label: "Face the way it's driving" },
+        ]}
+        onChange={(headingMode) => editPath("Heading mode", (p) => withSpec(p, { headingMode }))}
+        testId="heading-mode"
+      />
+      {(robot.footprints.length > 0 || spec.startFootprint !== BUMPERS) && (
+        <FootprintSelect
+          label="Robot outline at the start"
+          value={spec.startFootprint}
+          testId="start-footprint"
+          onChange={(startFootprint) => editPath("Start footprint", (p) => withSpec(p, { startFootprint }))}
+        />
+      )}
+    </section>
+  );
+}
+
+export function PathPicker() {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const path = useActivePath();
+  return (
+    <>
+      <button ref={button} type="button" className="path-picker" aria-haspopup="dialog" aria-expanded={open} data-tip="Paths, and this path's settings" onClick={() => setOpen(!open)} data-testid="path-menu">
+        <span data-testid="path-title">{path.name}</span>
+        <ChevronDown size={16} />
+      </button>
+      <Popover anchor={button} open={open} close={() => setOpen(false)} width={640} label="Paths" className="path-menu">
+        <PathList />
+        <PathSettings />
+      </Popover>
+    </>
   );
 }

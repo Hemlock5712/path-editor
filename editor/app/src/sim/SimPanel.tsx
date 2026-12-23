@@ -1,5 +1,5 @@
-// The sim preview's controls and readouts: its switch and headline numbers in the playback bar on the
-// field, and an inspector card (the shove, cross-track over time, where each event fired). The
+// The sim preview's controls and readouts: its switch (View) and headline numbers (under the timeline),
+// and a card in the lists panel (the shove, cross-track over time, where each event fired). The
 // drivetrain's numbers are in Settings > Sim preview.
 
 import { useId, type MouseEvent } from "react";
@@ -29,12 +29,12 @@ function useSimResult() {
   return { enabled, result };
 }
 
-/** In the playback bar: the switch, and (when on) the sim's headline numbers on a row of their own. */
+/** In the View menu: the switch. */
 export function SimSwitch() {
   const enabled = useStore(simSettings, (s) => s.enabled);
   return (
     <Switch
-      label="Sim"
+      label="Simulated robot"
       checked={enabled}
       testId="sim-toggle"
       title="Sim preview: run the robot's follower on a simulated drivetrain to see how it tracks the plan"
@@ -43,12 +43,12 @@ export function SimSwitch() {
   );
 }
 
+/** Under the timeline while it is on: the headline numbers. */
 export function SimResultRow() {
   const { enabled, result } = useSimResult();
   if (!enabled) return null;
   return (
     <div className="sim-row" role="group" aria-label="Sim preview">
-      <span className="sim-label">Sim preview</span>
       {!result && <span className="sim-muted">simulating…</span>}
       {result && !result.ok && <span className="sim-error">Can't simulate: {result.error}</span>}
       {result?.ok && <Headline p={result} />}
@@ -69,9 +69,6 @@ function Headline({ p }: { p: SimPreview }) {
           <span className="sim-error">Didn't finish within {formatNumber(p.planSeconds + OVERRUN_SECONDS, 1)} s</span>
         )}
       </span>
-      {Number.isFinite(p.settleSeconds) && (
-        <span data-tip="Time in the terminal phase: from the hand-over to the goal pose until finished">settle {formatNumber(p.settleSeconds, 2)} s</span>
-      )}
       <span data-tip="The furthest the robot got from the path, sideways">
         cross-track max <strong>{cm(p.maxCrossTrackMeters)}</strong>
       </span>
@@ -160,6 +157,7 @@ function SimDetails({ p }: { p: SimPreview }) {
     <>
       <CrossTrackChart p={p} />
       <p className="stats">
+        {Number.isFinite(p.settleSeconds) && `Settles for ${formatNumber(p.settleSeconds, 2)} s at the end. `}
         Cross-track RMS {cm(p.rmsCrossTrackMeters)}, max <strong>{cm(p.maxCrossTrackMeters)}</strong>. At the end:{" "}
         {cm(p.endErrorMeters)} and {formatNumber((Math.abs(p.endHeadingErrorRadians) * 180) / Math.PI, 1)}° off the goal.
       </p>

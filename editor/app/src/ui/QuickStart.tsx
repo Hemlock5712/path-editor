@@ -8,7 +8,7 @@ export const QUICK_START: readonly string[] = [
   "Every point is a robot pose: drag the knob on its ring to turn it (15° steps; Alt turns freely).",
   "Points without a heading are pass-through: the robot blends between the set ones.",
   "Drag the path to insert a point; right-click a point to set its heading, lock it or delete it.",
-  "Add in a few clicks: R heading, M event marker, Z constraint zone, T point-towards zone, N named point (Esc cancels). Q and E turn the selected point 5°; L measures lengths.",
+  "Add in a few clicks: R heading, M event, Z slow zone, T aim at a spot, N named point (Esc cancels). Q and E turn the selected point 5°; L measures lengths.",
   "Optimise path reshapes the curves and speeds and leaves your points where they are; lock a point to keep it put even when it may move them.",
 ];
 
@@ -35,12 +35,12 @@ export function QuickStartList() {
 
 const overlay = createStore({ open: !seen() });
 
-/** Shows the quick start over the field again (Settings, Editor). */
+/** Shows the quick start over the field again (Robot page, Editor). */
 export function showQuickStart(): void {
   overlay.set({ open: true });
 }
 
-/** The first-run card over the field; "Got it" hides it for good (Settings or ? show it again). */
+/** The first-run card over the field; "Got it" hides it for good (the Robot page or ? show it again). */
 export function QuickStartOverlay() {
   const open = useStore(overlay, (s) => s.open);
   if (!open) return null;

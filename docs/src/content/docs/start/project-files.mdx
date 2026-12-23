@@ -31,8 +31,8 @@ The editor writes one folder in the robot project. The library reads it once, in
 | File | What it holds | Who writes it | Details |
 | --- | --- | --- | --- |
 | `<name>.path.json` | One path: its waypoints, the heading along it, speed limits, slow zones and events | The editor, one per path tab | [Path file](/files/path-file/) |
-| `robot.json` | Mass, grip, the drive motors, the bumper size, how hard on-the-fly paths drive | The editor's Settings page, or by hand | [Robot file](/files/robot-file/) |
-| `field.json` | The field's length and width, and each obstacle as a polygon | The editor's Settings page | [Field file](/files/field-file/) |
+| `robot.json` | Mass, grip, the drive motors, the bumper size, how hard on-the-fly paths drive | The editor's Robot page, or by hand | [Robot file](/files/robot-file/) |
+| `field.json` | The field's length and width, and each obstacle as a polygon | The editor's Robot page | [Field file](/files/field-file/) |
 | `.pathproject.json` | The editor's tab order, colors and view, plus the **named points** the library also reads | The editor | [Project file](/files/project-file/) |
 | `PathEditorNames.java` | Three enums, `Paths`, `Events` and `Points`, so a name is checked by the compiler | The editor, on every save | [Generated names](/files/generated-names/) |
 

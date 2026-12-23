@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { makePathSpec, makeWaypoint, writePath } from "../../core/src/index.ts";
+import { closeCard, clickIn, inMenu, openList, openMore } from "./ui.ts";
 
 const PATH_FILE = "src/main/deploy/paths/Path1.path.json";
 
@@ -110,6 +111,7 @@ async function fieldSettled(page: Page): Promise<void> {
 
 /** Double-clicks a field point, with Shift so it snaps to the 5 cm grid (exactly where asked). */
 async function dblField(page: Page, x: number, y: number): Promise<void> {
+  await closeCard(page);
   const p = await fieldPoint(page, x, y);
   await page.keyboard.down("Shift");
   await page.mouse.dblclick(p.x, p.y);
@@ -141,7 +143,7 @@ async function drawStarter(page: Page): Promise<void> {
   await shiftClickField(page, -6.5, -1.5);
   await expect(page.getByTestId("canvas-hint")).toContainText("Click the field to place the end");
   await shiftClickField(page, -4, -1.5);
-  await expect(page.getByTestId("path-stats")).toContainText(" s,");
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-checked", "true");
 }
@@ -180,7 +182,7 @@ async function waypointCount(page: Page): Promise<number> {
   return (await poses(page)).waypoints.length;
 }
 
-/** The inspector tab each overview section is on. */
+/** The lists panel's tab for each section. */
 const SECTION_TABS: Record<string, string> = {
   Waypoints: "path",
   "Global constraints": "path",
@@ -194,11 +196,11 @@ const SECTION_TABS: Record<string, string> = {
   "Sim preview": "optimise",
 };
 
-/** Back to the inspector's path overview, on the tab with one of its sections. */
+/** Closes the item's card and shows the lists panel on the tab with one of its sections. */
 async function openCard(page: Page, title: string): Promise<void> {
   const back = page.getByTestId("inspector-back");
   if (await back.isVisible()) await back.click();
-  await page.getByTestId(`inspector-tab-${SECTION_TABS[title]}`).click();
+  await openList(page, SECTION_TABS[title]!);
 }
 const DEG = Math.PI / 180;
 
@@ -213,7 +215,7 @@ test("add waypoints and an event, save, reload, and get the same file back", asy
   await page.evaluate(() => localStorage.removeItem("mockFolder"));
 
   // an empty robot project folder: the editor starts a path in it
-  await page.getByTestId("open-folder").click();
+  await clickIn(page, "project-menu", "open-folder");
   await expect(page.getByTestId("status")).toContainText("No path files");
   await expect(page.getByTestId("project-name")).toContainText("robot-project");
 
@@ -254,16 +256,16 @@ test("add waypoints and an event, save, reload, and get the same file back", asy
 
   // reload, open the folder again: the path and its event are back
   await page.reload();
-  await page.getByTestId("open-folder").click();
+  await clickIn(page, "project-menu", "open-folder");
   await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
-  await expect(page.getByRole("list", { name: "Waypoints" }).getByRole("listitem")).toHaveCount(4);
+  expect(await listedWaypoints(page)).toBe(4);
   await openCard(page, "Event markers");
   await page.getByTestId("event-item-0").click();
   await expect(page.getByTestId("event-name-0")).toHaveValue("intakeDown");
 
   // the red view only changes the picture, never the file
   await page.keyboard.press("a");
-  await expect(page.getByTestId("alliance")).toHaveText("Red view");
+  await expect(page.getByTestId("view-menu")).toHaveText("Red view");
 
   // delete the file and save: the editor writes it again from what it loaded
   await page.evaluate((p) => {
@@ -286,7 +288,7 @@ test("Joe's auto: the cusp at its end is an error on the field, and resetting th
     if (!localStorage.getItem("mockFolder")) localStorage.setItem("mockFolder", JSON.stringify({ "src/main/deploy/paths/JoeAuto.path.json": t }));
   }, text);
   await page.goto("/");
-  await page.getByTestId("open-folder").click();
+  await clickIn(page, "project-menu", "open-folder");
   await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
   await expect(page.getByTestId("checks-badge")).toHaveClass(/error/);
   // the sim: the robot runs past the end and comes back
@@ -296,7 +298,7 @@ test("Joe's auto: the cusp at its end is an error on the field, and resetting th
   const goal = [3.91553, -3.39881];
   const along = [1, -0.022]; // the way it arrives (from waypoint 3), near enough +x
   const overshoot = (r: NonNullable<Sim>) => Math.max(...r.x.map((x, i) => (x - goal[0]!) * along[0]! + (r.y[i]! - goal[1]!) * along[1]!));
-  await page.getByTestId("sim-toggle").click();
+  await clickIn(page, "view-menu", "sim-toggle");
   await expect.poll(async () => (await sim()) !== null, { timeout: 30_000 }).toBe(true);
   const before = (await sim())!;
   expect(overshoot(before)).toBeGreaterThan(0.08);
@@ -334,18 +336,18 @@ test("the layout holds at 1280 px and the checks see an obstacle", async ({ page
   }
   await page.keyboard.press("Enter");
   // the checks are a badge on the field; its popover lists them
-  await expect(page.getByTestId("checks-badge")).toContainText("issue");
+  await expect(page.getByTestId("checks-badge")).toContainText(/\d+ problem/);
   await page.getByTestId("checks-badge").click();
   await expect(page.getByTestId("checks")).toContainText(/Bumpers hit obstacle \d+/);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+z");
-  await expect(page.getByTestId("checks-badge")).toContainText("No issues");
+  await expect(page.getByTestId("checks-badge")).toContainText("No problems");
 });
 
 /** The plan's total time as the Path panel shows it ("…, 4.38 s, top …"). */
 async function planSeconds(page: Page): Promise<number> {
   const text = (await page.getByTestId("path-stats").textContent()) ?? "";
-  return Number(/([\d.]+) s,/.exec(text)![1]);
+  return Number(/([\d.]+) s/.exec(text)![1]);
 }
 
 test("Optimise path shortens a weave by reshaping its curve; the waypoints stay put; applying it is one undo step", async ({ page }) => {
@@ -400,7 +402,7 @@ async function redNear(page: Page, x: number, y: number): Promise<boolean> {
 test("a path through the hub turns red; the curve alone can't clear it, so it says where and offers a waypoint; moving waypoints clears it", async ({ page }) => {
   await page.goto("/");
   await drawStarter(page);
-  await expect(page.getByTestId("checks-badge")).toContainText("No issues"); // the starter clears the hub
+  await expect(page.getByTestId("checks-badge")).toContainText("No problems"); // the starter clears the hub
   // across the red hub (2026 field, x < 0): the new middle point sits over the hub's centre
   await dblField(page, -3.645, 0.3);
   await dblField(page, -0.5, 0);
@@ -455,7 +457,7 @@ test("Route around obstacles plans round the red hub with the robot's planner, s
   await page.goto("/");
   await drawStarter(page);
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("route-around")).toBeDisabled(); // nothing to route round yet
+  await expect(page.getByTestId("route-around")).toHaveCount(0); // nothing to route round yet
   await page.getByTestId("tool-select").click();
   await clickField(page, -4, -1.5);
   await dblField(page, -3.65, 0.3);
@@ -506,7 +508,7 @@ async function openLongRobot(page: Page, start: [number, number, number], end: [
     [writePath(spec), robot] as const,
   );
   await page.reload();
-  await page.getByTestId("open-folder").click();
+  await clickIn(page, "project-menu", "open-folder");
   await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
 }
 
@@ -617,7 +619,7 @@ test("Draw: each click adds a point after the selected one; Enter, Esc and right
   await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-checked", "true");
   expect(await waypointCount(page)).toBe(5);
   // a new path opens in Draw, its start where the last one ended
-  await page.getByTestId("new-path").click();
+  await clickIn(page, "path-menu", "new-path");
   await expect(page.getByTestId("tool-draw")).toHaveAttribute("aria-checked", "true");
 });
 
@@ -709,8 +711,7 @@ test("usability, first run: draw a typical swerve auto in about ten actions", as
   expect(p.targets).toHaveLength(1);
   expect(Math.abs(wrap(p.targets[0]!.heading - 90 * DEG))).toBeLessThan(1e-9);
   await page.keyboard.press("Escape");
-  await openCard(page, "Rotation targets");
-  await expect(page.getByTestId("heading-mode")).toHaveAttribute("data-value", "hold");
+  await inMenu(page, "path-menu", () => expect(page.getByTestId("heading-mode")).toHaveAttribute("data-value", "hold"));
 
   // the robot holds and blends the set headings: it turns 180° → 90° → 30° and no more, wherever the
   // path bends; it never just faces where it's going
@@ -724,7 +725,7 @@ test("usability, first run: draw a typical swerve auto in about ten actions", as
   expect(facingTravel / plan.length).toBeLessThan(0.25);
 });
 
-test("right-click a waypoint to set its heading; the panel row has the heading and pass-through", async ({ page }) => {
+test("right-click a waypoint to set its heading; its card has the heading and pass-through", async ({ page }) => {
   await page.goto("/");
   await drawStarter(page);
   await dblField(page, -1, 1);
@@ -743,13 +744,14 @@ test("right-click a waypoint to set its heading; the panel row has the heading a
   p = await poses(page);
   expect(p.waypoints[1]!.set).toBe(true);
   expect(Math.abs(wrap(p.waypoints[1]!.heading - 45 * DEG))).toBeLessThan(1e-9);
-  // and back to pass-through from the checkbox; an end can't be made pass-through
-  await page.getByTestId("waypoint-pass-through").check();
+  // and back to pass-through from its card; an end can't be made pass-through
+  await page.getByTestId("waypoint-pass-through").click();
   await expect.poll(async () => (await poses(page)).waypoints[1]!.set).toBe(false);
-  await page.getByTestId("next-waypoint").click();
+  await page.getByTestId("field").focus();
+  await page.keyboard.press("Tab");
   await expect(page.getByTestId("waypoint-pass-through")).toBeDisabled();
   // the ? button shows the quick start again
-  await page.getByTestId("help").click();
+  await clickIn(page, "project-menu", "help");
   await expect(page.getByRole("dialog", { name: "Quick start" })).toContainText("drag the knob on its ring");
 });
 
@@ -768,6 +770,7 @@ test("Optimise path never moves a locked waypoint, moves none by default, and Di
   const w2 = await fieldPoint(page, p.waypoints[2]!.x, p.waypoints[2]!.y);
   await page.mouse.click(w2.x, w2.y, { button: "right" });
   await page.getByRole("menuitem", { name: /^Lock in place/ }).click();
+  await openMore(page);
   await expect(page.getByTestId("waypoint-lock")).toBeChecked();
   const w3 = await fieldPoint(page, p.waypoints[3]!.x, p.waypoints[3]!.y);
   await page.mouse.click(w3.x, w3.y, { button: "right" });
@@ -812,7 +815,7 @@ test("a hand-written robot.json's wheel cap: kept by the top speed slider until 
       [path, robot],
     );
     await page.reload();
-    await page.getByTestId("open-folder").click();
+    await clickIn(page, "project-menu", "open-folder");
     await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
     await page.getByTestId("settings").click();
     await page.getByTestId("settings-robot").click();
@@ -849,7 +852,7 @@ test("an old robot.json's μ 0.7: the editor offers Spike Grip's 1.5, Settings s
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
   };
   await page.goto("/");
-  await page.getByTestId("open-folder").click();
+  await clickIn(page, "project-menu", "open-folder");
   await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
 
   // the old planning μ: one click takes the tread's

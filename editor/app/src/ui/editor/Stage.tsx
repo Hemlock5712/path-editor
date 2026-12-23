@@ -1,69 +1,32 @@
-// The centre of the editor: the field, with the tool bar and the view bar floating on it, the playback
-// bar along its bottom, and the charts in a drawer below (closed until asked for).
+// Draw, the editor's page: the tools, the field with the selected item's card on it, and below them the timeline
+// with the checks, the plan's numbers and Optimise path.
 
-import {
-  ChartSpline,
-  Check,
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  Crosshair,
-  Flag,
-  Footprints,
-  Gauge,
-  Grid3x3,
-  Hexagon,
-  LoaderCircle,
-  MapPin,
-  Maximize2,
-  MousePointer2,
-  Pause,
-  PenLine,
-  Play,
-  Radio,
-  Redo2,
-  RotateCw,
-  Ruler,
-  Spline,
-  StepBack,
-  StepForward,
-  TriangleAlert,
-  Undo2,
-  Wrench,
-} from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, Eye, LoaderCircle, TriangleAlert, Wrench, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { makePathEvent } from "../../../../core/src/index.ts";
+import { updateEvent } from "../../model/edits.ts";
+import { round5, waypointAtS } from "../../model/positions.ts";
 import { isDrawn } from "../../model/project.ts";
-import { fitView, stepPlayback, toggleAlliance, togglePlay } from "../../state/actions.ts";
-import { analysis, playback } from "../../state/analysis.ts";
-import { activePath, redo, setTool, setView, undo, type Tool } from "../../state/editor.ts";
+import type { Analysis } from "../../compute/analysis.ts";
+import { deleteItem, fitView, toggleAlliance } from "../../state/actions.ts";
+import { analysis, geometryOf, playback } from "../../state/analysis.ts";
+import { activePath, beginGesture, endGesture, previewPath, refuseLinkedCopy, openItem, setView, type Selection } from "../../state/editor.ts";
+import { fixesFor } from "../../state/fixes.ts";
 import { live } from "../../state/live.ts";
 import { useStore } from "../../state/store.ts";
-import { openContextMenu, ui } from "../../state/ui.ts";
+import { ui } from "../../state/ui.ts";
 import { SimResultRow, SimSwitch } from "../../sim/SimPanel.tsx";
+import { simSettings } from "../../sim/state.ts";
 import { Charts } from "../Charts.tsx";
-import { FLOWS, TOOLS } from "../commands.ts";
-import { fixesFor } from "../../state/fixes.ts";
-import { deleteItem } from "../../state/actions.ts";
-import { cancelFlow, flow, startFlow, type FlowKind } from "../../state/flow.ts";
-import { formatNumber, IconButton, Portal, Slider, useDismiss, usePopoverPosition } from "../controls.tsx";
+import { formatNumber, IconButton, Popover, Portal, SelectField, Switch, useDismiss, usePopoverPosition } from "../controls.tsx";
 import { atS } from "../draw.ts";
-import { CanvasHint, FieldCanvas, TOOL_HINTS } from "../FieldCanvas.tsx";
+import { CanvasHint, FieldCanvas } from "../FieldCanvas.tsx";
+import { LinkedNote, ListsPanel } from "../inspector/Lists.tsx";
+import { Clearance, OptimiseButtons, OptimiseResult } from "../panels/OptimisePanel.tsx";
 import { useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
-
-const TOOL_ICONS: Record<Tool, typeof Spline> = {
-  draw: PenLine,
-  select: MousePointer2,
-  obstacle: Hexagon,
-  measure: Ruler,
-};
-
-const FLOW_ICONS: Record<FlowKind, typeof Spline> = {
-  rotation: RotateCw,
-  event: Flag,
-  constraint: Gauge,
-  face: Crosshair,
-  point: MapPin,
-};
+import { percent, PlayButton, Stat, TimeStrip } from "../TimeStrip.tsx";
+import { ItemCard } from "./ItemCard.tsx";
+import { ToolRail } from "./ToolRail.tsx";
 
 const KIND_LABELS = {
   cusp: "Cusp",
@@ -75,110 +38,6 @@ const KIND_LABELS = {
   position: "Placement",
   speed: "Speed",
 };
-
-function ToolBar() {
-  const tool = useEditor((s) => s.tool);
-  const canUndo = useEditor((s) => s.canUndo);
-  const canRedo = useEditor((s) => s.canRedo);
-  const undoLabel = useEditor((s) => s.undoLabel);
-  const redoLabel = useEditor((s) => s.redoLabel);
-  const active = useStore(flow, (f) => f.kind);
-  const toolButton = (t: (typeof TOOLS)[number]) => {
-    const Icon = TOOL_ICONS[t.tool];
-    return (
-      <button
-        key={t.tool}
-        type="button"
-        role="radio"
-        aria-checked={!active && tool === t.tool}
-        aria-label={t.label}
-        aria-keyshortcuts={t.key}
-        className="icon-btn"
-        data-tip={`${t.label}: ${TOOL_HINTS[t.tool]}|${t.key}`}
-        onClick={() => {
-          cancelFlow();
-          setTool(t.tool);
-        }}
-        data-testid={`tool-${t.tool}`}
-      >
-        <Icon size={16} />
-      </button>
-    );
-  };
-  return (
-    <div className="float-bar canvas-tools" role="toolbar" aria-label="Tools">
-      <div role="radiogroup" aria-label="Tool" className="row" style={{ gap: 2 }}>
-        {toolButton(TOOLS[0]!)}
-        {toolButton(TOOLS[1]!)}
-        {FLOWS.map((f) => {
-          const Icon = FLOW_ICONS[f.flow];
-          return (
-            <button
-              key={f.flow}
-              type="button"
-              role="radio"
-              aria-checked={active === f.flow}
-              aria-label={f.label}
-              aria-keyshortcuts={f.key}
-              className="icon-btn"
-              data-tip={`${f.label}: ${f.hint}|${f.key}`}
-              onClick={() => (active === f.flow ? cancelFlow() : startFlow(f.flow))}
-              data-testid={`flow-${f.flow}`}
-            >
-              <Icon size={16} />
-            </button>
-          );
-        })}
-        {TOOLS.slice(2).map(toolButton)}
-      </div>
-      <span className="sep" />
-      <IconButton label={undoLabel ? `Undo ${undoLabel}` : "Undo"} shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo} testId="undo">
-        <Undo2 size={16} />
-      </IconButton>
-      <IconButton label={redoLabel ? `Redo ${redoLabel}` : "Redo"} shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo} testId="redo">
-        <Redo2 size={16} />
-      </IconButton>
-    </div>
-  );
-}
-
-/** The path being edited and its plan, over the playback bar, with what the tool does beside them. */
-function PathInfo() {
-  const path = useActivePath();
-  return (
-    <div className="path-info">
-      <span className="path-title" data-testid="path-title" data-tip="The path being edited (rename it in the Paths rail)">
-        {path.name}
-      </span>
-      <PathStats />
-      <CanvasHint />
-    </div>
-  );
-}
-
-/** The plan's headline numbers: length, time, top speed. */
-function PathStats() {
-  const a = useAnalysis();
-  const spec = useActivePath().spec;
-  const drawn = isDrawn(spec);
-  // a plan that failed says so (the checks badge says why), rather than "planning…" for ever
-  const failed = useStore(analysis, (st) => st.spec === spec && st.result !== null && !st.result.ok);
-  return (
-    <span className="path-stats" data-testid="path-stats">
-      {!drawn ? (
-        "no path yet"
-      ) : failed ? (
-        <span className="field-error">can't plan: see the checks</span>
-      ) : a ? (
-        <>
-          {formatNumber(a.lengthMeters, 2)} m, <strong>{formatNumber(a.totalTimeSeconds, 2)} s</strong>, top {formatNumber(Math.max(...a.stations.v), 2)} m/s
-        </>
-      ) : (
-        "planning…"
-      )}
-    </span>
-  );
-}
 
 /** "waypoints 2 and 3 are at the same place": the one to delete (the second, unless it's the end). */
 function samePlace(failure: string): number | null {
@@ -197,7 +56,7 @@ function ChecksBadge() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  const style = usePopoverPosition(button, open, 360, true);
+  const style = usePopoverPosition(button, open, 380);
   useDismiss(open, () => setOpen(false), button, pop);
   const drawn = isDrawn(spec);
   const planning = drawn && !failure && !a;
@@ -214,10 +73,10 @@ function ChecksBadge() {
       : failure
       ? "Can't plan"
       : issues > 0
-        ? `${issues} ${issues === 1 ? "issue" : "issues"}`
+        ? `${issues} ${issues === 1 ? "problem" : "problems"}`
         : notes > 0
-          ? `No issues (${notes} ${notes === 1 ? "note" : "notes"})`
-          : "No issues";
+          ? `No problems (${notes} ${notes === 1 ? "note" : "notes"})`
+          : "No problems";
   return (
     <>
       <button
@@ -230,7 +89,7 @@ function ChecksBadge() {
         data-testid="checks-badge"
         data-tip="Checks on this path"
       >
-        <Icon size={15} />
+        <Icon size={17} />
         {text}
       </button>
       {open && (
@@ -309,137 +168,261 @@ const SPACINGS = [
   { value: 2, label: "Every 2 m" },
 ];
 
-function ViewBar() {
+/** How the field is shown: one button, everything about looking (nothing here changes the path). */
+function ViewMenu() {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const view = useEditor((s) => s.view);
-  const overlay = useStore(ui, (s) => s.liveOverlay);
+  const u = useStore(ui, (s) => s);
   const connected = useStore(live, (s) => s.status === "connected");
-  const footprintButton = useRef<HTMLButtonElement>(null);
+  const red = view.alliance === "red";
   return (
-    <div className="float-bar canvas-view" role="toolbar" aria-label="View">
-      <ChecksBadge />
-      <span className="sep" />
-      <button
-        type="button"
-        className={view.alliance === "red" ? "alliance-btn red" : "alliance-btn"}
-        aria-pressed={view.alliance === "red"}
-        onClick={toggleAlliance}
-        data-tip="Show the paths as they run for the other alliance|A"
-        data-testid="alliance"
-      >
-        <span className="dot" />
-        {view.alliance === "red" ? "Red view" : "Blue view"}
+    <>
+      <button ref={button} type="button" className={red ? "btn view-btn red" : "btn view-btn"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="view-menu">
+        <Eye size={17} />
+        {red ? "Red view" : "View"}
+        <ChevronDown size={15} />
       </button>
-      <IconButton
-        label="Snap to a 25 cm grid"
-        pressed={view.gridSnap}
-        onClick={() => setView({ gridSnap: !view.gridSnap })}
-        testId="grid-snap"
-      >
-        <Grid3x3 size={16} />
-      </IconButton>
-      <button
-        ref={footprintButton}
-        type="button"
-        className="icon-btn"
-        aria-label="Robot footprints along the path"
-        aria-pressed={view.footprintSpacing > 0}
-        aria-haspopup="menu"
-        data-tip="Robot footprints along the path"
-        data-testid="footprints"
-        onClick={() => {
-          const r = footprintButton.current!.getBoundingClientRect();
-          openContextMenu(
-            r.left,
-            r.bottom + 4,
-            "Footprints",
-            SPACINGS.map((o) => ({
-              label: o.label,
-              icon: o.value === view.footprintSpacing ? <Check size={14} /> : <span style={{ width: 14 }} />,
-              run: () => setView({ footprintSpacing: o.value }),
-            })),
-          );
-        }}
-      >
-        <Footprints size={16} />
-      </button>
-      {connected && (
-        <IconButton label="Show the live robot on the field" pressed={overlay} onClick={() => ui.set({ liveOverlay: !overlay })} testId="live-overlay">
-          <Radio size={16} />
-        </IconButton>
-      )}
-      <IconButton label="Fit the field" shortcut="F" onClick={fitView} testId="fit">
-        <Maximize2 size={16} />
-      </IconButton>
-    </div>
+      <Popover anchor={button} open={open} close={() => setOpen(false)} width={280} label="View" alignRight className="view-menu">
+        <Switch label="Red alliance's view" title="The paths as they run for red|A" checked={red} onChange={toggleAlliance} testId="alliance" />
+        <Switch label="Field photo" checked={u.fieldPhoto} onChange={(fieldPhoto) => ui.set({ fieldPhoto })} testId="field-photo" />
+        <Switch label="Snap to a 25 cm grid" checked={view.gridSnap} onChange={(gridSnap) => setView({ gridSnap })} testId="grid-snap" />
+        <SimSwitch />
+        {connected && <Switch label="Live robot" checked={u.liveOverlay} onChange={(liveOverlay) => ui.set({ liveOverlay })} testId="live-overlay" />}
+        <SelectField
+          label="Robot outlines"
+          value={String(view.footprintSpacing)}
+          options={SPACINGS.map((o) => ({ value: String(o.value), label: o.label }))}
+          onChange={(v) => setView({ footprintSpacing: Number(v) })}
+          testId="footprints"
+        />
+        <div className="menu-sep" role="separator" />
+        <Switch label="Lists of everything" title="Every point, event and zone as rows, beside the field" checked={u.listsOpen} onChange={(listsOpen) => ui.set({ listsOpen })} testId="lists-toggle" />
+        <Switch label="Charts" checked={u.chartsOpen} onChange={(chartsOpen) => ui.set({ chartsOpen })} testId="charts-toggle" />
+        <button type="button" className="btn" onClick={fitView} data-tip="Show the whole field again|F" data-testid="fit">
+          Fit the field ({Math.round(view.zoom * 100)} %)
+        </button>
+      </Popover>
+    </>
   );
 }
 
-function PlaybackBar() {
-  const playing = useStore(playback, (p) => p.playing);
-  const t = useStore(playback, (p) => p.t);
-  const result = useStore(analysis, (a) => a.result);
-  const total = result && result.ok ? result.totalTimeSeconds : 0;
+// ------------------------------------------------------------------------------ the timeline's marks
+
+/** When the plan is s metres along. */
+const timeAt = (a: Analysis, s: number) => atS(a.stations, a.stations.t, s);
+
+/** How far along the plan is at time t. */
+function metersAt(a: Analysis, t: number): number {
+  const { t: times, s } = a.stations;
+  let hi = 1;
+  while (hi < times.length - 1 && times[hi]! < t) hi++;
+  const f = (t - times[hi - 1]!) / (times[hi]! - times[hi - 1]! || 1);
+  return s[hi - 1]! + Math.max(0, Math.min(1, f)) * (s[hi]! - s[hi - 1]!);
+}
+
+const same = (sel: Selection | null, kind: Selection["kind"], index: number) => sel !== null && sel.kind === kind && "index" in sel && sel.index === index;
+
+function EventMark({ a, index, end }: { a: Analysis; index: number; end: number }) {
+  const path = useActivePath();
+  const selected = useEditor((s) => same(s.selection, "event", index));
+  const played = useStore(playback, (p) => p.t);
+  /** The plan as it was at the press: it is worked out again while the event moves. */
+  const drag = useRef<{ a: Analysis; left: number; width: number; from: number; moved: boolean } | null>(null);
+  const event = path.spec.events[index]!;
+  const t = a.events.find((e) => e.index === index)?.t;
+  if (t === undefined || !Number.isFinite(t)) return null;
+  const move = (clientX: number) => {
+    const d = drag.current!;
+    const g = geometryOf(activePath().spec);
+    if (!g) return;
+    const s = metersAt(d.a, Math.max(0, Math.min(1, (clientX - d.left) / d.width)) * end);
+    previewPath((p) => {
+      const e = p.spec.events[index]!;
+      return updateEvent(p, index, Number.isNaN(e.waypoint) ? makePathEvent(e.name, Number.NaN, round5(s), e.footprint) : makePathEvent(e.name, round5(waypointAtS(g, s)), Number.NaN, e.footprint));
+    });
+  };
+  const finish = () => {
+    if (drag.current?.moved) endGesture("Move event");
+    drag.current = null;
+  };
   return (
-    <div className="playback-overlay">
-      <SimResultRow />
-      <PathInfo />
-      <div className="playback-bar" role="group" aria-label="Playback">
-      <IconButton label={playing ? "Pause" : "Play"} shortcut="Space" onClick={togglePlay} disabled={total === 0} testId="play">
-        {playing ? <Pause size={16} /> : <Play size={16} />}
-      </IconButton>
-      <IconButton label="Back a tenth of a second" shortcut="," onClick={() => stepPlayback(-0.1)} disabled={total === 0}>
-        <StepBack size={15} />
-      </IconButton>
-      <IconButton label="Forward a tenth of a second" shortcut="." onClick={() => stepPlayback(0.1)} disabled={total === 0}>
-        <StepForward size={15} />
-      </IconButton>
-      <Slider
-        label="Playback time"
-        value={Math.min(t, total)}
-        min={0}
-        max={total || 1}
-        step={0.01}
-        disabled={total === 0}
-        valueText={`${formatNumber(Math.min(t, total), 2)} s`}
-        onChange={(v) => playback.set({ t: v, playing: false })}
-        testId="scrub"
+    <button
+      type="button"
+      className={["mark-event", selected && "selected", played >= t && played > 0 && "fired", t > end * 0.85 && "before"].filter(Boolean).join(" ")}
+      style={{ left: percent(t, end) }}
+      aria-label={`Event ${event.name}, ${t.toFixed(2)} s`}
+      data-tip={`${event.name}, ${t.toFixed(2)} s: drag to move it, click to edit it`}
+      data-testid={`mark-event-${index}`}
+      onClick={() => openItem({ kind: "event", index })}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (e.button !== 0) return;
+        const r = e.currentTarget.parentElement!.getBoundingClientRect();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { a, left: r.left, width: r.width, from: e.clientX, moved: false };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        if (!d.moved) {
+          if (Math.abs(e.clientX - d.from) < 4) return;
+          if (refuseLinkedCopy()) {
+            drag.current = null;
+            return;
+          }
+          beginGesture();
+          d.moved = true;
+        }
+        move(e.clientX);
+      }}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+    >
+      <span>{event.name}</span>
+    </button>
+  );
+}
+
+function Marks({ a, end }: { a: Analysis; end: number }) {
+  const path = useActivePath();
+  const selection = useEditor((s) => s.selection);
+  const g = geometryOf(path.spec);
+  if (!g) return null;
+  const zone = (kind: "constraint" | "face", z: { fromWaypoint: number; toWaypoint: number }, i: number, name: string) => {
+    const [from, to] = [z.fromWaypoint, z.toWaypoint].map((w) => timeAt(a, g.sAtWaypoint(w))) as [number, number];
+    return (
+      <button
+        key={`${kind}${i}`}
+        type="button"
+        className={same(selection, kind, i) ? `mark-zone ${kind} selected` : `mark-zone ${kind}`}
+        style={{ left: percent(from, end), width: percent(to - from, end) }}
+        aria-label={`${name} ${i + 1}, ${from.toFixed(2)} to ${to.toFixed(2)} s`}
+        data-tip={`${name} ${i + 1}: click to edit it`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => openItem({ kind, index: i })}
       />
-      <span className="time" data-testid="time">
-        {formatNumber(Math.min(t, total), 2)} / <strong>{formatNumber(total, 2)} s</strong>
-      </span>
-      <span className="sep" />
-      <SimSwitch />
-      </div>
+    );
+  };
+  return (
+    <>
+      {path.spec.constraintZones.map((z, i) => zone("constraint", z, i, "Slow zone"))}
+      {path.spec.facePointZones.map((z, i) => zone("face", z, i, "Aim at"))}
+      {a.checks
+        .filter((c) => c.severity !== "info")
+        .map((c, i) => (
+          <span key={i} className={`mark-problem ${c.severity}`} style={{ left: percent(timeAt(a, c.sFrom), end), width: `max(4px, ${percent(timeAt(a, c.sTo) - timeAt(a, c.sFrom), end)})` }} data-tip={c.message} />
+        ))}
+      {path.spec.events.map((_, i) => (
+        <EventMark key={i} a={a} index={i} end={end} />
+      ))}
+      {path.spec.waypoints.map((_, i) => {
+        const t = timeAt(a, a.waypointS[i] ?? Number.NaN);
+        if (!Number.isFinite(t)) return null;
+        return (
+          <button
+            key={i}
+            type="button"
+            className={same(selection, "waypoint", i) ? "mark-point selected" : "mark-point"}
+            style={{ left: percent(t, end) }}
+            aria-label={`Point ${i}, ${t.toFixed(2)} s`}
+            data-tip={`Point ${i}: click to edit it`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => openItem({ kind: "waypoint", index: i })}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+const NOTHING = new Float64Array(0);
+
+/** The plan's headline numbers, or why there are none. */
+function PathStats({ a }: { a: Analysis | null }) {
+  const spec = useActivePath().spec;
+  // a plan that failed says so (the checks say why), rather than "planning…" for ever
+  const failed = useStore(analysis, (st) => isDrawn(spec) && st.spec === spec && st.result !== null && !st.result.ok);
+  const note = !isDrawn(spec) ? "no path yet" : failed ? "can't plan: see the problem" : a ? null : "planning…";
+  return (
+    <div className="stats-row" data-testid="path-stats">
+      {note || !a ? (
+        <span className={failed ? "field-error" : "hint"}>{note}</span>
+      ) : (
+        <>
+          <Stat value={a.totalTimeSeconds.toFixed(2)} unit="s" label={`over ${formatNumber(a.lengthMeters, 1)} m`} />
+          <Stat value={Math.max(...a.stations.v).toFixed(1)} unit="m/s" label="top speed" />
+        </>
+      )}
     </div>
   );
 }
 
+function BottomBar() {
+  const a = useAnalysis();
+  const spec = useActivePath().spec;
+  const drawn = isDrawn(spec);
+  const simOn = useStore(simSettings, (s) => s.enabled) && drawn;
+  const end = a && drawn ? a.totalTimeSeconds : 0;
+  return (
+    <footer className="bottom-bar" aria-label="Timeline">
+      <PlayButton disabled={end === 0} testId="play" end={end} />
+      <div className="bottom-main">
+        <TimeStrip times={end ? a!.stations.t : NOTHING} speeds={end ? a!.stations.v : NOTHING} end={end || 1} label="Playback time" testId="scrub">
+          {end > 0 && <Marks a={a!} end={end} />}
+        </TimeStrip>
+        <div className="bottom-foot">
+          {drawn && <ChecksBadge />}
+          {drawn && <Clearance />}
+          {simOn ? <SimResultRow /> : <CanvasHint />}
+        </div>
+      </div>
+      <div className="bottom-side">
+        <PathStats a={drawn ? a : null} />
+        <OptimiseButtons />
+      </div>
+    </footer>
+  );
+}
+
+/** The plan's charts under the field, while they are on (View). */
 function ChartsDrawer() {
   const open = useStore(ui, (s) => s.chartsOpen);
+  if (!open) return null;
   return (
-    <div className="drawer">
-      <button type="button" className="drawer-head" aria-expanded={open} onClick={() => ui.set({ chartsOpen: !open })} data-testid="charts-toggle">
-        <ChevronRight className="chev" size={14} />
-        <ChartSpline size={14} />
-        Charts
-      </button>
-      <div className={open ? "collapse open" : "collapse"}>
-        <div className="collapse-inner">{open && <Charts />}</div>
-      </div>
-    </div>
+    <section className="drawer" aria-label="Charts">
+      <IconButton label="Close the charts" className="drawer-close" onClick={() => ui.set({ chartsOpen: false })}>
+        <X size={16} />
+      </IconButton>
+      <Charts />
+    </section>
   );
 }
 
-export function Stage() {
+export function EditorPage() {
+  const lists = useStore(ui, (s) => s.listsOpen);
+  const red = useEditor((s) => s.view.alliance === "red");
+  const area = useRef<HTMLDivElement>(null);
   return (
-    <section className="stage" aria-label="Field">
-      <div className="canvas-area">
-        <FieldCanvas />
-        <ToolBar />
-        <ViewBar />
-        <PlaybackBar />
+    <div className="stage">
+      <div className="stage-top">
+        <ToolRail />
+        <section className="canvas-area" ref={area} aria-label="Field">
+          <FieldCanvas />
+          <div className="stage-view">
+            <ViewMenu />
+          </div>
+          {/* at the other alliance's end, clear of this one's path */}
+          <div className={red ? "stage-notes red" : "stage-notes"}>
+            <LinkedNote />
+            <OptimiseResult />
+          </div>
+          <ItemCard area={area} />
+        </section>
+        {lists && <ListsPanel />}
       </div>
       <ChartsDrawer />
-    </section>
+      <BottomBar />
+    </div>
   );
 }

@@ -3,7 +3,7 @@
 // selection or drag ghosts on the chrome, no browser context menu).
 
 import { AlertCircle, CheckCircle2, Clipboard, Copy, Info, Scissors, Search, TextSelect } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fitView, zoomBy } from "../state/actions.ts";
 import { question } from "../state/confirm.ts";
 import { useStore } from "../state/store.ts";
@@ -15,78 +15,8 @@ import { SHORTCUTS } from "./shortcuts.ts";
 
 // ------------------------------------------------------------------------------ the app icon
 
-/** The Myelin mark: a path that ends in a spark, on Hemlock navy. */
-export function AppIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-      <rect width="100" height="100" rx="22" fill="#14233E" />
-      <path d="M22 78 C46 78 34 44 52 44 C70 44 60 24 76 24" stroke="#F2F4F7" strokeWidth="14" fill="none" strokeLinecap="round" />
-      <path d="M80 8 Q82.34 18.66 93 21 Q82.34 23.34 80 34 Q77.66 23.34 67 21 Q77.66 18.66 80 8 Z" fill="#FFE15C" />
-    </svg>
-  );
-}
-
 // ------------------------------------------------------------------------------ panes
 
-/** A splitter between two panes: drag (or arrow keys) to resize; the width is the side pane's. */
-export function Splitter({
-  label,
-  width,
-  min,
-  max,
-  side,
-  onResize,
-}: {
-  label: string;
-  width: number;
-  min: number;
-  max: number;
-  side: "left" | "right";
-  onResize: (width: number) => void;
-}) {
-  const [dragging, setDragging] = useState(false);
-  return (
-    <div
-      className={dragging ? "splitter dragging" : "splitter"}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={label}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      aria-valuenow={Math.round(width)}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const x0 = e.clientX;
-        const w0 = width;
-        setDragging(true);
-        const el = e.currentTarget;
-        const move = (ev: PointerEvent) => {
-          const dx = ev.clientX - x0;
-          onResize(Math.min(max, Math.max(min, side === "left" ? w0 + dx : w0 - dx)));
-        };
-        const up = () => {
-          setDragging(false);
-          el.removeEventListener("pointermove", move);
-          el.removeEventListener("pointerup", up);
-          el.removeEventListener("pointercancel", up);
-        };
-        el.addEventListener("pointermove", move);
-        el.addEventListener("pointerup", up);
-        el.addEventListener("pointercancel", up);
-      }}
-      onDoubleClick={() => onResize(side === "left" ? min + (max - min) * 0.3 : min + (max - min) * 0.2)}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        const d = (e.key === "ArrowRight" ? 16 : -16) * (side === "left" ? 1 : -1);
-        onResize(Math.min(max, Math.max(min, width + d)));
-      }}
-    />
-  );
-}
 
 // ------------------------------------------------------------------------------ tooltips
 
@@ -108,7 +38,8 @@ export function TooltipHost() {
     let current: HTMLElement | null = null;
     const show = (el: HTMLElement) => {
       const raw = el.dataset.tip;
-      if (!raw) return;
+      // nothing to say about a menu that is open or the page you are on; it would only cover them
+      if (!raw || el.ariaExpanded === "true" || (el.role === "tab" && el.ariaSelected === "true")) return;
       const [text, key] = raw.split("|");
       const r = el.getBoundingClientRect();
       const below = r.bottom + 40 < window.innerHeight;
@@ -122,6 +53,8 @@ export function TooltipHost() {
       if (el.parentElement) watch.observe(el.parentElement, { childList: true });
     };
     const over = (e: Event) => {
+      // focus from a click is not a question
+      if (e.type === "focusin" && !(e.target as HTMLElement).matches(":focus-visible")) return;
       const el = (e.target as HTMLElement).closest?.("[data-tip]") as HTMLElement | null;
       if (el === current) return;
       current = el;
@@ -495,20 +428,6 @@ export function HelpDialog() {
   );
 }
 
-/** A labelled, scrollable pane with an optional header. */
-export function Pane({ title, actions, children, className }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <>
-      {title !== undefined && (
-        <div className="pane-head">
-          <span className="title">{title}</span>
-          {actions}
-        </div>
-      )}
-      <div className={className ? `pane-body ${className}` : "pane-body"}>{children}</div>
-    </>
-  );
-}
 
 /** The app's yes/no dialog. */
 export function ConfirmHost() {

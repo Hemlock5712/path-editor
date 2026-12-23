@@ -436,7 +436,7 @@ function footprintChecks(input: AnalysisInput, timeline: FootprintTimeline): Che
       message:
         (e ? `Event "${e.name}" switches to` : "The path starts with") +
         ` the footprint "${u.name}", which the robot doesn't have (it has ${have}). ` +
-        "The robot library won't load this path; add the footprint in Settings or pick another.",
+        "The robot library won't load this path; add the footprint on the Robot page or pick another.",
       sFrom: 0,
       sTo: 0,
       ...(e ? { ref: { kind: "event" as const, index: u.event } } : {}),

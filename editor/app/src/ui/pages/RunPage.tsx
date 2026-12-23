@@ -1,8 +1,8 @@
 // Run: the simulated robot driving the active path in 3D. The run is the Sim preview's (the robot's follower on
 // a simulated drivetrain); the robot is the team's own model, and its parts move when the path's events fire,
-// as the panel on the right says. One timeline holds the speed, the events and where the bumpers hit.
+// as Models and motion says. The timeline holds the speed, the events, the bump and where the bumpers hit.
 
-import { Bot, FolderOpen, Pause, Play, Plus, RotateCcw, SkipForward, Trash2, X } from "lucide-react";
+import { FolderOpen, Plus, RotateCcw, SkipForward, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clearModel, loadAsset, loadPicked, models, startModels, type Loading, type Model, type ModelKind } from "../../run3d/models.ts";
 import { NO_RIG, partOffset, rides, rigs, setRig, START, type Axis, type Motion } from "../../run3d/motion.ts";
@@ -14,13 +14,12 @@ import type { SimPreview } from "../../sim/preview.ts";
 import { bumpWords } from "../../sim/bumpWords.ts";
 import { bumpsOf } from "../../sim/bump.ts";
 import { isDrawn } from "../../model/project.ts";
-import { stepPlayback, togglePlay } from "../../state/actions.ts";
 import { playback } from "../../state/analysis.ts";
-import { setActivePath } from "../../state/editor.ts";
 import { useStore } from "../../state/store.ts";
 import { setPage } from "../../state/ui.ts";
 import { Button, IconButton, NumberField, Segmented, SelectField, Switch } from "../controls.tsx";
 import { collisions } from "../draw.ts";
+import { percent, PlayButton, Stat, TimeStrip } from "../TimeStrip.tsx";
 import { useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
 import "../../run3d/run.css";
 
@@ -43,119 +42,72 @@ const MOVES: readonly { value: `${Motion["kind"]}-${Axis}`; label: string }[] = 
 
 // ------------------------------------------------------------------------------ the timeline
 
-function Timeline({ run }: { run: SimPreview }) {
+function RunMarks({ run, end }: { run: SimPreview; end: number }) {
   const t = useStore(playback, (p) => p.t);
   const analysis = useAnalysis();
-  const ref = useRef<HTMLDivElement>(null);
-  const end = run.t.at(-1) ?? 1;
-  const speeds = useMemo(() => runSpeeds(run), [run]);
-  const top = Math.max(0.5, ...speeds);
-  const area = useMemo(() => {
-    const line = speeds.map((v, i) => `${((run.t[i]! / end) * 1000).toFixed(1)},${(40 - (v / top) * 36).toFixed(1)}`);
-    return `0,40 ${line.join(" ")} 1000,40`;
-  }, [speeds, run, end, top]);
   const hits = useMemo(() => {
     if (!analysis) return [];
     // the checks give metres along the path: the times the simulated robot was there
     const timeAt = (s: number) => run.t[Math.max(0, run.s.findIndex((x) => x >= s))] ?? end;
     return collisions(analysis).map((c) => ({ from: timeAt(c.sFrom), to: timeAt(c.sTo), message: c.message }));
   }, [analysis, run, end]);
-  const seek = (clientX: number) => {
-    const r = ref.current!.getBoundingClientRect();
-    playback.set({ t: Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * end, playing: false });
-  };
-  const percent = (time: number) => `${Math.min(100, (time / end) * 100)}%`;
   return (
-    <div
-      ref={ref}
-      className="run-timeline"
-      role="slider"
-      tabIndex={0}
-      aria-label="Time in the run"
-      aria-valuemin={0}
-      aria-valuemax={end}
-      aria-valuenow={t}
-      aria-valuetext={`${t.toFixed(2)} s`}
-      data-testid="run-timeline"
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        seek(e.clientX);
-      }}
-      onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX);
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        stepPlayback(e.key === "ArrowLeft" ? -0.02 : 0.02);
-      }}
-    >
-      <svg viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true">
-        <polygon points={area} />
-      </svg>
+    <>
       {run.bump?.air.map((a, i) => (
         <span
           key={`air${i}`}
-          className="run-air"
+          className="mark-air"
           data-testid="run-air"
-          style={{ left: percent(a.from), width: `${((a.to - a.from) / end) * 100}%` }}
+          style={{ left: percent(a.from, end), width: percent(a.to - a.from, end) }}
           data-tip={`Off the ground for about ${(a.to - a.from).toFixed(2)} s: nothing steers or brakes`}
         />
       ))}
       {hits.map((h, i) => (
-        <span key={i} className="run-hit" style={{ left: percent(h.from), width: `max(4px, ${((h.to - h.from) / end) * 100}%)` }} data-tip={h.message} />
+        <span key={i} className="mark-problem error" style={{ left: percent(h.from, end), width: `max(4px, ${percent(h.to - h.from, end)})` }} data-tip={h.message} />
       ))}
       {run.events.map((e, i) =>
         Number.isFinite(e.t) ? (
-          <span key={i} className={e.t <= t ? "run-flag fired" : "run-flag"} style={{ left: percent(e.t) }}>
-            <span className={e.t > end * 0.8 ? "before" : undefined}>{e.name}</span>
+          <span key={i} className={["mark-event", e.t <= t && t > 0 && "fired", e.t > end * 0.85 && "before"].filter(Boolean).join(" ")} style={{ left: percent(e.t, end) }}>
+            <span>{e.name}</span>
           </span>
         ) : null,
       )}
-      <span className="run-head" style={{ left: percent(t) }} />
-    </div>
+    </>
   );
 }
 
-function RunBar({ run }: { run: SimPreview }) {
-  const playing = useStore(playback, (p) => p.playing);
-  const t = useStore(playback, (p) => p.t);
-  const speeds = useMemo(() => runSpeeds(run), [run]);
-  const speed = speeds[Math.min(speeds.length - 1, Math.round(t / (run.t[1]! - run.t[0]!)))] ?? 0;
+function RunBar({ run, chooseModels, choosing }: { run: SimPreview | null; chooseModels: () => void; choosing: boolean }) {
+  const end = run?.t.at(-1) ?? 0;
+  const speeds = useMemo(() => (run ? runSpeeds(run) : []), [run]);
+  const cost = run?.bump?.costSeconds;
   return (
-    <div className="run-bar">
-      <button type="button" className="run-play" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} data-tip={playing ? "Pause|Space" : "Play|Space"} data-testid="run-play">
-        {playing ? <Pause size={18} /> : <Play size={18} />}
-      </button>
-      <Timeline run={run} />
-      <dl className="run-numbers">
-        <div>
-          <dt>time</dt>
-          <dd>
-            {t.toFixed(2)}
-            <small> / {Number.isFinite(run.finishSeconds) ? run.finishSeconds.toFixed(2) : "never finishes"} s</small>
-          </dd>
+    <footer className="bottom-bar" aria-label="Timeline">
+      <PlayButton disabled={!run} testId="run-play" end={end} />
+      <div className="bottom-main">
+        <TimeStrip times={run?.t ?? []} speeds={speeds} end={end || 1} label="Time in the run" testId="run-timeline">
+          {run && <RunMarks run={run} end={end} />}
+        </TimeStrip>
+        <div className="bottom-foot">
+          {run?.bump && run.bump.air.length > 0 && (
+            <span className="hint">
+              <i className="air-key" /> Off the ground for {run.bump.air.reduce((sum, a) => sum + a.to - a.from, 0).toFixed(2)} s: nothing steers or brakes
+            </span>
+          )}
+          {run && <span className="hint end">Strays up to {(run.maxCrossTrackMeters * 100).toFixed(0)} cm from the path</span>}
         </div>
-        <div>
-          <dt>speed</dt>
-          <dd>
-            {speed.toFixed(1)}
-            <small> m/s</small>
-          </dd>
+      </div>
+      <div className="bottom-side">
+        <div className="stats-row">
+          {run && <Stat value={Number.isFinite(run.finishSeconds) ? run.finishSeconds.toFixed(2) : "never"} unit={Number.isFinite(run.finishSeconds) ? "s" : undefined} label={Number.isFinite(run.finishSeconds) ? "simulated run" : "finishes"} />}
+          {cost !== undefined && Number.isFinite(cost) && (
+            <Stat value={`${cost < 0 ? "−" : "+"}${Math.abs(cost).toFixed(2)}`} unit="s" label="cost of the bump" tip="How much later it finishes than the same run on a flat floor" testId="run-bump" />
+          )}
         </div>
-        {run.bump && Number.isFinite(run.bump.costSeconds) && (
-          <div data-tip="How much later it finishes than the same run on a flat floor">
-            <dt>bump</dt>
-            <dd data-testid="run-bump">
-              {run.bump.costSeconds < 0 ? "−" : "+"}
-              {Math.abs(run.bump.costSeconds).toFixed(2)}
-              <small> s</small>
-            </dd>
-          </div>
-        )}
-      </dl>
-    </div>
+        <button type="button" className="btn big" aria-pressed={choosing} onClick={chooseModels} data-testid="run-models">
+          Models and motion
+        </button>
+      </div>
+    </footer>
   );
 }
 
@@ -348,10 +300,9 @@ export default function RunPage() {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<RunScene | null>(null);
   const [camera, setCamera] = useState<CameraMode>("follow");
-  const [panel, setPanel] = useState(true);
+  const [panel, setPanel] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const path = useActivePath();
-  const paths = useEditor((s) => s.project.paths);
   const field = useEditor((s) => s.project.field);
   const settings = useEditor((s) => s.project.robot);
   const simState = useStore(sim, (s) => s);
@@ -417,42 +368,37 @@ export default function RunPage() {
   const drawn = isDrawn(path.spec);
   const simFailed = drawn && simState.input?.spec === path.spec && simState.result && !simState.result.ok ? simState.result.error : null;
   return (
-    <div className="run" data-testid="run-page">
-      <div className="run-stage">
-        <div ref={host} className="run-canvas" data-testid="run-canvas" />
-        <div className="run-top">
-          <SelectField label="Path" inline value={path.id} options={paths.map((p) => ({ value: p.id, label: p.name }))} onChange={setActivePath} />
-          <Segmented label="Camera" value={camera} options={CAMERAS} onChange={setCamera} />
-          <IconButton label="Put the camera back" onClick={() => scene.current?.setCamera(camera)}>
-            <RotateCcw size={15} />
-          </IconButton>
-          <span className="spacer" />
-          {!panel && (
-            <Button onClick={() => setPanel(true)}>
-              <Bot size={15} /> Models and motion
-            </Button>
+    <div className="stage" data-testid="run-page">
+      <div className="stage-top">
+        <div className="run-stage">
+          <div ref={host} className="run-canvas" data-testid="run-canvas" />
+          <div className="run-top">
+            <Segmented label="Camera" value={camera} options={CAMERAS} onChange={setCamera} />
+            <IconButton label="Put the camera back" onClick={() => scene.current?.setCamera(camera)}>
+              <RotateCcw size={16} />
+            </IconButton>
+          </div>
+          {(failed || !drawn || simFailed) && (
+            <div className="run-message" role="status">
+              <p>{failed ?? (simFailed ? `This path can't be driven: ${simFailed}` : "This path has nothing to drive yet.")}</p>
+              {!failed && (
+                <Button variant="primary" onClick={() => setPage("editor")}>
+                  {drawn ? "Fix it on Draw" : "Draw it first"}
+                </Button>
+              )}
+            </div>
           )}
         </div>
-        {(failed || !drawn || simFailed) && (
-          <div className="run-message" role="status">
-            <p>{failed ?? (simFailed ? `This path can't be driven: ${simFailed}` : "This path has nothing to drive yet.")}</p>
-            {!failed && (
-              <Button variant="primary" onClick={() => setPage("editor")}>
-                {drawn ? "Fix it in the editor" : "Draw it in the editor"}
-              </Button>
-            )}
+        {panel && (
+          <div className="run-side">
+            <IconButton label="Hide this panel" className="run-close" onClick={() => setPanel(false)}>
+              <X size={16} />
+            </IconButton>
+            <Panel run={run} highlight={(part) => scene.current?.highlight(part)} />
           </div>
         )}
-        {run && <RunBar run={run} />}
       </div>
-      {panel && (
-        <div className="run-side">
-          <IconButton label="Hide this panel" className="run-close" onClick={() => setPanel(false)}>
-            <X size={15} />
-          </IconButton>
-          <Panel run={run} highlight={(part) => scene.current?.highlight(part)} />
-        </div>
-      )}
+      <RunBar run={run} choosing={panel} chooseModels={() => setPanel(!panel)} />
     </div>
   );
 }

@@ -1,20 +1,15 @@
-// The inspector's view of one selected item: a waypoint, a heading along the path, an event, a zone,
-// an obstacle or a named point. Only that item's properties, with Delete at the bottom.
+// The settings of one selected item, for its card on the field: a waypoint, a heading along the path, an event, a
+// zone, an obstacle or a named point.
 
 import { useMemo } from "react";
-import { CornerDownRight, Link2, Lock, MapPin, Navigation, Trash2 } from "lucide-react";
+import { ChevronDown, Link2, MapPin, Navigation, Plus } from "lucide-react";
 import { unlinkPoint } from "../../model/mirror.ts";
 import { splitZone } from "../../state/fixes.ts";
 import { faceNext, faceTargets, faceToward } from "../../state/helpers.ts";
 import { BUMPERS, DEFAULT_BLEND_METERS, makeConstraintZone, makeFacePointZone, makePathEvent, makeRotationTarget } from "../../../../core/src/index.ts";
 import {
-  deleteWaypoint,
   addWaypointAfter,
   moveWaypoint,
-  removeConstraintZone,
-  removeEvent,
-  removeFacePointZone,
-  removeRotationTarget,
   setHeading,
   setPinned,
   setTangent,
@@ -23,30 +18,24 @@ import {
   updateFacePointZone,
   updateRotationTarget,
 } from "../../model/edits.ts";
-import { addNamedPoint, linkCount, linkToPoint, moveNamedPoint, removeNamedPoint, renameNamedPoint, setPointHeading, uniquePointName } from "../../model/namedPoints.ts";
+import { addNamedPoint, linkCount, linkToPoint, moveNamedPoint, renameNamedPoint, setPointHeading, uniquePointName } from "../../model/namedPoints.ts";
 import { eventNames } from "../../model/project.ts";
 import { round5, round5Radians } from "../../model/positions.ts";
 import { newPath } from "../../state/actions.ts";
 import { geometryOf, playback } from "../../state/analysis.ts";
 import { editPath, editProject, select, setView, type Selection } from "../../state/editor.ts";
-import { Button, formatNumber, IconButton, NumberField, SelectField, Switch, TextField } from "../controls.tsx";
+import { Button, formatNumber, IconButton, NumberField, Segmented, SelectField, Switch, TextField } from "../controls.tsx";
+import { useStore } from "../../state/store.ts";
+import { ui } from "../../state/ui.ts";
 import { waypointPose } from "../draw.ts";
 import { DEGREES, PositionField, toDegrees, useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
 
-
-function DeleteButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <Button variant="danger" onClick={onClick} disabled={disabled} label={label} className="block">
-      <Trash2 size={14} />
-      {label}
-    </Button>
-  );
-}
 
 export function WaypointInspector({ index }: { index: number }) {
   const path = useActivePath();
   const points = useEditor((s) => s.project.namedPoints);
   const shapeCurve = useEditor((s) => s.view.shapeCurve);
+  const more = useStore(ui, (s) => s.cardMore);
   const analysisResult = useAnalysis();
   const w = path.spec.waypoints[index];
   if (!w) return null;
@@ -83,126 +72,127 @@ export function WaypointInspector({ index }: { index: number }) {
   return (
     <div className="inspector-body" role="group" aria-label={`Waypoint ${index}`}>
       <div className="grid3">
-        <NumberField label="x" unit="m" value={w.xMeters} onCommit={(v) => moveTo(round5(v), w.yMeters)} />
-        <NumberField label="y" unit="m" value={w.yMeters} onCommit={(v) => moveTo(w.xMeters, round5(v))} />
+        <NumberField label="Across" unit="m" value={w.xMeters} title="x: from the middle of the field towards the blue wall" onCommit={(v) => moveTo(round5(v), w.yMeters)} />
+        <NumberField label="Up" unit="m" value={w.yMeters} title="y: from the middle of the field, up the screen in the blue view" onCommit={(v) => moveTo(w.xMeters, round5(v))} />
         <NumberField
-          label="Heading"
+          label="Facing"
           unit="°"
           value={toDegrees(w.headingRadians)}
-          blank={isEnd ? "" : "pass"}
+          blank={isEnd ? "" : "free"}
           blankValue={isEnd ? undefined : Number.NaN}
           step={15}
           testId="waypoint-heading"
-          title="Where the robot faces here (a swerve's heading is its own). Blank: pass through"
+          title="Where the robot faces here, whichever way it drives. Blank: it just drives through"
           onCommit={(v) => editPath("Set heading", (p) => setHeading(p, index, Number.isNaN(v) ? v : round5Radians(v * DEGREES)))}
         />
       </div>
-      <div className="waypoint-actions">
-        <Switch
-          label="Pass-through"
-          checked={passThrough}
-          disabled={isEnd}
-          testId="waypoint-pass-through"
-          title={isEnd ? "The first and last waypoints always have a heading" : "No heading here: the robot blends between the set ones"}
-          onChange={(on) => editPath(on ? "Pass through" : "Set heading", (p) => setHeading(p, index, on ? Number.NaN : plannedHeading()))}
-        />
-        <IconButton onClick={() => faceNext(index)} label={index < n - 1 ? "Face the next waypoint" : "Face the way it arrives"} testId="face-next">
-          <Navigation size={15} />
-        </IconButton>
-        <IconButton onClick={insertAfter} label={`Add a waypoint after waypoint ${index}`} testId="add-after">
-          <CornerDownRight size={15} />
-        </IconButton>
-        <IconButton
-          label="Delete waypoint"
-          className="danger"
-          disabled={n <= 2}
-          onClick={() => editPath("Delete waypoint", (p) => deleteWaypoint(p, index), null)}
-          testId="delete-waypoint"
-        >
-          <Trash2 size={15} />
-        </IconButton>
-      </div>
-      <h3 className="sub-head">More</h3>
       <div>
-        <SelectField
-          label="Face target"
-          value=""
-          options={[{ value: "", label: "Face…" }, ...targets.map((t, i) => ({ value: String(i), label: t.name }))]}
+        <span className="field-label">The robot here</span>
+        <Segmented
+          label="The robot here"
+          value={passThrough ? "through" : "faces"}
+          options={[
+            { value: "through", label: "Drives through", disabled: isEnd, testId: "waypoint-pass-through", tip: isEnd ? "The first and last points always face a set way" : "No set facing: it blends between the points that have one" },
+            { value: "faces", label: "Turns to face", tip: "It faces the set way as it gets here" },
+          ]}
           onChange={(v) => {
-            const t = targets[Number(v)];
-            if (t) faceToward(index, t.x, t.y, `Face ${t.name}`);
+            if ((v === "through") !== passThrough) editPath(v === "through" ? "Pass through" : "Set heading", (p) => setHeading(p, index, v === "through" ? Number.NaN : plannedHeading()));
           }}
-          testId="face-target"
         />
       </div>
-      <Switch
-        label={
-          <>
-            <Lock size={12} style={{ verticalAlign: -1 }} /> Locked (the optimiser never moves it)
-          </>
-        }
-        checked={path.pinned[index] === true}
-        testId="waypoint-lock"
-        onChange={(on) => editPath(on ? "Lock" : "Unlock", (p) => setPinned(p, index, on))}
-      />
-      <div className="position">
-        <SelectField
-          label="Named point"
-          value={link ?? ""}
-          options={[{ value: "", label: "none" }, ...points.map((p) => ({ value: p.id, label: p.name }))]}
-          onChange={(id) => editProject("Link waypoint", (p) => linkToPoint(p, path.id, index, id || null))}
-        />
-        {!link && (
-          <IconButton
-            label={`New point at waypoint ${index}`}
-            onClick={() => {
-              let id = "";
-              editProject("Add point", (pr) => {
-                const [withPoint, point] = addNamedPoint(pr, uniquePointName(pr), w.xMeters, w.yMeters);
-                id = point.id;
-                return linkToPoint(withPoint, path.id, index, point.id);
-              });
-              if (id) select({ kind: "point", id });
+      <button type="button" className="fold" aria-expanded={more} onClick={() => ui.set({ cardMore: !more })} data-testid="card-more">
+        Lock, name or shape this point
+        <ChevronDown size={16} />
+      </button>
+      {more && (
+        <>
+          <div className="row">
+            <Button onClick={() => faceNext(index)} title="Turn it towards the next point (at the end: the way it arrives)" testId="face-next">
+              <Navigation size={15} />
+              Face next
+            </Button>
+            <Button onClick={insertAfter} label={`Add a waypoint after waypoint ${index}`} title="Add a point after this one" testId="add-after">
+              <Plus size={15} />
+              Add after
+            </Button>
+          </div>
+          <SelectField
+            label="Face target"
+            value=""
+            options={[{ value: "", label: "Face…" }, ...targets.map((t, i) => ({ value: String(i), label: t.name }))]}
+            onChange={(v) => {
+              const t = targets[Number(v)];
+              if (t) faceToward(index, t.x, t.y, `Face ${t.name}`);
             }}
-          >
-            <MapPin size={15} />
-          </IconButton>
-        )}
-      </div>
-      <Switch
-        label="Shape the curve by hand"
-        checked={shapeCurve}
-        testId="shape-curve"
-        title="Show this waypoint's tangent handle; otherwise travel direction is automatic (and the optimiser shapes it)"
-        onChange={(on) => setView({ shapeCurve: on })}
-      />
-      {shapeCurve && (
-        <div className="grid2">
-          <NumberField
-            label="Travel direction"
-            unit="°"
-            value={toDegrees(w.tangentRadians)}
-            blank="auto"
-            blankValue={Number.NaN}
-            title="Direction of travel through this waypoint; blank = automatic"
-            onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, Number.isNaN(v) ? v : round5Radians(v * DEGREES), w.tangentScale))}
+            testId="face-target"
           />
-          <NumberField
-            label="Tangent scale"
-            value={w.tangentScale}
-            min={0.01}
-            title="Above 1 holds the direction longer"
-            onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, w.tangentRadians, v))}
+          <div className="position">
+            <SelectField
+              label="Named point"
+              value={link ?? ""}
+              options={[{ value: "", label: "none" }, ...points.map((p) => ({ value: p.id, label: p.name }))]}
+              onChange={(id) => editProject("Link waypoint", (p) => linkToPoint(p, path.id, index, id || null))}
+            />
+            {!link && (
+              <IconButton
+                label={`New point at waypoint ${index}`}
+                onClick={() => {
+                  let id = "";
+                  editProject("Add point", (pr) => {
+                    const [withPoint, point] = addNamedPoint(pr, uniquePointName(pr), w.xMeters, w.yMeters);
+                    id = point.id;
+                    return linkToPoint(withPoint, path.id, index, point.id);
+                  });
+                  if (id) select({ kind: "point", id });
+                }}
+              >
+                <MapPin size={16} />
+              </IconButton>
+            )}
+          </div>
+          <Switch
+            label="Locked"
+            title="Optimise path never moves it"
+            checked={path.pinned[index] === true}
+            testId="waypoint-lock"
+            onChange={(on) => editPath(on ? "Lock" : "Unlock", (p) => setPinned(p, index, on))}
           />
-          <Button
-            className="span2"
-            variant="ghost"
-            disabled={Number.isNaN(w.tangentRadians) && w.tangentScale === 1}
-            onClick={() => editPath("Automatic tangent", (p) => setTangent(p, index, Number.NaN, 1))}
-          >
-            Reset to auto
-          </Button>
-        </div>
+          <Switch
+            label="Shape the curve by hand"
+            checked={shapeCurve}
+            testId="shape-curve"
+            title="Show this point's handle on the field; otherwise the curve shapes itself"
+            onChange={(on) => setView({ shapeCurve: on })}
+          />
+          {shapeCurve && (
+            <div className="grid2">
+              <NumberField
+                label="Travel direction"
+                unit="°"
+                value={toDegrees(w.tangentRadians)}
+                blank="auto"
+                blankValue={Number.NaN}
+                title="Direction of travel through this waypoint; blank = automatic"
+                onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, Number.isNaN(v) ? v : round5Radians(v * DEGREES), w.tangentScale))}
+              />
+              <NumberField
+                label="Tangent scale"
+                value={w.tangentScale}
+                min={0.01}
+                title="Above 1 holds the direction longer"
+                onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, w.tangentRadians, v))}
+              />
+              <Button
+                className="span2"
+                variant="ghost"
+                disabled={Number.isNaN(w.tangentRadians) && w.tangentScale === 1}
+                onClick={() => editPath("Automatic tangent", (p) => setTangent(p, index, Number.NaN, 1))}
+              >
+                Reset to auto
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -228,7 +218,6 @@ export function RotationInspector({ index }: { index: number }) {
         value={toDegrees(t.headingRadians)}
         onCommit={(v) => editPath("Turn rotation target", (p) => updateRotationTarget(p, index, makeRotationTarget(t.waypoint, t.meters, round5Radians(v * DEGREES))))}
       />
-      <DeleteButton label={`Delete heading ${index + 1}`} onClick={() => editPath("Delete heading", (p) => removeRotationTarget(p, index), null)} />
     </div>
   );
 }
@@ -310,7 +299,6 @@ export function EventInspector({ index }: { index: number }) {
         Robot code binds each name once with <code>myelin.on</code>.
         {e.footprint !== undefined && " The path is checked with this outline from here until another event changes it."}
       </p>
-      <DeleteButton label={`Delete event ${e.name}`} onClick={() => editPath("Delete event", (p) => removeEvent(p, index), null)} />
     </div>
   );
 }
@@ -344,7 +332,6 @@ export function FaceZoneInspector({ index }: { index: number }) {
       <Button onClick={() => splitZone("face", index)} label={`Split face-point zone ${index + 1} at its middle`}>
         Split at the middle
       </Button>
-      <DeleteButton label={`Delete face-point zone ${index + 1}`} onClick={() => editPath("Delete zone", (p) => removeFacePointZone(p, index), null)} />
     </div>
   );
 }
@@ -378,7 +365,6 @@ export function ConstraintZoneInspector({ index }: { index: number }) {
       <Button onClick={() => splitZone("constraint", index)} label={`Split constraint zone ${index + 1} at its middle`}>
         Split at the middle
       </Button>
-      <DeleteButton label={`Delete constraint zone ${index + 1}`} onClick={() => editPath("Delete zone", (p) => removeConstraintZone(p, index), null)} />
     </div>
   );
 }
@@ -396,10 +382,6 @@ export function ObstacleInspector({ index }: { index: number }) {
         }
       />
       <p className="stats">{o.polygon.length} corners. Drag them on the field; it is used as its convex hull.</p>
-      <DeleteButton
-        label="Delete obstacle"
-        onClick={() => editProject("Delete obstacle", (p) => ({ ...p, field: { ...p.field, obstacles: p.field.obstacles.filter((_, i) => i !== index) } }), null)}
-      />
     </div>
   );
 }
@@ -445,7 +427,6 @@ export function PointInspector({ id }: { id: string }) {
       <Button onClick={() => newPath({ x: p.x, y: p.y, heading: Number.isNaN(p.heading ?? Number.NaN) ? 0 : p.heading!, pointId: p.id })} label={`Start a new path at ${p.name}`}>
         Start a path here
       </Button>
-      <DeleteButton label={`Delete point ${p.name}`} onClick={() => editProject("Delete point", (pr) => removeNamedPoint(pr, p.id), null)} />
     </div>
   );
 }
@@ -454,20 +435,40 @@ export function PointInspector({ id }: { id: string }) {
 export function selectionTitle(sel: Selection, names: { events: readonly { name: string }[]; obstacles: readonly { name: string }[]; points: readonly { id: string; name: string }[] }): string {
   switch (sel.kind) {
     case "waypoint":
-      return `Waypoint ${sel.index}`;
+      return `Point ${sel.index}`;
     case "rotation":
       return `Heading ${sel.index + 1}`;
     case "event":
       return `Event: ${names.events[sel.index]?.name ?? ""}`;
     case "face":
-      return `Point-towards zone ${sel.index + 1}`;
+      return `Aim at ${sel.index + 1}`;
     case "constraint":
-      return `Constraint zone ${sel.index + 1}`;
+      return `Slow zone ${sel.index + 1}`;
     case "obstacle":
       return `Obstacle: ${names.obstacles[sel.index]?.name ?? ""}`;
     case "point":
-      return `Point: ${names.points.find((p) => p.id === sel.id)?.name ?? ""}`;
+      return `Named point: ${names.points.find((p) => p.id === sel.id)?.name ?? ""}`;
   }
 }
 
 export const NEW_FACE_ZONE = (last: number) => makeFacePointZone(Math.max(0, last - 1), last, { x: 0, y: 0 }, Math.max(1.0, DEFAULT_BLEND_METERS));
+
+/** The selected item's own settings. */
+export function ItemSettings({ sel }: { sel: Selection }) {
+  switch (sel.kind) {
+    case "waypoint":
+      return <WaypointInspector index={sel.index} />;
+    case "rotation":
+      return <RotationInspector index={sel.index} />;
+    case "event":
+      return <EventInspector index={sel.index} />;
+    case "face":
+      return <FaceZoneInspector index={sel.index} />;
+    case "constraint":
+      return <ConstraintZoneInspector index={sel.index} />;
+    case "obstacle":
+      return <ObstacleInspector index={sel.index} />;
+    case "point":
+      return <PointInspector id={sel.id} />;
+  }
+}

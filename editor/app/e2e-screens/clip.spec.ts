@@ -5,6 +5,7 @@
 
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { clickIn } from "../e2e/ui.ts";
 
 const OUT = join(import.meta.dirname, "..", "..", "..", "docs", "public", "clips", "draw-path.webm");
 const SIZE = { width: 1280, height: 720 };
@@ -47,7 +48,7 @@ test("the documentation clip: draw a path and preview it", async ({ page }) => {
   await page.waitForTimeout(600);
 
   // the sim preview drives it
-  await page.getByTestId("sim-toggle").click();
+  await clickIn(page, "view-menu", "sim-toggle");
   await expect(page.getByTestId("sim-time")).toBeVisible();
   await page.waitForTimeout(500);
   await page.getByTestId("play").click();

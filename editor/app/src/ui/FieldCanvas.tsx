@@ -66,6 +66,7 @@ import {
   TANGENT_HANDLE_METERS,
   waypointHandle,
   waypointPose,
+  EVENT_TAG,
 } from "./draw.ts";
 import { FieldView } from "./fieldView.ts";
 
@@ -148,10 +149,10 @@ function drawNext(
   return { after, from: w ? { x: w.xMeters, y: w.yMeters } : null, to: hover };
 }
 
-/** Room kept clear for the bars floating over the field (tool and view bars on top, playback below), pixels. */
-const EDITOR_INSETS = { top: 60, right: 16, bottom: 92, left: 16 };
+/** The field fits the whole canvas: nothing floats over it for long. */
+const EDITOR_INSETS = { top: 6, right: 6, bottom: 6, left: 6 };
 
-/** What the current tool does, one line (shown in the playback panel; a running flow has its own bar). */
+/** What the current tool does, one line (shown under the timeline; a running flow has its own bar). */
 export function CanvasHint() {
   const tool = useStore(editor, (s) => s.tool);
   const drawing = useStore(editor, (s) => drawingHint(activePath(s).spec.waypoints.length));
@@ -165,7 +166,7 @@ export function CanvasHint() {
   );
 }
 
-function makeView(s: EditorState, width: number, height: number): FieldView {
+export function makeView(s: EditorState, width: number, height: number): FieldView {
   return new FieldView(width, height, s.project.field.lengthMeters, s.project.field.widthMeters, s.view, s.project.settings.redFrame, EDITOR_INSETS);
 }
 
@@ -280,6 +281,7 @@ export function FieldCanvas() {
   /** When the last press was: a press long after it starts a new click sequence. */
   const lastPressRef = useRef(-Infinity);
   const liveOverlay = useStore(ui, (u) => u.liveOverlay);
+  const fieldPhoto = useStore(ui, (u) => u.fieldPhoto);
   /** Draw: the field point under the pointer (the next point's preview), and the last click that added one. */
   const drawHoverRef = useRef<{ x: number; y: number } | null>(null);
   const lastDrawRef = useRef({ t: -Infinity, px: 0, py: 0, index: -1 });
@@ -303,7 +305,7 @@ export function FieldCanvas() {
     shownView = view;
     drawField(ctx, {
       view,
-      image: imageRef.current,
+      image: ui.get().fieldPhoto ? imageRef.current : null,
       project: s.project,
       active,
       geometry: geometryOf(active.spec),
@@ -317,7 +319,6 @@ export function FieldCanvas() {
       live: ui.get().liveOverlay ? live.get().robot : null,
       liveProgress: ui.get().liveOverlay && live.get().active ? { pathName: live.get().active, progressMeters: live.get().progressMeters } : null,
       hover: hoverRef.current,
-      time: reducedMotion() ? 0 : performance.now(),
       geometryOf,
       ghost: optimiser.get().pathId === active.id ? optimiser.get().preview : null,
       ghostHeadings: optimiser.get().routed?.headings ?? 0,
@@ -340,18 +341,6 @@ export function FieldCanvas() {
   const schedule = () => {
     if (frameRef.current === 0) frameRef.current = requestAnimationFrame(draw);
   };
-
-  useEffect(() => {
-    if (reducedMotion()) return;
-    let frame = 0;
-    const tick = () => {
-      if (editor.get().selection?.kind === "waypoint") schedule();
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => schedule(), [liveOverlay]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -408,13 +397,21 @@ export function FieldCanvas() {
     ]);
   };
 
+  // the photo is big: fetched the first time it is asked for
   useEffect(() => {
-    const img = new Image();
-    img.onload = () => {
-      imageRef.current = img;
-      schedule();
-    };
-    img.src = `${import.meta.env.BASE_URL}field-2026.png`;
+    if (fieldPhoto && !imageRef.current) {
+      const img = new Image();
+      img.onload = () => {
+        imageRef.current = img;
+        schedule();
+      };
+      img.src = `${import.meta.env.BASE_URL}field-2026.png`;
+    }
+    schedule();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fieldPhoto]);
+
+  useEffect(() => {
     const unsubs = [
       editor.subscribe(schedule),
       analysis.subscribe(schedule),
@@ -498,8 +495,9 @@ export function FieldCanvas() {
       for (let i = spec.events.length - 1; i >= 0; i--) {
         const p = g.sample(Math.max(0, Math.min(g.lengthMeters, eventMeters(spec.events[i]!, g))));
         const [cx, cy] = v.toCanvas(p.xMeters, p.yMeters);
-        // the flag stands above the point: accept the pole and the pennant
-        if (Math.abs(px - cx - 4) <= 9 && py <= cy - 4 && py >= cy - 24) return { kind: "event", index: i };
+        // the tag stands above the point: accept it (about 7 px a letter) and its pole
+        const right = 7 * spec.events[i]!.name.length + 6;
+        if (px >= cx - EVENT_TAG.left && px <= cx + right && py <= cy - 4 && py >= cy - EVENT_TAG.top) return { kind: "event", index: i };
       }
     }
     for (const p of s.project.namedPoints) if (near(v, px, py, p.x, p.y)) return { kind: "point", id: p.id };
@@ -816,6 +814,7 @@ export function FieldCanvas() {
     const [px, py] = pointer(e);
     const drag = dragRef.current;
     const v = view();
+    if (drag && drag.kind !== "measure" && drag.kind !== "pan" && !ui.get().dragging) ui.set({ dragging: true });
     const s = editor.get();
     if (!drag) {
       if (s.tool === "draw") {
@@ -1018,6 +1017,7 @@ export function FieldCanvas() {
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
+    if (ui.get().dragging) ui.set({ dragging: false });
     if (canvasRef.current!.hasPointerCapture(e.pointerId)) canvasRef.current!.releasePointerCapture(e.pointerId);
     if (!drag) return;
     if (drag.kind === "measure") return;
@@ -1123,6 +1123,7 @@ export function FieldCanvas() {
       }
       const w = path.spec.waypoints[hit.index]!;
       addAfter(from.index, w.xMeters, w.yMeters);
+      editor.set({ quiet: editor.get().selection });
       return;
     }
     // on a knob or a marker the clicks selected it; an obstacle is just more field here, and a named point
@@ -1148,6 +1149,7 @@ export function FieldCanvas() {
     }
     const [fx, fy] = view().toField(px, py);
     addAfter(after, snapMeters(fx, e.shiftKey, s.view.gridSnap), snapMeters(fy, e.shiftKey, s.view.gridSnap));
+    editor.set({ quiet: editor.get().selection });
   };
 
   const onWheel = (e: WheelEvent) => {
@@ -1217,7 +1219,7 @@ export function FieldCanvas() {
         className="field-canvas"
         tabIndex={0}
         role="application"
-        aria-label="Field. Drag robots to move them and their knobs to turn them; every item can also be edited in the side panel."
+        aria-label="Field. Drag robots to move them and their knobs to turn them; every item can also be edited on its card."
         data-testid="field"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1259,7 +1261,8 @@ function waypointMenu(index: number, x: number, y: number): void {
       icon: <Compass size={14} />,
       run: () => {
         if (passThrough) editPath("Set heading", (p) => setHeading(p, index, planned()));
-        // the inspector's heading field takes the typed angle
+        // the card's heading field takes the typed angle
+        editor.set({ quiet: null });
         setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="waypoint-heading"]')?.focus(), 0);
       },
     },

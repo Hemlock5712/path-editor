@@ -2,6 +2,7 @@
 // Measure, facing the next waypoint, copy and paste, and the pose offered beside a field element.
 
 import { expect, test, type Page } from "@playwright/test";
+import { closeCard, openMore } from "./ui.ts";
 
 type Doc = {
   file: {
@@ -31,6 +32,7 @@ async function clickField(page: Page, x: number, y: number): Promise<void> {
 }
 
 async function dblField(page: Page, x: number, y: number, shift = true): Promise<void> {
+  await closeCard(page);
   const p = await fieldPoint(page, x, y);
   if (shift) await page.keyboard.down("Shift");
   await page.mouse.dblclick(p.x, p.y);
@@ -53,7 +55,7 @@ async function draw(page: Page, points: [number, number][]): Promise<void> {
   await page.goto("/");
   await fieldSettled(page);
   for (const [x, y] of points) await dblField(page, x, y);
-  await expect(page.getByTestId("path-stats")).toContainText(" s,");
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
 }
 
 test.beforeEach(async ({ page }) => {
@@ -136,6 +138,7 @@ test("Measure, Face next, copy and paste, and the pose offered beside the hub", 
 
   // Face next: the start turns toward the end
   await clickField(page, -6.5, -1.5);
+  await openMore(page);
   await page.getByTestId("face-next").click();
   expect((await doc(page)).file!.waypoints[0]!.headingDegrees).toBeCloseTo(0, 6);
 

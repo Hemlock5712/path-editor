@@ -3,6 +3,7 @@
 // previews (the places picked so far, the zone being drawn, the heading being turned).
 
 import type { FlowState } from "../state/flow.ts";
+import { FONT } from "./fieldArt.ts";
 import { COLOURS, rotationTargetS, type DrawModel } from "./draw.ts";
 import { eventMeters } from "../../../core/src/index.ts";
 
@@ -11,7 +12,7 @@ export type ItemRef = { readonly kind: "event" | "rotation" | "face" | "constrai
 
 export type ItemModel = Pick<DrawModel, "view" | "active" | "geometry" | "project">;
 
-const CHIP_FONT = "600 10px system-ui, sans-serif";
+const CHIP_FONT = `600 12px ${FONT}`;
 /** The delete ×'s radius, canvas px. */
 export const DELETE_RADIUS = 8;
 
@@ -49,7 +50,7 @@ export function deleteAnchor(m: ItemModel, ref: ItemRef): [number, number] | nul
       if (!g || !e) return null;
       const p = g.sample(Math.max(0, Math.min(g.lengthMeters, eventMeters(e, g))));
       const [x, y] = m.view.toCanvas(p.xMeters, p.yMeters);
-      return [x - 10, y - 26];
+      return [x - 10, y - 36];
     }
     case "rotation": {
       const t = spec.rotationTargets[ref.index];
@@ -79,11 +80,11 @@ export function drawZoneChips(ctx: CanvasRenderingContext2D, m: DrawModel): void
     const c = zoneChip(m, kind, i);
     if (!c) return;
     const sel = m.selection?.kind === kind && m.selection.index === i;
-    ctx.fillStyle = sel ? COLOURS.selected : kind === "constraint" ? "rgba(250,204,21,0.92)" : "rgba(192,132,252,0.92)";
+    ctx.fillStyle = sel ? COLOURS.selected : kind === "constraint" ? "rgba(120,205,255,0.92)" : "rgba(192,132,252,0.92)";
     ctx.beginPath();
     ctx.roundRect(c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 8);
     ctx.fill();
-    ctx.fillStyle = "#0b0f14";
+    ctx.fillStyle = "#1b1c1e";
     ctx.font = CHIP_FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -102,7 +103,7 @@ export function drawDeleteHandle(ctx: CanvasRenderingContext2D, m: DrawModel, re
   const [x, y] = a;
   ctx.beginPath();
   ctx.arc(x, y, DELETE_RADIUS, 0, 2 * Math.PI);
-  ctx.fillStyle = hot ? "#ef4444" : "rgba(17,22,29,0.92)";
+  ctx.fillStyle = hot ? "#ef4444" : "rgba(40,41,44,0.95)";
   ctx.fill();
   ctx.strokeStyle = hot ? "#fecaca" : "#f87171";
   ctx.lineWidth = 1.5;
@@ -121,7 +122,7 @@ export function drawDeleteHandle(ctx: CanvasRenderingContext2D, m: DrawModel, re
 export function drawFlow(ctx: CanvasRenderingContext2D, m: DrawModel, f: FlowState, hover: { x: number; y: number } | null): void {
   const g = m.geometry;
   if (!f.kind) return;
-  const colour = f.kind === "constraint" ? "rgba(250,204,21,0.9)" : f.kind === "face" ? COLOURS.face : f.kind === "event" ? COLOURS.event : COLOURS.rotation;
+  const colour = f.kind === "constraint" ? "rgba(120,205,255,0.9)" : f.kind === "face" ? COLOURS.face : f.kind === "event" ? COLOURS.event : COLOURS.rotation;
   const sAt = (wp: number) => (g ? g.sAtWaypoint(wp) : 0);
   // the zone so far: from the start to the pointer, or between the two picks
   if (g && (f.kind === "constraint" || f.kind === "face") && f.picks.length > 0) {
@@ -129,7 +130,7 @@ export function drawFlow(ctx: CanvasRenderingContext2D, m: DrawModel, f: FlowSta
     const to = f.picks.length > 1 ? sAt(f.picks[1]!) : Number.isFinite(m.hoverS) ? m.hoverS : from;
     const [a, b] = from <= to ? [from, to] : [to, from];
     if (b > a) {
-      ctx.strokeStyle = f.kind === "constraint" ? "rgba(250,204,21,0.55)" : "rgba(192,132,252,0.5)";
+      ctx.strokeStyle = f.kind === "constraint" ? "rgba(120,205,255,0.55)" : "rgba(192,132,252,0.5)";
       ctx.lineWidth = 16;
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -152,7 +153,7 @@ export function drawFlow(ctx: CanvasRenderingContext2D, m: DrawModel, f: FlowSta
       ctx.arc(x, y, 7, 0, 2 * Math.PI);
       ctx.fillStyle = colour;
       ctx.fill();
-      ctx.strokeStyle = "#0b0f14";
+      ctx.strokeStyle = "#1b1c1e";
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -219,7 +220,7 @@ export function drawFlow(ctx: CanvasRenderingContext2D, m: DrawModel, f: FlowSta
     ctx.lineTo(x, y + 9);
     ctx.lineTo(x - 9, y);
     ctx.closePath();
-    ctx.fillStyle = "rgba(250,204,21,0.35)";
+    ctx.fillStyle = "rgba(120,205,255,0.35)";
     ctx.fill();
     ctx.strokeStyle = COLOURS.linked;
     ctx.lineWidth = 2;

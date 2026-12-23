@@ -1,6 +1,7 @@
 // Regressions from the quality pass: things a new student ran into.
 
 import { expect, test, type Page } from "@playwright/test";
+import { openList } from "./ui.ts";
 
 const doc = (page: Page) =>
   page.evaluate(() => (window as unknown as { pathEditorTest: { doc(): { file: { waypoints: { x: number; y: number; headingDegrees?: number }[] } | null; selection: unknown } } }).pathEditorTest.doc());
@@ -81,6 +82,7 @@ test("a typed heading of 190° is kept as -170°", async ({ page }) => {
     [-6, -2],
     [-3, -2],
   ]);
+  await page.getByRole("button", { name: /^Point 1,/ }).click(); // its dot on the timeline
   const heading = page.getByTestId("waypoint-heading");
   await heading.fill("190");
   await heading.press("Enter");
@@ -95,15 +97,16 @@ test("two waypoints on the same spot: the plan says it can't, and offers to dele
     [-2, -2],
   ]);
   await page.keyboard.press("Escape");
+  await openList(page, "path");
   await page.getByRole("list", { name: "Waypoints" }).getByRole("listitem").nth(1).getByRole("button").first().click();
-  const x = page.getByRole("group", { name: "Waypoint 1", exact: true }).getByLabel("x", { exact: true });
+  const x = page.getByRole("group", { name: "Waypoint 1", exact: true }).getByLabel("Across", { exact: true });
   await x.fill("-2");
   await x.press("Enter");
   await expect(page.getByTestId("path-stats")).toContainText("can't plan");
   await page.getByTestId("checks-badge").click();
   await expect(page.locator(".checks-popover")).toContainText("waypoints 1 and 2 are at the same place");
   await page.getByTestId("fix-same-place").click();
-  await expect(page.getByTestId("path-stats")).toContainText(" s,");
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
   expect((await doc(page)).file!.waypoints).toHaveLength(2);
 });
 

@@ -196,30 +196,62 @@ export function usePopoverPosition(anchor: RefObject<HTMLElement | null>, open: 
   return style;
 }
 
+/** What is open, last on top: only the top one closes, so a list opened inside a menu leaves the menu open. */
+const layers: symbol[] = [];
+
 /** Closes on a press outside both the anchor and the popover, or on Escape. */
 export function useDismiss(open: boolean, close: () => void, ...refs: RefObject<HTMLElement | null>[]): void {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
     if (!open) return;
+    const layer = Symbol();
+    layers.push(layer);
+    const onTop = () => layers.at(-1) === layer;
     const down = (e: PointerEvent) => {
+      if (!onTop() || (e.target as Element).closest?.(".context-menu, dialog")) return;
       if (refs.some((r) => r.current?.contains(e.target as Node))) return;
       closeRef.current();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
+      if (e.key === "Escape" && onTop()) {
+        e.stopImmediatePropagation();
         closeRef.current();
       }
     };
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("keydown", key, true);
     return () => {
+      layers.splice(layers.indexOf(layer), 1);
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("keydown", key, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+}
+
+/** A panel of controls under (or over) the button that opens it. */
+export function Popover({ anchor, open, close, width, label, className, alignRight, children }: {
+  anchor: RefObject<HTMLElement | null>;
+  open: boolean;
+  close: () => void;
+  width: number;
+  label: string;
+  className?: string;
+  alignRight?: boolean;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const style = usePopoverPosition(anchor, open, width, alignRight);
+  useDismiss(open, close, anchor, ref);
+  if (!open) return null;
+  return (
+    <Portal>
+      <div ref={ref} className={className ? `popover ${className}` : "popover"} style={{ ...style, width }} role="dialog" aria-label={label}>
+        {children}
+      </div>
+    </Portal>
+  );
 }
 
 // ------------------------------------------------------------------------------ text
@@ -567,13 +599,13 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: ReactNode; tip?: string }[];
+  options: readonly { value: T; label: ReactNode; tip?: string; disabled?: boolean; testId?: string }[];
   onChange: (v: T) => void;
 }) {
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} data-tip={o.tip} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} data-tip={o.tip} disabled={o.disabled} data-testid={o.testId} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}

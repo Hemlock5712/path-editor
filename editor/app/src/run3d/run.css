@@ -1,6 +1,5 @@
 /* The Run page: the 3D stage, its timeline, and the models panel. */
 
-.run,
 .run-wait {
   display: flex;
   flex: 1;
@@ -43,7 +42,7 @@
   right: var(--s3);
   display: flex;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s2);
   pointer-events: none;
 }
 
@@ -51,18 +50,9 @@
   pointer-events: auto;
 }
 
-.run-top > :not(.spacer) {
+.run-top > .icon-btn {
   background: var(--surface);
   border-radius: var(--r2);
-}
-
-.run-top > .field {
-  padding-left: var(--s2);
-}
-
-.run-top > .spacer {
-  flex: 1;
-  pointer-events: none;
 }
 
 .run-message {
@@ -76,146 +66,6 @@
   background: var(--surface);
   border-radius: var(--r3);
   box-shadow: var(--shadow-float);
-}
-
-.run-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: flex-end;
-  gap: var(--s4);
-  padding: 44px var(--s4) var(--s4);
-  background: linear-gradient(transparent, rgba(11, 14, 19, 0.88) 55%);
-  pointer-events: none;
-}
-
-.run-bar > * {
-  pointer-events: auto;
-}
-
-.run-play {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: none;
-  border-radius: 50%;
-  background: var(--text);
-  color: var(--bg);
-}
-
-.run-play:hover {
-  background: #fff;
-}
-
-.run-timeline {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.run-timeline svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-bottom: 2px solid var(--border-strong);
-}
-
-.run-timeline polygon {
-  fill: rgba(251, 146, 60, 0.42);
-}
-
-.run-hit {
-  position: absolute;
-  bottom: 0;
-  height: 5px;
-  background: var(--danger);
-}
-
-.run-air {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  min-width: 4px;
-  background: rgba(96, 165, 250, 0.4);
-  border-top: 3px solid #60a5fa;
-}
-
-.run-flag {
-  position: absolute;
-  top: -12px;
-  bottom: 0;
-  border-left: 2px solid var(--ok);
-  pointer-events: none;
-}
-
-.run-flag > span {
-  position: absolute;
-  top: -4px;
-  left: 5px;
-  font-size: var(--fs-sm);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.run-flag > span.before {
-  left: auto;
-  right: 7px;
-}
-
-.run-flag.fired {
-  border-color: var(--selected);
-}
-
-.run-head {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 2px;
-  margin-left: -1px;
-  background: #fff;
-  pointer-events: none;
-}
-
-.run-numbers {
-  display: flex;
-  flex: none;
-  gap: var(--s4);
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.run-numbers dt {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-.run-numbers dd {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.2;
-  font-weight: 600;
-}
-
-.run-numbers div:first-child {
-  min-width: 118px;
-}
-
-.run-numbers div:not(:first-child) {
-  min-width: 66px;
-}
-
-.run-numbers small {
-  font-size: var(--fs-sm);
-  font-weight: 400;
-  color: var(--muted);
 }
 
 .run-side {

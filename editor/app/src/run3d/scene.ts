@@ -126,7 +126,7 @@ export class RunScene {
   private mode: CameraMode = "follow";
   private fieldLength = 16.54;
   private fieldWidth = 8.07;
-  private readonly fog = new THREE.Fog("#0b0e13", 22, 60);
+  private readonly fog = new THREE.Fog("#1b1c1e", 22, 60);
   private bumps: readonly Bump[] = [];
   private readonly resizer: ResizeObserver;
   private changed = true;
@@ -141,7 +141,7 @@ export class RunScene {
     this.renderer.domElement.setAttribute("role", "img");
     host.append(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color("#0b0e13");
+    this.scene.background = new THREE.Color("#1b1c1e");
     const room = new RoomEnvironment();
     const maker = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = maker.fromScene(room, 0.04).texture;
@@ -155,7 +155,7 @@ export class RunScene {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.01;
     Object.assign(this.sun.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 1, far: 14 });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ color: "#0b0e13" }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ color: "#1b1c1e" }));
     floor.position.z = -0.03;
     this.scene.add(this.sun, this.sun.target, floor, this.robot, this.field, this.path);
 

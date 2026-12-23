@@ -1,117 +1,126 @@
-// The window's top bar (the app's own title bar: project, file actions, pages, the command palette,
-// help and settings) and the status bar along the bottom.
+// The window's top bar: the project menu (files, help, docs), the path being worked on, the pages, and undo,
+// search and Save. What the app last did is read out to screen readers here; everyone else sees it as a toast.
 
-import { Activity, BarChart3, BookOpen, Bot, CircleHelp, Download, FilePlus2, FolderOpen, PenTool, Save, Search, Settings, Upload } from "lucide-react";
-import { useRef } from "react";
+import { BarChart3, BookOpen, CircleHelp, Download, FilePlus2, FolderOpen, Redo2, Search, Undo2, Upload } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { canOpenFolders } from "../io/files.ts";
-import { isDirty } from "../state/editor.ts";
+import { isDirty, redo, undo } from "../state/editor.ts";
 import { downloadZip, newProject, openFolder, openUpload, save, session } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
-import { live } from "../state/live.ts";
-import { openSettings, setPage, ui, type Page } from "../state/ui.ts";
+import { setPage, ui, type Page } from "../state/ui.ts";
 import { openDocs } from "./commands.ts";
-import { IconButton } from "./controls.tsx";
+import { IconButton, Popover } from "./controls.tsx";
+import { PathPicker } from "./editor/PathMenu.tsx";
 import { useEditor } from "./panels/common.tsx";
-import { AppIcon } from "./shell.tsx";
 
-const PAGES: readonly { page: Page; label: string; icon: typeof PenTool }[] = [
-  { page: "editor", label: "Editor", icon: PenTool },
-  { page: "run", label: "Run", icon: Bot },
-  { page: "telemetry", label: "Telemetry", icon: Activity },
-  { page: "bench", label: "Bench", icon: BarChart3 },
+const PAGES: readonly { page: Page; label: string; tip: string; testId: string }[] = [
+  { page: "editor", label: "Draw", tip: "Draw the paths", testId: "page-editor" },
+  { page: "run", label: "Run", tip: "Watch the simulated robot drive this path in 3D", testId: "page-run" },
+  { page: "telemetry", label: "Review", tip: "The live robot, and its runs against the plan", testId: "page-telemetry" },
+  { page: "settings", label: "Robot", tip: "The robot, the field and the settings|Ctrl+,", testId: "settings" },
 ];
 
-export function TopBar() {
-  const dirty = useEditor(isDirty);
-  const files = useStore(session, (s) => s.files);
-  const writable = useStore(session, (s) => s.writable);
-  const page = useStore(ui, (s) => s.page);
+function ProjectMenu() {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const upload = useRef<HTMLInputElement>(null);
-
+  const files = useStore(session, (s) => s.files);
+  const item = (label: string, icon: ReactNode, run: () => void, extra: { testId?: string; shortcut?: string; disabled?: boolean } = {}) => (
+    <button
+      type="button"
+      className="menu-item"
+      disabled={extra.disabled}
+      data-testid={extra.testId}
+      onClick={() => {
+        setOpen(false);
+        run();
+      }}
+    >
+      {icon}
+      {label}
+      {extra.shortcut && <kbd>{extra.shortcut}</kbd>}
+    </button>
+  );
   return (
-    <header className="topbar">
-      <span className="brand">
-        <AppIcon />
-        Myelin
-      </span>
-      <span className="project-name" data-testid="project-name" data-tip={files ? `Robot project: ${files.label}` : "Not saved to a robot project yet"}>
-        {files ? files.label : "unsaved project"}
-        {dirty && <span className="dirty-dot" aria-label="unsaved changes" />}
-      </span>
-      <div role="toolbar" aria-label="File" className="row" style={{ gap: 2 }}>
-        <IconButton label="New project" onClick={newProject}>
-          <FilePlus2 size={16} />
-        </IconButton>
-        <IconButton label="Open a robot project folder" shortcut="Ctrl+O" onClick={() => void openFolder()} disabled={!canOpenFolders()} testId="open-folder">
-          <FolderOpen size={16} />
-        </IconButton>
-        <IconButton label="Load a project folder by upload (any browser)" onClick={() => upload.current?.click()}>
-          <Upload size={16} />
-        </IconButton>
-        <input
-          ref={upload}
-          type="file"
-          className="sr-only"
-          aria-label="Upload a robot project folder"
-          webkitdirectory=""
-          multiple
-          onChange={(e) => {
-            if (e.target.files && e.target.files.length > 0) void openUpload(e.target.files);
-            e.target.value = "";
-          }}
-        />
-        <IconButton label={writable ? "Save to the folder" : "Save"} shortcut="Ctrl+S" onClick={() => void save()} testId="save" className={dirty ? "active" : undefined}>
-          <Save size={16} />
-        </IconButton>
-        <IconButton label="Download every file as a zip" onClick={downloadZip}>
-          <Download size={16} />
-        </IconButton>
-      </div>
-
-      <nav className="page-tabs" role="tablist" aria-label="Pages">
-        {PAGES.map(({ page: p, label, icon: Icon }) => (
-          <button key={p} type="button" role="tab" className="page-tab" aria-selected={page === p} onClick={() => setPage(p)} data-testid={`page-${p}`}>
-            <Icon size={14} />
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      <button type="button" className="palette-hint" onClick={() => ui.set({ paletteOpen: true })} aria-label="Command palette" data-testid="open-palette">
-        <Search size={14} />
-        Search commands
-        <kbd>Ctrl+K</kbd>
+    <>
+      <button ref={button} type="button" className="brand" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="project-menu">
+        <strong>Myelin</strong>
+        <span className="project-name" data-testid="project-name" data-tip={files ? `Robot project: ${files.label}` : "Not saved to a robot project yet"}>
+          {files ? files.label : "unsaved project"}
+        </span>
       </button>
-      <IconButton label="Quick start and shortcuts" shortcut="?" onClick={() => ui.set({ helpOpen: true })} testId="help">
-        <CircleHelp size={16} />
-      </IconButton>
-      <IconButton label="Library documentation (opens in a new tab)" onClick={openDocs} testId="docs">
-        <BookOpen size={16} />
-      </IconButton>
-      <IconButton label="Settings" shortcut="Ctrl+," onClick={() => openSettings()} pressed={page === "settings"} testId="settings">
-        <Settings size={16} />
-      </IconButton>
-    </header>
+      <input
+        ref={upload}
+        type="file"
+        className="sr-only"
+        aria-label="Upload a robot project folder"
+        tabIndex={-1}
+        webkitdirectory=""
+        multiple
+        onChange={(e) => {
+          if (e.target.files && e.target.files.length > 0) void openUpload(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <Popover anchor={button} open={open} close={() => setOpen(false)} width={270} label="Project">
+        {item("Open a robot project…", <FolderOpen size={16} />, () => void openFolder(), { testId: "open-folder", shortcut: "Ctrl+O", disabled: !canOpenFolders() })}
+        {item("Upload a project folder…", <Upload size={16} />, () => upload.current?.click())}
+        {item("Download as a zip", <Download size={16} />, downloadZip)}
+        {item("New project", <FilePlus2 size={16} />, newProject)}
+        <div className="menu-sep" role="separator" />
+        {item("Quick start and shortcuts", <CircleHelp size={16} />, () => ui.set({ helpOpen: true }), { testId: "help", shortcut: "?" })}
+        {item("Library documentation", <BookOpen size={16} />, openDocs, { testId: "docs" })}
+        {item("How Myelin compares", <BarChart3 size={16} />, () => setPage("bench"), { testId: "page-bench" })}
+      </Popover>
+    </>
   );
 }
 
-export function StatusBar() {
-  const status = useEditor((s) => s.status);
-  const draft = useEditor((s) => s.draftObstacle);
-  const alliance = useEditor((s) => s.view.alliance);
-  const zoom = useEditor((s) => s.view.zoom);
+export function TopBar() {
+  const dirty = useEditor(isDirty);
+  const writable = useStore(session, (s) => s.writable);
   const page = useStore(ui, (s) => s.page);
-  const liveStatus = useStore(live, (s) => s.status);
+  const status = useEditor((s) => s.status);
+  const canUndo = useEditor((s) => s.canUndo);
+  const canRedo = useEditor((s) => s.canRedo);
+  const undoLabel = useEditor((s) => s.undoLabel);
+  const redoLabel = useEditor((s) => s.redoLabel);
   return (
-    <footer className="statusbar">
-      <span role="status" aria-live="polite" className={status?.kind === "error" ? "status error" : "status"} data-testid="status">
+    <header className="topbar">
+      <div className="topbar-side">
+        <ProjectMenu />
+        <PathPicker />
+      </div>
+      <nav className="page-tabs" role="tablist" aria-label="Pages">
+        {PAGES.map((p) => (
+          <button key={p.page} type="button" role="tab" className="page-tab" aria-selected={page === p.page} data-tip={p.tip} onClick={() => setPage(p.page)} data-testid={p.testId}>
+            {p.label}
+          </button>
+        ))}
+      </nav>
+      <div className="topbar-side end">
+        <IconButton label={undoLabel ? `Undo ${undoLabel}` : "Undo"} shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo} testId="undo">
+          <Undo2 size={18} />
+        </IconButton>
+        <IconButton label={redoLabel ? `Redo ${redoLabel}` : "Redo"} shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo} testId="redo">
+          <Redo2 size={18} />
+        </IconButton>
+        <IconButton label="Search commands" shortcut="Ctrl+K" onClick={() => ui.set({ paletteOpen: true })} testId="open-palette">
+          <Search size={18} />
+        </IconButton>
+        <button
+          type="button"
+          className={dirty ? "btn primary save" : "btn save"}
+          data-tip={`${writable ? "Save to the robot project" : "Save"}${dirty ? "" : " (nothing has changed)"}|Ctrl+S`}
+          onClick={() => void save()}
+          data-testid="save"
+        >
+          Save
+        </button>
+      </div>
+      <span role="status" aria-live="polite" className={status?.kind === "error" ? "sr-only status error" : "sr-only status"} data-testid="status">
         {status?.text ?? "Ready"}
       </span>
-      <span className="spacer" />
-      {page === "editor" && draft && <span>{draft.length} corners: double-click or Enter to finish, Esc to cancel</span>}
-      <span>{alliance === "red" ? "Red view" : "Blue view"}</span>
-      <span>{Math.round(zoom * 100)} %</span>
-      <span>NT4: {liveStatus}</span>
-    </footer>
+    </header>
   );
 }
