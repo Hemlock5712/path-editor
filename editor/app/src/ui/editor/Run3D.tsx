@@ -250,7 +250,7 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
             e.target.value = "";
           }}
         />
-        <p className="hint">The folder AdvantageScope uses: Help &gt; Show Assets Folder there. Models stay on this computer.</p>
+        <p className="hint">The folder AdvantageScope uses: Help &gt; Show Assets Folder there. Models you choose stay on this computer.</p>
         {m.error && (
           <p className="run-error" role="alert">
             {m.error}
@@ -264,7 +264,7 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
           {bumpsOn && run && <p className="hint" data-testid="run-bump-words">{bumpWords(run)}</p>}
         </section>
       )}
-      {robot && (
+      {robot && !m.loadingRobot && (
         <section>
           <h2>Moving parts</h2>
           {robot.parts.length === 0 ? (

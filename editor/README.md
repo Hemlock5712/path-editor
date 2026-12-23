@@ -102,9 +102,12 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
 - **Draw's 3D view.** The Sim preview's run in 3D: the robot drives the active path on the field, and one
   timeline shows its speed, its events and where the bumpers hit. Drag to look round; Space plays. The
   **Top** camera looks straight down, the way up 2D has the field.
+  - **Our 2026 robot** ships with the editor (0.9 MB, `src/run3d/robots/2026.robot`) and drives until another is chosen
+    under **Models and motion**. To replace it, pack an AdvantageScope folder:
+    `node --experimental-strip-types tools/pack-robot.mjs <folder> editor/app/src/run3d/robots/2026.robot`.
   - **Models** are AdvantageScope's asset folders (`config.json`, `model.glb`, `model_0.glb`…). Choose one with
     **Models and motion**, **Choose a model folder**: it stays on the computer, slimmed in the browser (the 2026 robot goes from 6.5
-    million triangles to under a million) and remembered. With none, a plain swerve
+    million triangles to under a million) and remembered. **Plain chassis** is a swerve
     chassis of the robot settings' size drives on the field picture, its wheels steering and rolling with the run.
     `npm run dev` finds the ones AdvantageScope has on this computer by itself (`advantagescope-dev.ts`).
   - **A robot from CAD** is one `.glb` file: **Choose a robot file (.glb)** (SolidCraft exports it from File > Export). It

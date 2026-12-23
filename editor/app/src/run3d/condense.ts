@@ -129,7 +129,7 @@ function join(positions: Float32Array, indices: Uint32Array, within: number): Ui
 }
 
 /** Corner by corner positions and normals: smooth across a bend under 35°, sharp across an edge. */
-function corners(positions: Float32Array, indices: Uint32Array): { positions: Float32Array; normals: Float32Array } {
+export function corners(positions: Float32Array, indices: Uint32Array): { positions: Float32Array; normals: Float32Array } {
   const faces = indices.length / 3;
   const faceNormals = new Float32Array(faces * 3);
   const unit = new Float32Array(faces * 3);
@@ -169,6 +169,13 @@ function corners(positions: Float32Array, indices: Uint32Array): { positions: Fl
     outNormals.set([x / length, y / length, z / length], i * 3);
   }
   return { positions: outPositions, normals: outNormals };
+}
+
+/** Normals as four signed bytes a corner. */
+export function byteNormals(normals: Float32Array): Int8Array<ArrayBuffer> {
+  const out = new Int8Array((normals.length / 3) * 4);
+  for (let i = 0; i < normals.length; i++) out[Math.floor(i / 3) * 4 + (i % 3)] = Math.round(normals[i]! * 127);
+  return out;
 }
 
 /** "Hood.002" and "Dual Wheel Shooter Assembly <1>.002" without what Blender and the CAD add. */
@@ -249,15 +256,15 @@ export async function condense(buffer: ArrayBuffer, options: CondenseOptions): P
     const [r, g, b, a] = pbr?.baseColorFactor ?? [0.8, 0.8, 0.8, 1];
     const length = parts.reduce((n, c) => n + c.positions.length, 0);
     const positions = new Float32Array(length);
-    const normals = new Int8Array((length / 3) * 4);
+    const normals = new Float32Array(length);
     let at = 0;
     for (const c of parts) {
       positions.set(c.positions, at);
-      for (let i = 0; i < c.normals.length; i++) normals[Math.floor((at + i) / 3) * 4 + (i % 3)] = Math.round(c.normals[i]! * 127);
+      normals.set(c.normals, at);
       at += c.positions.length;
     }
     const opacity = material?.alphaMode === "BLEND" ? (a ?? 1) : 1;
-    groups.push({ colour: [r!, g!, b!], opacity, metalness: pbr?.metallicFactor ?? 1, roughness: pbr?.roughnessFactor ?? 1, positions, normals });
+    groups.push({ colour: [r!, g!, b!], opacity, metalness: pbr?.metallicFactor ?? 1, roughness: pbr?.roughnessFactor ?? 1, positions, normals: byteNormals(normals) });
   }
   return { name: cleanName(json.nodes?.[roots[0] ?? -1]?.name), groups, triangles, sourceTriangles };
 }

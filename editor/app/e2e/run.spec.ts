@@ -66,7 +66,7 @@ test("loads a picked robot, moves its parts, and remembers both", async ({ page 
   await drawPath(page);
   await page.getByTestId("view-3d").click();
   await page.getByTestId("run-models").click();
-  await expect(page.getByTestId("run-robot")).toContainText("Plain chassis");
+  await expect(page.getByTestId("run-robot")).toContainText("5712's 2026 robot");
   await page.getByLabel("Choose an AdvantageScope model folder").setInputFiles(folder);
   await expect(page.getByTestId("run-robot")).toContainText("Test robot");
   await page.getByTestId("run-add-motion").click();
@@ -132,4 +132,33 @@ test("3D loads in the background: its button fills like a bar and opens when it 
   await page.keyboard.press("Delete");
   await page.getByTestId("view-2d").click();
   await expect(page.getByTestId("path-stats")).toContainText("m/s");
+});
+
+test("opens with our robot; the plain chassis stays chosen once it is, and our robot can be chosen again", async ({ page }, info) => {
+  await drawPath(page);
+  const robot = page.getByTestId("run-robot");
+  const open = async () => {
+    await page.getByTestId("view-3d").click();
+    await page.getByTestId("run-models").click();
+  };
+  const choose = async (name: string) => {
+    await robot.click();
+    await page.getByRole("option", { name }).click();
+    await expect(robot).toContainText(name);
+  };
+  await open();
+  await expect(robot).toContainText("5712's 2026 robot");
+  await page.getByTestId("run-add-motion").click();
+  await expect(page.getByTestId("run-motion")).toContainText("0: Dual Wheel Shooter Assembly");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath("our-robot.png") });
+  await choose("Plain chassis");
+  await page.reload();
+  await open();
+  await expect(robot).toContainText("Plain chassis");
+  await choose("5712's 2026 robot");
+  await expect(page.getByTestId("run-motion")).toHaveCount(1);
+  await page.reload();
+  await open();
+  await expect(robot).toContainText("5712's 2026 robot");
 });
