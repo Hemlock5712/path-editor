@@ -133,7 +133,7 @@ The steps run in this order, and the first one that fails stops the load.
 | 2 | every `*.path.json` | Each is read and built into a [`Path`](/reference/core/path/). The path's name is the file name without `.path.json`. | The library has no paths. |
 | 3 | `robot.json` again | The bumper size, the on-the-fly speed limits and the [footprints](/concepts/footprints/) are read. | 0.85 m square bumpers, 4 m/s and 6 m/s², bumpers only. |
 | 4 | the paths | Every footprint a path starts with, or an event switches to, must be one that `robot.json` names. | |
-| 5 | `field.json` | The obstacles are read and the [pathfinders](/concepts/pathfinder/) are built. The bumpers' pathfinders are warmed up with 40 throwaway plans each. | An open floor, 1000 m across, with no walls and no obstacles. |
+| 5 | `field.json` | The obstacles are read and the [pathfinders](/concepts/pathfinder/) are built. The bumpers' one is warmed up with 40 throwaway plans. | An open floor, 1000 m across, with no walls and no obstacles. |
 | 6 | `.pathproject.json` | The editor's named points and the Java package of the generated names are read. A named point from a project older than schema 2 is turned half a turn, `(x, y)` to `(-x, -y)`. | No named points and no names check. |
 | 7 | `PathEditorNames` | If that class is compiled into the robot program, every constant is checked against what was loaded. | No check. |
 

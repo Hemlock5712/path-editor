@@ -9,7 +9,7 @@ package frc.team5712.path.core;
  * a distance {@code s} goes in, a point, a direction and a curvature come out. The rest of this comment is how it
  * does that accurately and fast.
  *
- * <p>The spline is parameterised by {@code u}, not distance, so this builds an arc-length table:
+ * <p>The spline is parameterised by {@code u}, not distance, so Rust builds an arc-length table ({@code rust/src/geometry.rs}):
  * each spline piece is cut into sub-pieces, the length of each comes from 5-point Gauss-Legendre
  * quadrature, and inside a sub-piece {@code u(s)} is a cubic Hermite interpolant through the
  * end values and slopes ({@code du/ds = 1/|p'|}). Sub-pieces are halved until that interpolant puts
@@ -19,8 +19,8 @@ package frc.team5712.path.core;
  *
  * <p><b>Cusps.</b> A spline can stop and double back: where |p'| falls to zero the curve reverses, and the
  * curvature there is infinite but only at a point, which a table or a grid steps over. {@link #cusps} finds
- * them once, at build: every local minimum of |p'| (scanned at {@link #CUSP_SCAN} steps per piece, then
- * golden-section) where the tangent {@link #CUSP_ARC_METERS} before and after turns by more than 120°. That
+ * them once, at build: every local minimum of |p'| (scanned at 64 steps per piece, then
+ * golden-section) where the tangent 2 cm before and after turns by more than 120°. That
  * takes in near-cusps too (hairpins tighter than about 2 cm). The velocity profile stops the robot at each,
  * and the follower stops, then reverses; the editor flags them, since they are almost never meant.
  */

@@ -7,20 +7,16 @@ sidebar:
 
 `QuinticSpline` draws the smooth curve through a list of waypoints, with one quintic piece between each pair of neighbors.
 
-You can treat this class as a black box. `Path.build` makes the spline through [PathGeometry](/reference/core/pathgeometry/), and nearly all code reads the curve by distance through `PathGeometry` or `Path.sample`.
+You can treat this class as a black box. `Path.build` makes the spline, `PathGeometry.spline()` returns it, and nearly all code reads the curve by distance through `PathGeometry` or `Path.sample`.
 
 Package: `frc.team5712.path.core`.
 
 ## Example
 
 ```java
-QuinticSpline spline = QuinticSpline.through(List.of(
-    Waypoint.at(6.0, 2.0),
-    Waypoint.at(3.0, 1.0),
-    Waypoint.at(0.5, 1.0)));
+QuinticSpline spline = myelin.path("ToReef").geometry().spline();
 
-int pieces = spline.segmentCount();                 // 2
-double curvatureAtMiddle = spline.knotCurvature(1); // 1/m
+int pieces = spline.segmentCount();
 
 double[] out = new double[8];
 spline.evaluate(0, 0.5, out);                       // halfway in u along the first piece
@@ -28,25 +24,10 @@ double x = out[0];
 double y = out[1];
 ```
 
-## Constants
+## What it is built from
 
-| Constant | What it is |
-| --- | --- |
-| `MIN_CHORD_METERS` | `1e-6`. The shortest allowed straight-line distance between neighboring waypoints, in meters |
-
-## Static builders
-
-| Method | What it does |
-| --- | --- |
-| `QuinticSpline through(List<Waypoint> waypoints)` | Builds the spline through these waypoints. |
-| `QuinticSpline through(List<Waypoint> waypoints, double startCurvature)` | The same, with the curvature at the first waypoint fixed, in 1/m. `NaN` means it is chosen like the rest. A rebuilt tail uses this to join an old path with matching position, tangent and curvature. |
-
-Both throw `IllegalArgumentException` when:
-
-| What is wrong | Message |
-| --- | --- |
-| Fewer than two waypoints | `a spline needs at least two waypoints` |
-| Two neighboring waypoints are closer than `MIN_CHORD_METERS` | Names the two waypoint indexes |
+The path's waypoints. `Path.build` throws `IllegalArgumentException` for fewer than two, or when two neighbors are at the same
+place (closer than a micrometer).
 
 ## Methods
 
@@ -56,8 +37,6 @@ Pieces and waypoints are numbered from 0. Piece `k` runs from waypoint `k` to wa
 | --- | --- |
 | `int segmentCount()` | The number of pieces, which is the number of waypoints minus one. |
 | `double chordMeters(int k)` | The straight-line distance between waypoints `k` and `k + 1`, in meters. |
-| `double knotTangentRadians(int i)` | The direction of travel at waypoint `i`, in radians, whether it was given or chosen. |
-| `double knotCurvature(int i)` | The curvature at waypoint `i`, in 1/m. Positive is turning left. |
 | `void evaluate(int k, double u, double[] out)` | Evaluates piece `k` at `u` and writes eight values into `out[0]` to `out[7]`. `out` must have at least eight elements. |
 | `double speed(int k, double u)` | The length of the first derivative on piece `k` at `u`: meters of arc per unit of `u`. |
 
@@ -86,7 +65,7 @@ The derivatives are with respect to `u`, not distance and not time.
 - **The pieces meet smoothly**, with the same position, the same direction and the same curvature, so the robot never has to jerk its wheels at a waypoint.
 - **The spline is parameterized by `u`**, not by distance. Use it directly only if you need the raw pieces.
 - **It uses each waypoint's position, `tangentRadians` and `tangentScale`.** It ignores `headingRadians`.
-- **The methods do not check `k`, `i` or the length of `out`.** An index out of range throws `ArrayIndexOutOfBoundsException`. A `u` outside 0 to 1 is not rejected and extends the piece's polynomial past its end.
+- **The methods do not check `k` or the length of `out`.** An index out of range throws `ArrayIndexOutOfBoundsException`. A `u` outside 0 to 1 is not rejected and extends the piece's polynomial past its end.
 
 ## More
 

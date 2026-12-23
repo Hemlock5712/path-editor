@@ -482,7 +482,7 @@ class OursPathfind(Follower):
 PATHFIND_METHODS = {
     "pp_pathfind": (PathfindingCommand, {}, "PathPlanner pathfinding (AD*, kP 5)"),
     "pp_pathfind_hold": (PathfindingCommand, {"hold": True}, "PathPlanner pathfinding (AD*, kP 5) + hold"),
-    "ours_pathfind": (OursPathfind, {}, "Ours (visibility graph + A* + quintic, our follower)"),
+    "ours_pathfind": (OursPathfind, {}, "Ours (our planner and follower)"),
     "ours_pathfind_m10": (OursPathfind, {"margin": 0.10}, "Ours, bumper margin 0.10 m"),
     "ours_pathfind_m15": (OursPathfind, {"margin": 0.15}, "Ours, bumper margin 0.15 m"),
 }

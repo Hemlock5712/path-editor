@@ -47,8 +47,8 @@ if it comes no closer than that end, so check `minClearanceMeters` too.
 | Building the planner at boot | 75 to 155 ms for each outline | measured on a Windows PC |
 
 :::note
-The vendordep has this planner for the Systemcore, Windows, Macs and Linux PCs with an Intel or AMD processor. Anywhere else, simulations
-warn and plan with the older [`Pathfinder`](/reference/plan/pathfinder/) class, so their paths can differ from the robot's.
+The vendordep has this planner for the Systemcore, Windows, Macs and Linux PCs with an Intel or AMD processor. Anywhere else
+`Myelin.load` stops with a message.
 :::
 
 :::note
@@ -65,5 +65,5 @@ The library has not run on a real robot, and the robot controller has not been t
 
 - [Pathfinding](/guides/pathfinding/): the robot code.
 - [On-the-fly paths](/concepts/on-the-fly/): what happens around each plan.
-- [Pathfinder](/reference/plan/pathfinder/) (the older planner), [PlanResult](/reference/plan/planresult/) and
+- [PosePlanner](/reference/plan/poseplanner/), [PlanResult](/reference/plan/planresult/) and
   [PlannerConfig](/reference/plan/plannerconfig/)

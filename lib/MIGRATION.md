@@ -1,3 +1,22 @@
+# Paths are built in Rust (not published yet)
+
+`Path.build`, `Myelin.load` and on-the-fly planning all use the `myelin-core` library, and there is no Java version to
+fall back to: without the library `Myelin.load` stops the robot program with a message. Replace the whole `Myelin.json`,
+not only its version. Code that uses only `frc.team5712.myelin` needs no change. Paths come out the same, bit for bit.
+
+| Was | Now |
+|---|---|
+| `Pathfinder` | `PosePlanner` (same `plan`, `field`, `config`, `clearanceMeters`, `warmUp`) |
+| `PosePlanner.missing()`, `PosePlanner.LIBRARY_PROPERTY` | `RustLibrary.missing()`, `RustLibrary.PROPERTY` |
+| `PathGeometry.build`, `HeadingProfile.build`, `VelocityProfile.build`, `QuinticSpline.through` | `Path.build`, then `geometry()`, `heading()`, `profile()` |
+| `QuinticSpline.knotTangentRadians`, `knotCurvature` | `Path.geometry().sample(waypointS(i))` |
+| `OnTheFly.preferring`, `lastPlanWide`, `WIDE_DETOUR_RATIO`, `PlannerConfig.WIDE_MARGIN_METERS` | removed: the planner picks its own room |
+| `PlannerConfig`'s bumper sizes, `arcStepRadians`, `maxRefits`, `checkStepMeters`, `growMeters`, `halfDiagonalMeters`, `bumperGrowMeters` | removed: the bumpers are `footprint()` |
+| `PlanResult.refits` | `tightenings` |
+| `PlanResult.startSnapMeters`, `goalSnapMeters`, `startSnapped`, `goalSnapped`, `searchMicros`, `smoothMicros`, `profileMicros` | removed: ends are never moved, and only `totalMicros` is timed |
+| `ConvexPolygon`'s `grow`, distances and tests | removed: `of`, `size`, `x` and `y` stay |
+| telemetry `StartSnap`, `GoalSnap` | removed |
+
 # Mac and Linux simulations plan in Rust too (published as 2027.0.0-alpha-9)
 
 No code changes. Replace the whole `Myelin.json`: it lists two more platforms. On the robot nothing changes from alpha-8.

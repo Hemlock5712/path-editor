@@ -14,13 +14,13 @@ Package: `frc.team5712.path.sim`.
 ## Example
 
 ```java
-// pathfinder, config and goal are a Pathfinder, a FollowerConfig and a Pose
+// planner, config and goal are a Planner, a FollowerConfig and a Pose
 Pose start = new Pose(0.0, 0.0, 0.0);
 SimDrivetrain sim = new SimDrivetrain(start, new FieldSpeeds(0, 0, 0),
     SimDrivetrain.DEFAULT_LATENCY_SECONDS, SimDrivetrain.DEFAULT_LAG_SECONDS,
     SimDrivetrain.DEFAULT_SUBSTEP_SECONDS);
 
-OnTheFly run = new OnTheFly(pathfinder, config, () -> goal);
+OnTheFly run = new OnTheFly(planner, config, () -> goal);
 run.start(0.0, sim.pose(), sim.velocity());
 
 // 50 Hz, giving up after 20 seconds

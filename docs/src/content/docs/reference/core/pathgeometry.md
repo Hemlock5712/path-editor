@@ -29,18 +29,6 @@ double metersOff = nearest.crossTrackMeters();             // positive is left o
 | Constant | What it is |
 | --- | --- |
 | `LOOKUP_TOLERANCE_METERS` | `1e-5`. The worst position error of a lookup by distance, measured at the middle of each table piece while building. This is 0.01 mm |
-| `CUSP_SCAN` | `64`. The number of samples per spline piece when looking for cusps |
-| `CUSP_ARC_METERS` | `0.02`. A cusp turns the tangent by more than 120 degrees between this far before it and this far after it |
-
-## Static builders
-
-| Method | What it does |
-| --- | --- |
-| `PathGeometry build(List<Waypoint> waypoints)` | Builds the spline through the waypoints and its arc length table. |
-| `PathGeometry build(List<Waypoint> waypoints, double startCurvature)` | The same with the curvature at the first waypoint fixed, in 1/m. `NaN` leaves it free. |
-| `PathGeometry build(QuinticSpline spline)` | Builds the arc length table for a spline you already have. |
-
-The two that take waypoints throw `IllegalArgumentException` for the same reasons as `QuinticSpline.through`: fewer than two waypoints, or two neighbors at the same place.
 
 ## Size and waypoints
 
@@ -76,7 +64,7 @@ Each returns a [Projection](/reference/core/samples/): the closest point on a st
 
 ## Cusps
 
-A cusp is a place where the path stops and doubles back. They are found once, at build.
+A cusp is a place where the path stops and doubles back. They are found once, at build: where the direction of travel turns by more than 120 degrees between 2 cm before and 2 cm after.
 
 | Method | What it does |
 | --- | --- |
