@@ -8,14 +8,15 @@
 // event has a mechanism out over the stretch, the planner plans with that footprint (every one in force there, merged).
 
 import {
-  BUMPERS, makeRotationTarget, Path, plannerNumbers, robotGaps, RustPanic, type FootprintExtension, type PosePlan, type RobotConfig, type RustPosePlanner,
+  BUMPERS, makeRotationTarget, plannerNumbers, robotGaps, RustPanic, type FootprintExtension, type PosePlan, type RobotConfig, type RustPosePlanner,
 } from "../../../core/src/index.ts";
 import { addRotationTarget, deleteWaypoint, insertWaypoint, removeRotationTarget, setTangent } from "../model/edits.ts";
 import { round5, round5Radians } from "../model/positions.ts";
 import type { EditorPath, FieldDoc } from "../model/project.ts";
 import { CHECKS, type Analysis } from "./analysis.ts";
 import { outlineAtS, outlineOver } from "./footprints.ts";
-import { hullsOf, shortfall } from "./optimiser.ts";
+import { shortfall } from "./optimiser.ts";
+import { hullsOf } from "./polygons.ts";
 
 export interface RouteSetup {
   readonly field: FieldDoc;
@@ -190,9 +191,8 @@ export function routeAround(
 /** Drops each heading from the first-th on that the path keeps its clearance without: the planner can set dozens. */
 function withoutSpareHeadings(path: EditorPath, first: number, setup: RouteSetup): EditorPath {
   if (path.spec.rotationTargets.length === first) return path;
-  const input = { ...setup, spec: path.spec, fieldLengthMeters: setup.field.lengthMeters, fieldWidthMeters: setup.field.widthMeters, obstacles: setup.field.obstacles };
-  const hulls = hullsOf(setup.field.obstacles);
-  const short = (p: EditorPath) => shortfall(Path.build(p.spec, setup.robot), input, hulls, CHECKS.bumperMarginMeters).total;
+  const input = { ...setup, fieldLengthMeters: setup.field.lengthMeters, fieldWidthMeters: setup.field.widthMeters, obstacles: setup.field.obstacles };
+  const short = (p: EditorPath) => shortfall({ ...input, spec: p.spec }).total;
   let out = path;
   const most = short(path);
   for (let i = path.spec.rotationTargets.length - 1; i >= first; i--) {

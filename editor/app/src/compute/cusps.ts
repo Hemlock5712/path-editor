@@ -1,12 +1,11 @@
 // Cusps: places where the path doubles back on itself, so the robot overshoots and comes back. The core
-// finds them (PathGeometry.cusps: a speed minimum where the direction turns more than 120°); here are the
-// editor's uses of them: whether a spec reverses at all (including a tangent set against its chord, which
-// the optimiser rules out before it can make one), and which waypoint to blame for one.
+// finds them (PathGeometry.cusps: a speed minimum where the direction turns more than 120°); this says
+// which waypoint to blame for one. The optimiser rules them out itself (rust/src/optimiser.rs).
 
-import { PathGeometry, type PathSpec } from "../../../core/src/index.ts";
+import type { PathGeometry, PathSpec } from "../../../core/src/index.ts";
 
 /** How far (radians) a tangent may point from the local chord before it counts as reversed. */
-export const REVERSED_RADIANS = (100 * Math.PI) / 180;
+const REVERSED_RADIANS = (100 * Math.PI) / 180;
 
 /** The local chord direction at waypoint i: from the one before to the one after (the ends: their one chord). */
 function chordAt(spec: PathSpec, i: number): number {
@@ -26,20 +25,6 @@ export function reversedTangents(spec: PathSpec): number[] {
     if (d > REVERSED_RADIANS) out.push(i);
   });
   return out;
-}
-
-/** True if the spec plans a path that doubles back anywhere (or has a tangent set against its chord). */
-export function hasReversal(spec: PathSpec, g: PathGeometry | null = null): boolean {
-  if (reversedTangents(spec).length > 0) return true;
-  let geometry = g;
-  if (!geometry) {
-    try {
-      geometry = PathGeometry.build(spec.waypoints);
-    } catch {
-      return false;
-    }
-  }
-  return geometry.cusps.length > 0;
 }
 
 /** The waypoint to blame for a cusp at s: a reversed tangent nearby, or the closer end of its stretch. */

@@ -4,9 +4,11 @@
 //! Units are metres, radians and seconds. Not ported yet: the follower, path and robot files, the simulator.
 
 #[cfg(target_arch = "wasm32")]
-pub mod browser_link;
+mod browser_link;
 #[cfg(target_arch = "wasm32")]
 mod clearance;
+#[cfg(target_arch = "wasm32")]
+mod optimiser;
 mod pose_map;
 pub mod pose_planner;
 pub mod geometry;

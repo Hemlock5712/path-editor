@@ -4,7 +4,6 @@
 
 import { cuspWaypoint } from "./cusps.ts";
 import {
-  convexHull,
   eventMeters,
   makeRotationTarget,
   Path,
@@ -17,7 +16,7 @@ import {
   type RobotConfig,
 } from "../../../core/src/index.ts";
 import { FootprintTimeline, outlineSays, type Outline, type OutlineStretch } from "./footprints.ts";
-import type { Pt } from "./polygons.ts";
+import { hullsOf, type Pt } from "./polygons.ts";
 
 export interface AnalysisInput {
   readonly spec: PathSpec;
@@ -386,10 +385,7 @@ function wrapDiff(d: number): number {
  */
 function bumperChecks(input: AnalysisInput, st: Stations, outlines: readonly Outline[]): { checks: Check[]; minClearance: number } {
   const n = st.s.length;
-  const shapes = input.obstacles.flatMap((o) => {
-    const hull = convexHull(o.polygon);
-    return hull ? [{ name: o.name, hull }] : [];
-  });
+  const shapes = hullsOf(input.obstacles);
   const all = robotGaps(
     { x: st.x, y: st.y, heading: st.heading, outline: (i) => outlines[i]!.footprint },
     shapes.map((o) => o.hull),

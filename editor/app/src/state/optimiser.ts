@@ -4,11 +4,11 @@
 // and offers a waypoint there. Route around obstacles is a run too: a worker puts the robot's planner's route
 // into a copy of the path, the curves-only optimiser shapes that, and Apply puts both in as one undo step.
 
-import { Path, type PathSpec } from "../../../core/src/index.ts";
+import type { PathSpec } from "../../../core/src/index.ts";
 import { analyse, CHECKS } from "../compute/analysis.ts";
 import type { RouteRequest, RouteResponse } from "../compute/routeWorker.ts";
 import type { EditorPath } from "../model/project.ts";
-import { DEFAULT_BUDGET_SECONDS, DEFAULT_OPTIONS, evaluationsFor, hullsOf, shortfall, type OptimiseOptions, type OptimiseResult } from "../compute/optimiser.ts";
+import { DEFAULT_BUDGET_SECONDS, DEFAULT_OPTIONS, evaluationsFor, shortfall, type OptimiseOptions, type OptimiseResult } from "../compute/optimiser.ts";
 import type { OptimiserRequest, OptimiserResponse } from "../compute/optimiserWorker.ts";
 import { analysis, analysisInput, geometryOf } from "./analysis.ts";
 import { addWaypointAfter } from "../model/edits.ts";
@@ -147,8 +147,7 @@ export function discardOptimise(): void {
 
 /** Where a path comes under the margin, or null when it doesn't. */
 function closest(spec: PathSpec): OptimiserState["tight"] {
-  const input = analysisInput(editor.get().project, spec);
-  const c = shortfall(Path.build(spec, input.robot), input, hullsOf(input.obstacles), CHECKS.bumperMarginMeters);
+  const c = shortfall(analysisInput(editor.get().project, spec));
   return c.least < CHECKS.bumperMarginMeters - 1e-9 ? { what: c.worst, clearanceMeters: c.least, hits: c.least <= 0, x: c.x, y: c.y } : null;
 }
 

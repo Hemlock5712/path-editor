@@ -375,8 +375,10 @@ inspector. It is enabled for any path with a start and an end.
 - **Results.** The field shows the best path so far, dashed. The inspector gives the before and after times.
   **Apply** is one undo step (it refuses if the path changed meanwhile); **Discard** keeps the path.
 - **Method.** Nelder-Mead with adaptive coefficients, restarted around the best point as it converges, in
-  `app/src/compute/optimiser.ts`. In the editor it runs in a Web Worker in chunks, so **Stop** keeps the best
-  so far. Every number comes from the core's plan.
+  Rust (`rust/src/optimiser.rs`); `app/src/compute/optimiser.ts` says which waypoints it may change and reads the
+  answer. In the editor it runs in a Web Worker in chunks, so **Stop** keeps the best
+  so far. 1,500 plans take 0.05 to 0.5 s in Node on Joe's PC (2026-12-22), half of what they took in TypeScript, with the
+  same result on 907 random paths.
 
 **Headless.** The same optimiser runs from the repo root under Node 22.6+ (it loads the TypeScript sources
 with type stripping, and builds the Rust path maths the first time):

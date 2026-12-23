@@ -99,9 +99,9 @@ the Systemcore and Windows (`lib/README.md`, "The vendordep"); elsewhere robots'
 
 ### From the browser
 
-`node tools/build-wasm.mjs` builds the crate for `wasm32-unknown-unknown` into `editor/core/wasm/` (not in git; 286 KB, 102 KB
+`node tools/build-wasm.mjs` builds the crate for `wasm32-unknown-unknown` into `editor/core/wasm/` (not in git; 340 KB, 120 KB
 compressed), and `editor/core/src/rust.ts` calls the same `robot_link.rs` functions as Java. `src/browser_link.rs` adds the path maths (a whole path in, its
-arrays out), the robot's gaps to the obstacles along a path (`clearance.rs`), and memory
+arrays out), the robot's gaps to the obstacles along a path (`clearance.rs`), the editor's optimiser (`optimiser.rs`), and memory
 for the arrays and the message after a panic. The editor's Route
 around plans with it, in a worker (`editor/app/src/compute/route.ts`, `routeWorker.ts`).
 

@@ -56,8 +56,10 @@ scope.onmessage = async (event) => {
       bestSeconds: o.bestSeconds,
       best: o.best,
     });
-    if (stopped) scope.postMessage({ type: "done", id: msg.id, result: o.result(stopped) });
-    else setTimeout(chunk, 0); // let a cancel in
+    if (stopped) {
+      scope.postMessage({ type: "done", id: msg.id, result: o.result(stopped) });
+      o.close();
+    } else setTimeout(chunk, 0); // let a cancel in
   };
   chunk();
 };

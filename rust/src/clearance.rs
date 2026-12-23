@@ -5,6 +5,46 @@ use crate::{ConvexPolygon, Footprint, Pose};
 
 type Quad = [[f64; 2]; 4];
 
+/// The robot standing somewhere: its corners, and the box round them (least x and y, most x and y).
+pub(crate) struct Body {
+    corners: Quad,
+    bounds: [f64; 4],
+}
+
+impl Body {
+    pub(crate) fn new(p: &Pose, f: &Footprint) -> Self {
+        let corners = corners(p, f);
+        Self { corners, bounds: bounds(&corners) }
+    }
+}
+
+/// What the robot can hit.
+pub(crate) struct Surroundings {
+    pub(crate) obstacles: Vec<(ConvexPolygon, [f64; 4])>,
+    pub(crate) length: f64,
+    pub(crate) width: f64,
+}
+
+impl Surroundings {
+    pub(crate) fn new(obstacles: Vec<ConvexPolygon>, length: f64, width: f64) -> Self {
+        let obstacles = obstacles.into_iter().map(|o| { let b = bounds(o.points()); (o, b) }).collect();
+        Self { obstacles, length, width }
+    }
+
+    /// The gap to the field wall; minus how far the robot is past it.
+    pub(crate) fn wall(&self, r: &Body) -> f64 {
+        r.corners.iter().fold(f64::INFINITY, |m, c| m.min(self.length / 2.0 - c[0].abs()).min(self.width / 2.0 - c[1].abs()))
+    }
+
+    /// The gap to obstacle `k`; minus the overlap where the robot hits. A gap of `near` or more may come back smaller than it
+    /// is, but never under `near`.
+    pub(crate) fn gap(&self, k: usize, r: &Body, near: f64) -> f64 {
+        let (o, b) = &self.obstacles[k];
+        let apart = (b[0] - r.bounds[2]).max(r.bounds[0] - b[2]).max(b[1] - r.bounds[3]).max(r.bounds[1] - b[3]);
+        if apart >= near { apart } else { gap(o, &r.corners) }
+    }
+}
+
 /// The robot's corners, counter-clockwise from the front left.
 fn corners(p: &Pose, f: &Footprint) -> Quad {
     let (c, s) = (cos(p.heading), sin(p.heading));
@@ -12,20 +52,12 @@ fn corners(p: &Pose, f: &Footprint) -> Quad {
     [corner(f.front, f.left), corner(-f.back, f.left), corner(-f.back, -f.right), corner(f.front, -f.right)]
 }
 
-/// Writes the gap to the wall of a `length` by `width` field at every pose, then to each obstacle at every pose; minus the
-/// overlap where the robot hits. A gap of `near` or more may come back smaller than it is, but never under `near`.
-pub(crate) fn write_gaps(robot: &[(Pose, Footprint)], obstacles: &[ConvexPolygon], length: f64, width: f64, near: f64, out: &mut Vec<f64>) {
-    let bodies: Vec<Quad> = robot.iter().map(|(p, f)| corners(p, f)).collect();
-    out.extend(bodies.iter().map(|q| {
-        q.iter().fold(f64::INFINITY, |m, c| m.min(length / 2.0 - c[0].abs()).min(width / 2.0 - c[1].abs()))
-    }));
-    let boxes: Vec<[f64; 4]> = bodies.iter().map(|q| bounds(q)).collect();
-    for o in obstacles {
-        let b = bounds(o.points());
-        out.extend(bodies.iter().zip(&boxes).map(|(q, r)| {
-            let apart = (b[0] - r[2]).max(r[0] - b[2]).max(b[1] - r[3]).max(r[1] - b[3]);
-            if apart >= near { apart } else { gap(o, q) }
-        }));
+/// Writes the gap to the wall at every pose, then to each obstacle at every pose (see [`Surroundings::gap`]).
+pub(crate) fn write_gaps(robot: &[(Pose, Footprint)], around: &Surroundings, near: f64, out: &mut Vec<f64>) {
+    let bodies: Vec<Body> = robot.iter().map(|(p, f)| Body::new(p, f)).collect();
+    out.extend(bodies.iter().map(|b| around.wall(b)));
+    for k in 0..around.obstacles.len() {
+        out.extend(bodies.iter().map(|b| around.gap(k, b, near)));
     }
 }
 

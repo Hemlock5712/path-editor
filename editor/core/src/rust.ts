@@ -26,6 +26,10 @@ interface Exports {
   myelin_curve(): number;
   myelin_path(): number;
   myelin_gaps(): number;
+  myelin_shortfall(): number;
+  myelin_optimiser_new(): number;
+  myelin_optimiser_run(optimiser: number, limit: number): number;
+  myelin_optimiser_free(optimiser: number): void;
   myelin_planner_new(numbers: number, count: number, message: number, size: number): number;
   myelin_planner_free(planner: number): void;
   myelin_plan(planner: number, query: number, out: number, capacity: number, message: number, size: number): bigint;
@@ -118,19 +122,23 @@ export function curveNumbers(waypoints: readonly Waypoint[]): Float64Array {
 
 /** In the order myelin_path (browser_link.rs) takes them. */
 export function pathNumbers(p: PathSpec, robot: RobotConfig, gridMeters: number): Float64Array {
-  return Float64Array.from([
-    ...robotNumbers(robot), gridMeters,
+  return Float64Array.from([...robotNumbers(robot), gridMeters, ...specNumbers(p)]);
+}
+
+/** In the order read_spec (browser_link.rs) takes them. */
+export function specNumbers(p: PathSpec): number[] {
+  return [
     p.maxMetersPerSecond, p.maxMetersPerSecondSquared, p.startMetersPerSecond, p.endMetersPerSecond, p.headingMode === "hold" ? 1 : 0,
     p.waypoints.length, ...p.waypoints.flatMap(waypointNumbers),
     p.rotationTargets.length, ...p.rotationTargets.flatMap((t) => [t.waypoint, t.meters, t.headingRadians]),
     p.facePointZones.length, ...p.facePointZones.flatMap((z) => [z.fromWaypoint, z.toWaypoint, z.point.x, z.point.y, z.blendMeters]),
     p.constraintZones.length,
     ...p.constraintZones.flatMap((z) => [z.fromWaypoint, z.toWaypoint, z.maxMetersPerSecond, z.maxMetersPerSecondSquared]),
-  ]);
+  ];
 }
 
 /** In the order read_robot (robot_link.rs) takes them. */
-function robotNumbers(r: RobotConfig): number[] {
+export function robotNumbers(r: RobotConfig): number[] {
   const m = r.driveMotor;
   return [
     r.massKg, r.momentOfInertiaKgM2, r.moduleRadiusMeters, r.wheelRadiusMeters, r.driveGearRatio,

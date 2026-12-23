@@ -179,6 +179,15 @@ impl Path {
         Self::from_parts(spec, geometry, heading, robot, grid_meters)
     }
 
+    /// The path on a curve already built from `spec`'s waypoints, which are not a turn on the spot.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn build_on(geometry: PathGeometry, spec: PathSpec, robot: &RobotConfig) -> Result<Self, PathError> {
+        spec.validate()?;
+        let spec = spec.waypoint_headings_as_targets();
+        let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &spec.face_point_zones, spec.heading_mode);
+        Self::from_parts(spec, geometry, heading, robot, crate::profile::DEFAULT_GRID_METERS)
+    }
+
     /// Adds the speed plan to a curve and heading already built from `spec`.
     pub(crate) fn from_parts(spec: PathSpec, geometry: PathGeometry, heading: HeadingProfile, robot: &RobotConfig,
         grid_meters: f64) -> Result<Self, PathError> {

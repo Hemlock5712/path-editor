@@ -6,8 +6,9 @@
 //! A panic can't be caught in WebAssembly. It stops the call with a trap, and that copy of the
 //! module must not be used again (`editor/core/src/rust.ts` starts another).
 
-use crate::clearance::write_gaps;
+use crate::clearance::{write_gaps, Surroundings};
 use crate::geometry::PathGeometry;
+use crate::optimiser::{Blocked, Event, Optimiser, Options, Outline, Problem, What};
 use crate::robot_link::read_robot;
 use crate::{
     ConstraintZone, ConvexPolygon, FacePointZone, Footprint, HeadingMode, Path, PathError, PathSpec, Place, Pose, RotationTarget, Waypoint,
@@ -111,13 +112,84 @@ pub extern "C" fn myelin_gaps() -> usize {
             let pose = Pose { x: n()?, y: n()?, heading: n()? };
             Ok((pose, Footprint { front: n()?, back: n()?, left: n()?, right: n()? }))
         })?;
-        let obstacles = read_list(next, |n| {
-            let points = read_list(n, |n| Ok([n()?, n()?]))?;
-            ConvexPolygon::hull(&points).ok_or_else(|| PathError("an obstacle is not a polygon".into()))
-        })?;
-        write_gaps(&robot, &obstacles, length, width, near, out);
+        write_gaps(&robot, &Surroundings::new(read_obstacles(next)?, length, width), near, out);
         Ok(())
     })
+}
+
+/// How far a path falls short of the margin: a problem (see [`read_problem`]). Writes the total, the least clearance, the
+/// obstacle it is from (-1: the wall), metres along the path, x and y.
+#[no_mangle]
+pub extern "C" fn myelin_shortfall() -> usize {
+    answer(|next, out| {
+        let (problem, spec, events) = read_problem(next)?;
+        let f = problem.shortfall(&Path::build(spec, &problem.robot)?, &events);
+        out.extend([f.total, f.least, what_number(f.worst), f.s, f.x, f.y]);
+        Ok(())
+    })
+}
+
+/// Starts an optimiser: a problem, the corridor, 1 to change tangent scales too, the seed, the waypoints it may move, and those
+/// it may turn. Writes its address, for [`myelin_optimiser_run`] and [`myelin_optimiser_free`].
+#[no_mangle]
+pub extern "C" fn myelin_optimiser_new() -> usize {
+    answer(|next, out| {
+        let (problem, spec, events) = read_problem(next)?;
+        let options = Options {
+            corridor: next()?,
+            scales: next()? != 0.0,
+            seed: next()? as u32,
+            free: read_list(next, |n| Ok(n()? as usize))?,
+            turned: read_list(next, |n| Ok(n()? as usize))?,
+        };
+        let optimiser = Box::into_raw(Box::new(Optimiser::new(problem, spec, events, options)?));
+        out.push(optimiser as usize as f64);
+        Ok(())
+    })
+}
+
+/// Goes on until it has tried `limit` paths in all, then writes how it stands: tries, 1 when it can't get better, the time
+/// before, the best time, its clearance, 1 when it is a new path; what blocks it (-3 nothing, -2 the reversal, -1 the wall, or
+/// the obstacle) and where (metres, x, y, the waypoint before, a suggested x and y; NaN for nowhere); then the best path's x, y,
+/// tangent and scale at each waypoint, and the metres of each rotation target and event (NaN by waypoint).
+///
+/// # Safety
+/// `optimiser` came from [`myelin_optimiser_new`] and hasn't been freed.
+#[no_mangle]
+pub unsafe extern "C" fn myelin_optimiser_run(optimiser: *mut Optimiser, limit: usize) -> usize {
+    let o = &mut *optimiser;
+    o.run(limit);
+    answer(|_, out| {
+        let yes = |b: bool| f64::from(u8::from(b));
+        out.extend([o.evaluations() as f64, yes(o.converged()), o.before_seconds(), o.best_seconds(), o.best_clearance(), yes(o.improved())]);
+        out.push(match o.blocked() {
+            None => -3.0,
+            Some(Blocked::Reversal) => -2.0,
+            Some(Blocked::By(what)) => what_number(what),
+        });
+        out.extend(o.blocked_at().map_or([f64::NAN; 6], |b| [b.s, b.at[0], b.at[1], b.from_waypoint as f64, b.suggest[0], b.suggest[1]]));
+        let (spec, events) = o.best();
+        out.extend(spec.waypoints.iter().flat_map(|w| [w.x, w.y, w.tangent, w.tangent_scale]));
+        out.extend(spec.rotation_targets.iter().map(|t| t.at).chain(events.iter().map(|e| e.at)).map(|at| match at {
+            Place::Meters(m) => m,
+            Place::Waypoint(_) => f64::NAN,
+        }));
+        Ok(())
+    })
+}
+
+/// # Safety
+/// `optimiser` came from [`myelin_optimiser_new`] and isn't used again.
+#[no_mangle]
+pub unsafe extern "C" fn myelin_optimiser_free(optimiser: *mut Optimiser) {
+    drop(Box::from_raw(optimiser));
+}
+
+fn what_number(what: What) -> f64 {
+    match what {
+        What::Wall => -1.0,
+        What::Obstacle(k) => k as f64,
+    }
 }
 
 type Next<'a> = dyn FnMut() -> Result<f64, PathError> + 'a;
@@ -147,6 +219,39 @@ fn read_list<T>(next: &mut &mut Next, mut one: impl FnMut(&mut &mut Next) -> Res
     (0..count).map(|_| one(next)).collect()
 }
 
+fn read_place(next: &mut &mut Next) -> Result<Place, PathError> {
+    let (waypoint, meters) = (next()?, next()?);
+    Ok(if waypoint.is_nan() { Place::Meters(meters) } else { Place::Waypoint(waypoint) })
+}
+
+/// How many corners, and x, y for each.
+fn read_obstacles(next: &mut &mut Next) -> Result<Vec<ConvexPolygon>, PathError> {
+    read_list(next, |n| {
+        let points = read_list(n, |n| Ok([n()?, n()?]))?;
+        ConvexPolygon::hull(&points).ok_or_else(|| PathError("an obstacle is not a polygon".into()))
+    })
+}
+
+/// The robot; the path (see [`read_spec`]); its events (waypoint, or NaN and metres; the outline it switches to, or NaN); the
+/// robot's outlines (front, back, left, right, seconds to retract) and which one it starts with; the field's length and width;
+/// the obstacles; the margin to keep.
+fn read_problem(next: &mut &mut Next) -> Result<(Problem, PathSpec, Vec<Event>), PathError> {
+    let robot = read_robot(next)?;
+    let spec = read_spec(next)?;
+    let events = read_list(next, |n| {
+        let at = read_place(n)?;
+        let outline = n()?;
+        Ok(Event { at, outline: (!outline.is_nan()).then_some(outline as usize) })
+    })?;
+    let outlines = read_list(next, |n| {
+        Ok(Outline { footprint: Footprint { front: n()?, back: n()?, left: n()?, right: n()? }, retract_seconds: n()? })
+    })?;
+    let start_outline = next()? as usize;
+    let (length, width) = (next()?, next()?);
+    let around = Surroundings::new(read_obstacles(next)?, length, width);
+    Ok((Problem { robot, around, outlines, start_outline, margin: next()? }, spec, events))
+}
+
 /// x, y, tangent, tangent scale and heading for each (NaN as in [`Waypoint`]).
 fn read_waypoints(next: &mut &mut Next) -> Result<Vec<Waypoint>, PathError> {
     read_list(next, |n| Ok(Waypoint { x: n()?, y: n()?, tangent: n()?, tangent_scale: n()?, heading: n()? }))
@@ -160,9 +265,7 @@ fn read_spec(next: &mut &mut Next) -> Result<PathSpec, PathError> {
     Ok(PathSpec {
         waypoints: read_waypoints(next)?,
         rotation_targets: read_list(next, |n| {
-            let (waypoint, meters) = (n()?, n()?);
-            let at = if waypoint.is_nan() { Place::Meters(meters) } else { Place::Waypoint(waypoint) };
-            Ok(RotationTarget { at, heading: n()? })
+            Ok(RotationTarget { at: read_place(n)?, heading: n()? })
         })?,
         face_point_zones: read_list(next, |n| {
             Ok(FacePointZone { from_waypoint: n()?, to_waypoint: n()?, x: n()?, y: n()?, blend_meters: n()? })

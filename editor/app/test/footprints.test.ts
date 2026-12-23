@@ -13,7 +13,7 @@ import {
 } from "../../core/src/index.ts";
 import { analyse, type Analysis, type AnalysisInput } from "../src/compute/analysis.ts";
 import { FootprintTimeline, outlineAtS } from "../src/compute/footprints.ts";
-import { hullsOf, shortfall } from "../src/compute/optimiser.ts";
+import { shortfall } from "../src/compute/optimiser.ts";
 import { routeAround } from "../src/compute/route.ts";
 import { plannerFor } from "./planner.ts";
 import { parseRobot, writeRobot } from "../src/io/robotField.ts";
@@ -132,10 +132,8 @@ describe("checks with a mechanism out", () => {
   });
 
   it("the optimiser's clearance measure sees the intake too", () => {
-    const i = input([deploy(1.5)]);
-    const hulls = hullsOf(i.obstacles);
-    const out = shortfall(Path.build(i.spec, DEFAULT_ROBOT), i, hulls, 0.05);
-    const plain = shortfall(Path.build(input([]).spec, DEFAULT_ROBOT), i, hulls, 0.05);
+    const out = shortfall(input([deploy(1.5)]));
+    const plain = shortfall(input([]));
     expect(out.least).toBeLessThan(0);
     expect(out.worst).toBe("pillar");
     expect(plain.least).toBeGreaterThan(0.4);
