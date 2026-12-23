@@ -10,9 +10,6 @@ and this file when it is empty.
 - [ ] **The Rust planner on a Systemcore.** Not timed or run there yet: `tools/robot_bench.ps1 <address>`.
 - [ ] **Route around does one stretch at a time.** When the path hits things in two places, the route round the first still
       hits at the second, so it can't be applied.
-- [ ] **The Rust planner on Mac and Linux.** The vendordep has it for the Systemcore and Windows; simulations elsewhere,
-      GitHub's checks included, plan with the old `Pathfinder`. `.github/workflows/rust.yml` builds the others.
-      Publish a vendordep with them (`-PrustLibraries`, lib/README.md), and try one on a Mac and a Linux PC.
 - [ ] **A plan that isn't clear is still driven.** So was the old planner's. Decide what the robot does instead: most are a
       long mechanism in a corner, or a fast start beside something.
 - [ ] **The bench still plans with `Pathfinder`** (`BenchServer`'s `pathfind` and `otf`).

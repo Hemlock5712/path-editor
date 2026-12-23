@@ -166,9 +166,12 @@ vendordep, and WPILib 2027 alpha-7):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
-Version 2027.0.0-alpha-8 is there since 2026-12-22. On-the-fly paths plan in Rust, and `myelin.pathfinder()` is now
-`myelin.planner()` (lib/MIGRATION.md, top). The 2027 template builds and passes its tests with it in simulation; it has not
-run on a Systemcore.
+Version 2027.0.0-alpha-9 is there since 2026-12-22. It is alpha-8 with the Rust planner for Macs and desktop Linux as well;
+GitHub's Mac and Linux machines plan with it from Java at every change (`.github/workflows/rust.yml`). The 2027 template
+builds and passes its tests with it in simulation; it has not run on a Systemcore.
+
+alpha-8 (the same day) is the first whose on-the-fly paths plan in Rust, and `myelin.pathfinder()` became `myelin.planner()`
+(lib/MIGRATION.md).
 
 alpha-5 (2026-11-28) no longer has the tag filter, the game-piece filter, the
 piece assist or the rail, which are robot code now, so code that calls them does not compile against it
@@ -203,7 +206,7 @@ runs the tests and writes `lib/build/vendordep/`:
 ```
 Myelin.json                                   the file a robot project copies into vendordeps/
 maven/frc/team5712/myelin-java/<version>/     the jar, the sources jar and the pom
-maven/frc/team5712/myelin-core/<version>/     the Rust planner for the Systemcore and Windows
+maven/frc/team5712/myelin-core/<version>/     the Rust planner, a zip for each platform
 ```
 
 - `-PvendordepVersion=2027.0.0-alpha-5` sets the version (2027.0.0-alpha-1 unless given).
@@ -213,7 +216,8 @@ maven/frc/team5712/myelin-core/<version>/     the Rust planner for the Systemcor
 - Publishing is copying `lib/build/vendordep/` to that web address. No task uploads anything.
 - It needs cargo with `rustup target add aarch64-unknown-linux-gnu`; the linker is WPILib's.
 - `-PrustLibraries=<folder>` adds the planner for Mac and desktop Linux: download both artifacts of the "Rust library" workflow into
-  that folder (`osxuniversal/`, `linuxx86-64/`). No published version has them yet.
+  that folder (`osxuniversal/`, `linuxx86-64/`), as alpha-9 was. Without it the
+  version has only the Systemcore and Windows.
 - A robot project also needs the Commands v3 vendordep (the library's commands are v3) and the WPILib release the
   library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibYear` follows it).
 
