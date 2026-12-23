@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>frc.team5712</groupId>
+  <artifactId>myelin-core</artifactId>
+  <version>2027.0.0-alpha-9</version>
+  <packaging>pom</packaging>
+  <name>Myelin planner</name>
+  <description>The Rust planner that myelin-java calls.</description>
+  <url>https://github.com/Hemlock5712/path-editor</url>
+</project>
