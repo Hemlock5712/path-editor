@@ -1,11 +1,12 @@
 // Reads a simulated run between its 20 ms loops, so the 3D robot moves smoothly on any screen.
 
+import type { Stance } from "../sim/bump.ts";
 import type { SimPreview } from "../sim/preview.ts";
 
-type Track = Pick<SimPreview, "t" | "x" | "y" | "heading">;
+type Track = Pick<SimPreview, "t" | "x" | "y" | "heading"> & { readonly bump?: { readonly stances: readonly Stance[] } | null };
 
 /** The robot at time t (held at either end), turning the short way round. */
-export function runPoseAt(run: Track, t: number): { x: number; y: number; heading: number } {
+export function runPoseAt(run: Track, t: number): { x: number; y: number; heading: number; z: number; tiltX: number; tiltY: number } {
   const last = run.t.length - 1;
   const step = last > 0 ? run.t[1]! - run.t[0]! : 1;
   const f = Math.min(last, Math.max(0, (t - run.t[0]!) / step));
@@ -13,10 +14,15 @@ export function runPoseAt(run: Track, t: number): { x: number; y: number; headin
   const j = Math.min(last, i + 1);
   const k = f - i;
   const turn = run.heading[j]! - run.heading[i]!;
+  const [a, b] = [run.bump?.stances[i], run.bump?.stances[j]];
+  const between = (key: "z" | "tiltX" | "tiltY") => (a && b ? a[key] + k * (b[key] - a[key]) : 0);
   return {
     x: run.x[i]! + k * (run.x[j]! - run.x[i]!),
     y: run.y[i]! + k * (run.y[j]! - run.y[i]!),
     heading: run.heading[i]! + k * Math.atan2(Math.sin(turn), Math.cos(turn)),
+    z: between("z"),
+    tiltX: between("tiltX"),
+    tiltY: between("tiltY"),
   };
 }
 

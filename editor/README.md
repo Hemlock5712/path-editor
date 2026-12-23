@@ -107,7 +107,7 @@ after PathPlanner's.
   - **Moving parts.** Each motion says which event moves which part, where to and in how long; **Which part carries
     which** puts a hood on its turret. It is an animation, not the robot's command, and is kept in this browser,
     not in the project.
-  - The simulated robot is flat: it goes through the bumps, not over them.
+  - It climbs the bumps, and the timeline shades where no wheel is on the ground (see Sim preview, below).
 - **Telemetry page.** The NT4 connection and live data. The connection stays up on the other pages, and a
   switch shows the live robot on the editor's field.
 - **Feel.** Number fields scrub when you drag their label (Shift for finer) and step with the arrow keys or
@@ -338,6 +338,11 @@ and each event's s and t(s). `E2E_ONLY=Straight,Hairpin` authors just those path
 - **The drivetrain** is in **Settings > Sim preview**: command latency, velocity lag and floor grip. It is
   saved in the project's sidecar file, not robot.json, because it describes the sim, not the robot. The
   defaults are the end-to-end suite's: 20 ms, 40 ms, no grip cap.
+- **The bumps** (the 2026 field's size only; `app/src/sim/bump.ts`). The robot is one body on four stiff springs: it
+  climbs the 15° ramps, tilts, can leave the ground at the top, and has only the grip its wheels' load gives it, so
+  none in the air. The finish and cross-track include that; the plan and the robot's code don't. It is an estimate:
+  the springs' stiffness and bounce are guesses until measured on a robot, and the chassis or bumpers touching the
+  ramp, each wheel's own slip and odometry error in the air are left out. **Drive over the bumps** turns it off.
 - **What it assumes.** The floor grips: slip sensing and adaptive grip run only on the robot.
 
 ## Optimiser

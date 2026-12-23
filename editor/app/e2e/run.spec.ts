@@ -37,6 +37,16 @@ test("plays the simulated run to its end, and leaves the editor's playback as it
   expect(errors).toEqual([]);
 });
 
+test("drives over the bump, says what it did, and can be told not to", async ({ page }) => {
+  await drawPath(page); // straight across the blue bump
+  await page.getByTestId("page-run").click();
+  await expect(page.getByTestId("run-bump-words")).toContainText("than on a flat floor");
+  await expect(page.getByTestId("run-bump")).toBeVisible();
+  await page.getByTestId("run-bumps").click();
+  await expect(page.getByTestId("run-bump-words")).toHaveCount(0);
+  await expect(page.getByTestId("run-bump")).toHaveCount(0);
+});
+
 test("says so when there is no path to drive", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
   await page.goto("/");

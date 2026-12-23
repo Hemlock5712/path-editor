@@ -139,6 +139,15 @@
   background: var(--danger);
 }
 
+.run-air {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  background: rgba(96, 165, 250, 0.4);
+  border-top: 3px solid #60a5fa;
+}
+
 .run-flag {
   position: absolute;
   top: -12px;
@@ -199,7 +208,7 @@
   min-width: 118px;
 }
 
-.run-numbers div:last-child {
+.run-numbers div:not(:first-child) {
   min-width: 66px;
 }
 

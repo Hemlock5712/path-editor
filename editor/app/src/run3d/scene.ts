@@ -7,6 +7,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { IMAGE_FIELD, speedColour } from "../ui/draw.ts";
 import type { FieldDoc } from "../model/project.ts";
+import { bumpsOf, groundHeight, type Bump } from "../sim/bump.ts";
 import type { CondensedMesh } from "./condense.ts";
 import type { Model, Turn } from "./models.ts";
 import type { PartOffset } from "./motion.ts";
@@ -26,6 +27,10 @@ export interface Pose3 {
   readonly x: number;
   readonly y: number;
   readonly heading: number;
+  /** Up on a bump: how high, and the slope along the field's x and y. */
+  readonly z?: number;
+  readonly tiltX?: number;
+  readonly tiltY?: number;
 }
 
 const RIBBON_METERS = 0.09;
@@ -110,6 +115,7 @@ export class RunScene {
   private parts: Part[] = [];
   private mode: CameraMode = "follow";
   private fieldLength = 16.54;
+  private bumps: readonly Bump[] = [];
   private readonly resizer: ResizeObserver;
   private changed = true;
 
@@ -170,6 +176,7 @@ export class RunScene {
   setField(model: Model | null, doc: FieldDoc): void {
     dispose(this.field);
     this.fieldLength = doc.lengthMeters;
+    this.bumps = bumpsOf(doc);
     const field = new THREE.Group();
     if (model) {
       const body = meshOf(model.base, false);
@@ -190,6 +197,14 @@ export class RunScene {
         carpet.material.needsUpdate = true;
         this.changed = true;
       });
+      for (const b of this.bumps) {
+        const side = new THREE.Shape([new THREE.Vector2(-b.halfLengthMeters, 0), new THREE.Vector2(b.halfLengthMeters, 0), new THREE.Vector2(0, b.heightMeters)]);
+        const ramps = new THREE.Mesh(new THREE.ExtrudeGeometry(side, { depth: 2 * b.halfWidthMeters, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: b.x > 0 ? "#2c4f9e" : "#9e2f35", roughness: 0.9 }));
+        ramps.rotation.x = Math.PI / 2;
+        ramps.position.set(b.x, b.y + b.halfWidthMeters, 0);
+        ramps.receiveShadow = true;
+        field.add(ramps);
+      }
       const wall = new THREE.MeshStandardMaterial({ color: "#aab4c2", roughness: 0.6, transparent: true, opacity: 0.55 });
       for (const o of doc.obstacles) {
         const shape = new THREE.Shape(o.polygon.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -250,7 +265,8 @@ export class RunScene {
         const [a, b] = [Math.max(0, i - 1), Math.min(n - 1, i + 1)];
         const [dx, dy] = [line.x[b]! - line.x[a]!, line.y[b]! - line.y[a]!];
         const k = RIBBON_METERS / 2 / (Math.hypot(dx, dy) || 1);
-        positions.set([line.x[i]! - dy * k, line.y[i]! + dx * k, 0.02, line.x[i]! + dy * k, line.y[i]! - dx * k, 0.02], i * 6);
+        const [lx, ly, rx, ry] = [line.x[i]! - dy * k, line.y[i]! + dx * k, line.x[i]! + dy * k, line.y[i]! - dx * k];
+        positions.set([lx, ly, 0.02 + groundHeight(this.bumps, lx, ly), rx, ry, 0.02 + groundHeight(this.bumps, rx, ry)], i * 6);
         colour.setStyle(speedColour(line.v[i]! / line.top));
         colours.set([colour.r, colour.g, colour.b, colour.r, colour.g, colour.b], i * 6);
         if (i > 0) indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
@@ -261,13 +277,13 @@ export class RunScene {
       geometry.setIndex(indices);
       const look = { vertexColors: true, toneMapped: false, side: THREE.DoubleSide, transparent: true } as const;
       const seen = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ ...look, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-      // faint where the field is in front of it (over a bump, behind a hub)
+      // faint where the field is in front of it (behind a hub)
       const hidden = new THREE.Mesh(geometry.clone(), new THREE.MeshBasicMaterial({ ...look, opacity: 0.22, depthTest: false, depthWrite: false, ...NOT_COVERED }));
       hidden.renderOrder = 1;
       this.path.add(seen, hidden);
       for (const e of line.events) {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.018, 8, 40), new THREE.MeshBasicMaterial({ color: EVENT_OFF, toneMapped: false }));
-        ring.position.set(e.x, e.y, 0.04);
+        ring.position.set(e.x, e.y, 0.04 + groundHeight(this.bumps, e.x, e.y));
         this.markers.push(ring);
         this.path.add(ring);
       }
@@ -314,7 +330,9 @@ export class RunScene {
     const by = new THREE.Vector3(pose.x - this.robotAt.x, pose.y - this.robotAt.y, 0);
     this.robotAt.set(pose.x, pose.y, 0);
     this.robot.position.copy(this.robotAt);
-    this.robot.rotation.z = pose.heading;
+    this.robot.position.z = pose.z ?? 0;
+    const up = new THREE.Vector3(-(pose.tiltX ?? 0), -(pose.tiltY ?? 0), 1).normalize();
+    this.robot.quaternion.setFromUnitVectors(AXES.z, up).multiply(new THREE.Quaternion().setFromAxisAngle(AXES.z, pose.heading));
     if (this.mode === "follow") {
       this.camera.position.add(by);
       this.controls.target.add(by);

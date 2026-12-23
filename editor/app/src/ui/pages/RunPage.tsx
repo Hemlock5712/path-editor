@@ -8,15 +8,17 @@ import { clearModel, loadAsset, loadPicked, models, startModels, type Loading, t
 import { NO_RIG, partOffset, rides, rigs, setRig, START, type Axis, type Motion } from "../../run3d/motion.ts";
 import { runPoseAt, runSpeeds } from "../../run3d/run.ts";
 import { RunScene, type CameraMode } from "../../run3d/scene.ts";
-import { currentRun, sim } from "../../sim/state.ts";
+import { currentRun, sim, simSettings } from "../../sim/state.ts";
 import type { SimPreview } from "../../sim/preview.ts";
+import { bumpWords } from "../../sim/bumpWords.ts";
+import { bumpsOf } from "../../sim/bump.ts";
 import { isDrawn } from "../../model/project.ts";
 import { stepPlayback, togglePlay } from "../../state/actions.ts";
 import { playback } from "../../state/analysis.ts";
 import { setActivePath } from "../../state/editor.ts";
 import { useStore } from "../../state/store.ts";
 import { setPage } from "../../state/ui.ts";
-import { Button, IconButton, NumberField, Segmented, SelectField } from "../controls.tsx";
+import { Button, IconButton, NumberField, Segmented, SelectField, Switch } from "../controls.tsx";
 import { collisions } from "../draw.ts";
 import { useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
 import "../../run3d/run.css";
@@ -90,6 +92,15 @@ function Timeline({ run }: { run: SimPreview }) {
       <svg viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true">
         <polygon points={area} />
       </svg>
+      {run.bump?.air.map((a, i) => (
+        <span
+          key={`air${i}`}
+          className="run-air"
+          data-testid="run-air"
+          style={{ left: percent(a.from), width: `${((a.to - a.from) / end) * 100}%` }}
+          data-tip={`Off the ground for about ${(a.to - a.from).toFixed(2)} s: nothing steers or brakes`}
+        />
+      ))}
       {hits.map((h, i) => (
         <span key={i} className="run-hit" style={{ left: percent(h.from), width: `max(4px, ${((h.to - h.from) / end) * 100}%)` }} data-tip={h.message} />
       ))}
@@ -131,6 +142,16 @@ function RunBar({ run }: { run: SimPreview }) {
             <small> m/s</small>
           </dd>
         </div>
+        {run.bump && Number.isFinite(run.bump.costSeconds) && (
+          <div data-tip="How much later it finishes than the same run on a flat floor">
+            <dt>bump</dt>
+            <dd data-testid="run-bump">
+              {run.bump.costSeconds < 0 ? "−" : "+"}
+              {Math.abs(run.bump.costSeconds).toFixed(2)}
+              <small> s</small>
+            </dd>
+          </div>
+        )}
       </dl>
     </div>
   );
@@ -222,6 +243,8 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
   const rig = useStore(rigs, (s) => (m.robot && s.byModel[m.robot.name]) || NO_RIG);
   const list = rig.motions;
   const picker = useRef<HTMLInputElement>(null);
+  const hasBumps = useEditor((s) => bumpsOf(s.project.field).length > 0);
+  const bumpsOn = useStore(simSettings, (s) => s.bumps);
   const events = [...new Set(path.spec.events.map((e) => e.name))];
   const robot = m.robot;
   const set = (next: readonly Motion[]) => robot && setRig(robot.name, { ...rig, motions: next });
@@ -258,6 +281,13 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
           </p>
         )}
       </section>
+      {hasBumps && (
+        <section>
+          <h2>Bump</h2>
+          <Switch label="Drive over the bumps" checked={bumpsOn} testId="run-bumps" onChange={(bumps) => simSettings.set({ bumps })} />
+          {bumpsOn && run && <p className="hint" data-testid="run-bump-words">{bumpWords(run)}</p>}
+        </section>
+      )}
       {robot && (
         <section>
           <h2>Moving parts</h2>
@@ -352,7 +382,7 @@ export default function RunPage() {
   useEffect(() => {
     const events = plan ? path.spec.events.map((_, i) => plan.events.find((e) => e.index === i) ?? { x: Number.NaN, y: Number.NaN }) : [];
     scene.current?.setPath(plan ? { x: plan.stations.x, y: plan.stations.y, v: plan.stations.v, top: settings.config.maxWheelMetersPerSecond, events } : null);
-  }, [plan, path.spec, settings.config.maxWheelMetersPerSecond]);
+  }, [plan, path.spec, settings.config.maxWheelMetersPerSecond, field]);
   useEffect(() => scene.current?.setCamera(camera), [camera]);
 
   // The robot follows the playback clock outside React: one update per drawn frame, and only when it moved
