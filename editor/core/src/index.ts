@@ -17,5 +17,5 @@ export * from "./jmath.ts";
 export * from "./follow.ts";
 export * from "./sim.ts";
 export * from "./plan/polygon.ts";
-export * from "./plan/pathfinder.ts";
+export * from "./plan/field.ts";
 export * from "./rust.ts";

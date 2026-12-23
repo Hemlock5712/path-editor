@@ -60,7 +60,7 @@ A page that needs a component is `.mdx`. Four kinds of visual, in the order to r
 
 | Component | What it is | Where its numbers come from |
 | --- | --- | --- |
-| `<Scene name="..." caption="..." />` | An animation: the field, a robot driving its recorded run, an optional speed chart, a play bar | `src/lib/scenes.ts`, at build time, from `editor/core` (the real spline, planner, follower and pathfinder); or `src/data/assists.json` for the rail, the intake assist and the tag goal |
+| `<Scene name="..." caption="..." />` | An animation: the field, a robot driving its recorded run, an optional speed chart, a play bar | `src/lib/scenes.ts`, at build time, from `editor/core` (the real spline, speed plan and follower) and the Rust planner; or `src/data/assists.json` for the rail, the intake assist and the tag goal |
 | `<FieldFrames />`, `<StoppingCurve />`, `<TractionBars />`, `<SpeedPlan />` | A drawing | Computed in the component from the library's own functions and defaults |
 | `<Clip name="..." caption="..." />` | A screen recording of the editor, looping like a GIF | `editor/app/e2e-screens/clip.spec.ts` records it into `public/clips/` |
 | `<Image />` | A screenshot | `editor/app/screenshots/` |

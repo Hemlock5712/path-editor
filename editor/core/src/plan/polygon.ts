@@ -1,10 +1,6 @@
-// A convex polygon for the pathfinder: a port of lib's plan/ConvexPolygon.java, line for line, so the
-// pathfinder's fixtures (fixtures/plan) come out the same in both languages.
+// Obstacles as the robot takes them: a port of the parts of lib's plan/ConvexPolygon.java the editor and the docs use.
 
 import { javaHypot } from "../jmath.ts";
-
-/** Points closer than this to the boundary count as on it (outside the open interior). */
-export const EPS = 1e-7;
 
 type Pt = readonly [number, number];
 
@@ -12,7 +8,7 @@ function cross(o: Pt, a: Pt, b: Pt): number {
   return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 }
 
-export function segmentPointDistance(ax: number, ay: number, bx: number, by: number, px: number, py: number): number {
+function segmentPointDistance(ax: number, ay: number, bx: number, by: number, px: number, py: number): number {
   const ex = bx - ax;
   const ey = by - ay;
   const l2 = ex * ex + ey * ey;
@@ -44,10 +40,6 @@ export class ConvexPolygon {
   /** Outward unit normal of edge i (from vertex i to i + 1). */
   readonly nx: Float64Array;
   readonly ny: Float64Array;
-  readonly cx: number;
-  readonly cy: number;
-  /** Distance from (cx, cy) to the farthest vertex. */
-  readonly radius: number;
 
   private constructor(xs: Float64Array, ys: Float64Array) {
     const n = xs.length;
@@ -56,8 +48,6 @@ export class ConvexPolygon {
     this.ys = ys;
     this.nx = new Float64Array(n);
     this.ny = new Float64Array(n);
-    let sx = 0;
-    let sy = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const ex = xs[j]! - xs[i]!;
@@ -65,14 +55,7 @@ export class ConvexPolygon {
       const len = javaHypot(ex, ey);
       this.nx[i] = ey / len; // right of a CCW edge is outside
       this.ny[i] = -ex / len;
-      sx += xs[i]!;
-      sy += ys[i]!;
     }
-    this.cx = sx / n;
-    this.cy = sy / n;
-    let r = 0;
-    for (let i = 0; i < n; i++) r = Math.max(r, javaHypot(xs[i]! - this.cx, ys[i]! - this.cy));
-    this.radius = r;
   }
 
   /** The convex hull of the points (Andrew's monotone chain), counter-clockwise. */
@@ -103,57 +86,6 @@ export class ConvexPolygon {
     return this.xs.length;
   }
 
-  /** The Minkowski sum with a disc of radius r, approximated from outside (see ConvexPolygon.grow). */
-  grow(r: number, maxStepRadians: number): ConvexPolygon {
-    const pts: Pt[] = [];
-    const n = this.xs.length;
-    for (let i = 0; i < n; i++) {
-      const prev = (i + n - 1) % n;
-      const a0 = Math.atan2(this.ny[prev]!, this.nx[prev]!);
-      const a1 = Math.atan2(this.ny[i]!, this.nx[i]!);
-      let turn = a1 - a0;
-      while (turn < 0) turn += 2 * Math.PI;
-      const steps = Math.max(1, Math.ceil(turn / maxStepRadians - 1e-9));
-      const step = turn / steps;
-      const rr = r / Math.cos(step / 2);
-      for (let k = 0; k <= steps; k++) {
-        const a = a0 + k * step;
-        pts.push([this.xs[i]! + rr * Math.cos(a), this.ys[i]! + rr * Math.sin(a)]);
-      }
-    }
-    return ConvexPolygon.of(pts);
-  }
-
-  /** True when (x, y) is in the open interior (more than EPS inside every edge). */
-  containsStrictly(x: number, y: number): boolean {
-    for (let i = 0; i < this.xs.length; i++) {
-      if (this.nx[i]! * (x - this.xs[i]!) + this.ny[i]! * (y - this.ys[i]!) >= -EPS) return false;
-    }
-    return true;
-  }
-
-  /** True when the segment passes through the open interior (Cyrus-Beck clipping). */
-  blocksSegment(x0: number, y0: number, x1: number, y1: number): boolean {
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    if (segmentPointDistance(x0, y0, x1, y1, this.cx, this.cy) > this.radius) return false;
-    let tEnter = 0.0;
-    let tLeave = 1.0;
-    for (let i = 0; i < this.xs.length; i++) {
-      const num = this.nx[i]! * (x0 - this.xs[i]!) + this.ny[i]! * (y0 - this.ys[i]!) + EPS;
-      const den = this.nx[i]! * dx + this.ny[i]! * dy;
-      if (Math.abs(den) < 1e-15) {
-        if (num >= 0) return false;
-        continue;
-      }
-      const t = -num / den;
-      if (den < 0) tEnter = Math.max(tEnter, t);
-      else tLeave = Math.min(tLeave, t);
-      if (tEnter >= tLeave) return false;
-    }
-    return tLeave - tEnter > 1e-9;
-  }
-
   /** Distance from (x, y) to the polygon: 0 inside. */
   distanceTo(x: number, y: number): number {
     let inside = true;
@@ -170,28 +102,6 @@ export class ConvexPolygon {
       best = Math.min(best, segmentPointDistance(this.xs[i]!, this.ys[i]!, this.xs[j]!, this.ys[j]!, x, y));
     }
     return best;
-  }
-
-  /** The closest point on the boundary to (x, y), from inside or outside. */
-  nearestBoundaryPoint(x: number, y: number): [number, number] {
-    let best = Infinity;
-    let bx = 0;
-    let by = 0;
-    for (let i = 0; i < this.xs.length; i++) {
-      const j = (i + 1) % this.xs.length;
-      const ex = this.xs[j]! - this.xs[i]!;
-      const ey = this.ys[j]! - this.ys[i]!;
-      const t = Math.max(0.0, Math.min(1.0, ((x - this.xs[i]!) * ex + (y - this.ys[i]!) * ey) / (ex * ex + ey * ey)));
-      const px = this.xs[i]! + t * ex;
-      const py = this.ys[i]! + t * ey;
-      const d = javaHypot(x - px, y - py);
-      if (d < best) {
-        best = d;
-        bx = px;
-        by = py;
-      }
-    }
-    return [bx, by];
   }
 
   /** Distance to another convex polygon given by corner arrays (counter-clockwise): 0 when they touch or overlap. */

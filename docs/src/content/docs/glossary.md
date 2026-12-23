@@ -45,11 +45,7 @@ Each entry links to the page that explains it in full.
 | **Traction share** | The fraction of the traction limit that paths plan to. 0.9 by default, which leaves a margin. |
 | **Grip, μ** | The friction coefficient between the tread and the carpet. |
 | **On-the-fly path** | A path planned when a command starts, from wherever the robot is. [On-the-fly paths](/concepts/on-the-fly/) |
-| **Grown obstacle** | An obstacle made larger by the robot's reach, so the robot's center only has to stay outside it. [The pathfinder](/concepts/pathfinder/) |
-| **Visibility graph** | The grown obstacles' corners, joined wherever one can see another in a straight line. The shortest route runs along it. |
-| **A\*** | The search that finds the shortest route through the graph. |
 | **Margin** | The extra clearance kept between the robot and an obstacle. |
-| **Snap** | Moving a start or goal that is inside a grown obstacle to the nearest free point. |
 | **Re-plan** | Planning again from where the robot is, after a shove or when the goal has moved. |
 
 ## Following

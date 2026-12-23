@@ -8,17 +8,14 @@ and this file when it is empty.
 ## The library, no robot needed
 
 - [ ] **The Rust planner on a Systemcore.** Not timed or run there yet: `tools/robot_bench.ps1 <address>`.
-- [ ] **Remove the TypeScript `Pathfinder`** (`editor/core/src/plan/`). Only the docs site's scenes (`docs/src/lib/scenes.ts`)
-      and its own tests use it. Java's stays until the Rust planner runs on Mac and Linux.
 - [ ] **Route around does one stretch at a time.** When the path hits things in two places, the route round the first still
       hits at the second, so it can't be applied.
 - [ ] **The Rust planner on Mac and Linux.** The vendordep has it for the Systemcore and Windows; simulations elsewhere,
-      GitHub's checks included, plan with the old `Pathfinder`. `.github/workflows/rust.yml` builds the others but hasn't run yet.
-      Run it, publish a vendordep with them (`-PrustLibraries`, lib/README.md), and try one on a Mac and a Linux PC.
+      GitHub's checks included, plan with the old `Pathfinder`. `.github/workflows/rust.yml` builds the others.
+      Publish a vendordep with them (`-PrustLibraries`, lib/README.md), and try one on a Mac and a Linux PC.
 - [ ] **A plan that isn't clear is still driven.** So was the old planner's. Decide what the robot does instead: most are a
       long mechanism in a corner, or a fast start beside something.
-- [ ] **The bench still plans with `Pathfinder`** (`BenchServer`'s `pathfind` and `otf`), and the docs site's concept pages
-      still explain it.
+- [ ] **The bench still plans with `Pathfinder`** (`BenchServer`'s `pathfind` and `otf`).
 - [ ] **bench/RESULTS.md predates alpha-4.** It was last run on 2026-11-28 at 01:34, alpha-4 came out at 11:53.
       Its courses whose robot file gives no spin limits now plan their turns to 540°/s and 720°/s² (0.9 of it),
       so their times and heading numbers will have moved. Re-run it.

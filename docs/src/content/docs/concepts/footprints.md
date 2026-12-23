@@ -28,20 +28,16 @@ Name each footprint in [the robot file](/files/robot-file/). The footprint `bump
 2. From the event on, the editor draws the new outline. Its clearance checks, its optimizer and its Route around
    tool all use it.
 3. When a later event switches to a smaller outline, the editor keeps the larger one for its `retractSeconds`.
-4. At boot, `Myelin.load` builds a [pathfinder](/concepts/pathfinder/) pair for each footprint. It
+4. At boot, `Myelin.load` builds a [planner](/concepts/pathfinder/) for each footprint. It
    stops the robot program if a path names a footprint that `robot.json` does not have.
-5. The pathfinder grows every obstacle by the footprint's reach, the distance from the center to the outline's
-   far corner. Then it sweeps the footprint itself along the finished path.
+5. The planner works out which headings the footprint fits at everywhere on the field, and turns the robot on the
+   way where it has to. Then it checks the footprint itself along the finished path.
 6. Robot code chooses the footprint with `withFootprint`, on `myelin` for every command or on one command.
    Without it, commands plan with `bumpers`.
 
 ```java
 // Read when each command starts
 myelin.withFootprint(() -> intake.isOut() ? "intakeOut" : "bumpers");
-```
-
-```text
-reach = sqrt( max(front, back)^2 + max(left, right)^2 )
 ```
 
 :::caution
@@ -58,8 +54,7 @@ have during it.
 | `name` | required | | What events and robot code call it. Unique, and not `bumpers`. |
 | `frontMeters`, `backMeters`, `leftMeters`, `rightMeters` | 0 | m | How much further than the bumpers it reaches on that side. Must be 0 or more. |
 | `retractSeconds` | 0 | s | How long the mechanism takes to come back in |
-| Pathfinder margins | 0.05 and 0.15 | m | The pair built for each footprint |
-| Push-off clearance | margin + 2 cm | | How far a pushed waypoint clears |
+| Planner margin | 0.05, and 0.15 where there is room | m | Kept from every obstacle |
 
 A robot file that breaks these rules fails at boot with a message naming the footprint.
 

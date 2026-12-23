@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  bumperFootprint, DEFAULT_PLANNER, DEFAULT_ROBOT, fieldFromJson, Pathfinder, plannerNumbers, RustLibrary, RustPanic, RustPosePlanner,
+  bumperFootprint, DEFAULT_ROBOT, plannerNumbers, RustLibrary, RustPanic, RustPosePlanner,
 } from "../src/index.ts";
 
 const module = new WebAssembly.Module(readFileSync(new URL("../wasm/myelin_core.wasm", import.meta.url)));
@@ -39,12 +39,6 @@ describe("the Rust planner in WebAssembly", () => {
     // the curve cuts its corners, so it is no longer than they are
     const length = p.corners.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - p.corners[i]![0], y - p.corners[i]![1]), 0);
     expect(length).toBeLessThan(7);
-    const old = new Pathfinder(fieldFromJson(json), DEFAULT_ROBOT, DEFAULT_PLANNER).plan(
-      { xMeters: looping.start[0], yMeters: looping.start[1], headingRadians: looping.start[2] },
-      { vxMetersPerSecond: looping.velocity[0], vyMetersPerSecond: looping.velocity[1], omegaRadPerSec: 0 },
-      { xMeters: looping.goal[0], yMeters: looping.goal[1], headingRadians: looping.goal[2] },
-    );
-    expect(old.path!.lengthMeters).toBeGreaterThan(100);
   });
 
   it("a goal in the hub shows in the clearance, not in clear: that only means no closer than the ends already are", () => {

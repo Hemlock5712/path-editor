@@ -273,11 +273,6 @@ class Player {
       ctx.strokeStyle = c.tx3;
       ctx.lineWidth = 1.25;
       ctx.stroke();
-    } else if (s.style === 'grown') {
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = c.tx3;
-      ctx.lineWidth = 1;
-      ctx.stroke();
     } else {
       ctx.fillStyle = c.accent;
       ctx.globalAlpha = alpha * 0.12;

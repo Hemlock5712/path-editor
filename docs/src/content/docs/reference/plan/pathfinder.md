@@ -5,10 +5,10 @@ sidebar:
   order: 1
 ---
 
-`Pathfinder` plans a collision-free path across the field and returns an ordinary `Path` for the follower.
+`Pathfinder` plans a path across the field and returns an ordinary `Path` for the follower. It is the older planner: `Myelin.load` uses it only on computers the vendordep has no `PosePlanner` for (Macs and Linux PCs). See [the current one](/concepts/pathfinder/).
 
 :::note
-Robots plan with `PosePlanner` now, which is written in Rust and has the same `plan`, `field`, `config` and `warmUp`. This older class is what the editor's Route around matches, and what `Myelin.load` falls back to, with a warning, on a computer the Rust library isn't built for: a Mac or Linux simulation.
+Robots plan with `PosePlanner` now, which is written in Rust and has the same `plan`, `field`, `config` and `warmUp`. The editor's Route around uses it too. This older class is what `Myelin.load` falls back to, with a warning, on a computer the Rust library isn't built for: a Mac or Linux simulation.
 :::
 
 Most students never construct one. `Myelin.load` reads `field.json` and builds the pathfinders at boot, and the planned [`PathCommand`](/reference/myelin/pathcommand/)s use them through `OnTheFly`. Start with [Pathfinding](/guides/pathfinding/).

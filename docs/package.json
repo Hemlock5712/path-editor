@@ -5,6 +5,8 @@
   "description": "The documentation site for Myelin, team 5712's path library.",
   "type": "module",
   "scripts": {
+    "predev": "node ../tools/build-wasm.mjs",
+    "prebuild": "node ../tools/build-wasm.mjs",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
