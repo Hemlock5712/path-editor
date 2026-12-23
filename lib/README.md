@@ -212,6 +212,8 @@ maven/frc/team5712/myelin-core/<version>/     the Rust planner for the Systemcor
   `lib/build/vendordep/maven/`.
 - Publishing is copying `lib/build/vendordep/` to that web address. No task uploads anything.
 - It needs cargo with `rustup target add aarch64-unknown-linux-gnu`; the linker is WPILib's.
+- `-PrustLibraries=<folder>` adds the planner for Mac and desktop Linux: download both artifacts of the "Rust library" workflow into
+  that folder (`osxuniversal/`, `linuxx86-64/`). No published version has them yet.
 - A robot project also needs the Commands v3 vendordep (the library's commands are v3) and the WPILib release the
   library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibYear` follows it).
 

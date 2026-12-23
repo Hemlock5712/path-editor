@@ -97,9 +97,18 @@ again. A panic is caught and becomes a Java exception. `cargo build --release` m
 `target/release/myelin_core.dll` (`libmyelin_core.so` on the Systemcore). The vendordep carries it for
 the Systemcore and Windows (`lib/README.md`, "The vendordep"); elsewhere robots' code warns and uses `Pathfinder`.
 
+### From the browser
+
+`node tools/build-wasm.mjs` builds the crate for `wasm32-unknown-unknown` into `editor/core/wasm/` (not in git; 259 KB, 93 KB
+compressed), and `editor/core/src/rust.ts` calls the same `robot_link.rs` functions as Java. `src/browser_link.rs` adds only memory
+for the arrays and the message after a panic. The editor's Route around doesn't use it yet.
+
+`node tools/compare_planners.mjs` plans 5,000 drives in the native library and in WebAssembly: 1,000 on each of the match fields above and
+250 more on each with a mechanism 30 cm out the front. All 8.9 million numbers were the same, bit for bit (2026-12-22, Windows, Node 22).
+
 ## Notes
 
 - `maths.rs` has its own sin and cos, the original fdlibm ones, to match Java's `StrictMath` and V8 bit for bit.
   The `libm` crate's differ in the last bit now and then.
 - Bad input is an `Err`, not a panic. `robot_link.rs` catches any panic there still is: it would end the robot program.
-- Builds for the Systemcore (`aarch64-unknown-linux-gnu`); not timed there yet. Not built yet for the browser (`wasm32-unknown-unknown`).
+- Builds for the Systemcore (`aarch64-unknown-linux-gnu`); not timed there yet.

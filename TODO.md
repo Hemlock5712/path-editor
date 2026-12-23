@@ -19,7 +19,8 @@ and this file when it is empty.
 - [ ] **The Rust planner in the editor.** Build it for the browser (`wasm32-unknown-unknown`) and use it for Route around.
       Then `Pathfinder`, its TypeScript port and its fixtures can go.
 - [ ] **The Rust planner on Mac and Linux.** The vendordep has it for the Systemcore and Windows; simulations elsewhere,
-      GitHub's checks included, plan with the old `Pathfinder`. Build the others on GitHub's machines.
+      GitHub's checks included, plan with the old `Pathfinder`. `.github/workflows/rust.yml` builds the others but hasn't run yet.
+      Run it, publish a vendordep with them (`-PrustLibraries`, lib/README.md), and try one on a Mac and a Linux PC.
 - [ ] **A plan that isn't clear is still driven.** So was the old planner's. Decide what the robot does instead: most are a
       long mechanism in a corner, or a fast start beside something.
 - [ ] **The bench still plans with `Pathfinder`** (`BenchServer`'s `pathfind` and `otf`), and the docs site's concept pages

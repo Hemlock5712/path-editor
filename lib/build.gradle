@@ -223,9 +223,22 @@ if (wpilibMaven.isDirectory()) {
         'windowsx86-64'  : [target: 'x86_64-pc-windows-msvc', file: 'myelin_core.dll', folder: 'windows/x86-64/shared'],
         'linuxsystemcore': [target: 'aarch64-unknown-linux-gnu', file: 'libmyelin_core.so', folder: 'linux/systemcore/shared'],
     ]
+    // Mac and desktop Linux are built on GitHub's machines (.github/workflows/rust.yml). -PrustLibraries=<folder> adds the
+    // ones downloaded there, each in a folder named for its platform
+    def builtElsewhere = project.findProperty('rustLibraries')
+    if (builtElsewhere) {
+        rustPlatforms += [
+            'osxuniversal': [from: "$builtElsewhere/osxuniversal", file: 'libmyelin_core.dylib', folder: 'osx/universal/shared'],
+            'linuxx86-64' : [from: "$builtElsewhere/linuxx86-64", file: 'libmyelin_core.so', folder: 'linux/x86-64/shared'],
+        ]
+    }
     def rustZips = [:]
     rustPlatforms.each { platform, p ->
-        def build = tasks.register("cargo_$platform", Exec) {
+        def built = p.from ? new File(p.from, p.file) : file("../rust/target/$p.target/release/$p.file")
+        if (p.from && !built.exists()) {
+            throw new GradleException("-PrustLibraries has no $built")
+        }
+        def build = p.from ? [] : tasks.register("cargo_$platform", Exec) {
             workingDir '../rust'
             commandLine 'cargo', 'build', '--release', '--lib', '--target', p.target
             environment 'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER', systemcoreLinker.absolutePath
@@ -236,7 +249,7 @@ if (wpilibMaven.isDirectory()) {
                 archiveBaseName = 'myelin-core'
                 archiveVersion = vendordepVersion
                 archiveClassifier = classifier
-                from("../rust/target/$p.target/release/$p.file") { into p.folder }
+                from(built) { into p.folder }
             }
         }
     }

@@ -10,3 +10,4 @@ bench/out/
 test-results/
 playwright-report/
 e2e/out/
+editor/core/wasm/

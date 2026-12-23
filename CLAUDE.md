@@ -10,7 +10,7 @@ is the design as built, `TODO.md` is the open work, `RESEARCH.md` is what to try
 | `lib/` | Java library (WPILib 2027 alpha-7, JDK 25). The reference maths; `src/wpilib` is what robot code imports | `lib/gradlew -p lib check` |
 | `editor/core/` | TypeScript port of the maths. Must reproduce `fixtures/` exactly | `cd editor/core && npm test` |
 | `editor/app/` | The editor (React + Vite) | `cd editor/app && npm test` (`npm run e2e` drives Edge) |
-| `rust/` | Port of the maths, and the planner robots use for on-the-fly paths (`lib/`'s `PosePlanner` calls it; the editor doesn't yet). Must reproduce `fixtures/` | `cd rust && cargo test --release` |
+| `rust/` | Port of the maths, and the planner robots use for on-the-fly paths (`lib/`'s `PosePlanner` calls it; the editor doesn't yet). Must reproduce `fixtures/`. `node tools/build-wasm.mjs` builds it for the browser | `cd rust && cargo test --release`; `node tools/compare_planners.mjs` (browser build = native) |
 | `fixtures/` | Test vectors both Java and TS must reproduce. Regenerate with `lib/gradlew -p lib fixtures` | both suites |
 | `bench/` | Python sim that races the follower against PathPlanner, Choreo, BLine | `python bench/matched.py ...`, see `bench/RESULTS.md` |
 | `docs/` | The vendordep's docs site (Astro Starlight) | `cd docs && npm run build` |

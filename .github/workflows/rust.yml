@@ -1,0 +1,61 @@
+# The Rust planner's library (rust/) for Mac and desktop Linux, which can't be built on the Windows PC that publishes the
+# vendordep. Runs the Rust tests on both, and keeps the libraries as the run's artifacts. Run it by hand (Actions > Rust
+# library > Run workflow); a push that changes rust/ runs it too. It publishes nothing: download both artifacts into one
+# folder and pass it to `lib/gradlew -p lib vendordep -PrustLibraries=<folder>` (lib/README.md, "The vendordep").
+# Actions are pinned to commits (the comments give their tags); Rust to an exact version.
+
+name: Rust library
+
+on:
+  push:
+    paths: ["rust/**", "fixtures/**", ".github/workflows/rust.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04 # its older glibc, so the library loads on older Linuxes too
+            platform: linuxx86-64
+            targets: x86_64-unknown-linux-gnu
+          - runner: macos-latest
+            platform: osxuniversal
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-16
+        with:
+          toolchain: 1.99.1
+          targets: ${{ matrix.targets }}
+
+      - name: Tests
+        run: cargo test --release
+
+      - name: Build (Linux)
+        if: matrix.platform == 'linuxx86-64'
+        run: |
+          cargo build --release --lib --target x86_64-unknown-linux-gnu
+          mkdir -p out && cp target/x86_64-unknown-linux-gnu/release/libmyelin_core.so out/
+
+      - name: Build (Mac, Apple and Intel in one file)
+        if: matrix.platform == 'osxuniversal'
+        run: |
+          cargo build --release --lib --target aarch64-apple-darwin
+          cargo build --release --lib --target x86_64-apple-darwin
+          mkdir -p out && lipo -create -output out/libmyelin_core.dylib target/*-apple-darwin/release/libmyelin_core.dylib
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.platform }}
+          path: rust/out/*
+          if-no-files-found: error
