@@ -129,12 +129,12 @@ The rest of this file is the detail and the measurements behind each piece.
 | --- | --- | --- |
 | `frc.team5712.path.core` | geometry, heading and velocity profiles, frame flips, path files | nothing |
 | `frc.team5712.path.follow` | `PathFollower`: one controller from path to pose | core |
-| `frc.team5712.path.plan` | `PosePlanner`: obstacle-avoiding paths during a match, in Rust (`../rust/README.md`); `Pathfinder`: the older one, for the editor and computers without the library; `OnTheFly`: plan, follow, re-plan | core |
+| `frc.team5712.path.plan` | `PosePlanner`: obstacle-avoiding paths during a match, in Rust (`../rust/README.md`); `Pathfinder`: the older one, for computers without the library; `OnTheFly`: plan, follow, re-plan | core |
 | `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge), `DriveSurvey` (drives both planners' paths in the simulator) | core, follow, plan |
 | `frc.team5712.myelin` (source set `src/wpilib`) | what robot code imports: `Myelin`, its Commands v3 commands, the driver assist, telemetry | WPILib 2027 |
 
-The core and the follower have no dependencies, so they test in seconds; the core ports line for
-line to TypeScript (`editor/core/`).
+The core and the follower have no dependencies, so they test in seconds. The core is also
+ported to Rust (`rust/`), which the editor builds its paths with.
 
 ## Running it (from the repo root)
 
@@ -147,7 +147,7 @@ line to TypeScript (`editor/core/`).
 | Bench bridge | `java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.BenchServer` (protocol below) |
 | Time a pathfinding query (cold, then warm) | `java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.PlanCli field.json sx sy sdeg gx gy gdeg [vx vy] [--repeat 2000]` |
 | Profile a path for the bench | `java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.ProfileCli my.path.json [--robot robot.json] [--step 0.05] [--grid 0.03]` |
-| TS port tests | `cd editor/core && npm install && npm test` |
+| The editor's core | `cd editor/core && npm install && npm test` |
 
 Gradle 9.4.1 comes from the WPILib permwrapper cache; it runs on the WPILib 2027 JDK (Java 25).
 `ProfileCli` prints JSON on stdout: the inputs, `lengthMeters`, `totalTimeSeconds`, and columns
@@ -749,9 +749,9 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   on-the-fly path can start beyond that line, so now the robot also has to be within the projection window
   (0.5 m) of the end. The Java and TS followers both changed. The golden traces didn't change.
 
-The TS port (`editor/core/src/plan`) is bit-exact with this planner, for the editor's "Route around obstacles". The
-check is `fixtures/plan/plans.json` (`PlanFixtureGen`): 13 starts and goals on the 2026 field, worst deviation 0.
-The planner's trig goes through `StrictMath` (fdlibm, as V8's does) for that.
+The Rust port (`rust/src/pathfinder.rs`) matches this planner. The
+check is `fixtures/plan/plans.json` (`PlanFixtureGen`): 13 starts and goals on the 2026 field, to 1e-9.
+The planner's trig goes through `StrictMath` (fdlibm) for that.
 
 **The 2026 field** (`fixtures/plan/field_2026.json`) is the editor's default field.json, byte for byte, so the robot,
 the editor and the tests use one set of obstacles:

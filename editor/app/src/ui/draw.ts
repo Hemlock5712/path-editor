@@ -735,8 +735,8 @@ export function tangentHandle(m: Pick<DrawModel, "active" | "geometry">, i: numb
   const auto = Number.isNaN(w.tangentRadians);
   let angle = w.tangentRadians;
   if (auto) {
-    if (!m.geometry || i >= m.geometry.spline.segmentCount + 1) return null;
-    angle = m.geometry.spline.knotTangentRadians(i);
+    if (!m.geometry || i >= m.geometry.waypointCount) return null;
+    angle = m.geometry.waypointTangentRadians(i);
   }
   const reach = TANGENT_HANDLE_METERS * w.tangentScale;
   return { x: w.xMeters + reach * Math.cos(angle), y: w.yMeters + reach * Math.sin(angle), angle, auto };

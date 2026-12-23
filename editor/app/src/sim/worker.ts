@@ -1,6 +1,7 @@
 // The sim preview's worker: runs the follower on the simulated drivetrain, one run per message, off the
 // UI thread (a run is a few thousand follower steps and 1 ms drivetrain substeps).
 
+import { loadRust } from "../compute/loadRust.ts";
 import { simulate, type SimInput, type SimResult } from "./preview.ts";
 
 export interface SimRequest {
@@ -29,4 +30,15 @@ const scope = (typeof self === "undefined" ? undefined : self) as unknown as
   | { onmessage: ((event: MessageEvent<SimRequest>) => void) | null; postMessage(message: SimResponse): void }
   | undefined;
 
-if (scope) scope.onmessage = (event) => scope.postMessage(handle(event.data));
+if (scope) {
+  scope.onmessage = async (event) => {
+    let answer: SimResponse;
+    try {
+      await loadRust();
+      answer = handle(event.data);
+    } catch (e) {
+      answer = { id: event.data.id, result: { ok: false, error: (e as Error).message } };
+    }
+    scope.postMessage(answer);
+  };
+}

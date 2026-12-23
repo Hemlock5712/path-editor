@@ -1,9 +1,10 @@
-// The Rust library (rust/, built by tools/build-wasm.mjs) in the browser and in Node: the same planner, through the same
-// functions (rust/src/robot_link.rs), as the robot's Java calls. Whole arrays go in and come back; nothing is worked out
-// here. The array layouts are in robot_link.rs.
+// The Rust library (rust/, built by tools/build-wasm.mjs) in the browser and in Node: the path maths, and the same planner,
+// through the same functions (rust/src/robot_link.rs), as the robot's Java calls. Whole arrays go in and come back; nothing is
+// worked out here. The array layouts are in robot_link.rs and browser_link.rs.
 
 import type { Footprint } from "./footprint.ts";
 import type { RobotConfig } from "./robot.ts";
+import type { PathSpec, Waypoint } from "./spec.ts";
 
 /** Matches LAYOUT in rust/src/robot_link.rs. */
 const LAYOUT = 1;
@@ -19,6 +20,11 @@ interface Exports {
   myelin_panic(): number;
   myelin_alloc(count: number): number;
   myelin_free(at: number, count: number): void;
+  myelin_input(count: number): number;
+  myelin_output(): number;
+  myelin_why(): number;
+  myelin_curve(): number;
+  myelin_path(): number;
   myelin_planner_new(numbers: number, count: number, message: number, size: number): number;
   myelin_planner_free(planner: number): void;
   myelin_plan(planner: number, query: number, out: number, capacity: number, message: number, size: number): bigint;
@@ -54,6 +60,21 @@ export class RustLibrary {
     }
   }
 
+  /** True after a panic: every call throws from then on. */
+  get finished(): boolean {
+    return this.dead !== null;
+  }
+
+  /** Hands `input` to one of browser_link.rs's functions and returns a copy of what it wrote. Throws when it says no, with why. */
+  run(input: Float64Array, work: (rust: Exports) => number): Float64Array {
+    return this.call((rust) => {
+      this.numbers(rust.myelin_input(input.length), input.length).set(input);
+      const count = work(rust);
+      if (count === 0) throw new RangeError(this.text(rust.myelin_why()));
+      return this.numbers(rust.myelin_output(), count).slice();
+    });
+  }
+
   /** `count` doubles in Rust's memory. Look them up again after every call: growing the memory moves it. */
   numbers(at: number, count: number): Float64Array {
     return new Float64Array(this.rust.memory.buffer, at, count);
@@ -64,6 +85,58 @@ export class RustLibrary {
     const bytes = new Uint8Array(this.rust.memory.buffer);
     return new TextDecoder().decode(bytes.slice(at, bytes.indexOf(0, at)));
   }
+}
+
+let loaded: WebAssembly.Module | null = null;
+let library: RustLibrary | null = null;
+
+/** Gives this thread the Rust library. Nothing can build a path before it. */
+export function useRust(module: WebAssembly.Module): void {
+  loaded = module;
+  library = null;
+}
+
+/** Whether useRust has been called on this thread. */
+export const hasRust = () => loaded !== null;
+
+/** This thread's Rust library: another copy after a panic. */
+export function rust(): RustLibrary {
+  if (library === null || library.finished) {
+    if (loaded === null) throw new Error("the Rust library isn't loaded: call useRust first");
+    library = new RustLibrary(loaded);
+  }
+  return library;
+}
+
+const waypointNumbers = (w: Waypoint) => [w.xMeters, w.yMeters, w.tangentRadians, w.tangentScale, w.headingRadians];
+
+/** In the order myelin_curve (browser_link.rs) takes them. */
+export function curveNumbers(waypoints: readonly Waypoint[]): Float64Array {
+  return Float64Array.from([waypoints.length, ...waypoints.flatMap(waypointNumbers)]);
+}
+
+/** In the order myelin_path (browser_link.rs) takes them. */
+export function pathNumbers(p: PathSpec, robot: RobotConfig, gridMeters: number): Float64Array {
+  return Float64Array.from([
+    ...robotNumbers(robot), gridMeters,
+    p.maxMetersPerSecond, p.maxMetersPerSecondSquared, p.startMetersPerSecond, p.endMetersPerSecond, p.headingMode === "hold" ? 1 : 0,
+    p.waypoints.length, ...p.waypoints.flatMap(waypointNumbers),
+    p.rotationTargets.length, ...p.rotationTargets.flatMap((t) => [t.waypoint, t.meters, t.headingRadians]),
+    p.facePointZones.length, ...p.facePointZones.flatMap((z) => [z.fromWaypoint, z.toWaypoint, z.point.x, z.point.y, z.blendMeters]),
+    p.constraintZones.length,
+    ...p.constraintZones.flatMap((z) => [z.fromWaypoint, z.toWaypoint, z.maxMetersPerSecond, z.maxMetersPerSecondSquared]),
+  ]);
+}
+
+/** In the order read_robot (robot_link.rs) takes them. */
+function robotNumbers(r: RobotConfig): number[] {
+  const m = r.driveMotor;
+  return [
+    r.massKg, r.momentOfInertiaKgM2, r.moduleRadiusMeters, r.wheelRadiusMeters, r.driveGearRatio,
+    m.nominalVolts, m.stallTorqueNewtonMeters, m.stallCurrentAmps, m.freeSpeedRadPerSec, r.driveMotorCount,
+    r.statorCurrentLimitAmps, r.frictionCoefficient, r.maxWheelMetersPerSecond, r.maxAngularRadPerSec,
+    r.maxAngularRadPerSecSquared, r.centerOfMassHeightMeters, r.tipDistanceMeters, r.tractionShare,
+  ];
 }
 
 export interface PlanQuery {
@@ -91,14 +164,9 @@ export interface PlannerSetup {
 
 /** In the order read_planner takes them (as Java's PosePlanner.numbers). */
 export function plannerNumbers(p: PlannerSetup): number[] {
-  const r = p.robot;
-  const m = r.driveMotor;
   const f = p.footprint;
   return [
-    r.massKg, r.momentOfInertiaKgM2, r.moduleRadiusMeters, r.wheelRadiusMeters, r.driveGearRatio,
-    m.nominalVolts, m.stallTorqueNewtonMeters, m.stallCurrentAmps, m.freeSpeedRadPerSec, r.driveMotorCount,
-    r.statorCurrentLimitAmps, r.frictionCoefficient, r.maxWheelMetersPerSecond, r.maxAngularRadPerSec,
-    r.maxAngularRadPerSecSquared, r.centerOfMassHeightMeters, r.tipDistanceMeters, r.tractionShare,
+    ...robotNumbers(p.robot),
     // the arc step, refits and check step are only for the old planner's own search; Java sends the same defaults
     p.bumperLengthMeters, p.bumperWidthMeters, p.marginMeters, (30 * Math.PI) / 180, 8, 0.02,
     p.maxMetersPerSecond, p.maxMetersPerSecondSquared, f.frontMeters, f.backMeters, f.leftMeters, f.rightMeters,

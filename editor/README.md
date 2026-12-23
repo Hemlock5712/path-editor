@@ -2,7 +2,7 @@
 
 | Folder | What |
 | --- | --- |
-| `core/` | The TypeScript port of `lib/`'s path maths (spline, heading, profile, path files). Reproduces `fixtures/` exactly. |
+| `core/` | The path maths and planner from `rust/`, built for the browser, and TypeScript ports of `lib/`'s path files, follower and simulator. Reproduces `fixtures/` exactly. |
 | `app/` | The editor: React + TypeScript + Vite. Every number it shows comes from `core/`, imported by relative path. |
 
 ## Running it
@@ -379,7 +379,7 @@ inspector. It is enabled for any path with a start and an end.
   so far. Every number comes from the core's plan.
 
 **Headless.** The same optimiser runs from the repo root under Node 22.6+ (it loads the TypeScript sources
-with type stripping):
+with type stripping, and builds the Rust path maths the first time):
 
 ```
 node tools/optimise.mjs <path.json> --robot <robot.json> --field <field.json> --budget-ms 3000 --seed 1     [--out <file>] [--move-waypoints] [--corridor 0.5] [--lock 2,5] [--segment 1,4] [--no-scales]

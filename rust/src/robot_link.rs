@@ -110,23 +110,7 @@ unsafe fn write_message(e: &PathError, message: *mut u8, size: usize) {
 fn read_planner(numbers: &[f64]) -> Result<PosePlanner, PathError> {
     let mut rest = numbers.iter().copied();
     let mut next = || rest.next().ok_or_else(|| PathError("the planner's numbers end early".into()));
-    let robot = RobotConfig {
-        mass_kg: next()?,
-        moment_of_inertia: next()?,
-        module_radius: next()?,
-        wheel_radius: next()?,
-        drive_gear_ratio: next()?,
-        motor: Motor { nominal_volts: next()?, stall_torque: next()?, stall_current: next()?, free_speed: next()? },
-        motor_count: next()? as u32,
-        stator_limit_amps: next()?,
-        friction_coefficient: next()?,
-        max_wheel_speed: next()?,
-        max_spin: next()?,
-        max_spin_accel: next()?,
-        center_of_mass_height: next()?,
-        tip_distance: next()?,
-        traction_share: next()?,
-    };
+    let robot = read_robot(&mut next)?;
     let config = PlannerConfig {
         bumper_length: next()?,
         bumper_width: next()?,
@@ -147,6 +131,27 @@ fn read_planner(numbers: &[f64]) -> Result<PosePlanner, PathError> {
     }
     robot.validate()?;
     PosePlanner::new(FieldMap { length, width, obstacles }, robot, config)
+}
+
+/// In the order Java's `PosePlanner.numbers` and `editor/core/src/rust.ts` send them.
+pub(crate) fn read_robot(next: &mut impl FnMut() -> Result<f64, PathError>) -> Result<RobotConfig, PathError> {
+    Ok(RobotConfig {
+        mass_kg: next()?,
+        moment_of_inertia: next()?,
+        module_radius: next()?,
+        wheel_radius: next()?,
+        drive_gear_ratio: next()?,
+        motor: Motor { nominal_volts: next()?, stall_torque: next()?, stall_current: next()?, free_speed: next()? },
+        motor_count: next()? as u32,
+        stator_limit_amps: next()?,
+        friction_coefficient: next()?,
+        max_wheel_speed: next()?,
+        max_spin: next()?,
+        max_spin_accel: next()?,
+        center_of_mass_height: next()?,
+        tip_distance: next()?,
+        traction_share: next()?,
+    })
 }
 
 /// How the plan went (clear, smallest clearance, route length, tightenings, then how many corners the route has and x, y

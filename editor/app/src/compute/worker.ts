@@ -1,6 +1,7 @@
 // The analysis worker: builds and checks one path per message, off the UI thread.
 
 import { analyse, type AnalysisInput } from "./analysis.ts";
+import { loadRust } from "./loadRust.ts";
 
 export interface AnalysisRequest {
   readonly id: number;
@@ -18,7 +19,14 @@ const scope = self as unknown as {
   postMessage(message: AnalysisResponse): void;
 };
 
-scope.onmessage = (event) => {
+scope.onmessage = async (event) => {
   const { id, input } = event.data;
-  scope.postMessage({ id, result: analyse(input) });
+  let result: AnalysisResponse["result"];
+  try {
+    await loadRust();
+    result = analyse(input);
+  } catch (e) {
+    result = { ok: false, error: (e as Error).message };
+  }
+  scope.postMessage({ id, result });
 };

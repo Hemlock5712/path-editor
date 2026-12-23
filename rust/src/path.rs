@@ -196,6 +196,14 @@ impl Path {
         self.profile.write(out);
     }
 
+    /// The curve, the headings with any face-point zones, and the speeds, for the editor.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn write_whole(&self, out: &mut Vec<f64>) {
+        self.geometry.write(out);
+        self.heading.write_whole(out);
+        self.profile.write(out);
+    }
+
     pub fn spec(&self) -> &PathSpec {
         &self.spec
     }

@@ -9,5 +9,5 @@ export default defineConfig({
   server: { fs: { allow: [".", "../core"] }, port: 5712, strictPort: false },
   preview: { port: 5713 },
   worker: { format: "es" },
-  test: { include: ["test/**/*.test.ts"], environment: "node" },
+  test: { include: ["test/**/*.test.ts"], environment: "node", setupFiles: ["../core/src/rustInNode.ts"] },
 });

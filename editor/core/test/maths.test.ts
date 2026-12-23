@@ -5,21 +5,21 @@ import { describe, expect, it } from "vitest";
 import { smoothstep5, wrap } from "../src/angles.ts";
 import { flipHeading, flipPoint, flipPose, flipSpeeds, type FieldFrame } from "../src/frame.ts";
 import { PathGeometry, tangentRadians } from "../src/geometry.ts";
-import { HeadingProfile } from "../src/heading.ts";
 import { Path } from "../src/path.ts";
+import { rust, RustPanic } from "../src/rust.ts";
 import {
   DEFAULT_ROBOT,
   brakeAccelMetersPerSecondSquared,
   driveAccelMetersPerSecondSquared,
   freeSpeedMetersPerSecond,
 } from "../src/robot.ts";
-import { QuinticSpline } from "../src/spline.ts";
 import {
   makeConstraintZone,
   makeFacePointZone,
   makePathSpec,
   makeRotationTarget,
   makeWaypoint,
+  type PathSpec,
   type Waypoint,
 } from "../src/spec.ts";
 
@@ -61,23 +61,17 @@ const HAIRPIN = [
   makeWaypoint(-3, 1, Math.PI),
 ];
 
-function curvature(d: Float64Array): number {
-  const q = d[2]! * d[2]! + d[3]! * d[3]!;
-  return (d[2]! * d[5]! - d[3]! * d[4]!) / (q * Math.sqrt(q));
-}
-
 describe("spline", () => {
   it("is curvature-continuous across every knot of random paths", () => {
     const next = rng(5712);
-    const d = new Float64Array(8);
     for (let trial = 0; trial < 300; trial++) {
-      const spline = QuinticSpline.through(randomWaypoints(next));
-      for (let k = 1; k < spline.segmentCount; k++) {
-        spline.evaluate(k - 1, 1.0, d);
-        const before = curvature(d);
-        spline.evaluate(k, 0.0, d);
-        expect(Math.abs(before - curvature(d))).toBeLessThan(1e-6);
-        expect(Math.abs(spline.knotCurvature(k) - curvature(d))).toBeLessThan(1e-6);
+      const g = PathGeometry.build(randomWaypoints(next));
+      for (let k = 1; k < g.waypointCount - 1; k++) {
+        const s = g.waypointS(k);
+        const before = g.sample(s - 1e-9);
+        const after = g.sample(s + 1e-9);
+        const change = 2e-9 * Math.max(Math.abs(before.dCurvatureDs), Math.abs(after.dCurvatureDs));
+        expect(Math.abs(before.curvature - after.curvature)).toBeLessThan(1e-6 + change);
       }
     }
   });
@@ -89,8 +83,16 @@ describe("spline", () => {
     for (let s = 0; s <= g.lengthMeters; s += 0.05) expect(g.sample(s).curvature).toBeCloseTo(0.5, 3);
   });
 
+  it("carries on after Rust panics", () => {
+    const broken = rust();
+    // a planner that isn't there
+    expect(() => broken.call((r) => r.myelin_plan(1e9, 0, 0, 0, 0, 0))).toThrow(RustPanic);
+    expect(rust()).not.toBe(broken);
+    expect(PathGeometry.build(S_CURVE).lengthMeters).toBeGreaterThan(8);
+  });
+
   it("rejects repeated waypoints", () => {
-    expect(() => QuinticSpline.through([makeWaypoint(1, 1), makeWaypoint(1, 1)])).toThrow(/same place/);
+    expect(() => PathGeometry.build([makeWaypoint(1, 1), makeWaypoint(1, 1)])).toThrow(/same place/);
   });
 });
 
@@ -137,9 +139,10 @@ describe("geometry", () => {
 
 describe("heading", () => {
   const g = PathGeometry.build(S_CURVE);
+  const headings = (parts: Partial<PathSpec>) => Path.build(makePathSpec({ waypoints: S_CURVE, ...parts }), DEFAULT_ROBOT).heading;
 
   it("faces the direction of travel with no targets", () => {
-    const h = HeadingProfile.build(g, [], []);
+    const h = headings({ headingMode: "faceTravel" });
     for (let s = 0; s <= g.lengthMeters; s += 0.5) {
       const gs = g.sample(s);
       expect(h.sample(s).radians).toBeCloseTo(tangentRadians(gs), 12);
@@ -150,20 +153,18 @@ describe("heading", () => {
   it("blends with minimum jerk and turns the short way", () => {
     const a = g.waypointS(1);
     const b = g.waypointS(2);
-    const h = HeadingProfile.build(g, [makeRotationTarget(Number.NaN, a, 0), makeRotationTarget(Number.NaN, b, 1)], []);
+    const h = headings({ rotationTargets: [makeRotationTarget(Number.NaN, a, 0), makeRotationTarget(Number.NaN, b, 1)] });
     expect(h.sample(a + 0.25 * (b - a)).radians).toBeCloseTo(smoothstep5(0.25), 12);
     expect(h.sample(0).radians).toBe(0);
-    const wrapAround = HeadingProfile.build(
-      g,
-      [makeRotationTarget(0, Number.NaN, (170 * Math.PI) / 180), makeRotationTarget(3, Number.NaN, (-170 * Math.PI) / 180)],
-      [],
-    );
+    const wrapAround = headings({
+      rotationTargets: [makeRotationTarget(0, Number.NaN, (170 * Math.PI) / 180), makeRotationTarget(3, Number.NaN, (-170 * Math.PI) / 180)],
+    });
     expect(Math.abs(wrapAround.sample(0.5 * g.lengthMeters).radians)).toBeCloseTo(Math.PI, 12);
   });
 
   it("faces the point inside a face-point zone and has consistent derivatives", () => {
     const point = { x: 0, y: 3 };
-    const h = HeadingProfile.build(g, [makeRotationTarget(0, Number.NaN, 0)], [makeFacePointZone(1, 2, point, 0.5)]);
+    const h = headings({ rotationTargets: [makeRotationTarget(0, Number.NaN, 0)], facePointZones: [makeFacePointZone(1, 2, point, 0.5)] });
     const s = 0.5 * (g.waypointS(1) + g.waypointS(2));
     const p = g.sample(s);
     expect(h.sample(s).radians).toBeCloseTo(Math.atan2(point.y - p.yMeters, point.x - p.xMeters), 12);

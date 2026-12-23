@@ -10,7 +10,6 @@ import {
   DEFAULT_DRIVE,
   DEFAULT_ROBOT,
   Path,
-  RustLibrary,
   RustPosePlanner,
   bumperFootprint,
   eventMeters,
@@ -22,8 +21,10 @@ import {
   makeWaypoint,
   plannerNumbers,
   readPath,
+  rust,
   runFollowerSim,
   tractionMetersPerSecondSquared,
+  useRust,
   type FieldFrame,
   type FollowTrace,
   type RobotConfig,
@@ -33,6 +34,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assists from '../data/assists.json' with { type: 'json' };
 import field2026 from '../../../fixtures/plan/field_2026.json' with { type: 'json' };
+
+// the path maths and the planner; the site is always built from docs/
+useRust(new WebAssembly.Module(readFileSync(resolve('../editor/core/wasm/myelin_core.wasm'))));
 
 // ------------------------------------------------------------------------------------------ the shapes
 
@@ -498,10 +502,8 @@ type Trip = [x: number, y: number, headingDegrees: number];
 
 /** The robots' planner (rust/, built for the browser by tools/build-wasm.mjs), for a field. */
 function plannerFor(length: number, width: number, obstacles: [number, number][][]): RustPosePlanner {
-  // the site is always built from docs/
-  const wasm = readFileSync(resolve('../editor/core/wasm/myelin_core.wasm'));
   return new RustPosePlanner(
-    new RustLibrary(new WebAssembly.Module(wasm)),
+    rust(),
     plannerNumbers({
       robot: ROBOT,
       bumperLengthMeters: BUMPERS[0],
