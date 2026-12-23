@@ -9,7 +9,6 @@ import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.core.RobotFile;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.plan.FieldMap;
-import frc.team5712.path.plan.Pathfinder;
 import frc.team5712.path.plan.Planner;
 import frc.team5712.path.plan.PlannerConfig;
 import frc.team5712.path.plan.PosePlanner;
@@ -29,7 +28,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import org.wpilib.driverstation.DriverStationErrors;
 import org.wpilib.system.Filesystem;
 
 /**
@@ -39,8 +37,8 @@ import org.wpilib.system.Filesystem;
  * <ul>
  *   <li>Every {@code *.path.json}, built with {@code robot.json}'s numbers. A bad file fails here, at boot.
  *   <li>{@code field.json} (the field's size and obstacles, as the editor writes it): the {@link PosePlanner},
- *       built once, for on-the-fly paths, and warmed up so the first real plan isn't slowed by the JIT. A computer
- *       the planner's library wasn't built for (a Mac, say) gets the older {@link Pathfinder} and a warning. Without one the field is an open floor.
+ *       built once, for on-the-fly paths, and warmed up so the first real plan isn't slowed by the JIT. Without one the
+ *       field is an open floor.
  *   <li>robot.json's {@link Footprint}s (the bumpers with a mechanism out): a planner each. A path whose
  *       event names a footprint robot.json doesn't have fails here.
  *   <li>The editor's named points ({@code .pathproject.json}).
@@ -70,7 +68,7 @@ final class PathLibrary {
   private final RobotConfig robot;
   private final double buildMillis;
   /** Each footprint's planner by name, the bumpers' first; empty until the field is loaded. */
-  private Map<String, Outline> planners = Map.of();
+  private Map<String, Planner> planners = Map.of();
   private boolean fieldFromFile;
   private Map<String, double[]> namedPoints = Map.of();
   /** The Java package the editor generates its names in ({@code settings.javaPackage}), or null. */
@@ -78,9 +76,6 @@ final class PathLibrary {
   /** The class of generated names the editor writes. */
   public static final String NAMES_CLASS = "PathEditorNames";
   private final Map<String, org.wpilib.command3.Command> eventCommands = new HashMap<>();
-
-  /** What plans for one outline. {@code wide} goes with a {@link Pathfinder}: {@link PosePlanner} keeps its own berth. */
-  private record Outline(Planner planner, Pathfinder wide) {}
 
   private PathLibrary(Map<String, Path> paths, RobotConfig robot, double buildMillis) {
     this.paths = Collections.unmodifiableMap(paths);
@@ -234,31 +229,18 @@ final class PathLibrary {
     } else {
       field = new FieldMap(OPEN_FLOOR_METERS, OPEN_FLOOR_METERS, List.of(), List.of());
     }
-    String missing = PosePlanner.missing();
-    if (missing != null) {
-      DriverStationErrors.reportWarning("Myelin: planning with the older Pathfinder, because the myelin_core library "
-          + "can't be used here (" + missing + ")", false);
-    }
-    Map<String, Outline> byName = new LinkedHashMap<>();
-    byName.put(planner.footprint().name(), outline(field, planner, missing == null));
+    Map<String, Planner> byName = new LinkedHashMap<>();
+    Planner bumpers = new PosePlanner(field, robot, planner);
+    byName.put(planner.footprint().name(), bumpers);
     // the warm-up is for the JIT, which every planner shares: the bumpers' is enough
-    Outline bumpers = byName.get(planner.footprint().name());
-    warmUpMillis = bumpers.planner.warmUp(WARM_UP_QUERIES) + (bumpers.wide == null ? 0 : bumpers.wide.warmUp(WARM_UP_QUERIES));
+    warmUpMillis = bumpers.warmUp(WARM_UP_QUERIES);
     for (Footprint f : footprints) {
       if (!byName.containsKey(f.name())) {
-        byName.put(f.name(), outline(field, planner.withFootprint(f), missing == null));
+        byName.put(f.name(), new PosePlanner(field, robot, planner.withFootprint(f)));
       }
     }
     planners = Collections.unmodifiableMap(byName);
     return this;
-  }
-
-  private Outline outline(FieldMap field, PlannerConfig config, boolean hasLibrary) {
-    if (hasLibrary) {
-      return new Outline(new PosePlanner(field, robot, config), null);
-    }
-    return new Outline(new Pathfinder(field, robot, config), config.marginMeters() < PlannerConfig.WIDE_MARGIN_METERS
-        ? new Pathfinder(field, robot, config.withMargin(PlannerConfig.WIDE_MARGIN_METERS)) : null);
   }
 
   /** The editor's named points ({@code namedPoints} in .pathproject.json), blue frame; none if absent. */
@@ -292,38 +274,29 @@ final class PathLibrary {
 
   /** The planner over field.json's obstacles for the bumpers, built at load. */
   public Planner planner() {
-    return outlines().values().iterator().next().planner;
+    return planners().values().iterator().next();
   }
 
   /** The planner for {@code footprint}'s outline: a name from robot.json's footprints, or {@code "bumpers"}. */
   public Planner planner(String footprint) {
-    return outline(footprint).planner;
-  }
-
-  /** The wider-margin one an on-the-fly path tries before a {@link Pathfinder}; null with a {@link PosePlanner}. */
-  public Pathfinder widePathfinder(String footprint) {
-    return outline(footprint).wide;
-  }
-
-  /** The footprints there are planners for, the bumpers first. */
-  public Set<String> footprintNames() {
-    return outlines().keySet();
-  }
-
-  private Map<String, Outline> outlines() {
-    if (planners.isEmpty()) {
-      loadField(new File("-"), PlannerConfig.DEFAULT); // a library built from a robot alone: an empty field
-    }
-    return planners;
-  }
-
-  private Outline outline(String footprint) {
-    Outline p = outlines().get(footprint);
+    Planner p = planners().get(footprint);
     if (p == null) {
       throw new NoSuchElementException("no footprint named " + footprint + " (have " + planners.keySet()
           + "; robot.json's footprints)");
     }
     return p;
+  }
+
+  /** The footprints there are planners for, the bumpers first. */
+  public Set<String> footprintNames() {
+    return planners().keySet();
+  }
+
+  private Map<String, Planner> planners() {
+    if (planners.isEmpty()) {
+      loadField(new File("-"), PlannerConfig.DEFAULT); // a library built from a robot alone: an empty field
+    }
+    return planners;
   }
 
   /** True when the obstacles came from a field.json (false: an empty field). */

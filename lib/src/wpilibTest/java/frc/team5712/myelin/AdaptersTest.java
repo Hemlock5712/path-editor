@@ -15,7 +15,6 @@ import frc.team5712.path.core.Pose;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.core.Waypoint;
 import frc.team5712.path.follow.PathFollower;
-import frc.team5712.path.plan.PosePlanner;
 import frc.team5712.path.tools.FixturePaths;
 import java.io.File;
 import java.io.IOException;
@@ -87,9 +86,7 @@ class AdaptersTest {
     PathLibrary lib = PathLibrary.loadAll(dir);
     assertEquals(List.of("bumpers", "intakeOut"), List.copyOf(lib.footprintNames()));
     assertSame(lib.planner(), lib.planner("bumpers"));
-    assertEquals(PosePlanner.missing() == null, lib.planner() instanceof PosePlanner);
     assertEquals(0.425 + 0.3, lib.planner("intakeOut").config().footprint().frontMeters(), 1e-12);
-    assertEquals(PosePlanner.missing() != null, lib.widePathfinder("intakeOut") != null);
     assertThrows(java.util.NoSuchElementException.class, () -> lib.planner("armUp"));
 
     PathFile.write(FixturePaths.sCurve().withStartFootprint("armUp"), dir.toPath().resolve("Bad.path.json"));

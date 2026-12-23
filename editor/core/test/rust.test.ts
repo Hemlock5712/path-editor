@@ -10,8 +10,6 @@ const module = new WebAssembly.Module(readFileSync(new URL("../wasm/myelin_core.
 const json = JSON.parse(readFileSync(new URL("../../../fixtures/plan/field_2026.json", import.meta.url), "utf8"));
 const setup = plannerNumbers({
   robot: DEFAULT_ROBOT,
-  bumperLengthMeters: 0.85,
-  bumperWidthMeters: 0.85,
   marginMeters: 0.05,
   maxMetersPerSecond: 4,
   maxMetersPerSecondSquared: 6,
@@ -57,7 +55,7 @@ describe("the Rust planner in WebAssembly", () => {
     const library = new RustLibrary(module);
     expect(() => library.call((rust) => rust.myelin_alloc(-1))).toThrow(RustPanic);
     expect(() => library.call((rust) => rust.myelin_layout())).toThrow("capacity overflow");
-    expect(new RustLibrary(module).call((rust) => rust.myelin_layout())).toBe(1);
+    expect(new RustLibrary(module).call((rust) => rust.myelin_layout())).toBe(2);
   });
 
   it("gives its memory back", () => {

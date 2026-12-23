@@ -4,8 +4,7 @@ import frc.team5712.path.core.FieldSpeeds;
 import frc.team5712.path.core.Pose;
 
 /**
- * Something that plans a path round the field's obstacles: {@link PosePlanner}, which robots use, or the older
- * {@link Pathfinder}, which the editor's "Route around" still matches and robots fall back to.
+ * Something that plans a path round the field's obstacles: {@link PosePlanner}, or a stand-in of your own in a test.
  */
 public interface Planner {
   /**
@@ -33,8 +32,9 @@ public interface Planner {
   default double warmUp(int queries) {
     long t0 = System.nanoTime();
     // field-sized plans whatever the floor's size (an open floor with no field file is far larger)
-    double hx = Math.min(field().lengthMeters() / 2 - config().growMeters() - 0.1, 8.0);
-    double hy = Math.min(field().widthMeters() / 2 - config().growMeters() - 0.1, 4.0);
+    double reach = config().footprint().reachMeters() + config().marginMeters();
+    double hx = Math.min(field().lengthMeters() / 2 - reach - 0.1, 8.0);
+    double hy = Math.min(field().widthMeters() / 2 - reach - 0.1, 4.0);
     FieldSpeeds still = new FieldSpeeds(0, 0, 0);
     for (int i = 0; i < queries; i++) {
       // a fixed spread of points (no randomness at boot): across the field and back along the diagonals

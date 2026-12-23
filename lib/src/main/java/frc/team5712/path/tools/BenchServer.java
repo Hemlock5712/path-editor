@@ -16,9 +16,9 @@ import frc.team5712.path.follow.PathFollower;
 import frc.team5712.path.follow.WheelForces;
 import frc.team5712.path.plan.FieldMap;
 import frc.team5712.path.plan.OnTheFly;
-import frc.team5712.path.plan.Pathfinder;
 import frc.team5712.path.plan.PlanResult;
 import frc.team5712.path.plan.PlannerConfig;
+import frc.team5712.path.plan.PosePlanner;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -44,9 +44,8 @@ public final class BenchServer {
   private WheelForces wheelForces; // set when a load names the modules: steps then report the feed-forward
   private Optional<Pose> goal = Optional.empty();
 
-  private Pathfinder pathfinder;
-  private String pathfinderKey;
-  private Pathfinder widePathfinder; // the on-the-fly runs' 0.15 m pathfinder, tried first as on the robot
+  private PosePlanner planner;
+  private String plannerKey;
   private OnTheFly otf; // an on-the-fly run (op "otf"); null for a plain path
   private Optional<Pose> otfGoal = Optional.empty();
 
@@ -149,9 +148,8 @@ public final class BenchServer {
   }
 
   /**
-   * Plans with our pathfinder from the given start state and loads the result like {@code load}. The
-   * pathfinder (grown obstacles and the visibility graph) is built once per field, robot and margin and
-   * kept, as it would be at boot.
+   * Plans from the given start state and loads the result like {@code load}. The planner is built once per field,
+   * robot and margin and kept, as it would be at boot.
    */
   private String pathfind(Map<String, Object> msg) {
     Map<String, Object> fieldTree = PathFile.asMap(msg.get("field"), "field");
@@ -176,12 +174,8 @@ public final class BenchServer {
     String key = line(fieldTree) + "|" + robot + "|" + pc;
     Map<String, Object> r = new LinkedHashMap<>();
     r.put("ok", Boolean.TRUE);
-    if (!key.equals(pathfinderKey)) {
-      pathfinder = new Pathfinder(FieldMap.fromJson(fieldTree), robot, pc);
-      pathfinderKey = key;
-      r.put("bootMs", pathfinder.bootMicros() / 1e3);
-    }
-    PlanResult plan = pathfinder.plan(pose(msg.get("start")), speeds(msg.get("vel")), pose(msg.get("goal")));
+    buildPlanner(key, fieldTree, robot, pc, r);
+    PlanResult plan = planner.plan(pose(msg.get("start")), speeds(msg.get("vel")), pose(msg.get("goal")));
     if (!plan.ok()) {
       throw new IllegalStateException(plan.failure());
     }
@@ -195,9 +189,8 @@ public final class BenchServer {
 
   /**
    * An on-the-fly run as the robot's {@code Myelin.driveTo} commands make one: {@link OnTheFly} plans from the start
-   * state with the 0.15 m pathfinder when its route isn't much longer, else the 0.05 m one, starts the follower,
-   * and re-plans after a shove or a moved goal ({@code otfgoal}). Then {@code step} drives it. Both pathfinders
-   * are built once per field, robot and limits and kept, as at boot.
+   * state, starts the follower, and re-plans after a shove or a moved goal ({@code otfgoal}). Then {@code step} drives
+   * it. The planner is built once per field, robot and limits and kept, as at boot.
    */
   private String otf(Map<String, Object> msg) {
     Map<String, Object> fieldTree = PathFile.asMap(msg.get("field"), "field");
@@ -216,18 +209,12 @@ public final class BenchServer {
         }
       }
     }
-    String key = line(fieldTree) + "|" + robot + "|" + pc + "|otf";
+    String key = line(fieldTree) + "|" + robot + "|" + pc;
     Map<String, Object> r = new LinkedHashMap<>();
     r.put("ok", Boolean.TRUE);
-    if (!key.equals(pathfinderKey)) {
-      pathfinder = new Pathfinder(FieldMap.fromJson(fieldTree), robot, pc);
-      widePathfinder = new Pathfinder(FieldMap.fromJson(fieldTree), robot,
-          pc.withMargin(PlannerConfig.WIDE_MARGIN_METERS));
-      pathfinderKey = key;
-      r.put("bootMs", (pathfinder.bootMicros() + widePathfinder.bootMicros()) / 1e3);
-    }
+    buildPlanner(key, fieldTree, robot, pc, r);
     Pose g = pose(msg.get("goal"));
-    otf = new OnTheFly(pathfinder, b.build(), () -> g).preferring(widePathfinder);
+    otf = new OnTheFly(planner, b.build(), () -> g);
     otfGoal = Optional.empty();
     if (Boolean.TRUE.equals(msg.get("movingGoal"))) {
       otf.withMovingGoal(() -> otfGoal);
@@ -243,6 +230,20 @@ public final class BenchServer {
     return line(r);
   }
 
+  private void buildPlanner(String key, Map<String, Object> field, RobotConfig robot, PlannerConfig config,
+      Map<String, Object> reply) {
+    if (key.equals(plannerKey)) {
+      return;
+    }
+    if (planner != null) {
+      planner.close();
+    }
+    long t0 = System.nanoTime();
+    planner = new PosePlanner(FieldMap.fromJson(field), robot, config);
+    plannerKey = key;
+    reply.put("bootMs", (System.nanoTime() - t0) / 1e6);
+  }
+
   /** The plan's numbers as reply fields (also used by PlanCli). */
   static void describe(PlanResult plan, Map<String, Object> r) {
     if (plan.ok()) {
@@ -252,14 +253,9 @@ public final class BenchServer {
       r.put("failure", plan.failure());
     }
     r.put("planMs", plan.totalMicros() / 1e3);
-    r.put("searchMs", plan.searchMicros() / 1e3);
-    r.put("smoothMs", plan.smoothMicros() / 1e3);
-    r.put("profileMs", plan.profileMicros() / 1e3);
     r.put("routeLengthMeters", plan.routeLengthMeters());
     r.put("straightLineMeters", plan.straightLineMeters());
-    r.put("startSnapMeters", plan.startSnapMeters());
-    r.put("goalSnapMeters", plan.goalSnapMeters());
-    r.put("refits", (double) plan.refits());
+    r.put("tightenings", (double) plan.tightenings());
     r.put("clear", plan.clear());
     r.put("minClearanceMeters", plan.minClearanceMeters());
     List<Object> wps = new ArrayList<>();

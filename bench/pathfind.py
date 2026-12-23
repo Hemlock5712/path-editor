@@ -527,7 +527,7 @@ def run_pathfind(job):
     if cls is OursPathfind:
         p = follower.plan
         extra.update(path_m=p["lengthMeters"], route_m=p["routeLengthMeters"], plan_ms=p["planMs"],
-                     bridge_ms=follower.bridge_ms, refits=p["refits"], plan_clear=float(p["clear"]),
+                     bridge_ms=follower.bridge_ms, tightenings=p["tightenings"], plan_clear=float(p["clear"]),
                      plan_clearance_cm=100 * p["minClearanceMeters"])
     dist, eth, t_5cm, t_settle = end_metrics(r, goal)
     clear, hits = swept_clearance(r["x"], r["y"], r["th"], field)

@@ -23,6 +23,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 
 import numpy as np
 
@@ -32,6 +33,9 @@ from followers.base import Follower
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # PATHCORE_JAR runs the bench on another build, e.g. a saved copy while the library is being changed
 JAR = os.environ.get("PATHCORE_JAR") or os.path.join(ROOT, "lib", "build", "libs", "pathcore.jar")
+# The Rust library it calls: `cargo build --release` in rust/. MYELIN_LIBRARY goes with PATHCORE_JAR
+LIBRARY = os.environ.get("MYELIN_LIBRARY") or os.path.join(ROOT, "rust", "target", "release", {
+    "win32": "myelin_core.dll", "darwin": "libmyelin_core.dylib"}.get(sys.platform, "libmyelin_core.so"))
 MAIN = "frc.team5712.path.tools.BenchServer"
 LOG_DIR = os.path.join(ROOT, "bench", "out")  # BenchServer stderr, one file per worker (gitignored)
 
@@ -46,12 +50,15 @@ class _Server:
     def __init__(self):
         if not os.path.exists(JAR):
             raise RuntimeError(f"{JAR} is missing: run `lib/gradlew -p lib jar` first")
+        if not os.path.exists(LIBRARY):
+            raise RuntimeError(f"{LIBRARY} is missing: run `cargo build --release` in rust/ first")
         java = os.path.join(os.environ["JAVA_HOME"], "bin", "java") if os.environ.get("JAVA_HOME") else "java"
         os.makedirs(LOG_DIR, exist_ok=True)
         self.log = open(os.path.join(LOG_DIR, f"benchserver-{os.getpid()}.log"), "a")
         # a small footprint: one of these runs per bench worker, next to its Python process
         self.p = subprocess.Popen([java, "-Xmx96m", "-Xss512k", "-XX:+UseSerialGC", "-XX:ReservedCodeCacheSize=32m",
-                                   "-XX:MaxMetaspaceSize=48m", "-XX:CICompilerCount=2", "-cp", JAR, MAIN],
+                                   "-XX:MaxMetaspaceSize=48m", "-XX:CICompilerCount=2",
+                                   "--enable-native-access=ALL-UNNAMED", f"-Dmyelin.library={LIBRARY}", "-cp", JAR, MAIN],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log,
                                   text=True, encoding="utf-8", bufsize=1)
         atexit.register(self.close)

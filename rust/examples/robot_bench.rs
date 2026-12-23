@@ -1,4 +1,4 @@
-//! Times the old and the new planner on match-like drives. Meant for the robot's own computer: build it and copy it over
+//! Times the planner on match-like drives. Meant for the robot's own computer: build it and copy it over
 //! with tools/robot_bench.ps1.
 //!
 //! cargo run --release --example robot_bench -- field.json... [drives per field]
@@ -11,32 +11,21 @@ use std::time::Instant;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let count = args.last().and_then(|a| a.parse().ok()).unwrap_or(1000);
-    let (mut old_all, mut new_all) = (Vec::new(), Vec::new());
+    let mut all = Vec::new();
     for file in args.iter().filter(|a| a.ends_with(".json")) {
         let json = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
         let drives = common::drives(&json, count);
         println!("{file}");
-        let make = || (common::field(&json), RobotConfig::default(), PlannerConfig::default());
-
-        let (f, r, c) = make();
+        let field = common::field(&json);
         let t = Instant::now();
-        let old = Pathfinder::new(f, r, c).unwrap();
+        let planner = PosePlanner::new(field, RobotConfig::default(), PlannerConfig::default()).unwrap();
         let boot = ms(t);
-        run("old", boot, &drives, &mut old_all, |s, v, g| {
-            old.plan(s, v, g, 0.0, f64::NAN).plan.ok().map(|p| (p.path.total_time_seconds(), p.clear))
-        });
-
-        let (f, r, c) = make();
-        let t = Instant::now();
-        let new = PosePlanner::new(f, r, c).unwrap();
-        let boot = ms(t);
-        run("new", boot, &drives, &mut new_all, |s, v, g| {
-            new.plan(s, v, g, 0.0, f64::NAN).ok().map(|p| (p.path.total_time_seconds(), p.clear))
+        run("plans", boot, &drives, &mut all, |s, v, g| {
+            planner.plan(s, v, g, 0.0, f64::NAN).ok().map(|p| (p.path.total_time_seconds(), p.clear))
         });
     }
     println!("all fields");
-    report("old", &mut old_all, "");
-    report("new", &mut new_all, "");
+    report("plans", &mut all, "");
 }
 
 fn ms(t: Instant) -> f64 {

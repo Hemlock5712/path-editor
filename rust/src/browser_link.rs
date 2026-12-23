@@ -9,10 +9,8 @@
 use crate::clearance::{write_gaps, Surroundings};
 use crate::geometry::PathGeometry;
 use crate::optimiser::{Blocked, Event, Optimiser, Options, Outline, Problem, What};
-use crate::robot_link::read_robot;
-use crate::{
-    ConstraintZone, ConvexPolygon, FacePointZone, Footprint, HeadingMode, Path, PathError, PathSpec, Place, Pose, RotationTarget, Waypoint,
-};
+use crate::numbers::{read_list, read_place, read_robot, read_spec, read_waypoints, reading, Next};
+use crate::{ConvexPolygon, Footprint, Path, PathError, PathSpec, Place, Pose};
 use std::cell::RefCell;
 
 thread_local! {
@@ -90,13 +88,13 @@ pub extern "C" fn myelin_curve() -> usize {
 }
 
 /// A whole path: the robot, the grid spacing, then the path (see [`read_spec`]). Returns how many numbers it wrote
-/// (`Path::write_whole`), or 0.
+/// (`Path::write`), or 0.
 #[no_mangle]
 pub extern "C" fn myelin_path() -> usize {
     answer(|next, out| {
         let robot = read_robot(next)?;
         let grid = next()?;
-        Path::build_with(read_spec(next)?, &robot, grid, f64::NAN)?.write_whole(out);
+        Path::build_with(read_spec(next)?, &robot, grid, f64::NAN)?.write(out);
         Ok(())
     })
 }
@@ -192,17 +190,13 @@ fn what_number(what: What) -> f64 {
     }
 }
 
-type Next<'a> = dyn FnMut() -> Result<f64, PathError> + 'a;
-
 fn answer(work: impl FnOnce(&mut &mut Next, &mut Vec<f64>) -> Result<(), PathError>) -> usize {
     INPUT.with(|input| {
         let input = input.borrow();
-        let mut rest = input.iter().copied();
-        let mut next = || rest.next().ok_or_else(|| PathError("the numbers end early".into()));
         OUTPUT.with(|out| {
             let mut out = out.borrow_mut();
             out.clear();
-            match work(&mut (&mut next as &mut Next), &mut out) {
+            match reading(&input, |next| work(next, &mut out)) {
                 Ok(()) => out.len(),
                 Err(e) => {
                     WHY.with(|w| *w.borrow_mut() = [e.0.as_bytes(), &[0]].concat());
@@ -211,17 +205,6 @@ fn answer(work: impl FnOnce(&mut &mut Next, &mut Vec<f64>) -> Result<(), PathErr
             }
         })
     })
-}
-
-/// How many, then `one` of them at a time.
-fn read_list<T>(next: &mut &mut Next, mut one: impl FnMut(&mut &mut Next) -> Result<T, PathError>) -> Result<Vec<T>, PathError> {
-    let count = next()? as usize;
-    (0..count).map(|_| one(next)).collect()
-}
-
-fn read_place(next: &mut &mut Next) -> Result<Place, PathError> {
-    let (waypoint, meters) = (next()?, next()?);
-    Ok(if waypoint.is_nan() { Place::Meters(meters) } else { Place::Waypoint(waypoint) })
 }
 
 /// How many corners, and x, y for each.
@@ -250,33 +233,4 @@ fn read_problem(next: &mut &mut Next) -> Result<(Problem, PathSpec, Vec<Event>),
     let (length, width) = (next()?, next()?);
     let around = Surroundings::new(read_obstacles(next)?, length, width);
     Ok((Problem { robot, around, outlines, start_outline, margin: next()? }, spec, events))
-}
-
-/// x, y, tangent, tangent scale and heading for each (NaN as in [`Waypoint`]).
-fn read_waypoints(next: &mut &mut Next) -> Result<Vec<Waypoint>, PathError> {
-    read_list(next, |n| Ok(Waypoint { x: n()?, y: n()?, tangent: n()?, tangent_scale: n()?, heading: n()? }))
-}
-
-/// The speed and acceleration caps, the start and end speeds, 1 to hold the heading or 0 to face travel; the waypoints; the
-/// rotation targets (waypoint, or NaN and metres; heading); the face-point zones; the constraint zones.
-fn read_spec(next: &mut &mut Next) -> Result<PathSpec, PathError> {
-    let (max_speed, max_accel, start_speed, end_speed) = (next()?, next()?, next()?, next()?);
-    let heading_mode = if next()? != 0.0 { HeadingMode::Hold } else { HeadingMode::FaceTravel };
-    Ok(PathSpec {
-        waypoints: read_waypoints(next)?,
-        rotation_targets: read_list(next, |n| {
-            Ok(RotationTarget { at: read_place(n)?, heading: n()? })
-        })?,
-        face_point_zones: read_list(next, |n| {
-            Ok(FacePointZone { from_waypoint: n()?, to_waypoint: n()?, x: n()?, y: n()?, blend_meters: n()? })
-        })?,
-        constraint_zones: read_list(next, |n| {
-            Ok(ConstraintZone { from_waypoint: n()?, to_waypoint: n()?, max_speed: n()?, max_accel: n()? })
-        })?,
-        max_speed,
-        max_accel,
-        start_speed,
-        end_speed,
-        heading_mode,
-    })
 }

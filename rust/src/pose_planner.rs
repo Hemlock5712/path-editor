@@ -1,4 +1,4 @@
-//! A planner on trial against [`Pathfinder::plan`]. It searches position and heading together ([`PoseMap`]), so it can
+//! Plans round the field's obstacles during a match. It searches position and heading together ([`PoseMap`]), so it can
 //! use a gap the robot only fits through at some angles, then builds the curve one corner at a time: each corner is a
 //! quintic Bézier whose control points lie on the corner's two edges, so it stays in the triangle they make and no
 //! corner can disturb another. A corner that comes too close is made tighter, which moves it towards the route. A moving
@@ -8,7 +8,7 @@ use crate::geometry::PathGeometry;
 use crate::heading::HeadingProfile;
 use crate::maths::{cos, hypot, sin, sin_cos, wrap};
 use crate::path::{ConstraintZone, HeadingMode, Path, PathSpec, Place, RotationTarget, Waypoint};
-use crate::pathfinder::{distance, FieldMap, Outline, Pathfinder, PlannerConfig, Point, Pose};
+use crate::floor::{distance, FieldMap, Floor, Outline, PlannerConfig, Point, Pose};
 use crate::pose_map::{heading_index, heading_of, Place as MapPlace, PoseMap, ALL, CELL, HEADINGS, LIKED_ROOM};
 use crate::profile::DEFAULT_GRID_METERS;
 use crate::robot::RobotConfig;
@@ -17,6 +17,8 @@ use crate::PathError;
 use std::cell::Cell;
 use std::f64::consts::PI;
 
+/// The shortest step between checks along the curve, metres.
+const CHECK_STEP: f64 = 0.02;
 /// Where a corner's control points sit along its edges (0 = the curve's end, 1 = the corner): the gentlest of a scan.
 const NEAR: f64 = 0.24;
 const FAR: f64 = 0.64;
@@ -203,13 +205,13 @@ const WIDE_MARGIN: f64 = LIKED_ROOM;
 
 /// The planner for one field. Building it takes a while; planning only reads it.
 pub struct PosePlanner {
-    f: Pathfinder,
+    f: Floor,
     map: PoseMap,
 }
 
 impl PosePlanner {
     pub fn new(field: FieldMap, robot: RobotConfig, config: PlannerConfig) -> Result<Self, PathError> {
-        let f = Pathfinder::new(field, robot, config)?;
+        let f = Floor::new(field, robot, config)?;
         Ok(Self { map: PoseMap::new(&f), f })
     }
 
@@ -868,76 +870,13 @@ impl PosePlanner {
                     break;
                 }
                 let (rate, holds) = travel(s);
-                let step = ((c - need).max(self.f.config.check_step) / rate).min(holds + 1e-4);
+                let step = ((c - need).max(CHECK_STEP) / rate).min(holds + 1e-4);
                 let next = (u + step / fastest).min(1.0);
                 s += arc(b, u, next);
                 u = next;
             }
         }
         (min, close)
-    }
-}
-
-impl Pathfinder {
-    /// Metres to spare round a circle that holds the outline at any heading; negative when it doesn't fit.
-    pub(crate) fn circle_room(&self, p: Point) -> f64 {
-        let walls = (self.field.length / 2.0 - p[0].abs()).min(self.field.width / 2.0 - p[1].abs());
-        let near = self.field.obstacles.iter().fold(walls, |best, o| {
-            if distance(p, [o.cx, o.cy]) - o.radius >= best {
-                return best;
-            }
-            if o.contains_strictly(p[0], p[1]) { best.min(0.0) } else { best.min(distance(p, o.nearest_boundary_point(p[0], p[1]))) }
-        });
-        near - self.config.footprint.reach()
-    }
-
-    /// Never more than the outline's clearance, and cheap. Under `fine` it looks closer, for a better bound.
-    fn room(&self, p: Point, q: &[Point; 4], reach: f64, fine: f64) -> f64 {
-        let walls = q.iter().fold(f64::INFINITY, |m, c| m.min(self.field.length / 2.0 - c[0].abs()).min(self.field.width / 2.0 - c[1].abs()));
-        self.field.obstacles.iter().fold(walls, |best, o| {
-            let near = distance(p, [o.cx, o.cy]) - o.radius - reach;
-            if near >= best {
-                return best;
-            }
-            let room = near.max(o.separation(q));
-            best.min(if room < fine.min(best) { o.gap_from(q, room) } else { room })
-        })
-    }
-
-    /// Exact below `enough`, otherwise only at least that; minus the overlap depth where the outline hits.
-    fn signed_clearance(&self, p: Point, q: &[Point; 4], enough: f64) -> f64 {
-        let d = self.clearance(p, q, self.config.footprint.reach(), enough);
-        if d != 0.0 {
-            return d;
-        }
-        self.field.obstacles.iter().map(|o| o.gap(q)).fold(0.0, f64::min)
-    }
-
-    /// The length of the route between two poses, through the free points nearest them.
-    pub fn route_length(&self, start: Pose, goal: Pose) -> f64 {
-        let (a, b) = ([start.x, start.y], [goal.x, goal.y]);
-        let (Some(s), Some(g)) = (self.snap(a), self.snap(b)) else { return f64::INFINITY };
-        let inner = self.shortest_route(s, g).map_or(f64::INFINITY, |r| r.windows(2).map(|w| distance(w[0], w[1])).sum());
-        distance(a, s) + inner + distance(g, b)
-    }
-
-    /// The signed clearance of the robot standing at a pose.
-    pub fn clearance_at(&self, p: Pose) -> f64 {
-        let q = Outline::new(&self.config.footprint).at(p.x, p.y, sin(p.heading), cos(p.heading));
-        self.signed_clearance([p.x, p.y], &q, f64::INFINITY)
-    }
-
-    /// The smallest signed clearance along any path, every centimetre: a check that shares no skipped stretches
-    /// with either planner.
-    pub fn check(&self, path: &Path) -> f64 {
-        let outline = Outline::new(&self.config.footprint);
-        let n = ((path.length_meters() / 0.01).ceil() as usize + 1).max(200); // a turn on the spot is 1 mm long
-        (0..n)
-            .map(|k| {
-                let p = path.sample(path.length_meters() * k as f64 / (n - 1) as f64);
-                self.signed_clearance([p.x, p.y], &outline.at(p.x, p.y, sin(p.heading), cos(p.heading)), f64::INFINITY)
-            })
-            .fold(f64::INFINITY, f64::min)
     }
 }
 

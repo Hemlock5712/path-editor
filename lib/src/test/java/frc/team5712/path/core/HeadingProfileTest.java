@@ -8,10 +8,15 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class HeadingProfileTest {
-  private static final PathGeometry S_CURVE = PathGeometry.build(FixturePaths.sCurve().waypoints());
+  private static final PathGeometry S_CURVE = PathGeometryTest.geometry(FixturePaths.sCurve().waypoints());
+
+  private static HeadingProfile profile(List<Waypoint> waypoints, List<RotationTarget> targets, List<FacePointZone> zones) {
+    return Path.build(PathSpec.of(waypoints).withRotationTargets(targets).withFacePointZones(zones)
+        .withHeadingMode(HeadingMode.FACE_TRAVEL), RobotConfig.DEFAULT).heading();
+  }
 
   private static HeadingProfile profile(List<RotationTarget> targets, List<FacePointZone> zones) {
-    return HeadingProfile.build(S_CURVE, targets, zones);
+    return profile(FixturePaths.sCurve().waypoints(), targets, zones);
   }
 
   @Test
@@ -150,20 +155,20 @@ class HeadingProfileTest {
 
   @Test
   void sampleBySHasTheSameAnswerAsByGeometry() {
-    HeadingProfile h = HeadingProfile.build(
-        PathGeometry.build(FixturePaths.autoRoute().waypoints()),
+    HeadingProfile h = profile(
+        FixturePaths.autoRoute().waypoints(),
         FixturePaths.autoRoute().rotationTargets(),
         FixturePaths.autoRoute().facePointZones());
-    PathGeometry g = PathGeometry.build(FixturePaths.autoRoute().waypoints());
+    PathGeometry g = PathGeometryTest.geometry(FixturePaths.autoRoute().waypoints());
     assertEquals(h.sample(g.sample(7.3)), h.sample(7.3));
   }
 
-  private static final PathGeometry LINE = PathGeometry.build(List.of(Waypoint.at(0, 0), Waypoint.at(4, 0)));
+  private static final List<Waypoint> LINE = List.of(Waypoint.at(0, 0), Waypoint.at(4, 0));
 
   @Test
   void passesATargetStillTurningWhenTheTurnCarriesOn() {
     // 0 -> 90 -> 180 deg over equal metres: through the middle target at the average rate, no stop
-    HeadingProfile h = HeadingProfile.build(LINE, List.of(RotationTarget.atMeters(0.0, 0.0),
+    HeadingProfile h = profile(LINE, List.of(RotationTarget.atMeters(0.0, 0.0),
         RotationTarget.atMeters(2.0, Math.PI / 2), RotationTarget.atMeters(4.0, Math.PI)), List.of());
     assertEquals(Math.PI / 2, h.sample(2.0).radians(), 1e-12);
     assertEquals(Math.PI / 4, h.sample(2.0).radiansPerMeter(), 1e-12);
@@ -174,7 +179,7 @@ class HeadingProfileTest {
 
   @Test
   void stopsAtATargetWhereTheTurnReverses() {
-    HeadingProfile h = HeadingProfile.build(LINE, List.of(RotationTarget.atMeters(0.0, 0.0),
+    HeadingProfile h = profile(LINE, List.of(RotationTarget.atMeters(0.0, 0.0),
         RotationTarget.atMeters(2.0, 1.0), RotationTarget.atMeters(4.0, 0.2)), List.of());
     assertEquals(0.0, h.sample(2.0).radiansPerMeter(), 1e-12);
     assertEquals(1.0, h.sample(2.0).radians(), 1e-12);
@@ -189,7 +194,7 @@ class HeadingProfileTest {
     for (int i = 0; i < at.length; i++) {
       t.add(RotationTarget.atMeters(at[i], Math.toRadians(deg[i])));
     }
-    HeadingProfile h = HeadingProfile.build(LINE, t, List.of());
+    HeadingProfile h = profile(LINE, t, List.of());
     for (double s = 0.0; s <= 4.0; s += 0.001) {
       assertTrue(h.sample(s).radiansPerMeter() >= -1e-12, "turns one way only at s = " + s);
     }

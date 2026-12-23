@@ -1,4 +1,4 @@
-//! Writes match-like drives on a field in bench/fields/match_*.json, in the CSV `compare_planners` reads:
+//! Writes match-like drives on a field in bench/fields/match_*.json, in the CSV Java's `DriveSurvey` reads:
 //!
 //! cargo run --release --example match_plans -- ../bench/fields/match_2025.json 1000 > plans.csv
 mod common;

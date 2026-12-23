@@ -9,6 +9,10 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class PathGeometryTest {
+  static PathGeometry geometry(List<Waypoint> waypoints) {
+    return Path.build(PathSpec.of(waypoints), RobotConfig.DEFAULT).geometry();
+  }
+
   /** An independent, slow, very accurate arc-length inverse: fine cumulative table plus Newton. */
   static final class Reference {
     static final int STEPS = 4000;
@@ -67,7 +71,7 @@ class PathGeometryTest {
   @Test
   void lengthMatchesAnIndependentIntegral() {
     for (PathSpec spec : FixturePaths.all().values()) {
-      PathGeometry g = PathGeometry.build(spec.waypoints());
+      PathGeometry g = geometry(spec.waypoints());
       Reference ref = new Reference(g.spline());
       assertEquals(ref.length, g.lengthMeters(), 1e-9);
       for (int i = 0; i < g.waypointCount(); i++) {
@@ -80,7 +84,7 @@ class PathGeometryTest {
   void lookupByDistanceIsWithinHalfAMillimetre() {
     double worstFixture = 0;
     for (PathSpec spec : FixturePaths.all().values()) {
-      PathGeometry g = PathGeometry.build(spec.waypoints());
+      PathGeometry g = geometry(spec.waypoints());
       Reference ref = new Reference(g.spline());
       for (int i = 0; i <= 400; i++) {
         double s = g.lengthMeters() * i / 400.0;
@@ -94,7 +98,7 @@ class PathGeometryTest {
     double worst = 0;
     for (int trial = 0; trial < 40; trial++) {
       List<Waypoint> w = QuinticSplineTest.randomWaypoints(rng);
-      PathGeometry g = PathGeometry.build(w);
+      PathGeometry g = geometry(w);
       Reference ref = new Reference(g.spline());
       for (int i = 0; i <= 200; i++) {
         double s = g.lengthMeters() * i / 200.0;
@@ -109,7 +113,7 @@ class PathGeometryTest {
 
   @Test
   void distanceGrowsWithSAndPointsAreArcLengthApart() {
-    PathGeometry g = PathGeometry.build(FixturePaths.hairpin().waypoints());
+    PathGeometry g = geometry(FixturePaths.hairpin().waypoints());
     double h = 0.01;
     Vec2 prev = g.pointAt(0);
     for (double s = h; s <= g.lengthMeters(); s += h) {
@@ -125,7 +129,7 @@ class PathGeometryTest {
 
   @Test
   void tangentAndCurvatureMatchFiniteDifferences() {
-    PathGeometry g = PathGeometry.build(FixturePaths.autoRoute().waypoints());
+    PathGeometry g = geometry(FixturePaths.autoRoute().waypoints());
     double h = 1e-4;
     for (double s = 0.1; s < g.lengthMeters() - 0.1; s += 0.137) {
       GeometrySample a = g.sample(s - h);
@@ -145,7 +149,7 @@ class PathGeometryTest {
   void curvatureIsContinuousAlongTheWholePath() {
     Random rng = new Random(99);
     for (int trial = 0; trial < 50; trial++) {
-      PathGeometry g = PathGeometry.build(QuinticSplineTest.randomWaypoints(rng));
+      PathGeometry g = geometry(QuinticSplineTest.randomWaypoints(rng));
       for (int i = 1; i < g.waypointCount() - 1; i++) {
         double s = g.waypointS(i);
         double before = g.curvatureAt(s - 1e-9);
@@ -158,7 +162,7 @@ class PathGeometryTest {
   @Test
   void waypointPositionsMapToTheirDistances() {
     PathSpec spec = FixturePaths.slalom();
-    PathGeometry g = PathGeometry.build(spec.waypoints());
+    PathGeometry g = geometry(spec.waypoints());
     for (int i = 0; i < g.waypointCount(); i++) {
       Vec2 p = g.pointAt(g.waypointS(i));
       assertEquals(spec.waypoints().get(i).xMeters(), p.x(), 1e-4);
@@ -172,7 +176,7 @@ class PathGeometryTest {
 
   @Test
   void queriesClampToThePath() {
-    PathGeometry g = PathGeometry.build(FixturePaths.sCurve().waypoints());
+    PathGeometry g = geometry(FixturePaths.sCurve().waypoints());
     assertEquals(0.0, g.sample(-1).s(), 0.0);
     assertEquals(g.lengthMeters(), g.sample(1e6).s(), 0.0);
     assertEquals(-4.0, g.pointAt(-1).x(), 1e-12);
@@ -181,7 +185,7 @@ class PathGeometryTest {
 
   @Test
   void tableStaysSmall() {
-    PathGeometry g = PathGeometry.build(FixturePaths.autoRoute().waypoints());
+    PathGeometry g = geometry(FixturePaths.autoRoute().waypoints());
     // about one sub-piece per 20 cm: nothing like the old 1,000 samples per metre
     assertTrue(g.tablePieceCount() < g.lengthMeters() * 10, "pieces " + g.tablePieceCount());
   }
@@ -190,7 +194,7 @@ class PathGeometryTest {
 
   @Test
   void pointsOnThePathProjectToThemselves() {
-    PathGeometry g = PathGeometry.build(FixturePaths.autoRoute().waypoints());
+    PathGeometry g = geometry(FixturePaths.autoRoute().waypoints());
     for (double s = 0; s <= g.lengthMeters(); s += 0.31) {
       GeometrySample p = g.sample(s);
       Projection near = g.project(p.xMeters(), p.yMeters(), s + 0.2, 0.5);
@@ -203,7 +207,7 @@ class PathGeometryTest {
 
   @Test
   void sidewaysOffsetsGiveSignedCrossTrack() {
-    PathGeometry g = PathGeometry.build(FixturePaths.sCurve().waypoints());
+    PathGeometry g = geometry(FixturePaths.sCurve().waypoints());
     for (double s = 0.5; s < g.lengthMeters() - 0.5; s += 0.5) {
       GeometrySample p = g.sample(s);
       for (double offset : new double[] {-0.3, 0.2}) {
@@ -220,7 +224,7 @@ class PathGeometryTest {
 
   @Test
   void windowKeepsProgressOnTheRightLegOfAHairpin() {
-    PathGeometry g = PathGeometry.build(FixturePaths.hairpin().waypoints());
+    PathGeometry g = geometry(FixturePaths.hairpin().waypoints());
     // (-1, 0) is equally near both legs; the window says which one the robot is on
     Projection early = g.project(-1.0, 0.0, 2.0, 0.75);
     Projection late = g.project(-1.0, 0.0, g.lengthMeters() - 2.0, 0.75);
@@ -230,7 +234,7 @@ class PathGeometryTest {
 
   @Test
   void windowClampsAndGlobalBeatsEverySample() {
-    PathGeometry g = PathGeometry.build(FixturePaths.autoRoute().waypoints());
+    PathGeometry g = geometry(FixturePaths.autoRoute().waypoints());
     Projection clamped = g.project(-5.44, 3.0, 1.0, 0.5); // the far end, searched near the start
     assertTrue(clamped.s() >= 0.5 - 1e-12 && clamped.s() <= 1.5 + 1e-12);
 
@@ -247,7 +251,7 @@ class PathGeometryTest {
 
   @Test
   void guessOffThePathUsesTheNearerEnd() {
-    PathGeometry g = PathGeometry.build(FixturePaths.straight().waypoints());
+    PathGeometry g = geometry(FixturePaths.straight().waypoints());
     assertEquals(0.0, g.project(-2, 0, -5, 1).s(), 0.0);
     assertEquals(g.lengthMeters(), g.project(2, 0, 10, 1).s(), 0.0);
   }

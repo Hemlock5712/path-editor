@@ -263,7 +263,6 @@ public final class PathCommand implements Command {
     Supplier<String> outlineSource = footprint != null ? footprint : myelin.footprint;
     String outline = outlineSource == null ? Footprint.BUMPERS : outlineSource.get();
     run = new OnTheFly(myelin.library.planner(outline), config, () -> goal.apply(frame))
-        .preferring(myelin.library.widePathfinder(outline))
         .onPlan(r -> {
           telemetry.plan(r.lastPlan(), r.replans());
           if (r.follower() != null) {

@@ -1,9 +1,5 @@
 package frc.team5712.path.core;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
 /**
  * The path's shape, indexed by distance along it ({@code s}, metres).
  *
@@ -32,33 +28,6 @@ public final class PathGeometry {
   /** Worst position error of a lookup by s, measured at each sub-piece's middle while building. */
   public static final double LOOKUP_TOLERANCE_METERS = 1e-5;
 
-  /** Sub-pieces whose length estimates disagree by more than this when halved are halved. */
-  private static final double QUADRATURE_TOLERANCE_METERS = 1e-10;
-
-  /** Each spline piece starts cut into equal-u sub-pieces of about this much chord. */
-  private static final double MAX_INITIAL_PIECE_METERS = 0.5;
-
-  private static final int MAX_DEPTH = 24;
-
-  /** Samples of |p'| per spline piece when looking for cusps. */
-  public static final int CUSP_SCAN = 64;
-
-  /** A cusp turns the tangent more than 120° between this far before and this far after it. */
-  public static final double CUSP_ARC_METERS = 0.02;
-
-  /** cos 120°. */
-  private static final double CUSP_COS = -0.5;
-
-  /** 1 − 1/φ, the golden section. */
-  private static final double GOLDEN = 0.3819660112501051;
-
-  // 5-point Gauss-Legendre on [0, 1]: nodes 0.5 ± 0.5ξ, weights w/2
-  private static final double GL_XI1 = 0.5384693101056830910363144207002088;
-  private static final double GL_XI2 = 0.9061798459386639927976268782993929;
-  private static final double GL_W0 = 0.5688888888888888888888888888888889 / 2.0;
-  private static final double GL_W1 = 0.4786286704993664680412915148356382 / 2.0;
-  private static final double GL_W2 = 0.2369268850561890875142640407199173 / 2.0;
-
   private final QuinticSpline spline;
   private final double lengthMeters;
   private final double[] waypointS;
@@ -86,24 +55,10 @@ public final class PathGeometry {
     return BUILDS.get();
   }
 
-  private PathGeometry(QuinticSpline spline, TableBuilder table, double[] waypointS) {
+  /** Reads what {@code PathGeometry::write} (rust/src/geometry.rs) wrote. */
+  PathGeometry(NumberReader in) {
     BUILDS.incrementAndGet();
-    this.spline = spline;
-    this.waypointS = waypointS;
-    this.lengthMeters = waypointS[waypointS.length - 1];
-    this.pieceCount = table.count;
-    this.pieceS = Arrays.copyOf(table.s, table.count + 1);
-    this.pieceSegment = Arrays.copyOf(table.segment, table.count);
-    this.pieceU0 = Arrays.copyOf(table.u0, table.count);
-    this.pieceU1 = Arrays.copyOf(table.u1, table.count);
-    this.pieceM0 = Arrays.copyOf(table.m0, table.count);
-    this.pieceC2 = Arrays.copyOf(table.c2, table.count);
-    this.pieceC3 = Arrays.copyOf(table.c3, table.count);
-    this.cusps = findCusps();
-  }
-
-  private PathGeometry(NumberReader in) {
-    this.spline = QuinticSpline.read(in);
+    this.spline = new QuinticSpline(in);
     this.waypointS = in.next(spline.segmentCount() + 1);
     this.lengthMeters = waypointS[waypointS.length - 1];
     this.pieceCount = in.count();
@@ -123,43 +78,6 @@ public final class PathGeometry {
       pieceC3[i] = in.next();
     }
     this.cusps = in.next(in.count());
-  }
-
-  /** A shape from the Rust planner with its table already built. */
-  static PathGeometry read(NumberReader in) {
-    return new PathGeometry(in);
-  }
-
-  /** Builds the spline through these waypoints and its arc-length table. */
-  public static PathGeometry build(List<Waypoint> waypoints) {
-    return build(QuinticSpline.through(waypoints));
-  }
-
-  /** The same, with the curvature at the first waypoint fixed (see {@link QuinticSpline}). */
-  public static PathGeometry build(List<Waypoint> waypoints, double startCurvature) {
-    return build(QuinticSpline.through(waypoints, startCurvature));
-  }
-
-  /** Builds the arc-length table for a spline. */
-  public static PathGeometry build(QuinticSpline spline) {
-    int n = spline.segmentCount();
-    double[] waypointS = new double[n + 1];
-    TableBuilder table = new TableBuilder(spline);
-    for (int k = 0; k < n; k++) {
-      int splits = Math.max(1, (int) Math.ceil(spline.chordMeters(k) / MAX_INITIAL_PIECE_METERS));
-      double prevU = 0.0;
-      double prevSpeed = table.speed(k, 0.0);
-      for (int j = 1; j <= splits; j++) {
-        double u = j == splits ? 1.0 : (double) j / splits;
-        double speed = table.speed(k, u);
-        table.refine(k, prevU, u, prevSpeed, speed, table.gaussLength(k, prevU, u), 0);
-        prevU = u;
-        prevSpeed = speed;
-      }
-      waypointS[k + 1] = table.totalS;
-    }
-    table.s[table.count] = table.totalS;
-    return new PathGeometry(spline, table, waypointS);
   }
 
   /** The spline under this table. */
@@ -228,62 +146,6 @@ public final class PathGeometry {
       }
     }
     return out;
-  }
-
-  private double[] findCusps() {
-    List<Double> out = new ArrayList<>();
-    double[] v = new double[CUSP_SCAN + 1];
-    for (int k = 0; k < spline.segmentCount(); k++) {
-      for (int j = 0; j <= CUSP_SCAN; j++) {
-        v[j] = spline.speed(k, (double) j / CUSP_SCAN);
-      }
-      for (int j = 1; j < CUSP_SCAN; j++) {
-        if (!(v[j] <= v[j - 1] && v[j] < v[j + 1])) {
-          continue;
-        }
-        double a = (j - 1.0) / CUSP_SCAN;
-        double b = (j + 1.0) / CUSP_SCAN;
-        for (int it = 0; it < 60; it++) {
-          double m1 = a + (b - a) * GOLDEN;
-          double m2 = b - (b - a) * GOLDEN;
-          if (spline.speed(k, m1) < spline.speed(k, m2)) {
-            b = m2;
-          } else {
-            a = m1;
-          }
-        }
-        double s = sAtParameter(k, 0.5 * (a + b));
-        GeometrySample before = sample(Math.max(0.0, s - CUSP_ARC_METERS));
-        GeometrySample after = sample(Math.min(lengthMeters, s + CUSP_ARC_METERS));
-        if (before.tangentX() * after.tangentX() + before.tangentY() * after.tangentY() < CUSP_COS) {
-          out.add(s);
-        }
-      }
-    }
-    double[] c = new double[out.size()];
-    for (int i = 0; i < c.length; i++) {
-      c[i] = out.get(i);
-    }
-    return c;
-  }
-
-  /** Metres along the path at spline piece {@code k}, parameter {@code u}: the table's own inverse, by bisection. */
-  private double sAtParameter(int k, double u) {
-    double lo = waypointS[k];
-    double hi = waypointS[k + 1];
-    for (int it = 0; it < 60; it++) {
-      double mid = 0.5 * (lo + hi);
-      int i = findPiece(mid);
-      double len = pieceS[i + 1] - pieceS[i];
-      double sigma = len > 0.0 ? (mid - pieceS[i]) / len : 0.0;
-      double um = pieceU0[i] + sigma * (pieceM0[i] + sigma * (pieceC2[i] + sigma * pieceC3[i]));
-      if (pieceSegment[i] < k || (pieceSegment[i] == k && um < u)) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-    }
-    return 0.5 * (lo + hi);
   }
 
   /** Number of sub-pieces in the arc-length table (for tests and tuning). */
@@ -471,91 +333,5 @@ public final class PathGeometry {
     double ex = d[0] - qx;
     double ey = d[1] - qy;
     return ex * ex + ey * ey;
-  }
-
-  // ------------------------------------------------------------------------------ table building
-
-  /** Growable arrays for the sub-piece table, plus the adaptive refinement. */
-  private static final class TableBuilder {
-    final QuinticSpline spline;
-    int count;
-    double totalS;
-    double[] s = new double[64];
-    int[] segment = new int[64];
-    double[] u0 = new double[64];
-    double[] u1 = new double[64];
-    double[] m0 = new double[64];
-    double[] c2 = new double[64];
-    double[] c3 = new double[64];
-
-    TableBuilder(QuinticSpline spline) {
-      this.spline = spline;
-    }
-
-    double speed(int k, double u) {
-      double v = spline.speed(k, u);
-      return v > 1e-12 ? v : 1e-12; // a cusp: keep the slopes finite, the refinement copes
-    }
-
-    /** Arc length of piece k from ua to ub, 5-point Gauss-Legendre. */
-    double gaussLength(int k, double ua, double ub) {
-      double h = ub - ua;
-      double mid = ua + 0.5 * h;
-      double o1 = 0.5 * GL_XI1 * h;
-      double o2 = 0.5 * GL_XI2 * h;
-      double sum = GL_W0 * spline.speed(k, mid);
-      sum += GL_W1 * (spline.speed(k, mid - o1) + spline.speed(k, mid + o1));
-      sum += GL_W2 * (spline.speed(k, mid - o2) + spline.speed(k, mid + o2));
-      return sum * h;
-    }
-
-    /** Halves [ua, ub] until the u(s) interpolant and the quadrature are both good enough. */
-    void refine(int k, double ua, double ub, double speedA, double speedB, double length, int depth) {
-      double um = 0.5 * (ua + ub);
-      double lengthLeft = gaussLength(k, ua, um);
-      double lengthRight = gaussLength(k, um, ub);
-      double total = lengthLeft + lengthRight;
-      double speedM = speed(k, um);
-
-      // Where the interpolant puts the arc-length midpoint of the halves, against where it is
-      double ma = total / speedA;
-      double mb = total / speedB;
-      double cc2 = 3.0 * (ub - ua) - 2.0 * ma - mb;
-      double cc3 = 2.0 * (ua - ub) + ma + mb;
-      double sigma = lengthLeft / total;
-      double uHat = ua + sigma * (ma + sigma * (cc2 + sigma * cc3));
-      double positionError = Math.abs(uHat - um) * speedM;
-      double quadratureError = Math.abs(total - length);
-
-      if (depth < MAX_DEPTH
-          && (positionError > LOOKUP_TOLERANCE_METERS || quadratureError > QUADRATURE_TOLERANCE_METERS)) {
-        refine(k, ua, um, speedA, speedM, lengthLeft, depth + 1);
-        refine(k, um, ub, speedM, speedB, lengthRight, depth + 1);
-        return;
-      }
-      add(k, ua, ub, ma, cc2, cc3, total);
-    }
-
-    private void add(int k, double ua, double ub, double ma, double cc2, double cc3, double length) {
-      if (count + 1 >= s.length) {
-        int cap = s.length * 2;
-        s = Arrays.copyOf(s, cap);
-        segment = Arrays.copyOf(segment, cap);
-        u0 = Arrays.copyOf(u0, cap);
-        u1 = Arrays.copyOf(u1, cap);
-        m0 = Arrays.copyOf(m0, cap);
-        c2 = Arrays.copyOf(c2, cap);
-        c3 = Arrays.copyOf(c3, cap);
-      }
-      s[count] = totalS;
-      segment[count] = k;
-      u0[count] = ua;
-      u1[count] = ub;
-      m0[count] = ma;
-      c2[count] = cc2;
-      c3[count] = cc3;
-      count++;
-      totalS += length;
-    }
   }
 }
