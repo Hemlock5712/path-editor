@@ -9,7 +9,7 @@ import { Recorder } from "./recorder.ts";
 import { Nt4Client, NT4_PORT, poseOf, robotAddress, type Nt4Value } from "./client.ts";
 
 export interface LiveSettings {
-  /** Team number (5712 → 10.57.12.2) or an address; localhost for a simulation. */
+  /** The robot's address (nt4/target.ts has the choices); localhost for a simulation. */
   readonly address: string;
   readonly port: number;
   /** The robot's pose: a struct:Pose2d, or a Field2d-style double[] [x, y, degrees]. */

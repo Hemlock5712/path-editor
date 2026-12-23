@@ -2,6 +2,7 @@
 // server is test/nt4/ntcore.live.ts (npm run test:nt4).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { targetFromAddress, targetHost, teamProblem, type TargetKind } from "../src/nt4/target.ts";
 import { decodePose2d, Nt4Client, poseOf, robotAddress } from "../src/nt4/client.ts";
 import { LiveFeed } from "../src/nt4/liveFeed.ts";
 import { decodeAll, encode } from "../src/nt4/msgpack.ts";
@@ -81,6 +82,29 @@ describe("NT4 client", () => {
     expect(robotAddress("254")).toBe("10.2.54.2");
     expect(robotAddress(" localhost ")).toBe("localhost");
     expect(robotAddress("10.57.12.2")).toBe("10.57.12.2");
+  });
+});
+
+describe("the list of robots to connect to", () => {
+  const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+  const at = (kind: TargetKind, userAgent = windows) => targetHost({ kind, team: "254", other: " 10.0.0.9 " }, userAgent);
+
+  it("has an address for each", () => {
+    expect([at("simulation"), at("team"), at("mdns"), at("other")]).toEqual(["localhost", "10.2.54.2", "robot.local", "10.0.0.9"]);
+    expect([at("usb"), at("usb", mac)]).toEqual(["172.28.0.1", "172.29.0.1"]);
+  });
+
+  it("takes only a real team number", () => {
+    for (const ok of ["1", "5712", "25599"]) expect(teamProblem(ok)).toBeNull();
+    for (const bad of ["0", "25600", "57l2", "localhost", "-4", ""]) expect(teamProblem(bad)).not.toBeNull();
+  });
+
+  it("reads what was typed before there was a list", () => {
+    expect(targetFromAddress("localhost").kind).toBe("simulation");
+    expect(targetFromAddress("254")).toMatchObject({ kind: "team", team: "254" });
+    expect(targetFromAddress("robot.local").kind).toBe("mdns");
+    expect(targetFromAddress("10.57.12.2")).toMatchObject({ kind: "other", other: "10.57.12.2" });
   });
 });
 

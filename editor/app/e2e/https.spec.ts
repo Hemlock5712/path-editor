@@ -31,7 +31,12 @@ async function openLive(page: import("@playwright/test").Page) {
   await page.goto(`${ORIGIN}/`, { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("path-stats")).toContainText("no path yet", SLOW); // the app is up (a new, empty path)
   await page.getByTestId("page-telemetry").click();
-  await expect(page.getByTestId("live-address")).toBeVisible(SLOW);
+  await expect(page.getByTestId("live-target")).toBeVisible(SLOW);
+}
+
+async function connectTo(page: import("@playwright/test").Page, choice: string) {
+  await page.getByTestId("live-target").click();
+  await page.getByRole("option", { name: choice }).click();
 }
 
 test("from the https site, the Live panel says to allow local network access", async ({ page }) => {
@@ -40,10 +45,10 @@ test("from the https site, the Live panel says to allow local network access", a
   const note = page.getByTestId("live-https");
   // localhost (a simulation): this computer
   await expect(note).toContainText("reach apps on this computer: allow it", SLOW);
-  await page.getByTestId("live-address").fill("5712");
-  await page.getByTestId("live-address").press("Enter");
+  await connectTo(page, "Team number");
   await expect(note).toContainText("reach devices on your local network: allow it", SLOW);
   await expect(note).toContainText("npm --prefix editor/app run dev");
+  await connectTo(page, "Other address");
   await page.getByTestId("live-address").fill("roborio-5712-frc");
   await page.getByTestId("live-address").press("Enter");
   await expect(note).toContainText("blocks ws://", SLOW);
@@ -60,8 +65,7 @@ test("once local network access is allowed, the note goes", async ({ page, conte
     browserContextId: targetInfo.browserContextId,
   });
   await openLive(page);
-  await page.getByTestId("live-address").fill("5712");
-  await page.getByTestId("live-address").press("Enter");
+  await connectTo(page, "Team number");
   await expect(page.getByText("Connects to 10.57.12.2")).toBeVisible(SLOW);
   // the permission check is asynchronous: wait for its answer, not for time
   await expect(page.getByTestId("live-https")).toHaveCount(0, SLOW);

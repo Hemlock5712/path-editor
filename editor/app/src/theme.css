@@ -687,6 +687,15 @@ code {
     box-shadow var(--dur) var(--ease);
 }
 
+.live-target {
+  display: contents;
+}
+
+.live-target:disabled :is(.select-btn, .field-input) {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
 .field-input:hover {
   border-color: var(--faint);
 }
