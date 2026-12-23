@@ -7,7 +7,7 @@ import { bench, loadSnapshot } from "./bench.ts";
 import { editor } from "./editor.ts";
 import { createStore } from "./store.ts";
 
-export type Page = "editor" | "run" | "telemetry" | "bench" | "settings";
+export type Page = "editor" | "telemetry" | "bench" | "settings";
 /** The lists panel's tabs. */
 export type InspectorTab = "path" | "heading" | "events" | "zones" | "points" | "optimise";
 export const INSPECTOR_TABS: readonly InspectorTab[] = ["path", "heading", "events", "zones", "points", "optimise"];
@@ -16,6 +16,8 @@ export type SettingsTab = "robot" | "follower" | "defaults" | "field" | "project
 
 export interface UiState {
   readonly page: Page;
+  /** Draw shows the simulated run in 3D instead of the field to draw on. */
+  readonly view3d: boolean;
   readonly settingsTab: SettingsTab;
   /** The lists panel (every waypoint, event and zone, and the optimiser's settings), beside the field. */
   readonly listsOpen: boolean;
@@ -54,6 +56,7 @@ function remembered(): Partial<UiState> {
 
 export const ui = createStore<UiState>({
   page: "editor",
+  view3d: false,
   settingsTab: "robot",
   listsOpen: false,
   fieldPhoto: false,
@@ -86,10 +89,15 @@ ui.subscribe(() => {
   }
 });
 
+/** Goes to a page; Draw opens on the field you draw on. */
 export function setPage(page: Page): void {
-  if (ui.get().page === page) return;
-  ui.set({ page });
+  if (ui.get().page === page && !ui.get().view3d) return;
+  ui.set({ page, view3d: false });
   if (page === "bench" && !bench.get().data && !bench.get().loadingSnapshot) void loadSnapshot();
+}
+
+export function setView3d(view3d: boolean): void {
+  if (ui.get().view3d !== view3d) ui.set({ page: "editor", view3d });
 }
 
 export function openSettings(tab?: SettingsTab): void {

@@ -15,10 +15,6 @@ import "./sim.css";
 
 const set = (change: Partial<SimSettings>) => simSettings.set(change);
 
-function signed(seconds: number): string {
-  return `${seconds >= 0 ? "+" : "−"}${formatNumber(Math.abs(seconds), 2)} s`;
-}
-
 function cm(meters: number): string {
   return `${formatNumber(meters * 100, 1)} cm`;
 }
@@ -60,10 +56,10 @@ function Headline({ p }: { p: SimPreview }) {
   const finished = Number.isFinite(p.finishSeconds);
   return (
     <span className="sim-numbers">
-      <span data-testid="sim-time" data-tip="When the follower finished, against the plan's total time">
+      <span data-testid="sim-time" data-tip={`At the end, within the finish's tolerance, at ${formatNumber(p.arriveSeconds, 2)} s. It counts as finished at ${formatNumber(p.finishSeconds, 2)} s, once it has stopped and held still.`}>
         {finished ? (
           <>
-            Sim <strong>{formatNumber(p.finishSeconds, 2)} s</strong> vs plan {formatNumber(p.planSeconds, 2)} s ({signed(p.gapSeconds)})
+            Sim arrives <strong>{formatNumber(p.arriveSeconds, 2)} s</strong> (plan {formatNumber(p.planSeconds, 2)} s), settles by {formatNumber(p.finishSeconds, 2)} s
           </>
         ) : (
           <span className="sim-error">Didn't finish within {formatNumber(p.planSeconds + OVERRUN_SECONDS, 1)} s</span>

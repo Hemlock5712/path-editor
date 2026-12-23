@@ -1,10 +1,11 @@
-// Run: the simulated robot driving the active path in 3D. The run is the Sim preview's (the robot's follower on
+// Draw's 3D view: the simulated robot driving the active path. The run is the Sim preview's (the robot's follower on
 // a simulated drivetrain); the robot is the team's own model, and its parts move when the path's events fire,
 // as Models and motion says. The timeline holds the speed, the events, the bump and where the bumpers hit.
 
-import { FolderOpen, Plus, RotateCcw, SkipForward, Trash2, X } from "lucide-react";
+import { FileUp, FolderOpen, Plus, RotateCcw, SkipForward, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { clearModel, loadAsset, loadPicked, models, startModels, type Loading, type Model, type ModelKind } from "../../run3d/models.ts";
+import { clearModel, loadAsset, loadGlb, loadPicked, models, setPlainFront, startModels, type Loading, type Model, type ModelKind } from "../../run3d/models.ts";
+import { FRONTS } from "../../run3d/plainGlb.ts";
 import { NO_RIG, partOffset, rides, rigs, setRig, START, type Axis, type Motion } from "../../run3d/motion.ts";
 import { runPoseAt, runSpeeds } from "../../run3d/run.ts";
 import { wheelsAt, wheelTrack } from "../../run3d/wheels.ts";
@@ -16,11 +17,12 @@ import { bumpsOf } from "../../sim/bump.ts";
 import { isDrawn } from "../../model/project.ts";
 import { playback } from "../../state/analysis.ts";
 import { useStore } from "../../state/store.ts";
-import { setPage } from "../../state/ui.ts";
+import { setView3d } from "../../state/ui.ts";
 import { Button, IconButton, NumberField, Segmented, SelectField, Switch } from "../controls.tsx";
 import { collisions } from "../draw.ts";
 import { percent, PlayButton, Stat, TimeStrip } from "../TimeStrip.tsx";
 import { useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
+import { ViewSwitch } from "./ViewSwitch.tsx";
 import "../../run3d/run.css";
 
 const CAMERAS: readonly { value: CameraMode; label: string; tip: string }[] = [
@@ -98,7 +100,7 @@ function RunBar({ run, chooseModels, choosing }: { run: SimPreview | null; choos
       </div>
       <div className="bottom-side">
         <div className="stats-row">
-          {run && <Stat value={Number.isFinite(run.finishSeconds) ? run.finishSeconds.toFixed(2) : "never"} unit={Number.isFinite(run.finishSeconds) ? "s" : undefined} label={Number.isFinite(run.finishSeconds) ? "simulated run" : "finishes"} />}
+          {run && <Stat value={Number.isFinite(run.finishSeconds) ? run.arriveSeconds.toFixed(2) : "never"} unit={Number.isFinite(run.finishSeconds) ? "s" : undefined} label={Number.isFinite(run.finishSeconds) ? `arrives, settles by ${run.finishSeconds.toFixed(2)} s` : "finishes"} />}
           {cost !== undefined && Number.isFinite(cost) && (
             <Stat value={`${cost < 0 ? "−" : "+"}${Math.abs(cost).toFixed(2)}`} unit="s" label="cost of the bump" tip="How much later it finishes than the same run on a flat floor" testId="run-bump" />
           )}
@@ -197,6 +199,7 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
   const rig = useStore(rigs, (s) => (m.robot && s.byModel[m.robot.name]) || NO_RIG);
   const list = rig.motions;
   const picker = useRef<HTMLInputElement>(null);
+  const glbPicker = useRef<HTMLInputElement>(null);
   const hasBumps = useEditor((s) => bumpsOf(s.project.field).length > 0);
   const bumpsOn = useStore(simSettings, (s) => s.bumps);
   const events = [...new Set(path.spec.events.map((e) => e.name))];
@@ -212,7 +215,26 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
       <section>
         <h2>Models</h2>
         <ModelRow kind="robot" model={robot} loading={m.loadingRobot} plain="Plain chassis" />
+        {robot?.config.plainFrontDegrees !== undefined && (
+          <SelectField label="Its front in CAD" value={String(robot.config.plainFrontDegrees)} options={FRONTS} onChange={(v) => setPlainFront(Number(v))} testId="run-front" />
+        )}
         <ModelRow kind="field" model={m.field} loading={m.loadingField} plain="Flat picture" />
+        <Button onClick={() => glbPicker.current?.click()} testId="run-pick-glb">
+          <FileUp size={15} /> Choose a robot file (.glb)
+        </Button>
+        <input
+          ref={glbPicker}
+          type="file"
+          className="sr-only"
+          aria-label="Choose a robot .glb file"
+          accept=".glb"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void loadGlb(file);
+            e.target.value = "";
+          }}
+        />
+        <p className="hint">From SolidCraft: File &gt; Export, as GLB.</p>
         <Button onClick={() => picker.current?.click()} testId="run-pick">
           <FolderOpen size={15} /> Choose a model folder
         </Button>
@@ -228,7 +250,7 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
             e.target.value = "";
           }}
         />
-        <p className="hint">The folder AdvantageScope uses: Help &gt; Show Assets Folder there. It stays on this computer.</p>
+        <p className="hint">The folder AdvantageScope uses: Help &gt; Show Assets Folder there. Models stay on this computer.</p>
         {m.error && (
           <p className="run-error" role="alert">
             {m.error}
@@ -294,9 +316,9 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
   );
 }
 
-// ------------------------------------------------------------------------------ the page
+// ------------------------------------------------------------------------------ the view
 
-export default function RunPage() {
+export default function Run3D() {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<RunScene | null>(null);
   const [camera, setCamera] = useState<CameraMode>("follow");
@@ -377,13 +399,14 @@ export default function RunPage() {
             <IconButton label="Put the camera back" onClick={() => scene.current?.setCamera(camera)}>
               <RotateCcw size={16} />
             </IconButton>
+            <ViewSwitch />
           </div>
           {(failed || !drawn || simFailed) && (
             <div className="run-message" role="status">
               <p>{failed ?? (simFailed ? `This path can't be driven: ${simFailed}` : "This path has nothing to drive yet.")}</p>
               {!failed && (
-                <Button variant="primary" onClick={() => setPage("editor")}>
-                  {drawn ? "Fix it on Draw" : "Draw it first"}
+                <Button variant="primary" onClick={() => setView3d(false)}>
+                  {drawn ? "Fix it in 2D" : "Draw it first"}
                 </Button>
               )}
             </div>

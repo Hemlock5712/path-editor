@@ -15,7 +15,7 @@ function simSummary() {
 }
 import { flowKnob } from "./ui/drawItems.ts";
 import { activePath, editor } from "./state/editor.ts";
-import { fieldToCanvas } from "./ui/FieldCanvas.tsx";
+import { clickPreview, fieldToCanvas } from "./ui/FieldCanvas.tsx";
 import { collisions, rotationHandle, rotationTargetS, waypointHandle, waypointPose } from "./ui/draw.ts";
 
 export interface Poses {
@@ -99,5 +99,6 @@ export function installTestHook(): void {
     poses: currentPoses,
     doc: currentDoc,
     toCanvas: fieldToCanvas,
+    click: clickPreview,
   };
 }

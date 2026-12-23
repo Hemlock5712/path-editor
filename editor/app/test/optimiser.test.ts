@@ -216,7 +216,7 @@ describe("optimiser", () => {
     // a hit the curve can't clear: exit code 3, the path unchanged, and where
     const c = run(throughHub);
     expect(c.status).toBe(3);
-    expect(c.stderr).toContain("Can't clear the red hub by reshaping the curve between waypoints 0 and 1: add a waypoint or move one.");
+    expect(c.stderr).toContain("Can't clear the red hub between waypoints 0 and 1: move a waypoint.");
     expect(c.out).toBe(writePath(throughHub));
   }, 60_000);
 });
@@ -246,7 +246,7 @@ describe("the optimiser and the 2026 field's obstacles", () => {
     expect(r.spec).toBe(throughHub);
     expect(r.afterSeconds).toBe(r.beforeSeconds);
     expect(blockedMessage(r, { moveWaypoints: false, corridorMeters: 0.5 })).toBe(
-      "Can't clear the red hub by reshaping the curve between waypoints 0 and 1: add a waypoint or move one.",
+      "Can't clear the red hub between waypoints 0 and 1: move a waypoint.",
     );
     // the suggestion is out of the hub, on the side the path was nearer
     const at = r.blockedAt!;
@@ -269,7 +269,7 @@ describe("the optimiser and the 2026 field's obstacles", () => {
     expect(r.clear).toBe(false);
     expect(r.spec).toBe(throughHub);
     expect(blockedMessage(r, options)).toMatch(
-      /^Can't clear the red hub between waypoints [01] and [12] within 0.2 m: widen the corridor, add a waypoint, or use Route around obstacles\.$/,
+      /^Can't clear the red hub between waypoints [01] and [12] within 0.2 m: widen the corridor or move a waypoint\.$/,
     );
   }, 30_000);
 

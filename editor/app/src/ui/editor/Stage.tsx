@@ -22,11 +22,12 @@ import { formatNumber, IconButton, Popover, Portal, SelectField, Switch, useDism
 import { atS } from "../draw.ts";
 import { CanvasHint, FieldCanvas } from "../FieldCanvas.tsx";
 import { LinkedNote, ListsPanel } from "../inspector/Lists.tsx";
-import { Clearance, OptimiseButtons, OptimiseResult } from "../panels/OptimisePanel.tsx";
+import { Clearance, OptimiseBox } from "../panels/OptimisePanel.tsx";
 import { useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
 import { percent, PlayButton, Stat, TimeStrip } from "../TimeStrip.tsx";
 import { ItemCard } from "./ItemCard.tsx";
 import { ToolRail } from "./ToolRail.tsx";
+import { ViewSwitch } from "./ViewSwitch.tsx";
 
 const KIND_LABELS = {
   cusp: "Cusp",
@@ -338,21 +339,18 @@ function Marks({ a, end }: { a: Analysis; end: number }) {
 
 const NOTHING = new Float64Array(0);
 
-/** The plan's headline numbers, or why there are none. */
+/** The plan's time, with its length and top speed under it, or why there is none. */
 function PathStats({ a }: { a: Analysis | null }) {
   const spec = useActivePath().spec;
   // a plan that failed says so (the checks say why), rather than "planning…" for ever
   const failed = useStore(analysis, (st) => isDrawn(spec) && st.spec === spec && st.result !== null && !st.result.ok);
   const note = !isDrawn(spec) ? "no path yet" : failed ? "can't plan: see the problem" : a ? null : "planning…";
   return (
-    <div className="stats-row" data-testid="path-stats">
+    <div data-testid="path-stats">
       {note || !a ? (
         <span className={failed ? "field-error" : "hint"}>{note}</span>
       ) : (
-        <>
-          <Stat value={a.totalTimeSeconds.toFixed(2)} unit="s" label={`over ${formatNumber(a.lengthMeters, 1)} m`} />
-          <Stat value={Math.max(...a.stations.v).toFixed(1)} unit="m/s" label="top speed" />
-        </>
+        <Stat value={a.totalTimeSeconds.toFixed(2)} unit="s" label={`${formatNumber(a.lengthMeters, 1)} m, top speed ${Math.max(...a.stations.v).toFixed(1)} m/s`} />
       )}
     </div>
   );
@@ -378,8 +376,9 @@ function BottomBar() {
         </div>
       </div>
       <div className="bottom-side">
-        <PathStats a={drawn ? a : null} />
-        <OptimiseButtons />
+        <OptimiseBox>
+          <PathStats a={drawn ? a : null} />
+        </OptimiseBox>
       </div>
     </footer>
   );
@@ -410,12 +409,12 @@ export function EditorPage() {
         <section className="canvas-area" ref={area} aria-label="Field">
           <FieldCanvas />
           <div className="stage-view">
+            <ViewSwitch />
             <ViewMenu />
           </div>
           {/* at the other alliance's end, clear of this one's path */}
           <div className={red ? "stage-notes red" : "stage-notes"}>
             <LinkedNote />
-            <OptimiseResult />
           </div>
           <ItemCard area={area} />
         </section>

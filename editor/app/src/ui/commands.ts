@@ -4,10 +4,11 @@
 import { canOpenFolders } from "../io/files.ts";
 import { cyclePath, duplicatePath, fitView, newPath, removeActivePath, stepPlayback, toggleAlliance, togglePlay, zoomBy } from "../state/actions.ts";
 import { editor, redo, setTool, setView, undo, type Tool } from "../state/editor.ts";
-import { startOptimise, startRouteAround } from "../state/optimiser.ts";
+import { startOptimise } from "../state/optimiser.ts";
+import { preload } from "../run3d/preload.ts";
 import { startFlow, type FlowKind } from "../state/flow.ts";
 import { downloadZip, newProject, openFolder, save } from "../state/session.ts";
-import { openSettings, setPage, ui } from "../state/ui.ts";
+import { openSettings, setPage, setView3d, ui } from "../state/ui.ts";
 
 export interface Command {
   readonly id: string;
@@ -48,13 +49,13 @@ export const COMMANDS: readonly Command[] = [
   { id: "prev-path", label: "Previous path", group: "Path", shortcut: "[", run: () => cyclePath(-1) },
   { id: "next-path", label: "Next path", group: "Path", shortcut: "]", run: () => cyclePath(1) },
   { id: "optimise", label: "Optimise path", group: "Path", run: () => startOptimise() },
-  { id: "route-around", label: "Route around obstacles", group: "Path", run: startRouteAround },
   { id: "transform", label: "Flip or mirror path…", group: "Path", run: () => ui.set({ transformOpen: true }) },
   { id: "flow-constraint", label: "Add a constraint zone (speed limit)…", group: "Add", shortcut: "Z", run: () => startFlow("constraint") },
   { id: "flow-rotation", label: "Add a heading along the path…", group: "Add", shortcut: "R", run: () => startFlow("rotation") },
   { id: "flow-event", label: "Add an event marker…", group: "Add", shortcut: "M", run: () => startFlow("event") },
   { id: "flow-face", label: "Add a point-towards zone…", group: "Add", shortcut: "T", run: () => startFlow("face") },
   { id: "flow-point", label: "Add a named point…", group: "Add", shortcut: "N", run: () => startFlow("point") },
+  { id: "view-3d", label: "2D or 3D view", group: "View", run: () => preload.get().state === "ready" && setView3d(!ui.get().view3d) },
   { id: "play", label: "Play or pause", group: "View", shortcut: "Space", run: togglePlay },
   { id: "alliance", label: "Blue or red view", group: "View", shortcut: "A", run: toggleAlliance },
   { id: "fit", label: "Fit the field", group: "View", shortcut: "F", run: fitView },
@@ -66,7 +67,6 @@ export const COMMANDS: readonly Command[] = [
   { id: "step-forward", label: "Playback on a tenth of a second", group: "View", shortcut: ".", run: () => stepPlayback(0.1) },
   { id: "charts", label: "Show or hide the charts", group: "View", run: () => ui.set({ chartsOpen: !ui.get().chartsOpen }) },
   { id: "page-editor", label: "Go to Draw", group: "Go", run: () => setPage("editor") },
-  { id: "page-run", label: "Go to Run (3D)", group: "Go", run: () => setPage("run") },
   { id: "page-telemetry", label: "Go to Review (live robot, telemetry)", group: "Go", run: () => setPage("telemetry") },
   { id: "page-bench", label: "Go to the bench comparison", group: "Go", run: () => setPage("bench") },
   { id: "settings", label: "Go to Robot (settings)", group: "Go", shortcut: "Ctrl+,", run: () => openSettings() },

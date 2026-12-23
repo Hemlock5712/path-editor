@@ -14,8 +14,7 @@ import { PathPicker } from "./editor/PathMenu.tsx";
 import { useEditor } from "./panels/common.tsx";
 
 const PAGES: readonly { page: Page; label: string; tip: string; testId: string }[] = [
-  { page: "editor", label: "Draw", tip: "Draw the paths", testId: "page-editor" },
-  { page: "run", label: "Run", tip: "Watch the simulated robot drive this path in 3D", testId: "page-run" },
+  { page: "editor", label: "Draw", tip: "Draw the paths and watch the robot drive them", testId: "page-editor" },
   { page: "telemetry", label: "Review", tip: "The live robot, and its runs against the plan", testId: "page-telemetry" },
   { page: "settings", label: "Robot", tip: "The robot, the field and the settings|Ctrl+,", testId: "settings" },
 ];

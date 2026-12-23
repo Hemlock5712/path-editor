@@ -9,8 +9,6 @@ and this file when it is empty.
 
 - [ ] **Rust on a Systemcore.** It builds every path and plan, and has not run or been timed there:
       `tools/robot_bench.ps1 <address>`.
-- [ ] **Route around does one stretch at a time.** When the path hits things in two places, the route round the first still
-      hits at the second, so it can't be applied.
 - [ ] **A plan that isn't clear is still driven.** Decide what the robot does instead: most are a
       long mechanism in a corner, or a fast start beside something.
 - [ ] **bench/RESULTS.md predates alpha-4.** It was last run on 2026-11-28 at 01:34, alpha-4 came out at 11:53.

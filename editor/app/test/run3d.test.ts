@@ -1,7 +1,10 @@
-// The Run page's own maths: when parts move, reading the run between loops, and slimming a model.
+// The 3D view's own maths: when parts move, reading the run between loops, and slimming a model.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cleanName, condense } from "../src/run3d/condense.ts";
+import { placePlain } from "../src/run3d/plainGlb.ts";
 import { partOffset, rides, START, type Motion } from "../src/run3d/motion.ts";
 import { wheelsAt, wheelTrack } from "../src/run3d/wheels.ts";
 import { runPoseAt, runSpeeds } from "../src/run3d/run.ts";
@@ -124,5 +127,42 @@ describe("slimming a model", () => {
   it("drops only what Blender and the CAD add to names", () => {
     expect(cleanName("Dual Wheel Shooter Assembly <1>.002")).toBe("Dual Wheel Shooter Assembly");
     expect(cleanName("Intake Assembly v2")).toBe("Intake Assembly v2");
+  });
+});
+
+describe("a robot from CAD as one .glb", () => {
+  const box = async (size: readonly [number, number, number], at: readonly [number, number, number]) => condense(boxGlb("Robot", size, at).buffer as ArrayBuffer, { errorMeters: 0.002, smallestMeters: 0.015 });
+
+  it("stands on the floor with its base in the middle, whichever side is the front", async () => {
+    // glTF: 0.9 m long (x), 0.2 m tall (y), 0.7 m wide (z), away from the origin; so CAD's middle is (0.5, -0.4)
+    const mesh = await box([0.9, 0.2, 0.7], [0.5, 0.3, 0.4]);
+    const ahead = placePlain(mesh, 0).position;
+    expect(ahead[0]).toBeCloseTo(-0.5);
+    expect(ahead[1]).toBeCloseTo(0.4);
+    expect(ahead[2]).toBeCloseTo(-0.2);
+    const turned = placePlain(mesh, 90).position; // (0.5, -0.4) turned 90° left is (0.4, 0.5)
+    expect(turned[0]).toBeCloseTo(-0.4);
+    expect(turned[1]).toBeCloseTo(-0.5);
+  });
+
+  it("isn't shifted by an arm that reaches out up high", async () => {
+    const base = await box([0.8, 0.2, 0.8], [0, 0.1, 0]);
+    const arm = await box([0.8, 0.1, 0.1], [0.8, 0.9, 0]);
+    expect(placePlain({ ...base, groups: [...base.groups, ...arm.groups] }, 0).position[0]).toBeCloseTo(0);
+  });
+
+  it("works on what SolidCraft exports: bumpers 0.86 m square about (0.45, 0.45), 40 mm up, an arm out the front", async () => {
+    const file = readFileSync(join(import.meta.dirname, "fixtures", "solidcraft-robot.glb"));
+    const mesh = await condense(new Uint8Array(file).buffer, { errorMeters: 0.002, smallestMeters: 0.015 });
+    const [x, y, z] = placePlain(mesh, 0).position;
+    expect(x).toBeCloseTo(-0.45, 3);
+    expect(y).toBeCloseTo(-0.45, 3);
+    expect(z).toBeCloseTo(-0.04, 3);
+  });
+
+  it("is refused when it can't be in metres", async () => {
+    expect(() => placePlain({ name: "", groups: [], triangles: 0, sourceTriangles: 0 }, 0)).toThrow("nothing");
+    const mm = await box([900, 200, 700], [0, 0, 0]);
+    expect(() => placePlain(mm, 0)).toThrow("metres");
   });
 });

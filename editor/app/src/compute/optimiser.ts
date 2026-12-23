@@ -199,17 +199,22 @@ export function whatMoves(spec: PathSpec, options: Pick<OptimiseOptions, "moveWa
   return `${curves}, and move ${m} unlocked waypoint${m === 1 ? "" : "s"} within ${options.corridorMeters} m, keeping their headings.`;
 }
 
+/** An obstacle's name in a sentence: "the red hub", "the wall". */
+export function named(what: string): string {
+  if (/^(the )?field wall$/.test(what)) return "the wall";
+  return /^(the |obstacle )/.test(what) ? what : `the ${what}`;
+}
+
 /** The plain-words reason a result isn't clear, and what to do about it. */
 export function blockedMessage(
   r: Pick<OptimiseResult, "blockedBy" | "blockedAt">,
   options: Pick<OptimiseOptions, "moveWaypoints" | "corridorMeters">,
 ): string {
-  const name = r.blockedBy ?? "the obstacles";
-  const what = name === "the field wall" ? "the wall" : /^(the |obstacle )/.test(name) ? name : `the ${name}`;
+  const what = named(r.blockedBy ?? "the obstacles");
   const where = r.blockedAt ? ` between waypoints ${r.blockedAt.fromWaypoint} and ${r.blockedAt.fromWaypoint + 1}` : "";
   return options.moveWaypoints
-    ? `Can't clear ${what}${where} within ${options.corridorMeters} m: widen the corridor, add a waypoint, or use Route around obstacles.`
-    : `Can't clear ${what} by reshaping the curve${where}: add a waypoint or move one.`;
+    ? `Can't clear ${what}${where} within ${options.corridorMeters} m: widen the corridor or move a waypoint.`
+    : `Can't clear ${what}${where}: move a waypoint.`;
 }
 
 /** How the search stands, as myelin_optimiser_run writes it. */

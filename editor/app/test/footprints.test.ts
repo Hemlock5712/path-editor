@@ -139,7 +139,7 @@ describe("checks with a mechanism out", () => {
     expect(plain.least).toBeGreaterThan(0.4);
   });
 
-  it("Route around plans with the intake that's out over the stretch", () => {
+  it("routing plans with the intake that's out over the stretch", () => {
     const i = input([deploy(0.5)]);
     const a = ok(i);
     const r = routeAround(makeEditorPath("P", i.spec, 0), a, { field: { ...DEFAULT_FIELD, obstacles: i.obstacles }, robot: DEFAULT_ROBOT, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85, footprints: i.footprints! }, plannerFor);
@@ -151,7 +151,7 @@ describe("checks with a mechanism out", () => {
   });
 });
 
-describe("Route around with the intake facing an obstacle", () => {
+describe("routing round with the intake facing an obstacle", () => {
   it("finds the offset line through the 2026 hub-to-trench gap that keeps a front intake off the hub", () => {
     const H = Math.PI / 2;
     const s = makePathSpec({
@@ -180,7 +180,7 @@ describe("Route around with the intake facing an obstacle", () => {
   });
 });
 
-describe("Route around turning a long footprint end-on", () => {
+describe("routing round turning a long footprint end-on", () => {
   it("writes the turn into the path: headings along it, so the robot crosses the hub gap end-on", () => {
     const H = Math.PI / 2;
     // 0.6 m out the front and 0.4 m out the back: 1.85 m long, too long for the 1.85 m gap side-on with the margin

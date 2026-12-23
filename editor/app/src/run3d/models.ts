@@ -1,10 +1,11 @@
-// The Run page's robot and field models, in AdvantageScope's folder format (config.json, model.glb, and
-// model_0.glb onwards for the parts that move). They come from a folder the user picks, which never leaves
-// their computer, or in development from AdvantageScope's own folders (advantagescope-dev.ts). The slimmed
+// The 3D view's robot and field models, in AdvantageScope's folder format (config.json, model.glb, and
+// model_0.glb onwards for the parts that move), or a robot as one .glb from CAD. The user picks them and they never
+// leave their computer, or in development from AdvantageScope's own folders (advantagescope-dev.ts). The slimmed
 // models are kept in IndexedDB, so the next visit shows them at once.
 
 import { createStore } from "../state/store.ts";
 import type { CondensedMesh, CondenseOptions } from "./condense.ts";
+import { placePlain } from "./plainGlb.ts";
 import type { ModelAnswer, ModelJob } from "./modelWorker.ts";
 
 export interface Turn {
@@ -20,6 +21,8 @@ interface AssetConfig {
   /** Only a field has it. */
   readonly widthInches?: number;
   readonly isFTC?: boolean;
+  /** A .glb picked on its own: how far it is turned to face forward, degrees (plainGlb.ts places it). */
+  readonly plainFrontDegrees?: number;
 }
 
 export type ModelKind = "robot" | "field";
@@ -133,6 +136,11 @@ function slim(job: ModelJob): Promise<CondensedMesh> {
 
 const newest: Record<ModelKind, number> = { robot: 0, field: 0 };
 
+/** A .glb picked on its own has no placement in its config: it comes from the model. */
+function placed(config: AssetConfig, base: CondensedMesh): AssetConfig {
+  return config.plainFrontDegrees === undefined ? config : { ...config, ...placePlain(base, config.plainFrontDegrees) };
+}
+
 export async function loadAsset(asset: Asset): Promise<void> {
   const { kind } = asset;
   const mine = ++newest[kind];
@@ -154,7 +162,7 @@ export async function loadAsset(asset: Asset): Promise<void> {
     };
     await Promise.all(Array.from({ length: WORKERS }, work));
     if (newest[kind] !== mine) return;
-    const model: Model = { kind, name: asset.name, signature: asset.signature, config: asset.config, base: meshes[0]!, parts: meshes.slice(1) };
+    const model: Model = { kind, name: asset.name, signature: asset.signature, config: placed(asset.config, meshes[0]!), base: meshes[0]!, parts: meshes.slice(1) };
     models.set({ [kind]: model });
     await remember(kind, model);
   } catch (e) {
@@ -201,12 +209,35 @@ export async function loadPicked(list: FileList): Promise<void> {
   await Promise.all((["robot", "field"] as const).map((kind) => assets.find((a) => a.kind === kind)).map((a) => a && loadAsset(a)));
 }
 
-let started = false;
+/** Loads one .glb as the robot, as CAD exports it. */
+export async function loadGlb(file: File): Promise<void> {
+  if (!/\.glb$/i.test(file.name)) {
+    models.set({ error: `${file.name} isn't a .glb file. Export the robot as GLB.` });
+    return;
+  }
+  const config: AssetConfig = { name: file.name.replace(/\.glb$/i, ""), plainFrontDegrees: 0 };
+  const asset = assetFrom(config, { "model.glb": file }, `${file.name}:${file.size}:${file.lastModified}`);
+  models.set((s) => ({ found: [asset, ...s.found.filter((a) => a.kind !== "robot" || a.name !== asset.name)] }));
+  await loadAsset(asset);
+}
 
-/** On the first visit to the Run page: last time's models, or in development the ones AdvantageScope has. */
-export async function startModels(): Promise<void> {
-  if (started) return;
-  started = true;
+/** Turns a robot picked as a .glb so another side of its CAD is the front. */
+export function setPlainFront(degrees: number): void {
+  const { robot } = models.get();
+  if (robot?.config.plainFrontDegrees === undefined) return;
+  const turned: Model = { ...robot, config: placed({ ...robot.config, plainFrontDegrees: degrees }, robot.base) };
+  models.set({ robot: turned });
+  void remember("robot", turned);
+}
+
+let started: Promise<void> | null = null;
+
+/** The models the 3D view opens with, once they are ready: last time's models, or in development the ones AdvantageScope has. */
+export function startModels(): Promise<void> {
+  return (started ??= firstModels());
+}
+
+async function firstModels(): Promise<void> {
   const [robot, field] = await Promise.all([remembered("robot"), remembered("field")]);
   models.set({ robot, field });
   if (!import.meta.env.DEV) return;
@@ -216,10 +247,12 @@ export async function startModels(): Promise<void> {
     models.set((s) => ({ found: [...s.found, ...found] }));
     // the 2026 robot and field unless another was chosen
     const first = (kind: ModelKind) => found.find((a) => a.kind === kind && a.name.startsWith("2026")) ?? null;
+    const loads: Promise<void>[] = [];
     for (const [kind, now] of [["robot", robot], ["field", field]] as const) {
       const asset = now ? (found.find((a) => a.kind === kind && a.name === now.name && a.signature !== now.signature) ?? null) : first(kind);
-      if (asset) void loadAsset(asset);
+      if (asset) loads.push(loadAsset(asset));
     }
+    await Promise.all(loads);
   } catch {
     // AdvantageScope isn't on this computer
   }

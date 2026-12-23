@@ -1,4 +1,4 @@
-// The Run page's 3D scene (three.js): the field, the robot and its moving parts, the path as a ribbon
+// The 3D view's 3D scene (three.js): the field, the robot and its moving parts, the path as a ribbon
 // coloured by speed, and the cameras. World axes are the field frame's: metres, x towards the blue wall, z up.
 // It draws only when something changed, so a paused run costs nothing.
 
@@ -10,6 +10,7 @@ import type { FieldDoc } from "../model/project.ts";
 import { bumpsOf, groundHeight, type Bump } from "../sim/bump.ts";
 import { buildChassis, type ChassisSize, type ChassisWheel } from "./chassis.ts";
 import type { CondensedMesh } from "./condense.ts";
+import { fieldPicture } from "./preload.ts";
 import type { Model, Turn } from "./models.ts";
 import type { PartOffset } from "./motion.ts";
 import type { WheelPose } from "./wheels.ts";
@@ -199,7 +200,7 @@ export class RunScene {
       const carpet = new THREE.Mesh(new THREE.PlaneGeometry(doc.lengthMeters, doc.widthMeters), new THREE.MeshStandardMaterial({ color: "#5b6169", roughness: 1 }));
       carpet.receiveShadow = true;
       field.add(carpet);
-      new THREE.TextureLoader().load("/field-2026.png", (t) => {
+      new THREE.TextureLoader().load(fieldPicture(), (t) => {
         const { width, height } = t.image as { width: number; height: number };
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 8;

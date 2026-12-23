@@ -1,4 +1,4 @@
-// How the robot model's parts move on the Run page. The editor has no robot code to run, so the user says what
+// How the robot model's parts move on the 3D view. The editor has no robot code to run, so the user says what
 // each event does to the model: "intakeOut turns part 3 to 90° in 0.4 s". It is a picture of the mechanism,
 // not a check of the command. Kept in this browser, by model (the robot never reads it).
 

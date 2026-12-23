@@ -1,4 +1,4 @@
-/* The Run page: the 3D stage, its timeline, and the models panel. */
+/* The 3D view: the 3D stage, its timeline, and the models panel. */
 
 .run-wait {
   display: flex;
@@ -48,6 +48,10 @@
 
 .run-top > * {
   pointer-events: auto;
+}
+
+.run-top > .view-switch {
+  margin-left: auto;
 }
 
 .run-top > .icon-btn {

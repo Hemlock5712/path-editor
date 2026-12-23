@@ -78,6 +78,8 @@ export interface Check {
   readonly ref?: { readonly kind: "event" | "rotation" | "face" | "constraint"; readonly index: number };
   readonly capMetersPerSecond?: number;
   readonly end?: "start" | "end";
+  /** What the bumpers hit or come close to. */
+  readonly what?: string;
   /** A cusp's waypoint: the one whose curve to reset. */
   readonly waypoint?: number;
 }
@@ -414,6 +416,7 @@ function bumperChecks(input: AnalysisInput, st: Stations, outlines: readonly Out
           ? `${outlineSays(o, "hit", "hits")} ${what} from ${f2(st.s[a]!)} to ${f2(st.s[b]!)} m.`
           : `${outlineSays(o, "pass", "passes")} ${f2(gaps[worst]! * 100)} cm from ${what} at ${f2(st.s[worst]!)} m ` +
             `(under the ${f2(margin * 100)} cm margin).`,
+        what: what === "the field wall" ? "field wall" : what,
         sFrom: st.s[a]!,
         sTo: st.s[b]!,
       });

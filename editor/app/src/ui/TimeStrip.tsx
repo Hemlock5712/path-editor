@@ -1,4 +1,4 @@
-// The one timeline, under the field on Draw and under the 3D view on Run: speed over time, where the clock is, and
+// The one timeline, under the field in 2D and in 3D: speed over time, where the clock is, and
 // whatever the page marks on it. Drag anywhere to move the clock.
 
 import { Pause, Play } from "lucide-react";

@@ -372,7 +372,9 @@ test("Optimise path shortens a weave by reshaping its curve; the waypoints stay 
   await expect(page.getByTestId("optimise-path")).toHaveAttribute("data-tip", /^Reshape the curve at 5 waypoints .*Waypoints and headings stay where they are/);
   await page.getByTestId("optimise-path").click();
   await expect(page.getByTestId("optimise-apply")).toBeVisible({ timeout: 20_000 });
-  expect(await planSeconds(page)).toBe(before);
+  // the plan's time gives way to the result; the path itself waits for Apply
+  await expect(page.getByTestId("optimise-status")).toContainText(`${before} s →`);
+  expect((await poses(page)).waypoints.map((w) => [w.x, w.y, w.heading, w.set])).toEqual(drawn);
   await expect(page.getByTestId("optimise-status")).toContainText("faster");
   await page.getByTestId("optimise-apply").click();
   await expect.poll(() => planSeconds(page)).toBeLessThan(before * 0.98);
@@ -399,7 +401,7 @@ async function redNear(page: Page, x: number, y: number): Promise<boolean> {
   );
 }
 
-test("a path through the hub turns red; the curve alone can't clear it, so it says where and offers a waypoint; moving waypoints clears it", async ({ page }) => {
+test("a path through the hub turns red and the hub with it; one press of Optimise finds a way round", async ({ page }) => {
   await page.goto("/");
   await drawStarter(page);
   await expect(page.getByTestId("checks-badge")).toContainText("No problems"); // the starter clears the hub
@@ -411,7 +413,7 @@ test("a path through the hub turns red; the curve alone can't clear it, so it sa
   expect(p.collisions.length).toBeGreaterThan(0);
   expect(p.collisions[0]!.message).toContain("red hub");
   await expect(page.getByTestId("checks-badge")).toHaveClass(/error/);
-  await expect(page.getByTestId("optimise-clearance")).toContainText("hit an obstacle");
+  await expect(page.getByTestId("optimise-clearance")).toContainText("hit the red hub");
   // the colliding stretch is drawn red on the path
   const hit = p.collisions[0]!;
   const at = (s: number) => p.plan.reduce((best, q) => (Math.abs(q.s - s) < Math.abs(best.s - s) ? q : best));
@@ -420,27 +422,7 @@ test("a path through the hub turns red; the curve alone can't clear it, so it sa
   expect(red.filter(Boolean).length).toBeGreaterThanOrEqual(2);
   await page.screenshot({ path: "test-results/obstacles-before.png" });
 
-  // reshaping the curve can't get round a point inside the hub: it says so and where, offers a waypoint there, no Apply
-  await page.getByTestId("optimise-path").click();
-  await expect(page.getByTestId("optimise-discard")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("optimise-status")).toContainText(
-    /Can't clear the red hub by reshaping the curve between waypoints \d and \d: add a waypoint or move one\./,
-  );
-  await expect(page.getByTestId("optimise-apply")).toHaveCount(0);
-  await page.screenshot({ path: "test-results/obstacles-blocked.png" });
-  // the suggested waypoint goes in as one undo step
-  await page.getByTestId("optimise-add-point").click();
-  await expect.poll(() => waypointCount(page)).toBe(5);
-  await page.keyboard.press("Control+z");
-  await expect.poll(() => waypointCount(page)).toBe(4);
-  expect((await poses(page)).collisions.length).toBeGreaterThan(0);
-
-  // with moving waypoints on and a wider corridor it can: the result clears the hub, and the red is gone once applied
-  await openCard(page, "Optimiser settings");
-  await page.getByTestId("optimise-move-waypoints").click();
-  await page.getByLabel("Corridor").fill("1.5");
-  await page.getByLabel("Corridor").press("Enter");
-  await page.keyboard.press("Escape");
+  // no curve through a point inside the hub is clear: it routes round it by itself
   await page.getByTestId("optimise-path").click();
   await expect(page.getByTestId("optimise-apply")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("optimise-status")).toContainText("Clears obstacles by");
@@ -453,11 +435,10 @@ test("a path through the hub turns red; the curve alone can't clear it, so it sa
   await page.screenshot({ path: "test-results/obstacles-after.png" });
 });
 
-test("Route around obstacles plans round the red hub with the robot's planner, shows it dashed, and applies as one undo step", async ({ page }) => {
+test("Optimise path routes round the red hub with the robot's planner, shows it dashed, and applies as one undo step", async ({ page }) => {
   await page.goto("/");
   await drawStarter(page);
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("route-around")).toHaveCount(0); // nothing to route round yet
   await page.getByTestId("tool-select").click();
   await clickField(page, -4, -1.5);
   await dblField(page, -3.65, 0.3);
@@ -466,10 +447,10 @@ test("Route around obstacles plans round the red hub with the robot's planner, s
   expect((await poses(page)).collisions.length).toBeGreaterThan(0);
   const drawn = (await poses(page)).waypoints;
 
-  await page.getByTestId("route-around").click();
+  await page.getByTestId("optimise-path").click();
   await expect(page.getByTestId("optimise-apply")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("route-note")).toContainText(/Route around adds \d+ waypoints? \(replacing 1 pass-through point\)/);
-  const added = Number(/adds (\d+)/.exec((await page.getByTestId("route-note").textContent())!)![1]);
+  await expect(page.getByTestId("route-note")).toContainText(/Adds \d+ points? \(replacing 1 pass-through point\)/);
+  const added = Number(/Adds (\d+)/.exec((await page.getByTestId("route-note").textContent())!)![1]);
   // nothing changes until Apply: the route is the dashed ghost
   expect((await poses(page)).waypoints).toHaveLength(4);
   await page.mouse.move(2, 2);
@@ -512,11 +493,11 @@ async function openLongRobot(page: Page, start: [number, number, number], end: [
   await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
 }
 
-test("Route around turns a long robot to get it through the gap beside the hub, and the turns become headings on the path", async ({ page }) => {
+test("Optimise path turns a long robot to get it through the gap beside the hub, and the turns become headings on the path", async ({ page }) => {
   await openLongRobot(page, [-6.2, -1.55, 90], [-1, -1.55, 90]);
-  await page.getByTestId("route-around").click();
+  await page.getByTestId("optimise-path").click();
   await expect(page.getByTestId("optimise-apply")).toHaveText("Apply", { timeout: 30_000 });
-  await expect(page.getByTestId("route-note")).toContainText(/adds .*\d+ headings? so the robot fits/);
+  await expect(page.getByTestId("route-note")).toContainText(/Adds .*\d+ headings? so the robot fits/);
   const headings = Number(/(\d+) heading/.exec((await page.getByTestId("route-note").textContent())!)![1]);
   await page.mouse.move(2, 2);
   await page.screenshot({ path: "test-results/route-headings.png" });
@@ -525,17 +506,40 @@ test("Route around turns a long robot to get it through the gap beside the hub, 
   expect((await poses(page)).clearanceMeters).toBeGreaterThanOrEqual(0.05 - 1e-9);
 });
 
-test("Route around says when its route is closer than 5 cm, and applies it only as Apply anyway", async ({ page }) => {
-  // the start itself is 4.5 cm from the trench support
-  await openLongRobot(page, [-1.9, -1.5, -150], [-5.8, 2, -90]);
-  await page.getByTestId("route-around").click();
-  await expect(page.getByTestId("route-tight")).toContainText(/Only 4\.\d cm from red trench, lower support at the marked spot\. It needs 5 cm\./, { timeout: 30_000 });
-  await page.mouse.move(2, 2);
-  await page.screenshot({ path: "test-results/route-tight.png" });
-  await expect(page.getByTestId("optimise-apply")).toHaveText("Apply anyway");
+test("Optimise path moves a point that is too close by itself; locked, it says that is what's in the way", async ({ page }) => {
+  await page.goto("/");
+  await fieldSettled(page);
+  // the start's bumpers end up 3.9 cm from the top wall
+  await dblField(page, -3.82, 3.2);
+  await dblField(page, -0.55, 2.63);
+  await dblField(page, -0.47, 0.53);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Point 0,/ }).click();
+  const up = page.getByTestId("inspector").getByLabel("Up", { exact: true });
+  await up.fill("3.571");
+  await up.press("Enter");
+  await expect(page.getByTestId("optimise-clearance")).toContainText("the wall");
+  const drawn = (await poses(page)).waypoints;
+
+  await openMore(page);
+  await page.getByTestId("waypoint-lock").click();
+  await page.getByTestId("optimise-path").click();
+  await expect(page.getByTestId("optimise-status")).toContainText("Point 0 is 3.9 cm from the wall and needs 5 cm. Unlock it or move it.", { timeout: 30_000 });
+  await page.screenshot({ path: "test-results/wall-locked.png" });
+  await page.getByTestId("optimise-discard").click();
+  await page.keyboard.press("Control+z");
+
+  await page.getByTestId("optimise-path").click();
+  await expect(page.getByTestId("optimise-apply")).toHaveText("Apply", { timeout: 30_000 });
+  await expect(page.getByTestId("route-note")).toContainText(/Moves point 0 \d(\.\d)? cm clear of the wall\./);
+  await page.screenshot({ path: "test-results/wall-moved.png" });
   await page.getByTestId("optimise-apply").click();
-  await expect.poll(async () => (await poses(page)).waypoints.length).toBeGreaterThan(2);
-  expect((await poses(page)).collisions).toEqual([]);
+  await expect.poll(async () => (await poses(page)).collisions.length).toBe(0);
+  const p = await poses(page);
+  expect(p.clearanceMeters).toBeGreaterThanOrEqual(0.05 - 1e-9);
+  expect(p.waypoints[0]!.y).toBeLessThan(3.571);
+  expect(p.waypoints[0]!.y).toBeGreaterThan(3.53);
+  expect(p.waypoints.slice(1).map((w) => [w.x, w.y])).toEqual(drawn.slice(1).map((w) => [w.x, w.y]));
 });
 
 test("a two-point path into the wall: Optimise is on, reshapes the curve clear of it, and undo brings the hit back", async ({ page }) => {

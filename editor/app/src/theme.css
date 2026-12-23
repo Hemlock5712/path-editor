@@ -279,7 +279,7 @@ code {
   display: grid;
   grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   height: 100%;
-  min-width: 1100px;
+  min-width: 860px;
   animation: fade-in 180ms var(--ease);
 }
 
@@ -1607,18 +1607,26 @@ dialog::backdrop {
 }
 
 .optimise {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
+  min-height: 0;
+  overflow-y: auto;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
 }
 
-.optimise span.block {
-  display: flex;
-  flex: 1;
-}
-
-.optimise .clearance {
+.optimise p {
   margin: 0;
+}
+
+.optimise .optimise-times {
+  margin-bottom: 4px;
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.optimise-times strong {
+  color: var(--text);
+  font-size: 22px;
 }
 
 .optimise .planned-headings {
@@ -1627,10 +1635,6 @@ dialog::backdrop {
 
 .optimise .tight-route {
   color: var(--warning);
-}
-
-.optimise .clearance.bad {
-  color: var(--danger);
 }
 
 .position {
@@ -2513,10 +2517,36 @@ dialog.transform legend {
   z-index: 4;
   top: var(--s3);
   right: var(--s3);
+  display: flex;
+  flex-direction: row-reverse;
+  gap: var(--s2);
+}
+
+.view-3d {
+  position: relative;
+  display: flex;
+}
+
+.view-3d-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.view-3d-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--dur) var(--ease);
 }
 
 .view-btn {
-  height: 36px;
+  height: 38px;
   font-weight: 600;
 }
 
@@ -3200,11 +3230,13 @@ button.mark-event:not(.selected):hover > span {
 
 .bottom-side {
   flex: none;
-  width: 280px;
+  width: 260px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 8px 0 4px;
+  justify-content: center;
+  gap: 14px;
+  padding-left: 20px;
+  border-left: 1px solid var(--border);
 }
 
 .stats-row {
@@ -3297,4 +3329,30 @@ button.mark-event:not(.selected):hover > span {
 .playback-bar .time {
   min-width: 8.5em;
   text-align: right;
+}
+
+/* a narrow window: the same things, closer together */
+@media (max-width: 1150px) {
+  .bottom-bar {
+    gap: 14px;
+  }
+
+  .bottom-side {
+    width: 220px;
+    padding-left: 14px;
+  }
+
+  .page-tab {
+    padding: 0 12px;
+  }
+
+  .bottom-foot .clearance:not(.bad),
+  .bottom-foot .canvas-hint {
+    display: none;
+  }
+
+  .bottom-foot .clearance.bad {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

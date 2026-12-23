@@ -28,7 +28,7 @@ test("the sim preview runs and reports a time", async ({ page }) => {
   // the switch is in the View menu; the results show under the timeline
   await clickIn(page, "view-menu", "sim-toggle");
   const time = page.getByTestId("sim-time");
-  await expect(time).toContainText(/Sim \d+(\.\d+)? s vs plan \d+(\.\d+)? s \([+−]\d+(\.\d+)? s\)/);
+  await expect(time).toContainText(/Sim arrives \d+(\.\d+)? s \(plan \d+(\.\d+)? s\), settles by \d+(\.\d+)? s/);
   // the shove (1.5 m/s sideways at 1 s by default) pushes the robot off the path
   const bar = page.getByRole("group", { name: "Sim preview" });
   await expect(bar).toContainText(/cross-track max \d+(\.\d+)? cm/);
@@ -37,5 +37,5 @@ test("the sim preview runs and reports a time", async ({ page }) => {
   await openList(page, "optimise");
   await page.getByTestId("sim-shove").click();
   await expect(bar).not.toHaveText(calm!);
-  await expect(time).toContainText(/Sim \d+(\.\d+)? s vs plan/);
+  await expect(time).toContainText(/Sim arrives \d+(\.\d+)? s \(plan/);
 });

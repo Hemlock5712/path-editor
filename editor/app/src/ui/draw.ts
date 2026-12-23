@@ -11,6 +11,7 @@ import type { Selection, Tool } from "../state/editor.ts";
 import type { FieldView } from "./fieldView.ts";
 import type { FlowState } from "../state/flow.ts";
 import { drawFieldArt, FONT } from "./fieldArt.ts";
+import { piles } from "./pick.ts";
 import { drawDeleteHandle, drawFlow, drawZoneChips, type ItemRef } from "./drawItems.ts";
 
 /** The field image's field rectangle in image pixels (AdvantageScope's 2026 field, as on master). */
@@ -24,8 +25,11 @@ export const COLOURS = {
   grid: "rgba(255,255,255,0.045)",
   axis: "rgba(255,255,255,0.09)",
   obstacle: "rgba(248,113,113,0.13)",
-  /** An obstacle nobody is working on: the field's own drawing already shows it. */
-  obstacleQuiet: "rgba(243,242,239,0.2)",
+  /** What the bumpers can't go through, whoever drew it: lighter than the floor, with a bright edge. */
+  solid: "rgba(243,242,239,0.16)",
+  solidEdge: "rgba(243,242,239,0.75)",
+  /** One the path hits. */
+  hit: "rgba(239,68,68,0.45)",
   obstacleEdge: "rgba(248,113,113,0.7)",
   collision: "#ef4444",
   waypoint: "#f3f2ef",
@@ -33,7 +37,7 @@ export const COLOURS = {
   linked: "#facc15",
   rotation: "#22d3ee",
   face: "#c084fc",
-  /** A heading Route around's planner adds, until it is applied. */
+  /** A heading the planner adds, until it is applied. */
   planned: "#c4a7ff",
   constraint: "rgba(120,205,255,0.32)",
   event: "#8fd6b4",
@@ -87,9 +91,9 @@ export interface DrawModel {
   readonly ghost: EditorPath["spec"] | null;
   /** How many of the ghost's rotation targets (its last ones) the planner added. */
   readonly ghostHeadings?: number;
-  /** Where a proposed route is under the margin but doesn't hit. */
+  /** Where a proposed path is under the margin but doesn't hit. */
   readonly tight?: { readonly x: number; readonly y: number } | null;
-  /** Where the optimiser couldn't clear an obstacle, and the waypoint it suggests there. */
+  /** Where the optimiser couldn't clear an obstacle. */
   readonly blocked?: BlockedAt | null;
   /** The item under the pointer, highlighted. */
   readonly hover?: { readonly kind: "waypoint" | "turn" | "rotation"; readonly index: number } | null;
@@ -101,6 +105,8 @@ export interface DrawModel {
   readonly flowHover?: { readonly x: number; readonly y: number } | null;
   /** The Measure tool's line (blue frame). */
   readonly measure?: { readonly a: readonly [number, number]; readonly b: readonly [number, number] } | null;
+  /** What a click at the pointer does, beside it (canvas pixels). */
+  readonly clickHint?: { readonly px: number; readonly py: number; readonly text: string } | null;
   /** Draw: where the next click puts a point, from the waypoint it follows. */
   readonly drawNext?: { readonly from: { readonly x: number; readonly y: number } | null; readonly to: { readonly x: number; readonly y: number } | null } | null;
 }
@@ -190,6 +196,7 @@ export function drawField(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   if (m.showPlaybackRobot) drawPlaybackRobot(ctx, m);
   drawLive(ctx, m);
   drawLegend(ctx, m);
+  drawClickHint(ctx, m);
 }
 
 /** What the field backdrop needs: the view, the image, and the field's size. */
@@ -260,10 +267,28 @@ function line(ctx: CanvasRenderingContext2D, ax: number, ay: number, bx: number,
   ctx.stroke();
 }
 
+/** The side of the wall the bumpers hit, in red. */
+function drawHitWall(ctx: CanvasRenderingContext2D, m: DrawModel): void {
+  const [L, W] = [m.project.field.lengthMeters / 2, m.project.field.widthMeters / 2];
+  ctx.strokeStyle = COLOURS.collision;
+  ctx.lineWidth = 4;
+  for (const c of collisions(m.analysis!)) {
+    const p = c.what === "field wall" && m.geometry?.sample((c.sFrom + c.sTo) / 2);
+    if (!p) continue;
+    const { xMeters: x, yMeters: y } = p;
+    const alongX = W - Math.abs(y) < L - Math.abs(x);
+    const [sx, sy] = [Math.sign(x) || 1, Math.sign(y) || 1];
+    const [a, b] = alongX ? [m.view.toCanvas(-L, sy * W), m.view.toCanvas(L, sy * W)] : [m.view.toCanvas(sx * L, -W), m.view.toCanvas(sx * L, W)];
+    line(ctx, a[0], a[1], b[0], b[1]);
+  }
+}
+
 function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   // Obstacles are fixed field features: drawn in the displayed frame without flipping
   const { view } = m;
   const busy = busyBoxes(ctx, m);
+  const hits = new Set(m.analysis ? collisions(m.analysis).map((c) => c.what) : []);
+  if (hits.has("field wall")) drawHitWall(ctx, m);
   m.project.field.obstacles.forEach((o, i) => {
     if (o.polygon.length === 0) return;
     const selected = m.selection?.kind === "obstacle" && m.selection.index === i;
@@ -275,12 +300,11 @@ function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     });
     ctx.closePath();
     const working = selected || m.tool === "obstacle";
-    if (working) {
-      ctx.fillStyle = COLOURS.obstacle;
-      ctx.fill();
-    }
-    ctx.strokeStyle = selected ? COLOURS.selected : working ? COLOURS.obstacleEdge : COLOURS.obstacleQuiet;
-    ctx.lineWidth = selected ? 2 : 1;
+    const hit = hits.has(o.name);
+    ctx.fillStyle = hit ? COLOURS.hit : working ? COLOURS.obstacle : COLOURS.solid;
+    ctx.fill();
+    ctx.strokeStyle = selected ? COLOURS.selected : hit ? COLOURS.collision : working ? COLOURS.obstacleEdge : COLOURS.solidEdge;
+    ctx.lineWidth = selected || hit ? 2 : 1.5;
     ctx.stroke();
     if (!working) return;
     {
@@ -379,30 +403,16 @@ function drawGhost(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   }
 }
 
-/** The spot the optimiser couldn't clear (a ring) and the waypoint it suggests (a dashed + to add). */
+/** The spot the optimiser couldn't clear (a ring). */
 function drawBlocked(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const b = m.blocked;
   if (!b) return;
   const [x, y] = m.view.toCanvas(b.x, b.y);
-  const [sx, sy] = m.view.toCanvas(b.suggestX, b.suggestY);
   ctx.strokeStyle = COLOURS.collision;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.arc(x, y, 16, 0, 2 * Math.PI);
   ctx.stroke();
-  ctx.strokeStyle = "#e2e8f0";
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([4, 4]);
-  line(ctx, x, y, sx, sy);
-  ctx.beginPath();
-  ctx.arc(sx, sy, 9, 0, 2 * Math.PI);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  line(ctx, sx - 5, sy, sx + 5, sy);
-  line(ctx, sx, sy - 5, sx, sy + 5);
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = `12px ${FONT}`;
-  ctx.fillText("add a waypoint here?", sx + 13, sy + 4);
 }
 
 /** The speed colours, precomputed: drawing a long path picks from these instead of building one per segment. */
@@ -811,8 +821,12 @@ function drawWaypoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
       ctx.strokeRect(bx - 5, by - 5, 10, 10);
     }
   }
-  spec.waypoints.forEach((w, i) => {
-    const [x, y] = m.view.toCanvas(w.xMeters, w.yMeters);
+  const dots = spec.waypoints.map((w) => m.view.toCanvas(w.xMeters, w.yMeters));
+  // the selected dot last, so nothing in its pile covers it; one label for the whole pile
+  const order = dots.map((_, i) => i).sort((a, b) => Number(a === selected) - Number(b === selected));
+  const labels = new Map(piles(dots).map((pile) => [pile.includes(selected) ? selected : pile[0]!, [...pile].reverse().join(", ")]));
+  order.forEach((i) => {
+    const [x, y] = dots[i]!;
     const linked = m.active.links[i] !== null;
     ctx.beginPath();
     ctx.arc(x, y, i === selected ? 7 : 5, 0, 2 * Math.PI);
@@ -826,9 +840,10 @@ function drawWaypoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     ctx.strokeStyle = COLOURS.background;
     ctx.lineWidth = 3;
     ctx.lineJoin = "round";
-    ctx.strokeText(String(i), x + 9, y + 18);
+    const text = labels.get(i);
+    if (text !== undefined) ctx.strokeText(text, x + 9, y + 18);
     ctx.lineJoin = "miter";
-    ctx.fillText(String(i), x + 9, y + 18);
+    if (text !== undefined) ctx.fillText(text, x + 9, y + 18);
     if (m.active.pinned[i]) drawPin(ctx, x - 12, y + 12);
   });
 }
@@ -938,6 +953,16 @@ function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
   ctx.fill();
   ctx.fillStyle = "#f8fafc";
   ctx.fillText(text, x + 6, y);
+}
+
+/** What a click does, just below the pointer and kept on the canvas. */
+function drawClickHint(ctx: CanvasRenderingContext2D, m: DrawModel): void {
+  const h = m.clickHint;
+  if (!h) return;
+  ctx.font = `600 12px ${FONT}`;
+  const w = ctx.measureText(h.text).width + 12;
+  const x = h.px + 16 + w > m.view.width ? h.px - 12 - w : h.px + 16;
+  label(ctx, h.text, x, h.py + 50 > m.view.height ? h.py - 16 : h.py + 42);
 }
 
 /** The Measure tool's line: its ends, and its length and direction. */

@@ -1,4 +1,4 @@
-// "Route around obstacles": the robot's own planner (PosePlanner, the Rust library built for the browser) plans a way
+// Routing round an obstacle, for Optimise path (findPath.ts): the robot's own planner (PosePlanner, the Rust library built for the browser) plans a way
 // round the first stretch where the swept bumpers hit something. Where the pieces of its curve join become unlocked
 // pass-through waypoints with the curve's direction there, and where it turns the robot on the way becomes a heading along
 // the path. The waypoints either side of the stretch stay where they are, and so does any waypoint between them that is
@@ -57,7 +57,7 @@ export function firstCollision(a: Analysis): { sFrom: number; sTo: number } | nu
 }
 
 /** The plan's heading at s metres (0 before there is one). */
-function headingAt(a: Analysis, s: number): number {
+export function headingAt(a: Analysis, s: number): number {
   const st = a.stations;
   let i = 0;
   while (i + 1 < st.s.length && st.s[i + 1]! <= s + 1e-9) i++;
@@ -108,7 +108,7 @@ export function routeAround(
       ok: false,
       reason:
         `Waypoint ${i}'s ${here.name === BUMPERS ? "bumpers are" : `outline (with ${here.name}) is`} inside the ${hit.name}. ` +
-        "Move it out first: Route around goes between your waypoints and doesn't move them.",
+        "Move it out first.",
     };
   }
 

@@ -1,15 +1,17 @@
-// The optimiser, the main way to shape a path: the Optimise path button (by the timeline), its progress and result
-// (over the field), and its settings: whether it may move waypoints, and which are locked.
+// The optimiser, the main way to shape a path: the Optimise path button with its progress and result in
+// the same corner by the timeline, and its settings: whether it may move waypoints, and which are locked.
 
 import { CHECKS } from "../../compute/analysis.ts";
-import { blockedMessage, whatMoves, whyFixed } from "../../compute/optimiser.ts";
+import type { Stuck } from "../../compute/findPath.ts";
+import { blockedMessage, named, whatMoves, whyFixed } from "../../compute/optimiser.ts";
 import { setPinned } from "../../model/edits.ts";
 import { isDrawn } from "../../model/project.ts";
 import { editPath } from "../../state/editor.ts";
-import { addSuggestedWaypoint, applyOptimise, cancelOptimise, discardOptimise, optimiser, startOptimise, startRouteAround } from "../../state/optimiser.ts";
+import { applyOptimise, cancelOptimise, discardOptimise, optimiser, startOptimise } from "../../state/optimiser.ts";
 import { useStore } from "../../state/store.ts";
 import { showLists } from "../../state/ui.ts";
-import { Lock, LockOpen, Plus, Route, SlidersHorizontal, Zap } from "lucide-react";
+import type { ReactNode } from "react";
+import { Lock, LockOpen, SlidersHorizontal, Zap } from "lucide-react";
 import { formatNumber, IconButton, NumberField, Switch } from "../controls.tsx";
 import { useActivePath, useAnalysis } from "./common.tsx";
 
@@ -28,13 +30,16 @@ export function Clearance() {
   if (!a) return null;
   const c = a.minClearanceMeters;
   const margin = CHECKS.bumperMarginMeters;
+  const bumper = a.checks.filter((k) => k.kind === "bumper");
+  const hit = bumper.find((k) => k.severity === "error") ?? bumper[0];
+  const what = hit?.what ? named(hit.what) : "an obstacle";
   const text = !Number.isFinite(c)
     ? "No obstacles on this field."
     : c >= margin
       ? `Clears obstacles by ${cm(c)}.`
       : c > 0
-        ? `Only ${cm(c)} from an obstacle (it needs ${cm(margin)}): Optimise reshapes the path clear if it can.`
-        : "The bumpers hit an obstacle (red on the path): Optimise reshapes the path clear if it can.";
+        ? `Only ${cm(c)} from ${what} (it needs ${cm(margin)}): Optimise finds a way clear.`
+        : `The bumpers hit ${what} (red on the path): Optimise finds a way clear.`;
   return (
     <span className={`hint clearance${c < margin ? " bad" : ""}`} data-testid="optimise-clearance">
       {text}
@@ -54,25 +59,28 @@ function useOptimise() {
   const options = { moveWaypoints: o.moveWaypoints, corridorMeters: o.corridorMeters, locked, segment: o.segment };
   // the curve can always be reshaped once there is one: never greyed out for a path with an end
   const drawn = isDrawn(path.spec);
-  const tight = forThisPath ? o.tight : null;
+  const found = forThisPath ? o.found : null;
+  const tight = found?.tight ?? null;
   const blocked = forThisPath && r && !r.clear && (!tight || tight.hits) ? r : null;
-  const a = useAnalysis();
-  const hits = drawn && a !== null && a.checks.some((c) => c.kind === "bumper");
-  // a route is worth applying unless it hits, faster or not; a plain run only when it changed something
-  const applicable = o.result !== null && (o.routed ? !blocked : o.result.changed);
-  return { path, o, r, running, forThisPath, saved, options, drawn, tight, blocked, hits, applicable };
+  // moved points or a route are worth applying unless it still hits, faster or not; else only when something changed
+  const applicable = found !== null && !blocked && (found.moved.length > 0 || found.routed !== null || found.result.changed);
+  return { path, o, r, running, forThisPath, saved, options, drawn, found, tight, blocked, applicable };
 }
 
-/** Optimise path (Stop while it runs), its settings, and Route around when the path hits something. */
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** Why a point that is too close was left there, and what to do. */
+function stuckMessage({ waypoint, what, clearanceMeters, why }: Stuck): string {
+  const where = clearanceMeters > 0 ? `is ${formatNumber(100 * clearanceMeters, 1)} cm from ${named(what)} and needs ${cm(CHECKS.bumperMarginMeters)}` : `sits in ${named(what)}`;
+  const fix = why === "locked" ? "Unlock it or move it." : why === "named" ? "It's on a named point: move that." : "Drag it out.";
+  return `Point ${waypoint} ${where}. ${fix}`;
+}
+
+/** Optimise path and its settings. */
 export function OptimiseButtons() {
-  const { path, o, running, forThisPath, options, drawn, hits } = useOptimise();
+  const { path, o, options, drawn } = useOptimise();
   return (
     <div className="optimise-buttons">
-      {running && forThisPath ? (
-        <button type="button" className="btn big" onClick={cancelOptimise} data-tip="Stop and keep the best so far" data-testid="optimise-cancel">
-          Stop
-        </button>
-      ) : (
         <button
           type="button"
           className="btn big"
@@ -80,7 +88,7 @@ export function OptimiseButtons() {
           disabled={!drawn}
           data-tip={
             drawn
-              ? `${whatMoves(path.spec, options)} It keeps the bumpers ${cm(CHECKS.bumperMarginMeters)} clear of obstacles and the wall (${formatNumber(o.budgetSeconds, 1)} s budget).`
+              ? `${whatMoves(path.spec, options)} It keeps the bumpers ${cm(CHECKS.bumperMarginMeters)} clear of obstacles and the wall, moving a point that is too close and routing round what is in the way (${formatNumber(o.budgetSeconds, 1)} s budget).`
               : "Draw the path first: press W and click the field for its start and end"
           }
           data-testid="optimise-path"
@@ -88,120 +96,103 @@ export function OptimiseButtons() {
           <Zap size={16} />
           Optimise path
         </button>
-      )}
-      {hits && !running ? (
-        <button
-          type="button"
-          className="btn big"
-          onClick={startRouteAround}
-          aria-label="Route around obstacles"
-          data-tip="Plan a way round the first obstacle the path hits with the robot's own planner, put it in as pass-through points (and headings, where the robot has to turn to fit), then reshape the curve. Shown dashed until you Apply."
-          data-testid="route-around"
-        >
-          <Route size={16} />
-          Route around
-        </button>
-      ) : (
-        <IconButton label="Optimiser settings" onClick={() => showLists("optimise")} testId="optimise-settings">
-          <SlidersHorizontal size={17} />
-        </IconButton>
-      )}
+      <IconButton label="Optimiser settings" onClick={() => showLists("optimise")} testId="optimise-settings">
+        <SlidersHorizontal size={17} />
+      </IconButton>
     </div>
   );
 }
 
-/** What it found, with Apply / Discard, over the field (which shows the new shape dashed meanwhile). */
-export function OptimiseResult() {
-  const { o, r, running, forThisPath, saved, options, tight, blocked, applicable } = useOptimise();
-  if (!forThisPath || o.status === "idle") return null;
+/**
+ * The corner by the timeline: the plan's numbers (children) over Optimise path. While there is a result it takes
+ * their place, with Apply and Discard where the button was; the field shows the new shape dashed.
+ */
+export function OptimiseBox({ children }: { children: ReactNode }) {
+  const { o, running, forThisPath, saved, options, found, tight, blocked, applicable } = useOptimise();
+  const shown = forThisPath && o.status !== "idle";
+  if (!shown) {
+    return (
+      <>
+        {children}
+        <OptimiseButtons />
+      </>
+    );
+  }
+  const done = o.status === "done" && o.result !== null;
+  const same = done && !applicable && !blocked;
+  const change = Math.abs(saved) < 0.005 ? null : saved > 0 ? `${formatNumber(saved, 2)} s faster` : `${formatNumber(-saved, 2)} s slower`;
   return (
-    <div className="optimise">
-        <div role="status" className="stats" data-testid="optimise-status">
-          {o.routed && (
-            <span className="route-note" data-testid="route-note">
-              Route around adds{" "}
-              {(o.routed.added > 0 || o.routed.headings === 0) && `${o.routed.added} waypoint${o.routed.added === 1 ? "" : "s"}`}
-              {o.routed.added > 0 && o.routed.headings > 0 && " and "}
-              {o.routed.headings > 0 && (
-                <>
-                  <span className="planned-headings">
-                    {o.routed.headings} heading{o.routed.headings === 1 ? "" : "s"}
-                  </span>{" "}
-                  so the robot fits
-                </>
-              )}
-              {o.routed.removed > 0 ? ` (replacing ${o.routed.removed} pass-through point${o.routed.removed === 1 ? "" : "s"})` : ""}.{" "}
-            </span>
-          )}
-          {o.planning && "Planning a way round…"}
-          {o.status === "error" && <span className="field-error">{o.error}</span>}
-          {(running || o.status === "done") && Number.isFinite(o.bestSeconds) && !blocked && (
-            <>
-              {formatNumber(o.beforeSeconds, 2)} s → <strong>{formatNumber(o.bestSeconds, 2)} s</strong>
-              {saved > 1e-9 ? ` (${formatNumber((100 * saved) / o.beforeSeconds, 1)} % faster)` : ""}
-              {saved < -1e-9 ? ` (${formatNumber((-100 * saved) / o.beforeSeconds, 1)} % slower, to get clear)` : ""}
-              {running ? `, ${o.evaluations} plans tried…` : `. ${STOPPED[o.result?.stoppedBy ?? "converged"]}.`}
-              {r && r.changed && ` Clears obstacles by ${cm(r.clearanceMeters)}.`}
-            </>
-          )}
-          {tight && !tight.hits && (
-            <span className="tight-route" role="alert" data-testid="route-tight">
-              {" "}
-              Only {formatNumber(100 * tight.clearanceMeters, 1)} cm from {tight.what} at the marked spot. It needs {cm(CHECKS.bumperMarginMeters)}. Move a
-              waypoint, or use it as it is.
-            </span>
-          )}
-          {blocked && (
-            <span className="field-error" role="alert">
-              {tight ? `The route still hits ${tight.what}. ` : ""}
-              {blockedMessage(blocked, options)} It's marked on the field.
-            </span>
-          )}
-        </div>
-      {o.status === "done" && o.result && (
-        <div className="row">
-          {applicable ? (
-            <>
-              <button
-                type="button"
-                className={tight ? "btn" : "btn primary"}
-                onClick={applyOptimise}
-                data-tip={o.routed ? "Use the dashed route, its new points and all (one undo step)" : "Use the dashed path (one undo step)"}
-                data-testid="optimise-apply"
-              >
+    <>
+      <div role="status" className="optimise" data-testid="optimise-status" data-tip={done ? `${o.evaluations} plans tried. ${STOPPED[o.result!.stoppedBy]}.` : undefined}>
+        {!blocked && !same && o.status !== "error" && Number.isFinite(o.bestSeconds) && (
+          <p className="optimise-times">
+            {formatNumber(o.beforeSeconds, 2)} s → <strong>{formatNumber(o.bestSeconds, 2)} s</strong>
+          </p>
+        )}
+        {running && <p>{o.evaluations} plans tried…</p>}
+        {o.status === "error" && <p className="field-error">{o.error}</p>}
+        {same && <p>{o.result!.clear ? "Already the quickest it can find." : "The path is unchanged."}</p>}
+        {done && applicable && found && !tight && (
+          <p>
+            {found.moved.length > 0 || found.routed ? (
+              <span data-testid="route-note">
+                {found.moved.map((m) => `Moves point ${m.waypoint} ${formatNumber(100 * m.meters, 1)} cm clear of ${named(m.from)}. `)}
+                {found.routed && <Routed {...found.routed} />}
+              </span>
+            ) : (
+              change && `${change[0]!.toUpperCase()}${change.slice(1)}. `
+            )}
+            Clears obstacles by {cm(o.result!.clearanceMeters)}.
+          </p>
+        )}
+        {tight && !tight.hits && (
+          <p className="tight-route" role="alert" data-testid="route-tight">
+            {found && found.stuck.length > 0
+              ? found.stuck.map(stuckMessage).join(" ")
+              : `Only ${formatNumber(100 * tight.clearanceMeters, 1)} cm from ${named(tight.what)} at the marked spot. It needs ${cm(CHECKS.bumperMarginMeters)}.`}
+          </p>
+        )}
+        {blocked && (
+          <p className="field-error" role="alert">
+            {found && found.stuck.length > 0 ? found.stuck.map(stuckMessage).join(" ") : `${blockedMessage(blocked, options)} It's marked on the field.`}
+          </p>
+        )}
+      </div>
+      <div className="optimise-buttons">
+        {running ? (
+          <button type="button" className="btn big" onClick={cancelOptimise} data-tip="Stop and keep the best so far" data-testid="optimise-cancel">
+            Stop
+          </button>
+        ) : (
+          <>
+            {applicable && (
+              <button type="button" className={tight ? "btn big" : "btn big primary"} onClick={applyOptimise} data-tip="Use the dashed path (one undo step)" data-testid="optimise-apply">
                 {tight ? "Apply anyway" : "Apply"}
               </button>
-              <button type="button" className="btn ghost" onClick={discardOptimise} data-tip="Keep the path as it was" data-testid="optimise-discard">
-                Discard
-              </button>
-            </>
-          ) : blocked?.blockedAt ? (
-            <>
-              <button
-                type="button"
-                className="btn"
-                onClick={addSuggestedWaypoint}
-                data-tip={`A pass-through point at (${formatNumber(blocked.blockedAt.suggestX, 2)}, ${formatNumber(blocked.blockedAt.suggestY, 2)}), after waypoint ${blocked.blockedAt.fromWaypoint}; then Optimise again`}
-                data-testid="optimise-add-point"
-              >
-                <Plus size={14} />
-                Add a waypoint here
-              </button>
-              <button type="button" className="btn ghost" onClick={discardOptimise} data-testid="optimise-discard">
-                OK
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="hint">{o.result.clear ? "No faster curve found." : "The path is unchanged."}</span>
-              <button type="button" className="btn ghost" onClick={discardOptimise} data-testid="optimise-discard">
-                OK
-              </button>
-            </>
-          )}
-        </div>
+            )}
+            <button type="button" className="btn big" onClick={discardOptimise} data-tip={applicable ? "Keep the path as it was" : undefined} data-testid="optimise-discard">
+              {applicable ? "Discard" : "OK"}
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** What the planner put in. */
+function Routed({ added, removed, headings }: { added: number; removed: number; headings: number }) {
+  return (
+    <>
+      Adds {(added > 0 || headings === 0) && count(added, "point")}
+      {added > 0 && headings > 0 && " and "}
+      {headings > 0 && (
+        <>
+          <span className="planned-headings">{count(headings, "heading")}</span> so the robot fits
+        </>
       )}
-    </div>
+      {removed > 0 ? ` (replacing ${count(removed, "pass-through point")})` : ""}.{" "}
+    </>
   );
 }
 
@@ -221,11 +212,10 @@ export function OptimiserSettings() {
   return (
     <>
       <p className="hint">
-        Optimise path reshapes the curve to shorten the planned time: the tangent's direction and scale at every waypoint, the ends included.
-        The speeds follow the curve (it slows where it bends harder), and that is also how it clears a wall or an obstacle. Waypoints and
-        headings stay exactly where they are. It keeps the bumpers at least {cm(CHECKS.bumperMarginMeters)} clear of obstacles and the wall: a
-        path that hits one is reshaped clear first, even if that makes it slower, and if it can't be, it says where and changes nothing. The
-        budget sets how many plans it tries, so the same budget and seed give the same path every time.
+        Optimise path finds the quickest way through your points that keeps the bumpers at least {cm(CHECKS.bumperMarginMeters)} clear of
+        obstacles and the wall. It reshapes the curve first and leaves your points and headings where they are. A point that is itself too
+        close moves just far enough, and if no curve is clear it adds points round what is in the way. It says what it changed, and nothing
+        changes until you Apply. Lock a point to keep it exactly where it is. The same budget and seed give the same path every time.
       </p>
       <Switch
         label="Also move unlocked waypoints"

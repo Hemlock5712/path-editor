@@ -1,8 +1,9 @@
-// The app's window: the top bar, the page (Draw, Run, Review, Robot or the bench), and
+// The app's window: the top bar, the page (Draw, Review, Robot or the bench), and
 // the app-wide layers (tooltips, toasts, menus, the palette, dialogs). Starts the analysis worker and the
 // playback clock.
 
 import { lazy, Suspense, useEffect } from "react";
+import { loadView, startPreload } from "./run3d/preload.ts";
 import { startSim } from "./sim/state.ts";
 import { playback, startAnalysis } from "./state/analysis.ts";
 import { editor, isDirty } from "./state/editor.ts";
@@ -21,8 +22,8 @@ import { TransformDialog } from "./ui/editor/TransformDialog.tsx";
 import { CommandPalette, ConfirmHost, ContextMenuHost, HelpDialog, installAppBehaviour, Toasts, TooltipHost } from "./ui/shell.tsx";
 import { TopBar } from "./ui/TopBar.tsx";
 
-/** The 3D page brings three.js with it, so it loads when it is first opened. */
-const RunPage = lazy(() => import("./ui/pages/RunPage.tsx"));
+/** The 3D view brings three.js with it, so it loads after the editor is up (run3d/preload.ts). */
+const Run3D = lazy(loadView);
 
 /** Advances the playback clock while playing. */
 function usePlaybackClock(): void {
@@ -48,10 +49,16 @@ function usePlaybackClock(): void {
 
 export function App() {
   const page = useStore(ui, (s) => s.page);
+  const view3d = useStore(ui, (s) => s.view3d);
   usePlaybackClock();
 
   useEffect(() => startAnalysis(), []);
   useEffect(() => startSim(), []);
+  useEffect(() => {
+    // after the editor has drawn and settled, so it never waits for the 3D view
+    const later = setTimeout(() => void startPreload(), 500);
+    return () => clearTimeout(later);
+  }, []);
 
   useEffect(() => {
     const leave = (e: BeforeUnloadEvent) => {
@@ -92,10 +99,10 @@ export function App() {
     <div className="app">
       <TopBar />
       <div className="page" data-page={page}>
-        {page === "editor" && <EditorPage />}
-        {page === "run" && (
+        {page === "editor" && !view3d && <EditorPage />}
+        {page === "editor" && view3d && (
           <Suspense fallback={<div className="run-wait">Loading the 3D view…</div>}>
-            <RunPage />
+            <Run3D />
           </Suspense>
         )}
         {page === "telemetry" && <TelemetryPage />}

@@ -72,7 +72,8 @@ export function drawFieldArt(c: CanvasRenderingContext2D, w: number, h: number, 
       box(hub - HUB_HALF, hub + HUB_HALF, up * HUB_HALF, up * BUMP, colour.fill, colour.line);
       upright(hub, up * HUB_HALF, up * BUMP, colour.line, 1);
       box(hub - HUB_HALF, hub + HUB_HALF, up * BUMP, up * BLOCK, colour.line);
-      box(hub - 0.06, hub + 0.06, up * BLOCK, up * W, colour.line);
+      // the trench's arm is overhead: the robot drives under it
+      upright(hub, up * BLOCK, up * W, colour.fill, 2);
     }
     c.lineWidth = 1.5;
     box(hub - HUB_HALF, hub + HUB_HALF, -HUB_HALF, HUB_HALF, ART.hub.fill, ART.hub.line);

@@ -75,7 +75,7 @@ The editor is built as an app in a window: no page scroll, its own controls, men
 every path is on screen; the rest is one click away, in a menu or on the selected item's card.
 
 - **Top bar.** The project (its menu opens, uploads and downloads it, and has help and the docs), the active path
-  (its menu has the other paths and this one's settings), the pages (**Draw**, **Run**, **Review**, **Robot**), undo,
+  (its menu has the other paths and this one's settings), the pages (**Draw**, **Review**, **Robot**), undo,
   redo, the command palette (**Ctrl+K**: every command by name, with its shortcut) and **Save**.
 - **Draw page.**
   - **Path menu.** One card per path with a small preview: New (from the active path's end, ready to draw), Copy,
@@ -83,7 +83,10 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
     one. Beside them, the active path's speed limits, start and end speed and heading mode.
   - **Tools (left).** Select, Draw, Event, Slow zone, Aim at, and **More**: turn partway, named point, obstacle,
     measure.
-  - **Field.** Drawn by the editor; **View** (top right) can show the photo instead, and has the red view, grid
+  - **2D | 3D** (top right). 3D shows the simulated robot driving the path (below). It loads in the background once
+    the editor is up; its button fills as it does, and opens when it is ready.
+  - **Field.** Drawn by the editor: what the bumpers can't go through is lighter with a bright edge, and turns red
+    when the path hits it. **View** can show the photo instead, and has the red view, grid
     snap, robot outlines, the simulated robot, the lists, the charts and Fit.
   - **The card.** Whatever is selected has a card beside it: a point's shows Across, Up, Facing and whether the
     robot drives through or turns to face; the rest is folded under **Lock, name or shape this point**. It steps
@@ -96,14 +99,17 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).
-- **Run page** (a prototype). The Sim preview's run in 3D: the robot drives the active path on the field, and one
+- **Draw's 3D view.** The Sim preview's run in 3D: the robot drives the active path on the field, and one
   timeline shows its speed, its events and where the bumpers hit. Drag to look round; Space plays. The
-  **Top** camera looks straight down, the way up the editor has the field.
+  **Top** camera looks straight down, the way up 2D has the field.
   - **Models** are AdvantageScope's asset folders (`config.json`, `model.glb`, `model_0.glb`…). Choose one with
     **Models and motion**, **Choose a model folder**: it stays on the computer, slimmed in the browser (the 2026 robot goes from 6.5
     million triangles to under a million) and remembered. With none, a plain swerve
     chassis of the robot settings' size drives on the field picture, its wheels steering and rolling with the run.
     `npm run dev` finds the ones AdvantageScope has on this computer by itself (`advantagescope-dev.ts`).
+  - **A robot from CAD** is one `.glb` file: **Choose a robot file (.glb)** (SolidCraft exports it from File > Export). It
+    stands on the floor with its drive base (the lowest 25 cm) in the middle; **Its front in CAD** says which side leads.
+    It is one piece, so its parts don't move, and the bumper size the checks use is still the Robot page's.
   - **Moving parts.** Each motion says which event moves which part, where to and in how long; **Which part carries
     which** puts a hood on its turret. It is an animation, not the robot's command, and is kept in this browser,
     not in the project.
@@ -146,6 +152,10 @@ optionally, a heading.
   end back on its start). A double-click elsewhere counts as one click. **Enter** or right-clicking the
   field finishes (back to Select, the last point still selected); **Esc** finishes and deselects. Each
   point is its own undo step.
+- **Place or select?** The ghost robot shows only where a click places a point. Over a robot or marker it goes, the
+  thing lights up, and a label says what the click does ("Select 2"). Of points close together it is the nearest.
+  Points on top of each other (within 4 px on screen) share a label ("0, 3"): click again for the one underneath.
+  The selected one is the one that drags. Zoom in to take close points apart.
 - **In Select (V),** a single click never adds a point: it selects or deselects. Double-clicking the field
   adds a point after the selected waypoint, as before. A new path (**+**) starts with just its start, at the
   last path's end, selected. **Add after** on a waypoint's card does the same from the keyboard
@@ -265,7 +275,7 @@ optionally, a heading.
 core's plan, and each has its fix-it buttons in the list:
 - a cusp (the path doubles back, so the robot overshoots and comes back): **Reset waypoint n's curve to
   auto** or **Optimise**;
-- a collision: **Route around** or **Optimise**;
+- a collision: **Optimise**;
 - a tight bend: **Slow to … m/s here** (a constraint zone over the bend at its cornering speed) or **Optimise**;
 - a turn too sharp for its distance: **Lengthen the blend** of the face-point zone that makes it (or **Edit
   the heading** that does);
@@ -330,7 +340,8 @@ and each event's s and t(s). `E2E_ONLY=Straight,Hairpin` authors just those path
 `PathFollower` that matches Java exactly: `core/src/follow.ts`, checked against the golden traces in
 `fixtures/follow`. It runs in a worker (`app/src/sim/`) whenever the path, the robot or a sim setting changes.
 
-- **The line under the timeline** shows when it finished against the plan, the settle time and the cross-track max.
+- **The line under the timeline** shows when the simulated robot arrives (within the finish's 2 cm and 1° from then on) against the plan, when it
+  has settled (stopped, and held still for 0.1 s: a robot command waits for this), and the cross-track max.
 - **The field** shows the simulated trace, shaded by cross-track error; where each event fired against its
   tag; the shove; and the simulated robot (dashed) at the playback time, next to the plan's.
 - **The Sim preview card** (Lists, Tune) has a shove (a hit at a chosen time), cross-track over time (click to
@@ -343,25 +354,33 @@ and each event's s and t(s). `E2E_ONLY=Straight,Hairpin` authors just those path
   none in the air. The finish and cross-track include that; the plan and the robot's code don't. It is an estimate:
   the springs' stiffness and bounce are guesses until measured on a robot, and the chassis or bumpers touching the
   ramp, each wheel's own slip and odometry error in the air are left out. **Drive over the bumps** turns it off.
-- **What it assumes.** The floor grips: slip sensing and adaptive grip run only on the robot.
+- **What it assumes.** The floor grips: slip sensing and adaptive grip run only on the robot. The drive gets the
+  velocity alone, as on a robot without `withWheelForces`: with that feed-forward the robot follows closer than this.
 
 ## Optimiser
 
 Shaping a path is mostly the optimiser's job: draw the poses, then press **Optimise path** at the bottom right of the
 Draw page. It is enabled for any path with a start and an end.
 
-- **Curves and speeds (the default).** Waypoint positions and headings never move. It changes only the curve:
+- **What one press does** (`app/src/compute/findPath.ts`), stopping as soon as the path is clear:
+  1. A point where the robot itself is under the 5 cm margin moves the shortest way clear, with 1 cm to spare: 0.5 m
+     at most, and never a locked point or one on a named point.
+  2. The curve is reshaped (below).
+  3. If no curve through the points is clear, the robot's planner routes round what is in the way (below).
+
+  It says which points it moved or added, and nothing changes until **Apply** (one undo step). To keep a point
+  exactly where it is, lock it. Limited to a segment, it only reshapes the curve.
+- **Curves and speeds.** Reshaping changes only the curve, not the waypoints or headings:
   the tangent's direction (up to 60° either way) and scale (half to double) at every waypoint, the ends
   included. The speed plan follows (it slows where the curve bends harder), and that is also how it clears a
-  wall: bend harder and slow down. Applying it changes only tangents, so the poses stay byte for byte.
+  wall: bend harder and slow down.
 - **Also move unlocked waypoints** (a switch in **Optimiser settings**, off by default). The interior
   waypoints may also move, each within the corridor (0.5 m by default), with or without a heading; a heading
   goes with its waypoint unchanged.
 - **Never moves, in either mode.** The start and end poses, locked waypoints, waypoints linked to a named
   point, and any that a zone starts or ends on or between. **Only between waypoint … and waypoint …** limits it
   to one segment (the tangents at its two ends included). Events, rotation targets and zones placed by waypoint
-  keep their waypoint position; those placed by metres keep the same fraction of the path's length. It never
-  adds waypoints.
+  keep their waypoint position; those placed by metres keep the same fraction of the path's length.
 - **Never doubles back.** A candidate with a tangent more than 100° from its local chord, or with a cusp
   anywhere, is ruled out (the speed profile can't see a cusp, so a reversed tangent could look faster). A
   tangent that already points backwards starts from its automatic direction, and a path with a reversal is
@@ -371,24 +390,21 @@ Draw page. It is enabled for any path with a start and an end.
   a path that starts in collision (or under the margin) is first reshaped clear, by minimising its time plus a
   large weight times the clearance it lacks along the path. It is then made faster among clear paths, even if
   the clear result is slower than the colliding one. A clear path never comes back unclear.
-- **When it can't.** It says what and where ("Can't clear the wall by reshaping the curve between waypoints 2
-  and 3: add a waypoint or move one"), marks the spot on the field with a suggested waypoint, and offers no
-  Apply. **Add a waypoint here** puts that point in (one undo step); it is never added on its own.
-- **Route around obstacles.** Enabled when the bumpers hit (or come within 5 cm of) something. The robot's
-  own planner (`PosePlanner`, `rust/` built for the browser) plans from the waypoint before the first
-  colliding stretch to the one after it. Points on its curve go in as unlocked pass-through waypoints, replacing the
-  plain pass-through points in between. A waypoint in between that is locked, linked to a named point or has
-  a heading is kept, and the route goes through it leg by leg. Where the robot has to turn to fit, the turn goes
-  in as headings along the path (purple until applied), as few as keep it clear; a leg with headings or
-  point-towards zones of its own keeps those instead. The curves-only optimiser then shapes the
-  result. It shows dashed, with what it adds; **Apply** puts it all in as one undo step. A route that
-  stays under 5 cm but doesn't hit says how close and where, and the button is **Apply anyway**. One that
-  still hits can't be applied.
+- **Routing round.** The robot's own planner (`PosePlanner`, `rust/` built for the browser) plans from the waypoint
+  before the first colliding stretch to the one after it, then does the next stretch, up to six. Points on its curve
+  go in as unlocked pass-through waypoints, replacing the plain pass-through points in between. A waypoint in between
+  that is locked, linked to a named point or has a heading is kept, and the route goes through it leg by leg. Where
+  the robot has to turn to fit, the turn goes in as headings along the path (purple until applied), as few as keep it
+  clear; a leg with headings or point-towards zones of its own keeps those instead. The curve is then shaped with
+  those points where they are.
+- **When it can't.** It says which point is in the way and why ("Point 0 is 3.9 cm from the wall and needs 5 cm.
+  Unlock it or move it"), or what it can't clear and between which waypoints, and marks the spot. A path that stays
+  under 5 cm but doesn't hit can still be used, with **Apply anyway**. One that still hits can't be applied.
 - **Budget and repeatability.** The budget (3 s by default) sets how many plans it tries: 500 per second of
   budget. So the same path, budget and seed give the same result on any machine. The clock only stops a slow
   machine at twice the budget.
-- **Results.** The field shows the best path so far, dashed. A note on the field gives the before and after times.
-  **Apply** is one undo step (it refuses if the path changed meanwhile); **Discard** keeps the path.
+- **Results.** The field shows the best path so far, dashed. The corner by the timeline gives the before and after
+  times and what changed, with **Apply** where the button was. It is one undo step (it refuses if the path changed meanwhile); **Discard** keeps the path.
 - **Method.** Nelder-Mead with adaptive coefficients, restarted around the best point as it converges, in
   Rust (`rust/src/optimiser.rs`); `app/src/compute/optimiser.ts` says which waypoints it may change and reads the
   answer. In the editor it runs in a Web Worker in chunks, so **Stop** keeps the best

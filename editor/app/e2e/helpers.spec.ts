@@ -62,7 +62,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
 });
 
-test("checks offer fixes: Route around for a hit, Snap for an event off the path", async ({ page }) => {
+test("checks offer fixes: Optimise for a hit, Snap for an event off the path", async ({ page }) => {
   // across the red hub (x < 0)
   await draw(page, [
     [-6.5, -1.5],
@@ -75,7 +75,7 @@ test("checks offer fixes: Route around for a hit, Snap for an event off the path
   const checks = page.getByTestId("checks");
   await expect(checks).toContainText("Bumpers hit red hub");
   await page.screenshot({ path: "test-results/fixes.png" });
-  await checks.getByRole("button", { name: "Route around" }).first().click();
+  await checks.getByRole("button", { name: "Optimise" }).first().click();
   await expect(page.getByTestId("optimise-apply")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("optimise-apply").click();
   await expect(page.getByTestId("checks-badge")).not.toHaveClass(/error/);

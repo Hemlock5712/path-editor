@@ -19,8 +19,8 @@ const check = (c: Partial<Check> & Pick<Check, "kind">): Check => ({ severity: "
 beforeEach(() => loadProject({ ...emptyProject(), paths: [makeEditorPath("P", spec, 0)] }));
 
 describe("fix-its", () => {
-  it("offer Route around and Optimise for a hit", () => {
-    expect(fixesFor(check({ kind: "bumper", severity: "error" })).map((f) => f.label)).toEqual(["Route around", "Optimise"]);
+  it("offer Optimise for a hit", () => {
+    expect(fixesFor(check({ kind: "bumper", severity: "error" })).map((f) => f.label)).toEqual(["Optimise"]);
   });
 
   it("slow the robot for a tight bend with a constraint zone at its cornering speed", () => {

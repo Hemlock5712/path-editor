@@ -1,4 +1,4 @@
-// The robot's planner for tests, one kept per robot, outline and field (as compute/routeWorker.ts does).
+// The robot's planner for tests, one kept per robot, outline and field (as compute/optimiserWorker.ts does).
 import { rust, RustPosePlanner } from "../../core/src/index.ts";
 
 const kept = new Map<string, RustPosePlanner>();
