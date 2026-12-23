@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import "./theme.css";
+import { loadRust } from "./compute/loadRust.ts";
 import { isTauri } from "./io/native.ts";
 import { installTestHook } from "./testHook.ts";
 
@@ -14,8 +15,14 @@ if (import.meta.env.PROD && "serviceWorker" in navigator && !navigator.webdriver
   window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+const root = createRoot(document.getElementById("root")!);
+// drawing a path needs the Rust maths
+loadRust().then(
+  () =>
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  (e: Error) => root.render(<p>The editor didn't load: {e.message}. Reload the page to try again.</p>),
 );

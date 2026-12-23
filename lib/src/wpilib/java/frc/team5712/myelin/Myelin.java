@@ -7,7 +7,7 @@ import frc.team5712.path.core.PathSample;
 import frc.team5712.path.core.Pose;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.follow.FollowerConfig;
-import frc.team5712.path.plan.Pathfinder;
+import frc.team5712.path.plan.Planner;
 import java.io.File;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -341,15 +341,15 @@ public final class Myelin {
   }
 
   /**
-   * The pathfinder over field.json's obstacles for the bumpers, its graph built at load: for code that plans
+   * The planner over field.json's obstacles for the bumpers, built at load: for code that plans
    * by hand with {@code frc.team5712.path.plan}. It works in the library's own frame (the middle of the field,
    * +X toward the blue wall) whatever {@link #withCornerOrigin} says.
    */
-  public Pathfinder pathfinder() {
-    return library.pathfinder();
+  public Planner planner() {
+    return library.planner();
   }
 
-  /** How long loading took, milliseconds: every path built, then the field's graph with the planner's warm-up. */
+  /** How long loading took, milliseconds: every path built, then the planners with their warm-up. */
   public double loadMillis() {
     return library.buildMillis() + library.fieldMillis();
   }

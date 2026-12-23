@@ -5,7 +5,11 @@ sidebar:
   order: 1
 ---
 
-`Pathfinder` plans a collision-free path across the field and returns an ordinary `Path` for the follower.
+`Pathfinder` plans a path across the field and returns an ordinary `Path` for the follower. It is the older planner: `Myelin.load` uses it only on computers the vendordep has no `PosePlanner` for (a Linux PC with an ARM processor, say). See [the current one](/concepts/pathfinder/).
+
+:::note
+Robots plan with `PosePlanner` now, which is written in Rust and has the same `plan`, `field`, `config` and `warmUp`. The editor's Route around uses it too. This older class is what `Myelin.load` falls back to, with a warning, on a computer the Rust library isn't built for.
+:::
 
 Most students never construct one. `Myelin.load` reads `field.json` and builds the pathfinders at boot, and the planned [`PathCommand`](/reference/myelin/pathcommand/)s use them through `OnTheFly`. Start with [Pathfinding](/guides/pathfinding/).
 
@@ -14,7 +18,7 @@ Package: `frc.team5712.path.plan`.
 ## Example
 
 ```java
-Pathfinder pathfinder = myelin.pathfinder();   // myelin is the loaded Myelin
+Planner pathfinder = myelin.planner();   // myelin is the loaded Myelin
 
 Pose start = new Pose(-4.0, -1.5, 0.0);
 Pose goal = new Pose(3.8, 1.4, Math.PI);
@@ -106,4 +110,4 @@ The class has no WPILib in it. Poses are the library's own `Pose`, in meters and
 
 - [Pathfinder](/concepts/pathfinder/): each step of a plan.
 - [PlanResult](/reference/plan/planresult/), [PlannerConfig](/reference/plan/plannerconfig/), [FieldMap](/reference/plan/fieldmap/) and [OnTheFly](/reference/plan/onthefly/): what it takes, returns and is called by.
-- [Myelin](/reference/myelin/myelin/): how robot code reaches it, with `myelin.pathfinder()`.
+- [Myelin](/reference/myelin/myelin/): how robot code reaches its planner, with `myelin.planner()`.

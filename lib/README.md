@@ -95,16 +95,15 @@ is not for tuning (search windows, deadbands of a few millimetres).
 
 `OnTheFly` plans a path from wherever the robot is, then follows it with the same `PathFollower`.
 
-1. **Grow the obstacles** (`Pathfinder`, at boot). Each obstacle in field.json grows by the bumpers'
-   half-diagonal plus a margin, so the robot's centre only has to stay out of the grown shapes, whatever
-   its heading. The walls move in the same way.
-2. **Shortest route.** The grown corners that can see each other are joined (the visibility graph, at boot);
-   at go, the start and goal join it and A* finds the shortest route round the shapes.
-3. **Smooth it into a normal path.** The route's corners become spline waypoints. The bumper rectangle is
-   swept along the result every 2 cm; wherever it comes too close, the route point there becomes a waypoint
-   and the spline is fitted again. Then the usual speed plan, at 4 m/s and 6 m/s².
-4. **Two margins.** It plans with a 0.15 m berth first and keeps that route if it is at most 1.15 times as long
-   as the 0.05 m one; through a narrow gap the 0.05 m route drives.
+1. **Which headings fit where** (`PosePlanner`, in Rust, at boot). The field is a 5 cm grid, and each cell knows at
+   which headings the bumpers fit there with a margin. A few hundred points round the obstacles' corners and
+   through the gaps are joined wherever the robot can drive straight between them.
+2. **Shortest route.** At go, the start and goal join those points and A* finds the cheapest route.
+3. **Round it into a normal path.** Each corner becomes a curve inside its own triangle, so a path is never longer
+   than its route, and the turn goes where there is room. The bumpers are swept along it and a corner that
+   comes too close is tightened. Then the usual speed plan, at 4 m/s and 6 m/s².
+4. **Two margins.** The route prefers 0.15 m of room where that is at most 15 % longer, and the path is tested
+   for that first; through a narrow gap it keeps 0.05 m.
 5. **Re-plan, don't patch.** Knocked more than 0.2 m off the path, or with a moving goal more than 10 cm from
    where it planned to, it plans again from where the robot is, at the speed it is going.
 
@@ -116,8 +115,7 @@ About 1,500 lines of code carry the ideas. Read them in this order:
 2. `follow/StoppingLaw.java` (DriveToPose's law, 28 lines) and `follow/OutputLimiter.java` (the one limiter,
    teleop's too). `follow/WheelForces.java` (the feed-forward) is short and stands alone.
 3. `core/VelocityProfile.java`, for the two passes.
-4. `plan/OnTheFly.java` (plan, follow, re-plan) and `plan/Pathfinder.java`. `plan()` is its five steps: snap,
-   route, waypoints, smooth, profile.
+4. `plan/OnTheFly.java` (plan, follow, re-plan) and `../rust/src/pose_planner.rs`, which `plan/PosePlanner.java` calls.
 
 The curve maths (`QuinticSpline`, `PathGeometry`, `HeadingProfile`) can be treated as a black box: a distance
 along the path goes in, a point, a direction, a curvature and a heading come out. Each file starts with what it
@@ -131,12 +129,12 @@ The rest of this file is the detail and the measurements behind each piece.
 | --- | --- | --- |
 | `frc.team5712.path.core` | geometry, heading and velocity profiles, frame flips, path files | nothing |
 | `frc.team5712.path.follow` | `PathFollower`: one controller from path to pose | core |
-| `frc.team5712.path.plan` | `Pathfinder`: obstacle-avoiding paths during a match; `OnTheFly`: plan, follow, re-plan | core |
-| `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge) | core, follow, plan |
+| `frc.team5712.path.plan` | `PosePlanner`: obstacle-avoiding paths during a match, in Rust (`../rust/README.md`); `Pathfinder`: the older one, for computers without the library; `OnTheFly`: plan, follow, re-plan | core |
+| `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge), `DriveSurvey` (drives both planners' paths in the simulator) | core, follow, plan |
 | `frc.team5712.myelin` (source set `src/wpilib`) | what robot code imports: `Myelin`, its Commands v3 commands, the driver assist, telemetry | WPILib 2027 |
 
-The core and the follower have no dependencies, so they test in seconds; the core ports line for
-line to TypeScript (`editor/core/`).
+The core and the follower have no dependencies, so they test in seconds. The core is also
+ported to Rust (`rust/`), which the editor builds its paths with.
 
 ## Running it (from the repo root)
 
@@ -149,7 +147,7 @@ line to TypeScript (`editor/core/`).
 | Bench bridge | `java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.BenchServer` (protocol below) |
 | Time a pathfinding query (cold, then warm) | `java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.PlanCli field.json sx sy sdeg gx gy gdeg [vx vy] [--repeat 2000]` |
 | Profile a path for the bench | `java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.ProfileCli my.path.json [--robot robot.json] [--step 0.05] [--grid 0.03]` |
-| TS port tests | `cd editor/core && npm install && npm test` |
+| The editor's core | `cd editor/core && npm install && npm test` |
 
 Gradle 9.4.1 comes from the WPILib permwrapper cache; it runs on the WPILib 2027 JDK (Java 25).
 `ProfileCli` prints JSON on stdout: the inputs, `lengthMeters`, `totalTimeSeconds`, and columns
@@ -159,16 +157,23 @@ is wrong. A robot file is optional JSON with any of `RobotConfig`'s fields (see 
 
 ## The vendordep
 
-A robot project installs the library as a vendordep: one jar, `frc.team5712:myelin-java` (the library and its
-WPILib commands, without the bench's command-line tools), its sources jar so students can read the code, and
-`Myelin.json` for the robot project's `vendordeps` folder.
+A robot project installs the library as a vendordep: a jar, `frc.team5712:myelin-java` (the library and its
+WPILib commands, without the bench's command-line tools), its sources jar so students can read the code, the Rust
+planner, `frc.team5712:myelin-core`, and `Myelin.json` for the robot project's `vendordeps` folder.
 
 **To install it:** put this file in the robot project's `vendordeps` folder (it also needs the Commands v3
 vendordep, and WPILib 2027 alpha-7):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
-Version 2027.0.0-alpha-5 is there since 2026-11-28. It no longer has the tag filter, the game-piece filter, the
+Version 2027.0.0-alpha-9 is there since 2026-12-22. It is alpha-8 with the Rust planner for Macs and desktop Linux as well;
+GitHub's Mac and Linux machines plan with it from Java at every change (`.github/workflows/rust.yml`). The 2027 template
+builds and passes its tests with it in simulation; it has not run on a Systemcore.
+
+alpha-8 (the same day) is the first whose on-the-fly paths plan in Rust, and `myelin.pathfinder()` became `myelin.planner()`
+(lib/MIGRATION.md).
+
+alpha-5 (2026-11-28) no longer has the tag filter, the game-piece filter, the
 piece assist or the rail, which are robot code now, so code that calls them does not compile against it
 (lib/MIGRATION.md, top); it reads the follower's settings from `robot.json`'s `"follower"` section, and adds
 `Myelin.withStatusListener`. Precision-Drive's `library-drive` builds against it from the published address and
@@ -183,7 +188,7 @@ heading swung about 28° past the end of a path that finished its turn there. al
 from this repository's `gh-pages` branch. None of them has run on a robot.
 
 **To publish a new version:** build it with a new `-PvendordepVersion`, add the new
-`lib/build/vendordep/maven/frc/team5712/myelin-java/<version>/` folder to the `gh-pages` branch, and replace its
+`lib/build/vendordep/maven/frc/team5712/myelin-java/<version>/` and `myelin-core/<version>/` folders to the `gh-pages` branch, and replace its
 `vendordep/Myelin.json` and `maven-metadata.xml`. Never change a version that is already published: robot
 projects cache it.
 
@@ -201,6 +206,7 @@ runs the tests and writes `lib/build/vendordep/`:
 ```
 Myelin.json                                   the file a robot project copies into vendordeps/
 maven/frc/team5712/myelin-java/<version>/     the jar, the sources jar and the pom
+maven/frc/team5712/myelin-core/<version>/     the Rust planner, a zip for each platform
 ```
 
 - `-PvendordepVersion=2027.0.0-alpha-5` sets the version (2027.0.0-alpha-1 unless given).
@@ -208,6 +214,10 @@ maven/frc/team5712/myelin-java/<version>/     the jar, the sources jar and the p
   GitHub Pages address above. To try a build on one machine before publishing it, pass a `file:///` URL to
   `lib/build/vendordep/maven/`.
 - Publishing is copying `lib/build/vendordep/` to that web address. No task uploads anything.
+- It needs cargo with `rustup target add aarch64-unknown-linux-gnu`; the linker is WPILib's.
+- `-PrustLibraries=<folder>` adds the planner for Mac and desktop Linux: download both artifacts of the "Rust library" workflow into
+  that folder (`osxuniversal/`, `linuxx86-64/`), as alpha-9 was. Without it the
+  version has only the Systemcore and Windows.
 - A robot project also needs the Commands v3 vendordep (the library's commands are v3) and the WPILib release the
   library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibYear` follows it).
 
@@ -453,7 +463,7 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   `LastEvent`. The editor's live view reads these.
 - **To write your own command**, use `frc.team5712.path.follow.PathFollower` (or `plan.OnTheFly`) directly, as
   the bench does: `start()`, `step()` each loop, `isFinished()`. `myelin.path(Paths.X)`, `myelin.robot()` and
-  `myelin.pathfinder()` hand over what was loaded.
+  `myelin.planner()` hand over what was loaded.
 - `lib/gradlew -p lib nt4Server -Pnt4Port=5810 -Pnt4Seconds=60` runs `Nt4TelemetryServer` (in `src/e2eTest`). It is
   WPILib's ntcore as a real NT4 server, with a `PathFollower` in the library's follow command driving the simulated
   drivetrain in real time and publishing that telemetry, the robot's pose and ntcore's clock. The editor's
@@ -541,6 +551,9 @@ shares. See the notes below for what that means for the boot budget.
   throwaway start/step in robot init would remove it.
 
 ## Pathfinding
+
+Robots plan with `PosePlanner` (`../rust/README.md`, "The new planner"). This section is the older `Pathfinder`, which
+the editor's Route around matches and a computer without the Rust library falls back to.
 
 `Pathfinder` (`frc.team5712.path.plan`) is built once at boot from a `FieldMap`. Calling `plan(pose, velocity,
 goal)` returns a `PlanResult` whose `path()` is an ordinary `Path` for the `PathFollower`.
@@ -705,7 +718,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   `core.Footprint`). In the editor an event can switch the robot's outline to one (`"footprint"` on the event in the
   path file; `"startFootprint"` for a path that starts with it out), and the checks, the optimiser and Route around
   use that outline from the event on, keeping a stowed one for its `retractSeconds`. Following a path doesn't use
-  them. `Myelin.load` builds a pathfinder pair per footprint at boot, and fails if a path names one robot.json
+  them. `Myelin.load` builds a planner per footprint at boot, and fails if a path names one robot.json
   doesn't have. `myelin.withFootprint(() -> intake.isOut() ? "intakeOut" : "bumpers")` (or the same on one command)
   plans with that outline, read as each command starts. Obstacles are grown by the footprint's far corner, which
   clears it in any heading but can close gaps it fits through nose-first (a 0.35 m intake shuts the 2026 field's
@@ -720,7 +733,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   `PlanResult.clear()` is true only when the footprint itself keeps the margin.
 
 - **Planning.** Each command plans when it starts, from the measured pose and velocity, with `OnTheFly` (in `plan`,
-  no WPILib). This is the one place path work happens at go: about 1 ms median and under 5 ms at the 95th
+  no WPILib). This is the one place path work happens at go: about 0.6 ms median and 3 ms at the 99th
   percentile on the desktop.
   - A start or goal inside a grown obstacle is snapped out.
   - If the robot ends up more than 20 cm off the plan (`FollowerConfig.replanMeters`, e.g. after a hard shove),
@@ -740,9 +753,9 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   on-the-fly path can start beyond that line, so now the robot also has to be within the projection window
   (0.5 m) of the end. The Java and TS followers both changed. The golden traces didn't change.
 
-The TS port (`editor/core/src/plan`) is bit-exact with this planner, for the editor's "Route around obstacles". The
-check is `fixtures/plan/plans.json` (`PlanFixtureGen`): 13 starts and goals on the 2026 field, worst deviation 0.
-The planner's trig goes through `StrictMath` (fdlibm, as V8's does) for that.
+The Rust port (`rust/src/pathfinder.rs`) matches this planner. The
+check is `fixtures/plan/plans.json` (`PlanFixtureGen`): 13 starts and goals on the 2026 field, to 1e-9.
+The planner's trig goes through `StrictMath` (fdlibm) for that.
 
 **The 2026 field** (`fixtures/plan/field_2026.json`) is the editor's default field.json, byte for byte, so the robot,
 the editor and the tests use one set of obstacles:

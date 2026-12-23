@@ -14,7 +14,7 @@ Package: `frc.team5712.path.plan`.
 ## Example
 
 ```java
-PlanResult plan = myelin.pathfinder().plan(start, new FieldSpeeds(0, 0, 0), goal);
+PlanResult plan = myelin.planner().plan(start, new FieldSpeeds(0, 0, 0), goal);
 
 if (!plan.ok()) {
   // no route: path() is null

@@ -39,6 +39,38 @@ public final class Path {
   }
 
   /**
+   * A path the Rust planner built ({@code Path::write} in rust/src/path.rs), as it is: nothing is worked out again. Its
+   * spec has a waypoint at each end of each curve and the headings as targets by distance.
+   */
+  public static Path read(NumberReader in) {
+    double maxSpeed = in.next();
+    double maxAccel = in.next();
+    double startSpeed = in.next();
+    double endSpeed = in.next();
+    PathGeometry geometry = PathGeometry.read(in);
+    int targets = in.count();
+    double[] s = new double[targets];
+    double[] radians = new double[targets];
+    java.util.List<RotationTarget> turns = new java.util.ArrayList<>(targets);
+    for (int i = 0; i < targets; i++) {
+      s[i] = in.next();
+      radians[i] = in.next();
+      turns.add(RotationTarget.atMeters(s[i], radians[i]));
+    }
+    VelocityProfile profile = VelocityProfile.read(in, geometry.lengthMeters());
+    java.util.List<Waypoint> waypoints = new java.util.ArrayList<>(geometry.waypointCount());
+    double[] p = new double[8];
+    for (int i = 0; i < geometry.waypointCount(); i++) {
+      boolean last = i == geometry.waypointCount() - 1;
+      geometry.spline().evaluate(last ? i - 1 : i, last ? 1.0 : 0.0, p);
+      waypoints.add(Waypoint.at(p[0], p[1]));
+    }
+    PathSpec spec = new PathSpec(waypoints, turns, java.util.List.of(), java.util.List.of(), maxSpeed, maxAccel,
+        startSpeed, endSpeed);
+    return new Path(spec, geometry, HeadingProfile.through(geometry, s, radians), profile);
+  }
+
+  /**
    * The waypoints' headings as rotation targets at those waypoints, ahead of the authored targets, and
    * the waypoints themselves without them: what the heading profile plans with. A spec with no waypoint
    * headings is returned unchanged. (A rotation target at the same place as a waypoint heading makes a

@@ -2,7 +2,6 @@ package frc.team5712.myelin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +15,7 @@ import frc.team5712.path.core.Pose;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.core.Waypoint;
 import frc.team5712.path.follow.PathFollower;
+import frc.team5712.path.plan.PosePlanner;
 import frc.team5712.path.tools.FixturePaths;
 import java.io.File;
 import java.io.IOException;
@@ -78,7 +78,7 @@ class AdaptersTest {
   }
 
   @Test
-  void libraryBuildsAPathfinderPerFootprintAndChecksTheNames(@TempDir File dir) throws IOException {
+  void libraryBuildsAPlannerPerFootprintAndChecksTheNames(@TempDir File dir) throws IOException {
     Files.writeString(dir.toPath().resolve("robot.json"),
         "{ \"footprints\": [ { \"name\": \"intakeOut\", \"frontMeters\": 0.3 } ] }");
     PathFile.write(FixturePaths.sCurve().withEvents(List.of(
@@ -86,11 +86,11 @@ class AdaptersTest {
         PathEvent.atWaypoint("stow", 1.5).withFootprint("bumpers"))), dir.toPath().resolve("Pick.path.json"));
     PathLibrary lib = PathLibrary.loadAll(dir);
     assertEquals(List.of("bumpers", "intakeOut"), List.copyOf(lib.footprintNames()));
-    assertSame(lib.pathfinder(), lib.pathfinder("bumpers"));
-    assertSame(lib.widePathfinder(), lib.widePathfinder("bumpers"));
-    assertEquals(0.425 + 0.3, lib.pathfinder("intakeOut").config().footprint().frontMeters(), 1e-12);
-    assertNotNull(lib.widePathfinder("intakeOut"));
-    assertThrows(java.util.NoSuchElementException.class, () -> lib.pathfinder("armUp"));
+    assertSame(lib.planner(), lib.planner("bumpers"));
+    assertEquals(PosePlanner.missing() == null, lib.planner() instanceof PosePlanner);
+    assertEquals(0.425 + 0.3, lib.planner("intakeOut").config().footprint().frontMeters(), 1e-12);
+    assertEquals(PosePlanner.missing() != null, lib.widePathfinder("intakeOut") != null);
+    assertThrows(java.util.NoSuchElementException.class, () -> lib.planner("armUp"));
 
     PathFile.write(FixturePaths.sCurve().withStartFootprint("armUp"), dir.toPath().resolve("Bad.path.json"));
     IllegalStateException e = assertThrows(IllegalStateException.class, () -> PathLibrary.loadAll(dir));
@@ -107,10 +107,10 @@ class AdaptersTest {
     Myelin myelin = bot.myelinWithField(dir).withFootprint(() -> "intakeOut");
     PathCommand wide = myelin.driveTo(goal);
     bot.run(wide, 6.0);
-    assertEquals(0.425 + 0.3, wide.onTheFly().pathfinder().config().footprint().frontMeters(), 1e-12);
+    assertEquals(0.425 + 0.3, wide.onTheFly().planner().config().footprint().frontMeters(), 1e-12);
     PathCommand stowed = myelin.driveTo(new Pose2d(0.0, 0.0, new Rotation2d(0.0))).withFootprint(() -> "bumpers");
     bot.run(stowed, 6.0);
-    assertEquals(0.425, stowed.onTheFly().pathfinder().config().footprint().frontMeters(), 1e-12);
+    assertEquals(0.425, stowed.onTheFly().planner().config().footprint().frontMeters(), 1e-12);
   }
 
   /** A drawn path under an independent scheduler: runs, forks its event's command, finishes on the goal. */

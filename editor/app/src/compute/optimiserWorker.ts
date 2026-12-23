@@ -3,6 +3,7 @@
 
 import type { PathSpec } from "../../../core/src/index.ts";
 import type { AnalysisInput } from "./analysis.ts";
+import { loadRust } from "./loadRust.ts";
 import { Optimiser, type OptimiseOptions, type OptimiseResult } from "./optimiser.ts";
 
 export type OptimiserRequest =
@@ -30,7 +31,7 @@ const scope = self as unknown as {
 
 let cancelled = -1;
 
-scope.onmessage = (event) => {
+scope.onmessage = async (event) => {
   const msg = event.data;
   if (msg.type === "cancel") {
     cancelled = msg.id;
@@ -38,6 +39,7 @@ scope.onmessage = (event) => {
   }
   let o: Optimiser;
   try {
+    await loadRust();
     o = new Optimiser(msg.input, msg.options);
   } catch (e) {
     scope.postMessage({ type: "error", id: msg.id, message: (e as Error).message });
@@ -54,8 +56,10 @@ scope.onmessage = (event) => {
       bestSeconds: o.bestSeconds,
       best: o.best,
     });
-    if (stopped) scope.postMessage({ type: "done", id: msg.id, result: o.result(stopped) });
-    else setTimeout(chunk, 0); // let a cancel in
+    if (stopped) {
+      scope.postMessage({ type: "done", id: msg.id, result: o.result(stopped) });
+      o.close();
+    } else setTimeout(chunk, 0); // let a cancel in
   };
   chunk();
 };

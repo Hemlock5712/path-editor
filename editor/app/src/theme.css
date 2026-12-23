@@ -2267,6 +2267,14 @@ dialog::backdrop {
   margin: 0;
 }
 
+.optimise .planned-headings {
+  color: #c4a7ff;
+}
+
+.optimise .tight-route {
+  color: var(--warning);
+}
+
 .optimise .clearance.bad {
   color: var(--danger);
 }

@@ -1,0 +1,388 @@
+{
+ "schema": 2,
+ "description": "Obstacles read off the WPILib field image (a few cm), centre origin. Spots are poses a robot drives to: x, y, heading in degrees, for 0.85 m bumpers. Obstacles are fixtures/plan/field_2026.json.",
+ "field": {
+  "length_m": 16.54,
+  "width_m": 8.07
+ },
+ "obstacles": [
+  {
+   "name": "blue hub",
+   "polygon": [
+    [
+     3.0481,
+     -0.5969
+    ],
+    [
+     4.2419,
+     -0.5969
+    ],
+    [
+     4.2419,
+     0.5969
+    ],
+    [
+     3.0481,
+     0.5969
+    ]
+   ]
+  },
+  {
+   "name": "red hub",
+   "polygon": [
+    [
+     -4.2419,
+     -0.5969
+    ],
+    [
+     -3.0481,
+     -0.5969
+    ],
+    [
+     -3.0481,
+     0.5969
+    ],
+    [
+     -4.2419,
+     0.5969
+    ]
+   ]
+  },
+  {
+   "name": "blue tower",
+   "polygon": [
+    [
+     7.127,
+     -0.55248
+    ],
+    [
+     8.27,
+     -0.55248
+    ],
+    [
+     8.27,
+     0.69848
+    ],
+    [
+     7.127,
+     0.69848
+    ]
+   ]
+  },
+  {
+   "name": "red tower",
+   "polygon": [
+    [
+     -8.27,
+     -0.69847
+    ],
+    [
+     -7.127,
+     -0.69847
+    ],
+    [
+     -7.127,
+     0.55248
+    ],
+    [
+     -8.27,
+     0.55248
+    ]
+   ]
+  },
+  {
+   "name": "blue trench, upper support",
+   "polygon": [
+    [
+     3.0481,
+     2.4511
+    ],
+    [
+     4.2419,
+     2.4511
+    ],
+    [
+     4.2419,
+     2.75636
+    ],
+    [
+     3.0481,
+     2.75636
+    ]
+   ]
+  },
+  {
+   "name": "blue trench, lower support",
+   "polygon": [
+    [
+     3.0481,
+     -2.75636
+    ],
+    [
+     4.2419,
+     -2.75636
+    ],
+    [
+     4.2419,
+     -2.4511
+    ],
+    [
+     3.0481,
+     -2.4511
+    ]
+   ]
+  },
+  {
+   "name": "red trench, upper support",
+   "polygon": [
+    [
+     -4.2419,
+     2.4511
+    ],
+    [
+     -3.0481,
+     2.4511
+    ],
+    [
+     -3.0481,
+     2.75636
+    ],
+    [
+     -4.2419,
+     2.75636
+    ]
+   ]
+  },
+  {
+   "name": "red trench, lower support",
+   "polygon": [
+    [
+     -4.2419,
+     -2.75636
+    ],
+    [
+     -3.0481,
+     -2.75636
+    ],
+    [
+     -3.0481,
+     -2.4511
+    ],
+    [
+     -4.2419,
+     -2.4511
+    ]
+   ]
+  }
+ ],
+ "spots": [
+  {
+   "name": "red shot front",
+   "pose": [
+    -5.3,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "red shot high",
+   "pose": [
+    -5.6,
+    -1.8,
+    35
+   ]
+  },
+  {
+   "name": "red shot low",
+   "pose": [
+    -5.6,
+    1.8,
+    -35
+   ]
+  },
+  {
+   "name": "red tower",
+   "pose": [
+    -6.682,
+    -0.07,
+    -180
+   ]
+  },
+  {
+   "name": "red outpost",
+   "pose": [
+    -7.6,
+    3.3,
+    -180
+   ]
+  },
+  {
+   "name": "red depot",
+   "pose": [
+    -7.6,
+    -2.2,
+    -180
+   ]
+  },
+  {
+   "name": "red through trench high",
+   "pose": [
+    -2.3,
+    -3.35,
+    0
+   ]
+  },
+  {
+   "name": "red through trench low",
+   "pose": [
+    -2.3,
+    3.35,
+    0
+   ]
+  },
+  {
+   "name": "red in trench high",
+   "pose": [
+    -3.645,
+    -3.395,
+    0
+   ]
+  },
+  {
+   "name": "red in trench low",
+   "pose": [
+    -3.645,
+    3.395,
+    -90
+   ]
+  },
+  {
+   "name": "red middle high",
+   "pose": [
+    -0.8,
+    -2.5,
+    -45
+   ]
+  },
+  {
+   "name": "red middle low",
+   "pose": [
+    -0.8,
+    2.5,
+    45
+   ]
+  },
+  {
+   "name": "red middle",
+   "pose": [
+    -0.7,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "blue shot front",
+   "pose": [
+    5.3,
+    0,
+    -180
+   ]
+  },
+  {
+   "name": "blue shot high",
+   "pose": [
+    5.6,
+    1.8,
+    -145
+   ]
+  },
+  {
+   "name": "blue shot low",
+   "pose": [
+    5.6,
+    -1.8,
+    145
+   ]
+  },
+  {
+   "name": "blue tower",
+   "pose": [
+    6.682,
+    0.07,
+    0
+   ]
+  },
+  {
+   "name": "blue outpost",
+   "pose": [
+    7.6,
+    -3.3,
+    0
+   ]
+  },
+  {
+   "name": "blue depot",
+   "pose": [
+    7.6,
+    2.2,
+    0
+   ]
+  },
+  {
+   "name": "blue through trench high",
+   "pose": [
+    2.3,
+    3.35,
+    -180
+   ]
+  },
+  {
+   "name": "blue through trench low",
+   "pose": [
+    2.3,
+    -3.35,
+    -180
+   ]
+  },
+  {
+   "name": "blue in trench high",
+   "pose": [
+    3.645,
+    3.395,
+    -180
+   ]
+  },
+  {
+   "name": "blue in trench low",
+   "pose": [
+    3.645,
+    -3.395,
+    90
+   ]
+  },
+  {
+   "name": "blue middle high",
+   "pose": [
+    0.8,
+    2.5,
+    135
+   ]
+  },
+  {
+   "name": "blue middle low",
+   "pose": [
+    0.8,
+    -2.5,
+    -135
+   ]
+  },
+  {
+   "name": "blue middle",
+   "pose": [
+    0.7,
+    0,
+    -180
+   ]
+  }
+ ]
+}

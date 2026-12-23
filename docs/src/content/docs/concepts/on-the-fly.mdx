@@ -17,10 +17,9 @@ around the field's obstacles, and plans again if the robot is knocked off it or 
 1. **Plan.** `OnTheFly.start` takes the measured pose and velocity and asks the
    [pathfinder](/concepts/pathfinder/) for a path to the goal. With no route it returns false, and the command
    sends a stop.
-2. **Pick a margin.** The wide margin is tried first. The main margin is used where
-   the wide one has no route or a long detour.
-3. **Check it is clear.** A clear plan wins even when it is longer. With neither clear, one is driven anyway and
-   `PlanResult.clear()` reports it.
+2. **Leave room.** The planner keeps 15 cm from obstacles where that costs little, and 5 cm where it has to.
+3. **Check it is clear.** When no path keeps the margin, the best one is driven anyway and `PlanResult.clear()`
+   reports it.
 4. **Follow.** A new `PathFollower` starts on the path. Every loop, `OnTheFly.step` runs one
    [follower](/concepts/the-follower/) step and returns the field speeds to drive.
 5. **Re-plan.** When a trigger fires, it plans a whole new path from the robot's current pose and velocity and
@@ -58,15 +57,14 @@ it on red and sends the robot to the wrong end of the field.
 
 | Name | Value | Unit | What it is |
 | --- | --- | --- | --- |
-| Wide margin | 0.15 | m | Tried first, where the field has room |
-| Main margin | 0.05 | m | Used where the wide one has no route or a long detour |
-| Wide route limit | 1.15 | times the main route | Longer than this and the main plan is used |
+| Preferred room | 0.15 | m | Kept where the route is at most 1.15 times as long |
+| Margin | 0.05 | m | The least it plans for |
 | `replanMeters` | 0.20 | m | Off-path threshold, a [follower setting](/reference/follow/followerconfig/) |
 | `goalReplanMeters` | 0.10 | m | Goal-moved threshold: plans the whole path again. A follower setting |
 | `onTheFlyMaxMetersPerSecond` | 4 | m/s | Speed cap, a key in `robot.json` |
 | `onTheFlyMaxMetersPerSecondSquared` | 6 | m/s² | Cap for speeding up and slowing down, a key in `robot.json` |
 | Approach length | 0.5 | m | Plus the braking distance from the end speed |
-| Plan time | about 1, under 5 at the 95th percentile | ms | On a desktop PC, not a roboRIO or a Systemcore |
+| Plan time | about 0.6, under 3 at the 99th percentile | ms | On a desktop PC, not a roboRIO or a Systemcore |
 
 :::note
 None of this has run on a real robot. The end-to-end suite ran 119 of 119 simulated runs, on blue and red,

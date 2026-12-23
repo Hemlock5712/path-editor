@@ -25,7 +25,7 @@ if (run != null && run.lastPlan() != null) {
 
 // Driving one by hand, with no commands. pose, velocity and goal are the library's
 // Pose and FieldSpeeds, and now is the time in seconds.
-OnTheFly byHand = new OnTheFly(myelin.pathfinder(), myelin.settings(), () -> goal);
+OnTheFly byHand = new OnTheFly(myelin.planner(), myelin.settings(), () -> goal);
 
 if (byHand.start(now, pose, velocity)) {
   // every loop, until byHand.isFinished()
@@ -45,7 +45,7 @@ When it plans again is in the [`FollowerConfig`](/reference/follow/followerconfi
 
 | Constructor | What it does |
 | --- | --- |
-| `OnTheFly(Pathfinder pathfinder, FollowerConfig config, Supplier<Pose> goal)` | A run that plans with `pathfinder` and follows with `config`. `goal` is read when the run starts and again at each re-plan, in the real field frame. |
+| `OnTheFly(Planner planner, FollowerConfig config, Supplier<Pose> goal)` | A run that plans with `planner` and follows with `config`. `goal` is read when the run starts and again at each re-plan, in the real field frame. |
 
 ## Setup
 
@@ -53,7 +53,7 @@ Call these before `start`. Each returns the same object, so they chain.
 
 | Method | What it does |
 | --- | --- |
-| `preferring(Pathfinder widerMargin)` | Tries `widerMargin` first: a pathfinder for the same field with a wider margin, such as `PlannerConfig.WIDE_MARGIN_METERS`. Its plan is used when its route is at most `WIDE_DETOUR_RATIO` times as long as the main pathfinder's. `null` means the main pathfinder only, which is the default. |
+| `preferring(Pathfinder widerMargin)` | For a `Pathfinder` only; a `PosePlanner` picks its own margin. Tries `widerMargin` first: a pathfinder for the same field with a wider margin, such as `PlannerConfig.WIDE_MARGIN_METERS`. Its plan is used when its route is at most `WIDE_DETOUR_RATIO` times as long as the main pathfinder's. `null` means the main pathfinder only, which is the default. |
 | `arriving(double metersPerSecond, double tangentRadians)` | Arrives at this speed, in m/s, traveling in this direction, in radians. Used for a hand-over into a drawn path. The default is to arrive at rest from any direction. |
 | `replanAbove(double meters)` | Re-plans when the robot is further than this from the path. The default is 0.20 m. `Double.POSITIVE_INFINITY` means never on its own. |
 | `withMovingGoal(Supplier<Optional<Pose>> goal)` | The path's end follows this goal, in the real field frame. An empty value keeps the last one. When it gives a value at start, that value is the goal planned to, in place of the constructor's. |
@@ -92,7 +92,7 @@ Before stepping the follower, `step` re-plans if the run has not finished and an
 | `int replans()` | Re-plans so far this run, automatic and requested. |
 | `double maxPlanMicros()` | The slowest plan this run, in microseconds. |
 | `String failure()` | Why there is no route, or null. |
-| `Pathfinder pathfinder()` | The main pathfinder. |
+| `Planner planner()` | What plans the paths. |
 | `FieldSpeeds endCommand()` | The speed to hand to the next path on a rolling end. Zero with no plan. |
 | `FieldSpeeds commandedAcceleration()` | The acceleration the last command asks for, for feed-forward. Zero with no plan. |
 | `boolean rollingEnd()` | True when the current plan ends moving. False with no plan. |

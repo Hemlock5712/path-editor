@@ -8,7 +8,7 @@ control practice outside FRC and what to try next, and [PLAN.md](PLAN.md) for wh
 | --- | --- |
 | `bench/` | Python sim bench (`alignsim`) that races our follower against PathPlanner, Choreo, BLine and CTRE |
 | `lib/` | Robot library (Java, WPILib 2027), the reference version of the path maths |
-| `editor/` | Web editor (React + TypeScript, `editor/app`), with a TS port of the path maths (`editor/core`); see [editor/README.md](editor/README.md) |
+| `editor/` | Web editor (React + TypeScript, `editor/app`), whose path maths and planner are `rust/` built for the browser (`editor/core`); see [editor/README.md](editor/README.md) |
 | `fixtures/` | Shared test vectors that the Java and TS maths must both reproduce |
 | `docs/` | The documentation website for the vendordep (Astro Starlight); see [docs/README.md](docs/README.md) |
 

@@ -28,10 +28,18 @@ tasks.named('jar') {
     archiveFileName = 'pathcore.jar'
 }
 
+// The planner's Rust library for this computer; -PmyelinLibrary=none tests robots without it
+def rustLibrary = (project.findProperty('myelinLibrary')
+    ?: file('../rust/target/release/' + System.mapLibraryName('myelin_core')).absolutePath).toString()
+
 tasks.named('test') {
     useJUnitPlatform()
     // The fixture test compares against ../fixtures; the performance test prints its timings
     systemProperty 'fixtures.dir', file('../fixtures').absolutePath
+    // PosePlannerTest needs the Rust planner (cargo build --release in rust/) and is skipped without it
+    systemProperty 'myelin.library', rustLibrary
+    inputs.files(fileTree('../rust/target/release') { include '*myelin_core.*' }).optional()
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
     testLogging {
         events 'failed'
         showStandardStreams = true
@@ -125,8 +133,10 @@ if (wpilibMaven.isDirectory()) {
         testClassesDirs = sourceSets.wpilibTest.output.classesDirs
         classpath = sourceSets.wpilibTest.runtimeClasspath
         useJUnitPlatform()
+        systemProperty 'myelin.library', rustLibrary
+        inputs.files(fileTree('../rust/target/release') { include '*myelin_core.*' }).optional()
         // Commands v3 runs commands as JDK continuations, which the robot JVM opens up the same way
-        jvmArgs '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED',
+        jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED',
             '--add-opens=java.base/java.lang=ALL-UNNAMED'
 
         testLogging {
@@ -164,7 +174,8 @@ if (wpilibMaven.isDirectory()) {
         classpath = sourceSets.e2eTest.runtimeClasspath
         useJUnitPlatform()
         outputs.upToDateWhen { false }
-        jvmArgs '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED',
+        systemProperty 'myelin.library', rustLibrary
+        jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED',
             '--add-opens=java.base/java.lang=ALL-UNNAMED'
         testLogging {
             events 'failed'
@@ -180,7 +191,7 @@ if (wpilibMaven.isDirectory()) {
 
     // ------------------------------------------------------------------------------ the vendordep
     // What a robot project installs: one jar (the library and its WPILib commands), its sources so students
-    // can read them, and Myelin.json, the file that goes in the robot project's vendordeps folder.
+    // can read them, the Rust planner built for the robot and for Windows, and Myelin.json, the file that goes in the robot project's vendordeps folder.
     //   gradlew -p lib vendordep                      -> lib/build/vendordep/{maven/..., Myelin.json}
     //   -PvendordepVersion=2027.0.0-alpha-2           the version to publish
     //   -PvendordepMavenUrl=<where maven/ is served>  written into Myelin.json (a file:/// URL to try it locally)
@@ -205,8 +216,56 @@ if (wpilibMaven.isDirectory()) {
         from sourceSets.main.allJava, sourceSets.wpilib.allJava
         exclude notForRobots
     }
+    // GradleRIO puts these on the robot and beside a simulation: a zip a platform, <os>/<arch>/shared/<file> inside.
+    // It asks for the debug ones too, so each is there twice. Needs cargo, and `rustup target add aarch64-unknown-linux-gnu`.
+    def systemcoreLinker = new File(wpilibMaven.parentFile, 'systemcore/bin/aarch64-systemcore2027-linux-gnu-gcc.exe')
+    def rustPlatforms = [
+        'windowsx86-64'  : [target: 'x86_64-pc-windows-msvc', file: 'myelin_core.dll', folder: 'windows/x86-64/shared'],
+        'linuxsystemcore': [target: 'aarch64-unknown-linux-gnu', file: 'libmyelin_core.so', folder: 'linux/systemcore/shared'],
+    ]
+    // Mac and desktop Linux are built on GitHub's machines (.github/workflows/rust.yml). -PrustLibraries=<folder> adds the
+    // ones downloaded there, each in a folder named for its platform
+    def builtElsewhere = project.findProperty('rustLibraries')
+    if (builtElsewhere) {
+        rustPlatforms += [
+            'osxuniversal': [from: "$builtElsewhere/osxuniversal", file: 'libmyelin_core.dylib', folder: 'osx/universal/shared'],
+            'linuxx86-64' : [from: "$builtElsewhere/linuxx86-64", file: 'libmyelin_core.so', folder: 'linux/x86-64/shared'],
+        ]
+    }
+    def rustZips = [:]
+    rustPlatforms.each { platform, p ->
+        def built = p.from ? new File(p.from, p.file) : file("../rust/target/$p.target/release/$p.file")
+        if (p.from && !built.exists()) {
+            throw new GradleException("-PrustLibraries has no $built")
+        }
+        def build = p.from ? [] : tasks.register("cargo_$platform", Exec) {
+            workingDir '../rust'
+            commandLine 'cargo', 'build', '--release', '--lib', '--target', p.target
+            environment 'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER', systemcoreLinker.absolutePath
+        }
+        [platform, platform + 'debug'].each { classifier ->
+            rustZips[classifier] = tasks.register("rustZip_$classifier", Zip) {
+                dependsOn build
+                archiveBaseName = 'myelin-core'
+                archiveVersion = vendordepVersion
+                archiveClassifier = classifier
+                from(built) { into p.folder }
+            }
+        }
+    }
     publishing {
         publications {
+            core(MavenPublication) {
+                groupId = 'frc.team5712'
+                artifactId = 'myelin-core'
+                version = vendordepVersion
+                rustZips.values().each { artifact it }
+                pom {
+                    name = 'Myelin planner'
+                    description = 'The Rust planner that myelin-java calls.'
+                    url = 'https://github.com/Hemlock5712/path-editor'
+                }
+            }
             myelin(MavenPublication) {
                 groupId = 'frc.team5712'
                 artifactId = 'myelin-java'
@@ -245,7 +304,9 @@ if (wpilibMaven.isDirectory()) {
                 mavenUrls: [vendordepMavenUrl],
                 jsonUrl: vendordepMavenUrl.replaceAll('maven/?$', '') + 'Myelin.json',
                 javaDependencies: [[groupId: 'frc.team5712', artifactId: 'myelin-java', version: vendordepVersion]],
-                jniDependencies: [],
+                // other platforms are skipped: a simulation there plans with the older Pathfinder
+                jniDependencies: [[groupId: 'frc.team5712', artifactId: 'myelin-core', version: vendordepVersion,
+                                   skipInvalidPlatforms: true, isJar: false, validPlatforms: rustPlatforms.keySet() as List]],
                 cppDependencies: [],
             ]
             out.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)) + '\n'
@@ -254,7 +315,8 @@ if (wpilibMaven.isDirectory()) {
     tasks.register('vendordep') {
         group = 'publishing'
         description = 'Builds the vendordep: the maven folder and Myelin.json under build/vendordep.'
-        dependsOn 'check', 'publishMyelinPublicationToVendordepRepository', 'vendordepJson'
+        dependsOn 'check', 'publishMyelinPublicationToVendordepRepository',
+            'publishCorePublicationToVendordepRepository', 'vendordepJson'
     }
 } else {
     logger.warn("WPILib maven repo not found at $wpilibMaven: the WPILib adapters are not compiled. " +

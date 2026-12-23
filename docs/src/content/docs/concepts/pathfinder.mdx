@@ -10,33 +10,29 @@ import Scene from '../../../components/Scene.astro';
 During a match the robot is rarely where a drawn path starts. The **pathfinder** plans a path from wherever the
 robot is to a goal, around the obstacles in `field.json`, in a few milliseconds.
 
-<Scene name="pathfind" caption="The planner on the 2026 field: the obstacles, the same shapes grown by the bumpers, the shortest route round them, and the smoothed path. Real follower, simulated drivetrain." />
+<Scene name="pathfind" caption="The planner on the 2026 field: the obstacles, the route round them corner to corner, and the smooth path. Real follower, simulated drivetrain." />
 
 ## What it does
 
-`Myelin.load` runs the first two steps once, in robot init. `Pathfinder.plan` runs the rest, from the
-robot's pose, its field velocity and the goal pose.
+`Myelin.load` runs the first step once, in robot init. Each plan runs the rest, from the robot's pose, its field
+velocity and the goal pose. The planner is written in Rust and ships inside the vendordep. The editor's **Route
+around** runs the same one.
 
-1. **Grow the obstacles.** Each one is grown by the robot's **reach**, the distance from its center to a bumper
-   corner, plus a **margin**. The robot can then be treated as a point, at any heading.
-2. **Build the visibility graph.** Every free corner of a grown shape is a node. Two nodes are joined when the
-   straight line between them does not pass through the inside of any grown shape.
-3. **Search.** If the start can see the goal, the route is one straight line. Otherwise **A\***, a shortest-path
-   search, finds the route through the graph.
-4. **Make waypoints.** The route's corners become waypoints of the same [curve](/concepts/the-curve/) a drawn
-   path uses.
-5. **Sweep and refit.** The real bumper rectangle is placed along the path, and each stretch closer than the
-   margin gets a new waypoint.
-6. **Plan the speed** with the same [speed plan](/concepts/speed-plan/) as a drawn path, from the robot's
-   current speed to rest.
-
-```text
-reach = sqrt(length^2 + width^2) / 2
-```
+1. **Map the field.** For every spot on the floor it works out which headings the robot fits at. It also picks
+   points routes can go through: round the obstacles' corners and through the gaps.
+2. **Search.** One search joins those points into short routes from the robot to the goal. Routes with 15 cm of
+   room win where they are at most 15 % longer.
+3. **Choose the headings.** One smooth turn over the whole path where that fits. Otherwise the robot turns on the
+   way, as little as it can.
+4. **Round the corners** into a smooth curve, and check the robot's real outline along it. A corner that comes too
+   close is made tighter, or another route is tried.
+5. **Plan the speed** with the same [speed plan](/concepts/speed-plan/) as a drawn path, from the robot's
+   current speed to rest. The fastest of the clear shapes it tried wins.
 
 :::caution
-`PlanResult.clear()` is false when 8 refits were not enough and the bumpers still come inside the margin. The
-plan is returned anyway, so check `clear()` if you call the pathfinder yourself.
+`PlanResult.clear()` is false when it found no path that keeps the margin. The best path is returned anyway, so check
+it if you call the planner yourself. A start or goal already inside the margin is allowed for: such a plan is clear
+if it comes no closer than that end, so check `minClearanceMeters` too.
 :::
 
 ## The numbers
@@ -44,18 +40,16 @@ plan is returned anyway, so check `clear()` if you call the pathfinder yourself.
 | Number | Default | Where it lives |
 | --- | --- | --- |
 | Margin | 0.05 m | `PlannerConfig.marginMeters` |
-| Corner arc step | 30 degrees | `PlannerConfig.arcStepRadians` |
-| Sweep spacing | 0.02 m | `PlannerConfig.checkStepMeters` |
-| Refits allowed | 8 | `PlannerConfig.maxRefits` |
+| Preferred room | 0.15 m | fixed in the planner |
 | Speed cap | 4 m/s | `PlannerConfig.maxMetersPerSecond` |
 | Acceleration cap | 6 m/s² | `PlannerConfig.maxMetersPerSecondSquared` |
-| Moving-start threshold | 0.1 m/s | fixed in `Pathfinder` |
-| Hand-over approach | 0.5 m | `Pathfinder.APPROACH_METERS` |
-| One plan, warmed up, 9.2 m route through six obstacles | 1.9 to 2.3 ms median, 4.8 to 8.1 ms at the 95th percentile | measured on a desktop PC |
-| First plan in a fresh JVM | 17 to 35 ms | measured on a desktop PC |
+| One plan, 4,000 match-like drives on four fields | 0.55 ms median, 2.7 ms at the 99th percentile | measured on a Windows PC |
+| Building the planner at boot | 75 to 155 ms for each outline | measured on a Windows PC |
 
-`Myelin.load` makes 40 throwaway plans at boot on each of the two bumper pathfinders, so the slow first plan does
-not happen in a match.
+:::note
+The vendordep has this planner for the Systemcore, Windows, Macs and Linux PCs with an Intel or AMD processor. Anywhere else, simulations
+warn and plan with the older [`Pathfinder`](/reference/plan/pathfinder/) class, so their paths can differ from the robot's.
+:::
 
 :::note
 The library has not run on a real robot, and the robot controller has not been timed.
@@ -71,5 +65,5 @@ The library has not run on a real robot, and the robot controller has not been t
 
 - [Pathfinding](/guides/pathfinding/): the robot code.
 - [On-the-fly paths](/concepts/on-the-fly/): what happens around each plan.
-- [Pathfinder](/reference/plan/pathfinder/), [PlanResult](/reference/plan/planresult/) and
+- [Pathfinder](/reference/plan/pathfinder/) (the older planner), [PlanResult](/reference/plan/planresult/) and
   [PlannerConfig](/reference/plan/plannerconfig/)

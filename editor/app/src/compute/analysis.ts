@@ -8,6 +8,7 @@ import {
   makeRotationTarget,
   Path,
   robotFootprints,
+  robotGaps,
   type FootprintExtension,
   tractionMetersPerSecondSquared,
   wheelSpeedCapMetersPerSecond,
@@ -15,7 +16,7 @@ import {
   type RobotConfig,
 } from "../../../core/src/index.ts";
 import { FootprintTimeline, outlineSays, type Outline, type OutlineStretch } from "./footprints.ts";
-import { convexDistance, convexHull, insideRectMargin, outlineCorners, type Pt } from "./polygons.ts";
+import { hullsOf, type Pt } from "./polygons.ts";
 
 export interface AnalysisInput {
   readonly spec: PathSpec;
@@ -384,17 +385,21 @@ function wrapDiff(d: number): number {
  */
 function bumperChecks(input: AnalysisInput, st: Stations, outlines: readonly Outline[]): { checks: Check[]; minClearance: number } {
   const n = st.s.length;
-  const shapes = input.obstacles.map((o) => ({ name: o.name, hull: convexHull(o.polygon) })).filter((o) => o.hull.length >= 3);
-  const bodies: Pt[][] = [];
-  for (let i = 0; i < n; i++) bodies.push(outlineCorners(st.x[i]!, st.y[i]!, st.heading[i]!, outlines[i]!.footprint));
+  const shapes = hullsOf(input.obstacles);
+  const all = robotGaps(
+    { x: st.x, y: st.y, heading: st.heading, outline: (i) => outlines[i]!.footprint },
+    shapes.map((o) => o.hull),
+    input.fieldLengthMeters,
+    input.fieldWidthMeters,
+  );
   const out: Check[] = [];
   const margin = CHECKS.bumperMarginMeters;
   let minClearance = Infinity;
 
-  const report = (what: string, gap: (i: number) => number) => {
+  const report = (what: string, signed: Float64Array) => {
     const gaps = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      gaps[i] = Math.max(0, gap(i));
+      gaps[i] = Math.max(0, signed[i]!);
       minClearance = Math.min(minClearance, gaps[i]!);
     }
     for (const [a, b] of runs(n, (i) => gaps[i]! < margin)) {
@@ -415,8 +420,8 @@ function bumperChecks(input: AnalysisInput, st: Stations, outlines: readonly Out
     }
   };
 
-  for (const o of shapes) report(o.name, (i) => convexDistance(bodies[i]!, o.hull));
-  report("the field wall", (i) => insideRectMargin(bodies[i]!, input.fieldLengthMeters / 2, input.fieldWidthMeters / 2));
+  shapes.forEach((o, k) => report(o.name, all.obstacles[k]!));
+  report("the field wall", all.wall);
   return { checks: out, minClearance };
 }
 

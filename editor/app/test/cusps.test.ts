@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_ROBOT, makePathSpec, makeWaypoint, PathGeometry, readPath, type PathSpec } from "../../core/src/index.ts";
 import { analyse, type AnalysisInput } from "../src/compute/analysis.ts";
-import { hasReversal, reversedTangents } from "../src/compute/cusps.ts";
+import { reversedTangents } from "../src/compute/cusps.ts";
 import { optimise } from "../src/compute/optimiser.ts";
 import { DEFAULT_FIELD } from "../src/model/project.ts";
 
@@ -19,6 +19,8 @@ const input = (spec: PathSpec, obstacles: AnalysisInput["obstacles"] = DEFAULT_F
   fieldWidthMeters: 8.07,
   obstacles,
 });
+
+const doublesBack = (spec: PathSpec) => reversedTangents(spec).length > 0 || PathGeometry.build(spec.waypoints).cusps.length > 0;
 
 describe("cusps", () => {
   it("finds the one in Joe's path, where it doubles back near the end, and the tangent that makes it", () => {
@@ -40,13 +42,13 @@ describe("cusps", () => {
 
   it("resetting the waypoint's curve to automatic removes it", () => {
     const fixed = { ...joe, waypoints: joe.waypoints.map((w, i) => (i === 4 ? makeWaypoint(w.xMeters, w.yMeters, Number.NaN, 1, w.headingRadians) : w)) };
-    expect(hasReversal(fixed)).toBe(false);
+    expect(doublesBack(fixed)).toBe(false);
   });
 
   it("the optimiser repairs Joe's path (no reversal, the waypoints where they were)", () => {
     const r = optimise(input(joe), { maxEvaluations: 600, timeBudgetMs: Infinity, seed: 1 });
     expect(r.changed).toBe(true);
-    expect(hasReversal(r.spec)).toBe(false);
+    expect(doublesBack(r.spec)).toBe(false);
     expect(r.spec.waypoints.map((w) => [w.xMeters, w.yMeters, w.headingRadians])).toEqual(joe.waypoints.map((w) => [w.xMeters, w.yMeters, w.headingRadians]));
     const a = analyse(input(r.spec));
     expect(a.ok && a.checks.filter((c) => c.kind === "cusp")).toEqual([]);
@@ -66,7 +68,7 @@ describe("cusps", () => {
       });
       for (const moveWaypoints of [false, true]) {
         const r = optimise(input(spec, []), { maxEvaluations: 300, timeBudgetMs: Infinity, seed, moveWaypoints });
-        expect(hasReversal(r.spec)).toBe(false);
+        expect(doublesBack(r.spec)).toBe(false);
       }
     }
   }, 60_000);

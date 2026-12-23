@@ -2,8 +2,7 @@
 // Tab, facing the next waypoint or a target, copy and paste of waypoints and paths, and the pose that
 // suggests itself when a waypoint is put down near a field element.
 
-import { makeRotationTarget, readPath, writePath } from "../../../core/src/index.ts";
-import { convexHull } from "../compute/polygons.ts";
+import { convexHull, makeRotationTarget, readPath, writePath } from "../../../core/src/index.ts";
 import { addWaypointAfter, setHeading, updateRotationTarget } from "../model/edits.ts";
 import { setPointHeading } from "../model/namedPoints.ts";
 import { round5, round5Radians } from "../model/positions.ts";
@@ -177,7 +176,7 @@ export function poseNearElement(x: number, y: number, within = 0.75): { name: st
   let best: { name: string; x: number; y: number; heading: number; d: number } | null = null;
   for (const o of s.project.field.obstacles) {
     const hull = convexHull(o.polygon);
-    if (hull.length < 3) continue;
+    if (!hull) continue;
     const cx = hull.reduce((t, q) => t + q[0], 0) / hull.length;
     const cy = hull.reduce((t, q) => t + q[1], 0) / hull.length;
     for (let i = 0; i < hull.length; i++) {

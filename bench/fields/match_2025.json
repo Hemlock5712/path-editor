@@ -1,0 +1,463 @@
+{
+ "schema": 2,
+ "description": "Obstacles read off the WPILib field image (a few cm), centre origin. Spots are poses a robot drives to: x, y, heading in degrees, for 0.85 m bumpers. The hanging cages are left out.",
+ "field": {
+  "length_m": 17.548,
+  "width_m": 8.052
+ },
+ "obstacles": [
+  {
+   "name": "reef",
+   "polygon": [
+    [
+     -3.462,
+     0.474
+    ],
+    [
+     -4.284,
+     0.949
+    ],
+    [
+     -5.106,
+     0.474
+    ],
+    [
+     -5.106,
+     -0.474
+    ],
+    [
+     -4.284,
+     -0.949
+    ],
+    [
+     -3.462,
+     -0.475
+    ]
+   ]
+  },
+  {
+   "name": "station low",
+   "polygon": [
+    [
+     -8.774,
+     -4.026
+    ],
+    [
+     -7.074,
+     -4.026
+    ],
+    [
+     -8.774,
+     -2.806
+    ]
+   ]
+  },
+  {
+   "name": "station high",
+   "polygon": [
+    [
+     -8.774,
+     2.806
+    ],
+    [
+     -7.074,
+     4.026
+    ],
+    [
+     -8.774,
+     4.026
+    ]
+   ]
+  },
+  {
+   "name": "middle barge post",
+   "polygon": [
+    [
+     -0.314,
+     -0.166
+    ],
+    [
+     0.316,
+     -0.166
+    ],
+    [
+     0.316,
+     0.164
+    ],
+    [
+     -0.314,
+     0.164
+    ]
+   ]
+  },
+  {
+   "name": "reef, other end",
+   "polygon": [
+    [
+     3.462,
+     -0.475
+    ],
+    [
+     4.284,
+     -0.949
+    ],
+    [
+     5.106,
+     -0.474
+    ],
+    [
+     5.106,
+     0.474
+    ],
+    [
+     4.284,
+     0.949
+    ],
+    [
+     3.462,
+     0.474
+    ]
+   ]
+  },
+  {
+   "name": "station low, other end",
+   "polygon": [
+    [
+     8.774,
+     -2.806
+    ],
+    [
+     7.074,
+     -4.026
+    ],
+    [
+     8.774,
+     -4.026
+    ]
+   ]
+  },
+  {
+   "name": "station high, other end",
+   "polygon": [
+    [
+     8.774,
+     4.026
+    ],
+    [
+     7.074,
+     4.026
+    ],
+    [
+     8.774,
+     2.806
+    ]
+   ]
+  }
+ ],
+ "spots": [
+  {
+   "name": "reef 0a",
+   "pose": [
+    -3.017,
+    -0.165,
+    -180
+   ]
+  },
+  {
+   "name": "reef 0b",
+   "pose": [
+    -3.017,
+    0.165,
+    -180
+   ]
+  },
+  {
+   "name": "reef 1a",
+   "pose": [
+    -3.508,
+    1.015,
+    -120
+   ]
+  },
+  {
+   "name": "reef 1b",
+   "pose": [
+    -3.793,
+    1.18,
+    -120
+   ]
+  },
+  {
+   "name": "reef 2a",
+   "pose": [
+    -4.775,
+    1.18,
+    -60
+   ]
+  },
+  {
+   "name": "reef 2b",
+   "pose": [
+    -5.06,
+    1.015,
+    -60
+   ]
+  },
+  {
+   "name": "reef 3a",
+   "pose": [
+    -5.551,
+    0.165,
+    0
+   ]
+  },
+  {
+   "name": "reef 3b",
+   "pose": [
+    -5.551,
+    -0.165,
+    0
+   ]
+  },
+  {
+   "name": "reef 4a",
+   "pose": [
+    -5.06,
+    -1.015,
+    60
+   ]
+  },
+  {
+   "name": "reef 4b",
+   "pose": [
+    -4.775,
+    -1.18,
+    60
+   ]
+  },
+  {
+   "name": "reef 5a",
+   "pose": [
+    -3.793,
+    -1.18,
+    120
+   ]
+  },
+  {
+   "name": "reef 5b",
+   "pose": [
+    -3.508,
+    -1.015,
+    120
+   ]
+  },
+  {
+   "name": "station low0",
+   "pose": [
+    -7.92,
+    -2.871,
+    -125.66500153686178
+   ]
+  },
+  {
+   "name": "station low1",
+   "pose": [
+    -7.41,
+    -3.237,
+    -125.66500153686178
+   ]
+  },
+  {
+   "name": "station high0",
+   "pose": [
+    -7.92,
+    2.871,
+    125.66500153686178
+   ]
+  },
+  {
+   "name": "station high1",
+   "pose": [
+    -7.41,
+    3.237,
+    125.66500153686178
+   ]
+  },
+  {
+   "name": "processor",
+   "pose": [
+    -2.774,
+    -3.581,
+    -90
+   ]
+  },
+  {
+   "name": "net",
+   "pose": [
+    -1.224,
+    2.074,
+    0
+   ]
+  },
+  {
+   "name": "net low",
+   "pose": [
+    -1.224,
+    0.974,
+    0
+   ]
+  },
+  {
+   "name": "reef 0a, other end",
+   "pose": [
+    3.017,
+    -0.165,
+    0
+   ]
+  },
+  {
+   "name": "reef 0b, other end",
+   "pose": [
+    3.017,
+    0.165,
+    0
+   ]
+  },
+  {
+   "name": "reef 1a, other end",
+   "pose": [
+    3.508,
+    1.015,
+    -60
+   ]
+  },
+  {
+   "name": "reef 1b, other end",
+   "pose": [
+    3.793,
+    1.18,
+    -60
+   ]
+  },
+  {
+   "name": "reef 2a, other end",
+   "pose": [
+    4.775,
+    1.18,
+    -120
+   ]
+  },
+  {
+   "name": "reef 2b, other end",
+   "pose": [
+    5.06,
+    1.015,
+    -120
+   ]
+  },
+  {
+   "name": "reef 3a, other end",
+   "pose": [
+    5.551,
+    0.165,
+    -180
+   ]
+  },
+  {
+   "name": "reef 3b, other end",
+   "pose": [
+    5.551,
+    -0.165,
+    -180
+   ]
+  },
+  {
+   "name": "reef 4a, other end",
+   "pose": [
+    5.06,
+    -1.015,
+    120
+   ]
+  },
+  {
+   "name": "reef 4b, other end",
+   "pose": [
+    4.775,
+    -1.18,
+    120
+   ]
+  },
+  {
+   "name": "reef 5a, other end",
+   "pose": [
+    3.793,
+    -1.18,
+    60
+   ]
+  },
+  {
+   "name": "reef 5b, other end",
+   "pose": [
+    3.508,
+    -1.015,
+    60
+   ]
+  },
+  {
+   "name": "station low0, other end",
+   "pose": [
+    7.92,
+    -2.871,
+    -54.33499846313822
+   ]
+  },
+  {
+   "name": "station low1, other end",
+   "pose": [
+    7.41,
+    -3.237,
+    -54.33499846313822
+   ]
+  },
+  {
+   "name": "station high0, other end",
+   "pose": [
+    7.92,
+    2.871,
+    54.33499846313822
+   ]
+  },
+  {
+   "name": "station high1, other end",
+   "pose": [
+    7.41,
+    3.237,
+    54.33499846313822
+   ]
+  },
+  {
+   "name": "processor, other end",
+   "pose": [
+    2.774,
+    -3.581,
+    -90
+   ]
+  },
+  {
+   "name": "net, other end",
+   "pose": [
+    1.224,
+    2.074,
+    -180
+   ]
+  },
+  {
+   "name": "net low, other end",
+   "pose": [
+    1.224,
+    0.974,
+    -180
+   ]
+  }
+ ]
+}

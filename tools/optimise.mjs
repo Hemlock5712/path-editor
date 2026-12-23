@@ -18,7 +18,7 @@
 // It loads the TypeScript sources directly: Node 22.6+ (type stripping; turned on here if needed).
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -31,6 +31,11 @@ if (!process.features?.typescript) {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const load = (path) => import(pathToFileURL(join(ROOT, path)).href);
+if (!existsSync(join(ROOT, "editor/core/wasm/myelin_core.wasm"))) {
+  const built = spawnSync(process.execPath, [join(ROOT, "tools/build-wasm.mjs")], { stdio: ["ignore", 2, 2] });
+  if (built.status !== 0) process.exit(1);
+}
+await load("editor/core/src/rustInNode.ts"); // the path maths
 const core = await load("editor/core/src/index.ts");
 const { blockedMessage, optimise, evaluationsFor, DEFAULT_OPTIONS } = await load("editor/app/src/compute/optimiser.ts");
 const { parseField, parseRobot } = await load("editor/app/src/io/robotField.ts");

@@ -5,6 +5,10 @@
   "description": "Path editor for team 5712's v2 path follower. All path maths comes from ../core.",
   "type": "module",
   "scripts": {
+    "wasm": "node ../../tools/build-wasm.mjs",
+    "predev": "npm run wasm",
+    "prebuild": "npm run wasm",
+    "pretest": "npm run wasm",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

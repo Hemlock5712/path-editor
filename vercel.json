@@ -1,7 +1,7 @@
 {
   "framework": "vite",
-  "installCommand": "npm ci --prefix editor/core && npm ci --prefix editor/app && npm ci --prefix docs",
-  "buildCommand": "npm --prefix editor/app run build && npm --prefix docs run build && node tools/merge-docs.mjs",
+  "installCommand": "sh tools/vercel-install.sh",
+  "buildCommand": "export CARGO_HOME=$PWD/.rust/cargo RUSTUP_HOME=$PWD/.rust/rustup PATH=$PWD/.rust/cargo/bin:$PATH && npm --prefix editor/app run build && npm --prefix docs run build && node tools/merge-docs.mjs",
   "outputDirectory": "editor/app/dist",
   "rewrites": [
     {

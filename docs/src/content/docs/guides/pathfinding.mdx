@@ -10,7 +10,7 @@ import Scene from '../../../components/Scene.astro';
 With a `field.json` in `deploy/paths`, every on-the-fly command routes round the field's obstacles. Nothing
 changes in the call.
 
-<Scene name="pathfind" caption="myelin.driveTo with a field file loaded, on the 2026 field. The planner grows the obstacles, finds the shortest route, smooths it and drives it. Real follower, simulated drivetrain." />
+<Scene name="pathfind" caption="myelin.driveTo with a field file loaded, on the 2026 field. The planner finds a short route round the obstacles, smooths it and drives it. Real follower, simulated drivetrain." />
 
 ## Give the library a field
 
@@ -20,7 +20,7 @@ hubs, both towers and the four trench supports.
 `Myelin.load` reads it at boot, and a damaged file stops the robot there with a message that names it.
 
 :::caution
-Each obstacle is grown by `bumperLengthMeters` and `bumperWidthMeters` from `robot.json`. If those are missing
+The planner keeps `bumperLengthMeters` by `bumperWidthMeters` from `robot.json` clear of every obstacle. If those are missing
 or wrong, the clearance is wrong. Measure the bumpers.
 :::
 
@@ -79,15 +79,15 @@ Each plan publishes under `/Telemetry/Path/<name>/`.
 | `PlanFailure` | Why not, or empty |
 | `PlanMicros` | How long planning took, microseconds |
 | `Replans` | How many times this run has planned again |
-| `StartSnap`, `GoalSnap` | Meters an end was moved out of an obstacle |
+| `StartSnap`, `GoalSnap` | Only from the older `Pathfinder`: meters an end was moved out of an obstacle. Otherwise 0 |
 | `MinClearance` | Meters from the bumpers to the nearest obstacle or wall along the plan |
 | `PlanClear` | Whether the outline keeps the margin along the whole plan |
 | `Plan` | The planned path, published again at every re-plan |
 
 ## Good to know
 
-- **A start or goal inside an obstacle is snapped** to the nearest free point for routing. The path still starts
-  at the robot and ends at the goal.
+- **A start or goal inside an obstacle still gets a path.** It starts at the robot and ends at the goal, so check
+  `MinClearance`.
 - **It does not see other robots.** The field is the static map in `field.json`.
 - **It cannot prevent a push into an obstacle.** It re-plans from where the robot ends up.
 - **Concave obstacles are filled in.** That is safe, but can close a pocket the robot would fit in.
@@ -95,6 +95,6 @@ Each plan publishes under `/Telemetry/Path/<name>/`.
 
 ## More
 
-- [The pathfinder](/concepts/pathfinder/): growing, the graph and the smoothing.
-- [On-the-fly paths](/concepts/on-the-fly/): the two margins and the re-plan rules.
+- [The pathfinder](/concepts/pathfinder/): the search, the headings and the smoothing.
+- [On-the-fly paths](/concepts/on-the-fly/): the margins and the re-plan rules.
 - [Footprints](/concepts/footprints/) and the [field file](/files/field-file/).

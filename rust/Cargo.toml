@@ -1,0 +1,21 @@
+[package]
+name = "myelin-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Myelin's path maths and on-the-fly planner, ported from lib/ (Java)."
+
+[lib]
+# cdylib: the library robot code loads (src/robot_link.rs)
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+# fdlibm trig, the same algorithms as Java's StrictMath and V8, so every platform gives the same numbers
+libm = "0.2"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

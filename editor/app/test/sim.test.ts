@@ -145,9 +145,10 @@ describe("the sim worker", () => {
     const scope = { onmessage: null as ((e: MessageEvent<SimRequest>) => void) | null, postMessage: (m: SimResponse) => posted.push(m) };
     vi.stubGlobal("self", scope);
     vi.resetModules();
+    await import("../../core/src/rustInNode.ts"); // the fresh copy of the core needs its own
     await import("../src/sim/worker.ts");
     scope.onmessage!({ data: { id: 3, input: { spec: line(1), robot: DEFAULT_ROBOT, drive: DEFAULT_DRIVE, shove: null } } } as MessageEvent<SimRequest>);
-    expect(posted).toHaveLength(1);
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]!.id).toBe(3);
     expect(posted[0]!.result.ok).toBe(true);
   });

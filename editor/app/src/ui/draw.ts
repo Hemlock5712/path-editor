@@ -30,6 +30,8 @@ export const COLOURS = {
   linked: "#facc15",
   rotation: "#22d3ee",
   face: "#c084fc",
+  /** A heading Route around's planner adds, until it is applied. */
+  planned: "#c4a7ff",
   constraint: "rgba(250,204,21,0.35)",
   event: "#34d399",
   eventLit: "#a7f3d0",
@@ -80,6 +82,10 @@ export interface DrawModel {
   readonly geometryOf: (spec: EditorPath["spec"]) => PathGeometry | null;
   /** The optimiser's proposal for the active path, drawn dashed with its waypoints. */
   readonly ghost: EditorPath["spec"] | null;
+  /** How many of the ghost's rotation targets (its last ones) the planner added. */
+  readonly ghostHeadings?: number;
+  /** Where a proposed route is under the margin but doesn't hit. */
+  readonly tight?: { readonly x: number; readonly y: number } | null;
   /** Where the optimiser couldn't clear an obstacle, and the waypoint it suggests there. */
   readonly blocked?: BlockedAt | null;
   /** The item under the pointer, highlighted. */
@@ -353,6 +359,22 @@ function drawGhost(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     ctx.strokeStyle = "#e2e8f0";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x - 4, y - 4, 8, 8);
+  }
+  const targets = m.ghost.rotationTargets;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  for (const t of targets.slice(targets.length - (m.ghostHeadings ?? 0))) {
+    const p = g.sample(rotationTargetS(t, g));
+    drawRobot(ctx, m, p.xMeters, p.yMeters, t.headingRadians, COLOURS.planned, "rgba(196,167,255,0.12)");
+  }
+  ctx.setLineDash([]);
+  if (m.tight) {
+    const [x, y] = m.view.toCanvas(m.tight.x, m.tight.y);
+    ctx.strokeStyle = COLOURS.warning;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, 16, 0, 2 * Math.PI);
+    ctx.stroke();
   }
 }
 
@@ -713,8 +735,8 @@ export function tangentHandle(m: Pick<DrawModel, "active" | "geometry">, i: numb
   const auto = Number.isNaN(w.tangentRadians);
   let angle = w.tangentRadians;
   if (auto) {
-    if (!m.geometry || i >= m.geometry.spline.segmentCount + 1) return null;
-    angle = m.geometry.spline.knotTangentRadians(i);
+    if (!m.geometry || i >= m.geometry.waypointCount) return null;
+    angle = m.geometry.waypointTangentRadians(i);
   }
   const reach = TANGENT_HANDLE_METERS * w.tangentScale;
   return { x: w.xMeters + reach * Math.cos(angle), y: w.yMeters + reach * Math.sin(angle), angle, auto };

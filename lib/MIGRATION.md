@@ -1,3 +1,18 @@
+# Mac and Linux simulations plan in Rust too (published as 2027.0.0-alpha-9)
+
+No code changes. Replace the whole `Myelin.json`: it lists two more platforms. On the robot nothing changes from alpha-8.
+
+# On-the-fly paths plan in Rust (2026-12-22, published as 2027.0.0-alpha-8)
+
+`Myelin.load` plans with `PosePlanner`, which ships as a second artifact, `myelin-core`, that GradleRIO puts on the
+robot and beside a Windows simulation. Replace the whole `Myelin.json`, not only its version. On a computer without the
+library (in alpha-8, a Mac or Linux simulation) it warns and plans with the old `Pathfinder`.
+
+| Was | Now |
+|---|---|
+| `myelin.pathfinder()` (a `Pathfinder`) | `myelin.planner()` (a `Planner`: `plan`, `field`, `config`, `clearanceMeters`, `warmUp`) |
+| `command.onTheFly().pathfinder()` | `command.onTheFly().planner()` |
+
 # Moved out to robot code (2026-11-28, published as 2027.0.0-alpha-5)
 
 The tag filter, the game-piece filter, the piece assist and the rail are no longer in the library. They are

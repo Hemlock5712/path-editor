@@ -1,9 +1,11 @@
-// A ready-to-follow path: geometry, heading profile and velocity profile. Port of lib's Path.java.
+// A ready-to-follow path: geometry, heading profile and velocity profile, as lib's Path.java. Rust builds all three in one
+// call (rust/src/path.rs) and this reads them.
 
 import { PathGeometry } from "./geometry.ts";
 import { HeadingProfile } from "./heading.ts";
 import { DEFAULT_GRID_METERS, VelocityProfile } from "./profile.ts";
 import type { RobotConfig } from "./robot.ts";
+import { pathNumbers, rust } from "./rust.ts";
 import { eventByWaypoint, hasHeading, type PathEvent, type PathSpec, type RotationTarget } from "./spec.ts";
 
 /** Everything the plan says about one distance along the path. */
@@ -91,13 +93,13 @@ export class Path {
     this.profile = profile;
   }
 
-  /** Builds the path; the curvature at the first waypoint is fixed when given (NaN = free). */
-  static build(spec: PathSpec, robot: RobotConfig, gridMeters = DEFAULT_GRID_METERS, startCurvature = Number.NaN): Path {
+  /** Builds the path. Throws, with why, when it can't. */
+  static build(spec: PathSpec, robot: RobotConfig, gridMeters = DEFAULT_GRID_METERS): Path {
     spec = pureRotation(withWaypointHeadings(spec));
-    const geometry = PathGeometry.build(spec.waypoints, startCurvature);
-    const heading = HeadingProfile.build(geometry, spec.rotationTargets, spec.facePointZones, spec.headingMode);
-    const profile = VelocityProfile.build(geometry, heading, spec, robot, gridMeters);
-    return new Path(spec, geometry, heading, profile);
+    const n = rust().run(pathNumbers(spec, robot, gridMeters), (r) => r.myelin_path());
+    const geometry = new PathGeometry(n);
+    const heading = new HeadingProfile(geometry, n, geometry.numberCount);
+    return new Path(spec, geometry, heading, new VelocityProfile(n, heading.end));
   }
 
   get lengthMeters(): number {

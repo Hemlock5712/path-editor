@@ -8,24 +8,36 @@
 
 import {
   DEFAULT_DRIVE,
-  DEFAULT_PLANNER,
   DEFAULT_ROBOT,
   Path,
-  Pathfinder,
+  RustPosePlanner,
+  bumperFootprint,
   eventMeters,
   fieldFromJson,
   flipPoint,
   followerConfig,
+  makePathSpec,
+  makeRotationTarget,
+  makeWaypoint,
+  plannerNumbers,
   readPath,
+  robotGaps,
+  rust,
   runFollowerSim,
   tractionMetersPerSecondSquared,
+  useRust,
   type FieldFrame,
   type FollowTrace,
   type RobotConfig,
   type Shove,
 } from '../../../editor/core/src/index.ts';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import assists from '../data/assists.json' with { type: 'json' };
 import field2026 from '../../../fixtures/plan/field_2026.json' with { type: 'json' };
+
+// the path maths and the planner; the site is always built from docs/
+useRust(new WebAssembly.Module(readFileSync(resolve('../editor/core/wasm/myelin_core.wasm'))));
 
 // ------------------------------------------------------------------------------------------ the shapes
 
@@ -54,7 +66,7 @@ export interface Line {
 
 export interface Shape {
   pts: Xy[];
-  style: 'obstacle' | 'grown' | 'zone';
+  style: 'obstacle' | 'zone';
   at?: number;
   label?: string;
 }
@@ -128,7 +140,7 @@ export interface Scene {
  * student's first project does.
  */
 const ROBOT: RobotConfig = { ...DEFAULT_ROBOT, statorCurrentLimitAmps: 150.0, maxAngularRadPerSecSquared: 12.0 };
-const BUMPERS: [number, number] = [DEFAULT_PLANNER.bumperLengthMeters, DEFAULT_PLANNER.bumperWidthMeters];
+const BUMPERS: [number, number] = [0.85, 0.85];
 const FIELD: [number, number] = [field2026.field.length_m, field2026.field.width_m];
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -169,24 +181,9 @@ const MIN_CLEARANCE = 0.1;
 
 /** The closest the bumpers came to an obstacle or a wall over a run, metres (0 = touching). */
 export function clearance(trace: FollowTrace): number {
-  const [length, wide] = BUMPERS;
-  let closest = Infinity;
-  for (let i = 0; i < trace.x.length; i++) {
-    const c = Math.cos(trace.heading[i]!);
-    const sn = Math.sin(trace.heading[i]!);
-    const qx: number[] = [];
-    const qy: number[] = [];
-    for (const [dx, dy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
-      const lx = (dx * length) / 2;
-      const ly = (dy * wide) / 2;
-      qx.push(trace.x[i]! + lx * c - ly * sn);
-      qy.push(trace.y[i]! + lx * sn + ly * c);
-    }
-    for (const o of FIELD_MAP.obstacles) closest = Math.min(closest, o.distanceToPolygon(qx, qy));
-    for (let k = 0; k < 4; k++) {
-      closest = Math.min(closest, FIELD[0] / 2 - Math.abs(qx[k]!), FIELD[1] / 2 - Math.abs(qy[k]!));
-    }
-  }
+  const outline = bumperFootprint(...BUMPERS);
+  const gaps = robotGaps({ x: trace.x, y: trace.y, heading: trace.heading, outline: () => outline }, FIELD_MAP.obstacles, ...FIELD);
+  const closest = [gaps.wall, ...gaps.obstacles].reduce((least, row) => row.reduce((a, b) => Math.min(a, b), least), Infinity);
   return Math.max(0, closest);
 }
 
@@ -487,34 +484,71 @@ function shove(): Scene {
   };
 }
 
-/** On the fly: grow the obstacles, find the route, smooth it, drive it. */
+type Trip = [x: number, y: number, headingDegrees: number];
+
+/** The robots' planner (rust/, built for the browser by tools/build-wasm.mjs), for a field. */
+function plannerFor(length: number, width: number, obstacles: [number, number][][]): RustPosePlanner {
+  return new RustPosePlanner(
+    rust(),
+    plannerNumbers({
+      robot: ROBOT,
+      bumperLengthMeters: BUMPERS[0],
+      bumperWidthMeters: BUMPERS[1],
+      marginMeters: 0.05,
+      maxMetersPerSecond: 4,
+      maxMetersPerSecondSquared: 6,
+      footprint: bumperFootprint(...BUMPERS),
+      fieldLengthMeters: length,
+      fieldWidthMeters: width,
+      obstacles,
+    }),
+  );
+}
+
+/**
+ * Plans from rest. The follower here takes the TypeScript Path, so the curve is rebuilt through the plan's own points,
+ * as the editor's Route around does: the same on a straight run, up to 4 cm longer round the hub.
+ */
+function planTrip(planner: RustPosePlanner, from: Trip, to: Trip) {
+  const pose = ([x, y, h]: Trip) => [x, y, deg(h)] as const;
+  const plan = planner.plan({ start: pose(from), velocity: [0, 0], goal: pose(to), endSpeed: 0, endTangent: Number.NaN });
+  const path = Path.build(
+    makePathSpec({
+      waypoints: [
+        makeWaypoint(from[0], from[1], Number.NaN, 1, deg(from[2])),
+        ...plan.joins.map((j) => makeWaypoint(j.x, j.y, j.direction)),
+        makeWaypoint(to[0], to[1], Number.NaN, 1, deg(to[2])),
+      ],
+      rotationTargets: plan.headings.slice(1, -1).map((h) => makeRotationTarget(Number.NaN, h.s, h.radians)),
+      maxMetersPerSecond: 4,
+      maxMetersPerSecondSquared: 6,
+    }),
+    ROBOT,
+  );
+  return { plan, path };
+}
+
+/** On the fly: find the route, round its corners, drive it. */
 function pathfind(): Scene {
-  const field = fieldFromJson(field2026);
-  const finder = new Pathfinder(field, ROBOT, DEFAULT_PLANNER);
-  const trips: [string, [number, number, number], [number, number, number]][] = [
+  const planner = plannerFor(FIELD[0], FIELD[1], field2026.obstacles.map((o) => o.polygon as [number, number][]));
+  const trips: [string, Trip, Trip][] = [
     ['Round the hub', [6.4, 0.2, 180], [1.3, -0.3, 180]],
     ['Across the field', [6.6, -2.9, 180], [-5.6, 2.6, 180]],
     ['Through the trench gap', [5.6, 3.4, -90], [5.4, -3.3, -90]],
   ];
   const variants = trips.map(([label, from, to]): Variant => {
-    const start = { xMeters: from[0], yMeters: from[1], headingRadians: deg(from[2]) };
-    const goal = { xMeters: to[0], yMeters: to[1], headingRadians: deg(to[2]) };
-    const plan = finder.plan(start, { vx: 0, vy: 0, omega: 0 }, goal);
-    if (plan.path === null) throw new Error(`docs scene "${label}": ${plan.failure}`);
-    const trace = driveOnField(`pathfind ${label}`, plan.path);
+    const { plan, path } = planTrip(planner, from, to);
+    const trace = driveOnField(`pathfind ${label}`, path);
     return {
       label,
-      seconds: 3.2 + traceSeconds(trace),
-      driveAt: 3.2,
+      seconds: 2.4 + traceSeconds(trace),
+      driveAt: 2.4,
       lines: [
         { pts: [[from[0], from[1]], [to[0], to[1]]], style: 'faint', at: 0 },
-        { pts: plan.waypoints.map((w) => [r3(w[0]), r3(w[1])] as Xy), style: 'route', at: 1.5 },
-        planLine(plan.path, 'BLUE', 2.3),
+        { pts: plan.corners.map((w) => [r3(w[0]), r3(w[1])] as Xy), style: 'route', at: 0.7 },
+        planLine(path, 'BLUE', 1.5),
       ],
-      shapes: [
-        ...obstacleShapes(),
-        ...finder.grown.map((g) => ({ pts: Array.from(g.xs, (x, i) => [r3(x), r3(g.ys[i]!)] as Xy), style: 'grown' as const, at: 0.7 })),
-      ],
+      shapes: obstacleShapes(),
       marks: [
         { x: from[0], y: from[1], style: 'start', label: 'robot' },
         { x: to[0], y: to[1], style: 'goal', label: 'goal' },
@@ -522,15 +556,14 @@ function pathfind(): Scene {
       tracks: [track(trace)],
       steps: [
         { at: 0, text: 'The straight line to the goal goes through an obstacle.' },
-        { at: 0.7, text: 'Grow every obstacle by the robot’s reach. The robot’s center must stay outside the dashed shapes.' },
-        { at: 1.5, text: 'The shortest route round them runs corner to corner.' },
-        { at: 2.3, text: 'Smooth the corners into a path and plan its speed.' },
-        { at: 3.2, text: 'Follow it, like any drawn path.' },
+        { at: 0.7, text: 'Find a short route round, corner to corner, with room for the bumpers at a heading that fits.' },
+        { at: 1.5, text: 'Round the corners into a smooth curve and plan its speed.' },
+        { at: 2.4, text: 'Follow it, like any drawn path.' },
       ],
       facts: [
-        { label: 'Straight line', value: `${plan.straightLineMeters.toFixed(2)} m` },
-        { label: 'Route', value: `${plan.path.lengthMeters.toFixed(2)} m` },
-        { label: 'Closest approach', value: `${(plan.minClearanceMeters * 100).toFixed(0)} cm` },
+        { label: 'Straight line', value: `${Math.hypot(to[0] - from[0], to[1] - from[1]).toFixed(2)} m` },
+        { label: 'Route', value: `${path.lengthMeters.toFixed(2)} m` },
+        { label: 'Closest approach', value: `${(clearance(trace) * 100).toFixed(0)} cm` },
       ],
     };
   });
@@ -539,30 +572,26 @@ function pathfind(): Scene {
 
 /** Drive to a pose on an open floor, from three places. */
 function driveToPose(): Scene {
-  const open = fieldFromJson({ field: { length_m: 1000, width_m: 1000 }, obstacles: [] });
-  const finder = new Pathfinder(open, ROBOT, DEFAULT_PLANNER);
-  const goal = { xMeters: 0, yMeters: 0, headingRadians: deg(90) };
-  const starts: [string, [number, number, number]][] = [
+  const planner = plannerFor(1000, 1000, []);
+  const starts: [string, Trip][] = [
     ['From 3 m away', [-2.6, -1.5, 0]],
     ['From the side', [2.4, 1.2, 200]],
     ['From 15 cm away', [0.12, -0.09, 80]],
   ];
   const variants = starts.map(([label, from]): Variant => {
-    const start = { xMeters: from[0], yMeters: from[1], headingRadians: deg(from[2]) };
-    const plan = finder.plan(start, { vx: 0, vy: 0, omega: 0 }, goal);
-    if (plan.path === null) throw new Error(`docs scene "${label}": ${plan.failure}`);
-    const trace = drive(plan.path);
+    const { path } = planTrip(planner, from, [0, 0, 90]);
+    const trace = drive(path);
     return {
       label,
       seconds: traceSeconds(trace),
       driveAt: 0,
-      lines: [planLine(plan.path)],
+      lines: [planLine(path)],
       shapes: [],
       marks: [{ x: 0, y: 0, style: 'goal', label: 'goal' }],
       tracks: [track(trace)],
-      chart: speedChart(plan.path, trace),
+      chart: speedChart(path, trace),
       facts: [
-        { label: 'Distance', value: `${plan.path.lengthMeters.toFixed(2)} m` },
+        { label: 'Distance', value: `${path.lengthMeters.toFixed(2)} m` },
         { label: 'Settled after', value: seconds(finishSeconds(trace)) },
       ],
     };

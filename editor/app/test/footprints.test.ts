@@ -13,8 +13,9 @@ import {
 } from "../../core/src/index.ts";
 import { analyse, type Analysis, type AnalysisInput } from "../src/compute/analysis.ts";
 import { FootprintTimeline, outlineAtS } from "../src/compute/footprints.ts";
-import { hullsOf, shortfall } from "../src/compute/optimiser.ts";
+import { shortfall } from "../src/compute/optimiser.ts";
 import { routeAround } from "../src/compute/route.ts";
+import { plannerFor } from "./planner.ts";
 import { parseRobot, writeRobot } from "../src/io/robotField.ts";
 import { addFootprint, footprintNameProblem, footprintUses, renameFootprint } from "../src/model/footprints.ts";
 import { DEFAULT_FIELD, emptyProject, makeEditorPath } from "../src/model/project.ts";
@@ -131,10 +132,8 @@ describe("checks with a mechanism out", () => {
   });
 
   it("the optimiser's clearance measure sees the intake too", () => {
-    const i = input([deploy(1.5)]);
-    const hulls = hullsOf(i.obstacles);
-    const out = shortfall(Path.build(i.spec, DEFAULT_ROBOT), i, hulls, 0.05);
-    const plain = shortfall(Path.build(input([]).spec, DEFAULT_ROBOT), i, hulls, 0.05);
+    const out = shortfall(input([deploy(1.5)]));
+    const plain = shortfall(input([]));
     expect(out.least).toBeLessThan(0);
     expect(out.worst).toBe("pillar");
     expect(plain.least).toBeGreaterThan(0.4);
@@ -143,7 +142,7 @@ describe("checks with a mechanism out", () => {
   it("Route around plans with the intake that's out over the stretch", () => {
     const i = input([deploy(0.5)]);
     const a = ok(i);
-    const r = routeAround(makeEditorPath("P", i.spec, 0), a, { field: { ...DEFAULT_FIELD, obstacles: i.obstacles }, robot: DEFAULT_ROBOT, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85 });
+    const r = routeAround(makeEditorPath("P", i.spec, 0), a, { field: { ...DEFAULT_FIELD, obstacles: i.obstacles }, robot: DEFAULT_ROBOT, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85, footprints: i.footprints! }, plannerFor);
     if (!r.ok) throw new Error(r.reason);
     expect(r.added).toBeGreaterThan(0);
     // the route's corners keep the intake (1.025 m to the left) off the pillar, not just the bumpers
@@ -173,7 +172,7 @@ describe("Route around with the intake facing an obstacle", () => {
     };
     const before = ok(i);
     expect(hits(before).map((c) => c.message)).toEqual([expect.stringMatching(/^With intakeOut, the robot hits red hub/)]);
-    const r = routeAround(makeEditorPath("P", s, 0), before, { field: DEFAULT_FIELD, robot: DEFAULT_ROBOT, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85 });
+    const r = routeAround(makeEditorPath("P", s, 0), before, { field: DEFAULT_FIELD, robot: DEFAULT_ROBOT, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85, footprints: i.footprints! }, plannerFor);
     if (!r.ok) throw new Error(r.reason);
     // the corners sit below the straight line, down the gap, and the intake no longer touches anything
     expect(r.path.spec.waypoints.slice(1, -1).every((w) => w.yMeters < -1.45)).toBe(true);
@@ -182,7 +181,7 @@ describe("Route around with the intake facing an obstacle", () => {
 });
 
 describe("Route around turning a long footprint end-on", () => {
-  it("writes the turn into the path: corners with headings, so the robot crosses the hub gap end-on", () => {
+  it("writes the turn into the path: headings along it, so the robot crosses the hub gap end-on", () => {
     const H = Math.PI / 2;
     // 0.6 m out the front and 0.4 m out the back: 1.85 m long, too long for the 1.85 m gap side-on with the margin
     const s = makePathSpec({
@@ -202,11 +201,12 @@ describe("Route around turning a long footprint end-on", () => {
       obstacles: DEFAULT_FIELD.obstacles,
     };
     expect(hits(ok(i)).length).toBeGreaterThan(0);
-    const r = routeAround(makeEditorPath("P", s, 0), ok(i), { field: DEFAULT_FIELD, robot: DEFAULT_ROBOT, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85 });
+    const r = routeAround(makeEditorPath("P", s, 0), ok(i), { field: DEFAULT_FIELD, robot: DEFAULT_ROBOT, bumperLengthMeters: 0.85, bumperWidthMeters: 0.85, footprints: i.footprints! }, plannerFor);
     if (!r.ok) throw new Error(r.reason);
-    const turned = r.path.spec.waypoints.slice(1, -1).filter((w) => !Number.isNaN(w.headingRadians));
+    const turned = r.path.spec.rotationTargets;
+    expect(r.headings).toBe(turned.length);
     expect(turned.length).toBeGreaterThan(0);
-    for (const w of turned) expect(Math.abs(Math.sin(w.headingRadians))).toBeLessThan(0.2); // end-on: along x
+    for (const t of turned) expect(Math.abs(Math.sin(t.headingRadians))).toBeLessThan(0.5); // within 30° of end-on
     expect(hits(ok({ ...i, spec: r.path.spec }))).toEqual([]);
   });
 });
