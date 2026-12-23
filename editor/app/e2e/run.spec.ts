@@ -1,0 +1,76 @@
+// The Run page in the built app: the simulated robot drives the path in 3D with no models on hand, a picked
+// AdvantageScope folder replaces the plain robot and is remembered, and its parts are there to move.
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { boxGlb } from "../test/tinyGlb.ts";
+
+async function drawPath(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
+  await page.goto("/");
+  await expect(page.getByTestId("path-stats")).toContainText("no path yet");
+  await page.waitForFunction(() => (window as unknown as { pathEditorTest?: { toCanvas(x: number, y: number): unknown } }).pathEditorTest?.toCanvas(0, 0));
+  const box = (await page.getByTestId("field").boundingBox())!;
+  for (const [x, y] of [[6, -1.5], [1.5, -1.5]]) {
+    const [px, py] = await page.evaluate(([a, b]) => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] } }).pathEditorTest.toCanvas(a!, b!), [x, y]);
+    await page.mouse.dblclick(box.x + px, box.y + py);
+  }
+  await page.keyboard.press("Escape");
+}
+
+test("plays the simulated run to its end, and leaves the editor's playback as it was", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await drawPath(page);
+  await page.getByTestId("page-run").click();
+  const timeline = page.getByTestId("run-timeline");
+  await expect(timeline).toBeVisible();
+  const end = Number(await timeline.getAttribute("aria-valuemax"));
+  expect(end).toBeGreaterThan(1);
+  await page.getByTestId("run-play").click();
+  await expect(page.getByTestId("run-play")).toHaveAttribute("aria-label", "Pause");
+  await expect(timeline).toHaveAttribute("aria-valuenow", String(end), { timeout: 15_000 });
+  await expect(page.getByTestId("run-play")).toHaveAttribute("aria-label", "Play");
+  await page.getByTestId("page-editor").click();
+  await expect(page.getByTestId("path-stats")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("says so when there is no path to drive", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
+  await page.goto("/");
+  await page.getByTestId("page-run").click();
+  await expect(page.getByText("This path has nothing to drive yet.")).toBeVisible();
+});
+
+test("loads a picked robot, moves its parts, and remembers both", async ({ page }, info) => {
+  const folder = join(info.outputDir, "Robot_Test");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "config.json"), JSON.stringify({ name: "Test robot", rotations: [], position: [0, 0, 0], components: [{ zeroedRotations: [], zeroedPosition: [0, 0, -0.3] }] }));
+  writeFileSync(join(folder, "model.glb"), boxGlb("Chassis", [0.8, 0.8, 0.2], [0, 0, 0.1]));
+  writeFileSync(join(folder, "model_0.glb"), boxGlb("Arm.001", [0.5, 0.1, 0.1], [0, 0, 0.3]));
+
+  await drawPath(page);
+  await page.getByTestId("page-run").click();
+  await expect(page.getByTestId("run-robot")).toContainText("Plain chassis");
+  await page.getByLabel("Choose an AdvantageScope model folder").setInputFiles(folder);
+  await expect(page.getByTestId("run-robot")).toContainText("Test robot");
+  await page.getByTestId("run-add-motion").click();
+  await expect(page.getByTestId("run-motion")).toContainText("0: Arm");
+
+  await page.reload();
+  await page.getByTestId("page-run").click();
+  await expect(page.getByTestId("run-robot")).toContainText("Test robot");
+  await expect(page.getByTestId("run-motion")).toHaveCount(1);
+});
+
+test("a folder with no model in it says so", async ({ page }, info) => {
+  const folder = join(info.outputDir, "empty");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "notes.txt"), "nothing");
+  await page.goto("/");
+  await page.getByTestId("page-run").click();
+  await page.getByLabel("Choose an AdvantageScope model folder").setInputFiles(folder);
+  await expect(page.getByRole("alert")).toContainText("no AdvantageScope model");
+});

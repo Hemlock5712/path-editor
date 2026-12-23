@@ -1,0 +1,297 @@
+/* The Run page: the 3D stage, its timeline, and the models panel. */
+
+.run,
+.run-wait {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.run-wait {
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.run-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.run-canvas {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+
+.run-canvas:active {
+  cursor: grabbing;
+}
+
+.run-canvas canvas {
+  display: block;
+  touch-action: none;
+}
+
+.run-top {
+  position: absolute;
+  top: var(--s3);
+  left: var(--s3);
+  right: var(--s3);
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  pointer-events: none;
+}
+
+.run-top > * {
+  pointer-events: auto;
+}
+
+.run-top > :not(.spacer) {
+  background: var(--surface);
+  border-radius: var(--r2);
+}
+
+.run-top > .field {
+  padding-left: var(--s2);
+}
+
+.run-top > .spacer {
+  flex: 1;
+  pointer-events: none;
+}
+
+.run-message {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 420px;
+  padding: var(--s4) var(--s5);
+  text-align: center;
+  background: var(--surface);
+  border-radius: var(--r3);
+  box-shadow: var(--shadow-float);
+}
+
+.run-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s4);
+  padding: 44px var(--s4) var(--s4);
+  background: linear-gradient(transparent, rgba(11, 14, 19, 0.88) 55%);
+  pointer-events: none;
+}
+
+.run-bar > * {
+  pointer-events: auto;
+}
+
+.run-play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+}
+
+.run-play:hover {
+  background: #fff;
+}
+
+.run-timeline {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.run-timeline svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-bottom: 2px solid var(--border-strong);
+}
+
+.run-timeline polygon {
+  fill: rgba(251, 146, 60, 0.42);
+}
+
+.run-hit {
+  position: absolute;
+  bottom: 0;
+  height: 5px;
+  background: var(--danger);
+}
+
+.run-flag {
+  position: absolute;
+  top: -12px;
+  bottom: 0;
+  border-left: 2px solid var(--ok);
+  pointer-events: none;
+}
+
+.run-flag > span {
+  position: absolute;
+  top: -4px;
+  left: 5px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.run-flag > span.before {
+  left: auto;
+  right: 7px;
+}
+
+.run-flag.fired {
+  border-color: var(--selected);
+}
+
+.run-head {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  pointer-events: none;
+}
+
+.run-numbers {
+  display: flex;
+  flex: none;
+  gap: var(--s4);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-numbers dt {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.run-numbers dd {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.run-numbers div:first-child {
+  min-width: 118px;
+}
+
+.run-numbers div:last-child {
+  min-width: 66px;
+}
+
+.run-numbers small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.run-side {
+  position: relative;
+  flex: none;
+  width: 300px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.run-close {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+}
+
+.run-panel section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s3);
+  padding: var(--s4);
+}
+
+.run-panel section + section {
+  border-top: 1px solid var(--border);
+}
+
+.run-panel h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.run-panel .hint {
+  margin: 0;
+}
+
+.run-loading {
+  position: relative;
+  margin: var(--s2) 0 0;
+  padding-top: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.run-loading span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  min-width: 6px;
+  background: var(--accent);
+  transition: width var(--dur) var(--ease);
+}
+
+.run-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.run-motion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--border);
+}
+
+.run-motion-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto auto;
+  align-items: end;
+  gap: var(--s1);
+}
+
+.run-carried summary {
+  cursor: default;
+  color: var(--muted);
+}
+
+.run-carried summary:hover {
+  color: var(--text);
+}
+
+.run-carried > div {
+  margin-top: var(--s2);
+}

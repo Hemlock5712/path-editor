@@ -1,7 +1,7 @@
 // The window's top bar (the app's own title bar: project, file actions, pages, the command palette,
 // help and settings) and the status bar along the bottom.
 
-import { Activity, BarChart3, BookOpen, CircleHelp, Download, FilePlus2, FolderOpen, PenTool, Save, Search, Settings, Upload } from "lucide-react";
+import { Activity, BarChart3, BookOpen, Bot, CircleHelp, Download, FilePlus2, FolderOpen, PenTool, Save, Search, Settings, Upload } from "lucide-react";
 import { useRef } from "react";
 import { canOpenFolders } from "../io/files.ts";
 import { isDirty } from "../state/editor.ts";
@@ -16,6 +16,7 @@ import { AppIcon } from "./shell.tsx";
 
 const PAGES: readonly { page: Page; label: string; icon: typeof PenTool }[] = [
   { page: "editor", label: "Editor", icon: PenTool },
+  { page: "run", label: "Run", icon: Bot },
   { page: "telemetry", label: "Telemetry", icon: Activity },
   { page: "bench", label: "Bench", icon: BarChart3 },
 ];

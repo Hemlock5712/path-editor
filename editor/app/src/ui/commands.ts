@@ -63,6 +63,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "grid", label: "Snap to the grid on or off", group: "View", run: () => setView({ gridSnap: !editor.get().view.gridSnap }) },
   { id: "charts", label: "Show or hide the charts", group: "View", run: () => ui.set({ chartsOpen: !ui.get().chartsOpen }) },
   { id: "page-editor", label: "Go to the editor", group: "Go", run: () => setPage("editor") },
+  { id: "page-run", label: "Go to the 3D run", group: "Go", run: () => setPage("run") },
   { id: "page-telemetry", label: "Go to telemetry (live robot)", group: "Go", run: () => setPage("telemetry") },
   { id: "page-bench", label: "Go to the bench comparison", group: "Go", run: () => setPage("bench") },
   { id: "settings", label: "Settings", group: "Go", shortcut: "Ctrl+,", run: () => openSettings() },

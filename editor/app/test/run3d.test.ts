@@ -1,0 +1,90 @@
+// The Run page's own maths: when parts move, reading the run between loops, and slimming a model.
+
+import { describe, expect, it } from "vitest";
+import { cleanName, condense } from "../src/run3d/condense.ts";
+import { partOffset, rides, START, type Motion } from "../src/run3d/motion.ts";
+import { runPoseAt, runSpeeds } from "../src/run3d/run.ts";
+import { boxGlb } from "./tinyGlb.ts";
+
+const motion = (m: Partial<Motion>): Motion => ({ id: "m", event: "out", part: 0, kind: "turn", axis: "y", to: 90, seconds: 1, ...m });
+
+describe("moving parts", () => {
+  const out = [motion({})];
+
+  it("stay where the CAD has them until the event fires, then go and stay there", () => {
+    const at = (t: number) => partOffset(out, [{ name: "out", t: 2 }], 0, t).turn.y;
+    expect(at(1.99)).toBe(0);
+    expect(at(2.5)).toBeCloseTo(45);
+    expect(at(3)).toBe(90);
+    expect(at(9)).toBe(90);
+  });
+
+  it("don't move for another part's motion, or an event that never fired", () => {
+    expect(partOffset(out, [{ name: "out", t: 0 }], 1, 5).turn.y).toBe(0);
+    expect(partOffset(out, [{ name: "out", t: Number.NaN }], 0, 5).turn.y).toBe(0);
+  });
+
+  it("turn back from where they are when a motion is cut short", () => {
+    const both = [...out, motion({ event: "in", to: 0 })];
+    const fired = [{ name: "out", t: 0 }, { name: "in", t: 0.5 }];
+    expect(partOffset(both, fired, 0, 0.5).turn.y).toBeCloseTo(45);
+    expect(partOffset(both, fired, 0, 1).turn.y).toBeCloseTo(22.5);
+    expect(partOffset(both, fired, 0, 1.5).turn.y).toBe(0);
+  });
+
+  it("are already there at the start of the path", () => {
+    expect(partOffset([motion({ event: START, kind: "slide", axis: "z", to: 0.3 })], [], 0, 0).slide.z).toBe(0.3);
+  });
+
+  it("know what carries them, through other parts", () => {
+    const rig = { motions: [], carriedBy: { 2: 1, 1: 0 } };
+    expect(rides(rig, 2, 0)).toBe(true);
+    expect(rides(rig, 0, 2)).toBe(false);
+  });
+});
+
+describe("the run between loops", () => {
+  const run = { t: [0, 0.02, 0.04], x: [0, 0.04, 0.08], y: [0, 0, 0], heading: [3.1, -3.1, -3.1] };
+
+  it("is interpolated, turning the short way, and held at the ends", () => {
+    const p = runPoseAt(run, 0.01);
+    expect(p.x).toBeCloseTo(0.02);
+    expect(Math.cos(p.heading)).toBeCloseTo(-1);
+    expect(runPoseAt(run, 5).x).toBeCloseTo(0.08);
+    expect(runPoseAt(run, -1).x).toBe(0);
+  });
+
+  it("has the speed the robot really went", () => {
+    for (const v of runSpeeds(run)) expect(v).toBeCloseTo(2);
+  });
+});
+
+describe("slimming a model", () => {
+  const slim = (glb: Uint8Array) => condense(glb.slice().buffer as ArrayBuffer, { errorMeters: 0.002, smallestMeters: 0.015 });
+
+  it("keeps the size, place, colour and name", async () => {
+    const m = await slim(boxGlb("Hood.002", [0.4, 0.2, 0.1], [1, 2, 3]));
+    expect(m.name).toBe("Hood");
+    expect(m.triangles).toBe(12);
+    expect(m.groups[0]!.colour).toEqual([1, 0.5, 0]);
+    const xs = m.groups[0]!.positions.filter((_, i) => i % 3 === 0);
+    expect(Math.min(...xs)).toBeCloseTo(0.8);
+    expect(Math.max(...xs)).toBeCloseTo(1.2);
+    // a box's faces point along the axes, not smoothed round its edges
+    const n = m.groups[0]!.normals;
+    for (let i = 0; i < n.length; i += 4) expect(Math.max(Math.abs(n[i]!), Math.abs(n[i + 1]!), Math.abs(n[i + 2]!))).toBe(127);
+  });
+
+  it("leaves out what is too small to see", async () => {
+    expect((await slim(boxGlb("Screw", [0.004, 0.004, 0.01]))).triangles).toBe(0);
+  });
+
+  it("says what is wrong with a file that isn't a model", async () => {
+    await expect(slim(new Uint8Array(40))).rejects.toThrow("not a .glb");
+  });
+
+  it("drops only what Blender and the CAD add to names", () => {
+    expect(cleanName("Dual Wheel Shooter Assembly <1>.002")).toBe("Dual Wheel Shooter Assembly");
+    expect(cleanName("Intake Assembly v2")).toBe("Intake Assembly v2");
+  });
+});

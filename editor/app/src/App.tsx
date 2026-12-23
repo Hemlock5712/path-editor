@@ -2,10 +2,11 @@
 // the app-wide layers (tooltips, toasts, menus, the palette, dialogs). Starts the analysis worker and the
 // playback clock.
 
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { startSim } from "./sim/state.ts";
-import { analysis, playback, startAnalysis } from "./state/analysis.ts";
+import { playback, startAnalysis } from "./state/analysis.ts";
 import { editor, isDirty } from "./state/editor.ts";
+import { playbackEnd } from "./state/playbackEnd.ts";
 import { useStore } from "./state/store.ts";
 import { INSPECTOR, RAIL, ui } from "./state/ui.ts";
 import { BenchView } from "./ui/BenchView.tsx";
@@ -22,6 +23,9 @@ import { TransformDialog } from "./ui/editor/TransformDialog.tsx";
 import { CommandPalette, ConfirmHost, ContextMenuHost, HelpDialog, installAppBehaviour, Splitter, Toasts, TooltipHost } from "./ui/shell.tsx";
 import { StatusBar, TopBar } from "./ui/TopBar.tsx";
 
+/** The 3D page brings three.js with it, so it loads when it is first opened. */
+const RunPage = lazy(() => import("./ui/pages/RunPage.tsx"));
+
 /** Advances the playback clock while playing. */
 function usePlaybackClock(): void {
   useEffect(() => {
@@ -31,10 +35,10 @@ function usePlaybackClock(): void {
       const dt = (now - last) / 1000;
       last = now;
       const p = playback.get();
-      const result = analysis.get().result;
-      if (p.playing && result && result.ok) {
+      const end = p.playing ? playbackEnd() : null;
+      if (end !== null) {
         const t = p.t + dt;
-        if (t >= result.totalTimeSeconds) playback.set({ t: result.totalTimeSeconds, playing: false });
+        if (t >= end) playback.set({ t: end, playing: false });
         else playback.set({ t });
       }
       frame = requestAnimationFrame(tick);
@@ -123,6 +127,11 @@ export function App() {
       <TopBar />
       <div className="page" data-page={page}>
         {page === "editor" && <EditorPage />}
+        {page === "run" && (
+          <Suspense fallback={<div className="run-wait">Loading the 3D view…</div>}>
+            <RunPage />
+          </Suspense>
+        )}
         {page === "telemetry" && <TelemetryPage />}
         {page === "bench" && <BenchView />}
         {page === "settings" && <SettingsPage />}
