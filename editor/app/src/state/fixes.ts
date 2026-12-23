@@ -38,7 +38,7 @@ export function fixesFor(check: Check): Fix[] {
     }
     case "bumper":
       return [
-        { label: "Route around", tip: "Plan a way round with the robot's pathfinder (shown dashed until you Apply)", run: startRouteAround },
+        { label: "Route around", tip: "Plan a way round with the robot's planner (shown dashed until you Apply)", run: startRouteAround },
         { label: "Optimise", tip: "Reshape the curve clear of it, if it can (shown dashed until you Apply)", run: () => startOptimise() },
       ];
     case "curvature": {

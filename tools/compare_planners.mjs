@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // Plans the same 5,000 drives in the native Rust library and in the browser's build of it, and compares every number of
 // every path, bit for bit: `node tools/compare_planners.mjs`. Exit code 1 when any differs.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+if (!process.features?.typescript) {
+  const args = ["--experimental-strip-types", "--no-warnings=ExperimentalWarning", ...process.argv.slice(1)];
+  process.exit(spawnSync(process.execPath, args, { stdio: "inherit" }).status ?? 1);
+}
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 execFileSync(process.execPath, [join(root, "tools/build-wasm.mjs")], { stdio: "inherit" });
 const file = join(root, "rust/target/tmp/link_plans.bin");

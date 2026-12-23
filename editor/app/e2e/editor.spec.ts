@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { makePathSpec, makeWaypoint, writePath } from "../../core/src/index.ts";
 
 const PATH_FILE = "src/main/deploy/paths/Path1.path.json";
 
@@ -450,7 +451,7 @@ test("a path through the hub turns red; the curve alone can't clear it, so it sa
   await page.screenshot({ path: "test-results/obstacles-after.png" });
 });
 
-test("Route around obstacles plans round the red hub with the robot's pathfinder, shows it dashed, and applies as one undo step", async ({ page }) => {
+test("Route around obstacles plans round the red hub with the robot's planner, shows it dashed, and applies as one undo step", async ({ page }) => {
   await page.goto("/");
   await drawStarter(page);
   await page.keyboard.press("Escape");
@@ -476,7 +477,7 @@ test("Route around obstacles plans round the red hub with the robot's pathfinder
   const p = await poses(page);
   expect(p.collisions).toEqual([]);
   expect(p.clearanceMeters).toBeGreaterThanOrEqual(0.05 - 1e-9);
-  // the ends and the waypoint before the hub stay put; the route's corners pass through
+  // the ends and the waypoint before the hub stay put; the route's points pass through
   expect([p.waypoints[0], p.waypoints[1], p.waypoints.at(-1)].map((w) => [w!.x, w!.y])).toEqual(
     [drawn[0], drawn[1], drawn[3]].map((w) => [w!.x, w!.y]),
   );
@@ -486,6 +487,53 @@ test("Route around obstacles plans round the red hub with the robot's pathfinder
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await poses(page)).waypoints.length).toBe(4);
   expect((await poses(page)).collisions.length).toBeGreaterThan(0);
+});
+
+const rotationTargets = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { pathEditorTest: { doc(): { file: { rotationTargets: unknown[] } } } }).pathEditorTest.doc().file.rotationTargets.length,
+  );
+
+/** Opens a project whose robot has a mechanism out 1 m past its front bumper, with one path between two poses (degrees). */
+async function openLongRobot(page: Page, start: [number, number, number], end: [number, number, number]) {
+  const at = ([x, y, heading]: [number, number, number]) => makeWaypoint(x, y, Number.NaN, 1, (heading * Math.PI) / 180);
+  const spec = makePathSpec({ waypoints: [at(start), at(end)], maxMetersPerSecond: 4, maxMetersPerSecondSquared: 6, startFootprint: "out" });
+  const robot = JSON.stringify({ bumperLengthMeters: 0.85, bumperWidthMeters: 0.85, footprints: [{ name: "out", frontMeters: 1 }] });
+  await page.addInitScript(installMockFolder);
+  await page.goto("/");
+  await page.evaluate(
+    ([t, r]) => localStorage.setItem("mockFolder", JSON.stringify({ "src/main/deploy/paths/Long.path.json": t, "src/main/deploy/paths/robot.json": r })),
+    [writePath(spec), robot] as const,
+  );
+  await page.reload();
+  await page.getByTestId("open-folder").click();
+  await expect(page.getByTestId("status")).toContainText("Opened robot-project: 1 path");
+}
+
+test("Route around turns a long robot to get it through the gap beside the hub, and the turns become headings on the path", async ({ page }) => {
+  await openLongRobot(page, [-6.2, -1.55, 90], [-1, -1.55, 90]);
+  await page.getByTestId("route-around").click();
+  await expect(page.getByTestId("optimise-apply")).toHaveText("Apply", { timeout: 30_000 });
+  await expect(page.getByTestId("route-note")).toContainText(/adds .*\d+ headings? so the robot fits/);
+  const headings = Number(/(\d+) heading/.exec((await page.getByTestId("route-note").textContent())!)![1]);
+  await page.mouse.move(2, 2);
+  await page.screenshot({ path: "test-results/route-headings.png" });
+  await page.getByTestId("optimise-apply").click();
+  await expect.poll(() => rotationTargets(page)).toBe(headings);
+  expect((await poses(page)).clearanceMeters).toBeGreaterThanOrEqual(0.05 - 1e-9);
+});
+
+test("Route around says when its route is closer than 5 cm, and applies it only as Apply anyway", async ({ page }) => {
+  // the start itself is 4.5 cm from the trench support
+  await openLongRobot(page, [-1.9, -1.5, -150], [-5.8, 2, -90]);
+  await page.getByTestId("route-around").click();
+  await expect(page.getByTestId("route-tight")).toContainText(/Only 4\.\d cm from red trench, lower support at the marked spot\. It needs 5 cm\./, { timeout: 30_000 });
+  await page.mouse.move(2, 2);
+  await page.screenshot({ path: "test-results/route-tight.png" });
+  await expect(page.getByTestId("optimise-apply")).toHaveText("Apply anyway");
+  await page.getByTestId("optimise-apply").click();
+  await expect.poll(async () => (await poses(page)).waypoints.length).toBeGreaterThan(2);
+  expect((await poses(page)).collisions).toEqual([]);
 });
 
 test("a two-point path into the wall: Optimise is on, reshapes the curve clear of it, and undo brings the hit back", async ({ page }) => {

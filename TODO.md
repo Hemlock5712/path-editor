@@ -7,17 +7,11 @@ and this file when it is empty.
 
 ## The library, no robot needed
 
-- [ ] **Planned paths that loop, in the editor.** Robots plan with `PosePlanner` now, which doesn't (rust/README.md). The
-      editor's Route around still has this until it runs the Rust planner too. When `Pathfinder` runs out of refits it can return a path many times longer than
-      its route, with `clear()` false, and `OnTheFly` drives it when the wide-margin plan isn't clear either. On the
-      2026 field: from (-2.628883252101728, -1.0757545760176748, -2.574452337296137) moving at (-0.0067, 2.3567) m/s
-      to (1.857181587894983, 2.98494998500765, -0.6558684005202368), the route is 6.1 m and the path 149.1 m. Of
-      8,000 random plans (starts anywhere on the floor, half of them moving at up to 4.2 m/s) `OnTheFly` got an
-      unclear path 10 times. Refuse or replace such a path, and add the case to the fixtures. It is also the
-      slowest plan: 24 ms, where 99 % take under 4.5.
 - [ ] **The Rust planner on a Systemcore.** Not timed or run there yet: `tools/robot_bench.ps1 <address>`.
-- [ ] **The Rust planner in the editor.** Build it for the browser (`wasm32-unknown-unknown`) and use it for Route around.
-      Then `Pathfinder`, its TypeScript port and its fixtures can go.
+- [ ] **Remove the TypeScript `Pathfinder`** (`editor/core/src/plan/`). Only the docs site's scenes (`docs/src/lib/scenes.ts`)
+      and its own tests use it. Java's stays until the Rust planner runs on Mac and Linux.
+- [ ] **Route around does one stretch at a time.** When the path hits things in two places, the route round the first still
+      hits at the second, so it can't be applied.
 - [ ] **The Rust planner on Mac and Linux.** The vendordep has it for the Systemcore and Windows; simulations elsewhere,
       GitHub's checks included, plan with the old `Pathfinder`. `.github/workflows/rust.yml` builds the others but hasn't run yet.
       Run it, publish a vendordep with them (`-PrustLibraries`, lib/README.md), and try one on a Mac and a Linux PC.

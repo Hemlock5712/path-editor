@@ -11,3 +11,6 @@ test-results/
 playwright-report/
 e2e/out/
 editor/core/wasm/
+
+# Rust on Vercel (tools/vercel-install.sh)
+/.rust/

@@ -37,11 +37,11 @@ What made it faster, none of which needs Rust:
 2. an obstacle is measured exactly only when a cheap lower bound says it could matter (`ConvexPolygon::separation`);
 3. the last smoothed curve is kept for the speed plan instead of being built twice.
 
-The worst plans are slow because their paths are wrong: see "Planned paths that loop" in `../TODO.md`.
+The worst plans are slow because their paths are wrong: one of them drives 149 m for a 6 m route.
 
 ## The new planner
 
-`PosePlanner` (`pose_planner.rs`, `pose_map.rs`) plans robots' on-the-fly paths in place of `Pathfinder`; the editor still uses the old one. The old one finds a route for a circle
+`PosePlanner` (`pose_planner.rs`, `pose_map.rs`) plans robots' on-the-fly paths and the editor's Route around in place of `Pathfinder`. The old one finds a route for a circle
 and then checks the robot's outline; the new one knows at every point which headings fit. Its routes go between 100 to
 240 points round the obstacles' corners and through the gaps.
 
@@ -101,7 +101,8 @@ the Systemcore and Windows (`lib/README.md`, "The vendordep"); elsewhere robots'
 
 `node tools/build-wasm.mjs` builds the crate for `wasm32-unknown-unknown` into `editor/core/wasm/` (not in git; 259 KB, 93 KB
 compressed), and `editor/core/src/rust.ts` calls the same `robot_link.rs` functions as Java. `src/browser_link.rs` adds only memory
-for the arrays and the message after a panic. The editor's Route around doesn't use it yet.
+for the arrays and the message after a panic. The editor's Route
+around plans with it, in a worker (`editor/app/src/compute/route.ts`, `routeWorker.ts`).
 
 `node tools/compare_planners.mjs` plans 5,000 drives in the native library and in WebAssembly: 1,000 on each of the match fields above and
 250 more on each with a mechanism 30 cm out the front. All 8.9 million numbers were the same, bit for bit (2026-12-22, Windows, Node 22).

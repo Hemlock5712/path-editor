@@ -320,13 +320,15 @@ export function FieldCanvas() {
       time: reducedMotion() ? 0 : performance.now(),
       geometryOf,
       ghost: optimiser.get().pathId === active.id ? optimiser.get().preview : null,
+      ghostHeadings: optimiser.get().routed?.headings ?? 0,
+      tight: optimiser.get().tight?.hits === false ? optimiser.get().tight : null,
       deletable: hoverItemRef.current ?? itemOfSelection(s.selection),
       deleteHot: deleteHotRef.current,
       flow: flow.get(),
       flowHover: fieldHoverRef.current,
       measure: s.tool === "measure" ? measureRef.current : null,
       drawNext: s.tool === "draw" && !flow.get().kind ? drawNext(s, drawHoverRef.current) : null,
-      blocked: optimiser.get().pathId === active.id && optimiser.get().status === "done" ? (optimiser.get().result?.blockedAt ?? null) : null,
+      blocked: optimiser.get().pathId === active.id && optimiser.get().status === "done" && optimiser.get().tight?.hits !== false ? (optimiser.get().result?.blockedAt ?? null) : null,
     });
     const simResult = sim.get().result;
     if (simSettings.get().enabled && simResult?.ok && sim.get().input?.spec === active.spec) {

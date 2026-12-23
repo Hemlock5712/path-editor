@@ -115,9 +115,45 @@ export interface PosePlan {
   readonly routeMeters: number;
   /** The corners the curve was rounded from, ends included. The curve doesn't go through them. */
   readonly corners: readonly (readonly [number, number])[];
-  /** Everything Rust sent, as in robot_link.rs's write_plan; the path starts at pathAt. */
+  /** Where the planned curve's pieces join (not its ends), and its direction there, radians. */
+  readonly joins: readonly { readonly x: number; readonly y: number; readonly direction: number; readonly s: number }[];
+  /** Where the robot's heading is set: metres along the path, radians. The first and last are the ends. */
+  readonly headings: readonly { readonly s: number; readonly radians: number }[];
+  readonly lengthMeters: number;
+  readonly totalTimeSeconds: number;
+  /** Everything Rust sent, as in robot_link.rs's write_plan. */
   readonly numbers: Float64Array;
-  readonly pathAt: number;
+}
+
+/** Numbers for each piece of the curve: its origin, its x and y powers 1 to 5, its chord. */
+const PIECE = 13;
+
+/** Reads what write_plan (robot_link.rs) wrote; the path part is Path::write (path.rs). */
+function readPlan(n: Float64Array): PosePlan {
+  const corners = Array.from({ length: n[4]! }, (_, i): [number, number] => [n[5 + 2 * i]!, n[6 + 2 * i]!]);
+  // the path: four limits, the pieces, the metres at each waypoint, the arc-length table, the cusps, the headings
+  const pieces = 5 + 2 * corners.length + 5;
+  const count = n[pieces - 1]!;
+  const waypointS = pieces + PIECE * count;
+  const joins = Array.from({ length: count - 1 }, (_, i) => {
+    const p = pieces + PIECE * (i + 1);
+    return { x: n[p]!, y: n[p + 1]!, direction: Math.atan2(n[p + 7]!, n[p + 2]!), s: n[waypointS + i + 1]! };
+  });
+  const entries = waypointS + count + 1;
+  const cusps = entries + 1 + (n[entries]! + 1) + 6 * n[entries]!;
+  const turns = cusps + 1 + n[cusps]!;
+  const headings = Array.from({ length: n[turns]! }, (_, i) => ({ s: n[turns + 1 + 2 * i]!, radians: n[turns + 2 + 2 * i]! }));
+  return {
+    clear: n[0] !== 0,
+    minClearanceMeters: n[1]!,
+    routeMeters: n[2]!,
+    corners,
+    joins,
+    headings,
+    lengthMeters: n[waypointS + count]!,
+    totalTimeSeconds: n[n.length - 1]!,
+    numbers: n,
+  };
 }
 
 /** The planner for one field, robot and outline. Building it takes a tenth of a second or more: keep it, off the UI thread. */
@@ -159,9 +195,7 @@ export class RustPosePlanner {
       count = this.callPlan(q);
     }
     if (count === 0) throw new Error(this.library.text(this.message));
-    const n = this.library.numbers(this.out, count).slice();
-    const corners = Array.from({ length: n[4]! }, (_, i): [number, number] => [n[5 + 2 * i]!, n[6 + 2 * i]!]);
-    return { clear: n[0] !== 0, minClearanceMeters: n[1]!, routeMeters: n[2]!, corners, numbers: n, pathAt: 5 + 2 * corners.length };
+    return readPlan(this.library.numbers(this.out, count).slice());
   }
 
   /** The gap from the robot standing at a pose to the nearest thing; minus the overlap when it hits. */

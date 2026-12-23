@@ -13,6 +13,9 @@ npm install
 npm run dev          # http://localhost:5712
 ```
 
+`dev`, `build` and `test` first build `rust/` for the browser (`tools/build-wasm.mjs`), so they need
+[Rust](https://rustup.rs) and `rustup target add wasm32-unknown-unknown`.
+
 | What | Command (in `editor/app`) |
 | --- | --- |
 | Production build (typecheck + bundle into `dist/`) | `npm run build` |
@@ -35,7 +38,7 @@ loads a folder and **Save** downloads a zip to unpack over the robot project.
 preview deploys. A clean install builds with
 `npm ci --prefix editor/core && npm ci --prefix editor/app && npm --prefix editor/app run build`. The same
 deployment serves the library's documentation at `/docs` (built from `docs/` and copied in by
-`tools/merge-docs.mjs`; see [docs/README.md](../docs/README.md)). The book icon in the top bar opens it. On the
+`tools/merge-docs.mjs`; `tools/vercel-install.sh` installs Rust there; see [docs/README.md](../docs/README.md)). The book icon in the top bar opens it. On the
 https site, connecting to a robot needs the browser's permission (see **Live robot**, below).
 
 **Install it as an app.** The deployed site is a PWA. In Edge or Chrome, use **Install app** (or the install
@@ -357,11 +360,15 @@ inspector. It is enabled for any path with a start and an end.
   and 3: add a waypoint or move one"), marks the spot on the field with a suggested waypoint, and offers no
   Apply. **Add a waypoint here** puts that point in (one undo step); it is never added on its own.
 - **Route around obstacles.** Enabled when the bumpers hit (or come within 5 cm of) something. The robot's
-  own pathfinder (the core's port of lib's Pathfinder, bit for bit) plans from the waypoint before the first
-  colliding stretch to the one after it. Its corners go in as unlocked pass-through waypoints, replacing the
+  own planner (`PosePlanner`, `rust/` built for the browser) plans from the waypoint before the first
+  colliding stretch to the one after it. Points on its curve go in as unlocked pass-through waypoints, replacing the
   plain pass-through points in between. A waypoint in between that is locked, linked to a named point or has
-  a heading is kept, and the route goes through it leg by leg. The curves-only optimiser then shapes the
-  result. It shows dashed, with how many points it adds; **Apply** puts it all in as one undo step.
+  a heading is kept, and the route goes through it leg by leg. Where the robot has to turn to fit, the turn goes
+  in as headings along the path (purple until applied), as few as keep it clear; a leg with headings or
+  point-towards zones of its own keeps those instead. The curves-only optimiser then shapes the
+  result. It shows dashed, with what it adds; **Apply** puts it all in as one undo step. A route that
+  stays under 5 cm but doesn't hit says how close and where, and the button is **Apply anyway**. One that
+  still hits can't be applied.
 - **Budget and repeatability.** The budget (3 s by default) sets how many plans it tries: 500 per second of
   budget. So the same path, budget and seed give the same result on any machine. The clock only stops a slow
   machine at twice the budget.

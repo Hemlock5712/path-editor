@@ -53,11 +53,12 @@ export function OptimiseControls() {
   const options = { moveWaypoints: o.moveWaypoints, corridorMeters: o.corridorMeters, locked, segment: o.segment };
   // the curve can always be reshaped once there is one: never greyed out for a path with an end
   const drawn = isDrawn(path.spec);
-  const blocked = forThisPath && r && !r.clear ? r : null;
+  const tight = forThisPath ? o.tight : null;
+  const blocked = forThisPath && r && !r.clear && (!tight || tight.hits) ? r : null;
   const a = useAnalysis();
   const hits = drawn && a !== null && a.checks.some((c) => c.kind === "bumper");
-  // a route is worth applying once it's clear, faster or not; a plain run only when it changed something
-  const applicable = o.result !== null && (o.routed ? o.result.clear : o.result.changed);
+  // a route is worth applying unless it hits, faster or not; a plain run only when it changed something
+  const applicable = o.result !== null && (o.routed ? !blocked : o.result.changed);
   return (
     <div className="optimise">
       <div className="row">
@@ -89,7 +90,7 @@ export function OptimiseControls() {
           className="block"
           data-tip={
             hits
-              ? "Plan a way round the first obstacle the path hits with the robot's own pathfinder, put its corners in as pass-through points, then reshape the curve. Shown dashed until you Apply."
+              ? "Plan a way round the first obstacle the path hits with the robot's own planner, put it in as pass-through points (and headings, where the robot has to turn to fit), then reshape the curve. Shown dashed until you Apply."
               : "Nothing to route around: the path clears every obstacle by 5 cm"
           }
         >
@@ -103,10 +104,21 @@ export function OptimiseControls() {
         <div role="status" className="stats" data-testid="optimise-status">
           {o.routed && (
             <span className="route-note" data-testid="route-note">
-              Route around adds {o.routed.added} waypoint{o.routed.added === 1 ? "" : "s"}
+              Route around adds{" "}
+              {(o.routed.added > 0 || o.routed.headings === 0) && `${o.routed.added} waypoint${o.routed.added === 1 ? "" : "s"}`}
+              {o.routed.added > 0 && o.routed.headings > 0 && " and "}
+              {o.routed.headings > 0 && (
+                <>
+                  <span className="planned-headings">
+                    {o.routed.headings} heading{o.routed.headings === 1 ? "" : "s"}
+                  </span>{" "}
+                  so the robot fits
+                </>
+              )}
               {o.routed.removed > 0 ? ` (replacing ${o.routed.removed} pass-through point${o.routed.removed === 1 ? "" : "s"})` : ""}.{" "}
             </span>
           )}
+          {o.planning && "Planning a way round…"}
           {o.status === "error" && <span className="field-error">{o.error}</span>}
           {(running || o.status === "done") && Number.isFinite(o.bestSeconds) && !blocked && (
             <>
@@ -117,8 +129,16 @@ export function OptimiseControls() {
               {r && r.changed && ` Clears obstacles by ${cm(r.clearanceMeters)}.`}
             </>
           )}
+          {tight && !tight.hits && (
+            <span className="tight-route" role="alert" data-testid="route-tight">
+              {" "}
+              Only {formatNumber(100 * tight.clearanceMeters, 1)} cm from {tight.what} at the marked spot. It needs {cm(CHECKS.bumperMarginMeters)}. Move a
+              waypoint, or use it as it is.
+            </span>
+          )}
           {blocked && (
             <span className="field-error" role="alert">
+              {tight ? `The route still hits ${tight.what}. ` : ""}
               {blockedMessage(blocked, options)} It's marked on the field.
             </span>
           )}
@@ -130,12 +150,12 @@ export function OptimiseControls() {
             <>
               <button
                 type="button"
-                className="btn primary"
+                className={tight ? "btn" : "btn primary"}
                 onClick={applyOptimise}
                 data-tip={o.routed ? "Use the dashed route, its new points and all (one undo step)" : "Use the dashed path (one undo step)"}
                 data-testid="optimise-apply"
               >
-                Apply
+                {tight ? "Apply anyway" : "Apply"}
               </button>
               <button type="button" className="btn ghost" onClick={discardOptimise} data-tip="Keep the path as it was" data-testid="optimise-discard">
                 Discard
