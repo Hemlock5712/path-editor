@@ -5,6 +5,8 @@
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser_link;
+#[cfg(target_arch = "wasm32")]
+mod clearance;
 mod pose_map;
 pub mod pose_planner;
 pub mod geometry;

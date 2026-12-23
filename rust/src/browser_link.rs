@@ -1,14 +1,17 @@
 //! What a browser needs besides [`crate::robot_link`], whose functions it calls as they are: the path maths, memory for the
 //! arrays, and the reason after a panic.
 //!
-//! For the maths, put the numbers in [`myelin_input`], call [`myelin_curve`] or [`myelin_path`], and read what it wrote at
+//! For the maths, put the numbers in [`myelin_input`], call [`myelin_curve`], [`myelin_path`] or [`myelin_gaps`], and read what it wrote at
 //! [`myelin_output`]. `editor/core/src/rust.ts` is the other half.
 //! A panic can't be caught in WebAssembly. It stops the call with a trap, and that copy of the
 //! module must not be used again (`editor/core/src/rust.ts` starts another).
 
+use crate::clearance::write_gaps;
 use crate::geometry::PathGeometry;
 use crate::robot_link::read_robot;
-use crate::{ConstraintZone, FacePointZone, HeadingMode, Path, PathError, PathSpec, Place, RotationTarget, Waypoint};
+use crate::{
+    ConstraintZone, ConvexPolygon, FacePointZone, Footprint, HeadingMode, Path, PathError, PathSpec, Place, Pose, RotationTarget, Waypoint,
+};
 use std::cell::RefCell;
 
 thread_local! {
@@ -93,6 +96,26 @@ pub extern "C" fn myelin_path() -> usize {
         let robot = read_robot(next)?;
         let grid = next()?;
         Path::build_with(read_spec(next)?, &robot, grid, f64::NAN)?.write_whole(out);
+        Ok(())
+    })
+}
+
+/// The robot's gaps (`clearance::write_gaps`), from the field's length and width and what counts as near; how many poses, and
+/// x, y, heading, front, back, left and right for each; how many obstacles, and how many corners and x, y for each. Returns
+/// how many numbers it wrote, or 0.
+#[no_mangle]
+pub extern "C" fn myelin_gaps() -> usize {
+    answer(|next, out| {
+        let (length, width, near) = (next()?, next()?, next()?);
+        let robot = read_list(next, |n| {
+            let pose = Pose { x: n()?, y: n()?, heading: n()? };
+            Ok((pose, Footprint { front: n()?, back: n()?, left: n()?, right: n()? }))
+        })?;
+        let obstacles = read_list(next, |n| {
+            let points = read_list(n, |n| Ok([n()?, n()?]))?;
+            ConvexPolygon::hull(&points).ok_or_else(|| PathError("an obstacle is not a polygon".into()))
+        })?;
+        write_gaps(&robot, &obstacles, length, width, near, out);
         Ok(())
     })
 }

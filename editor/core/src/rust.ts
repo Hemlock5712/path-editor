@@ -25,6 +25,7 @@ interface Exports {
   myelin_why(): number;
   myelin_curve(): number;
   myelin_path(): number;
+  myelin_gaps(): number;
   myelin_planner_new(numbers: number, count: number, message: number, size: number): number;
   myelin_planner_free(planner: number): void;
   myelin_plan(planner: number, query: number, out: number, capacity: number, message: number, size: number): bigint;

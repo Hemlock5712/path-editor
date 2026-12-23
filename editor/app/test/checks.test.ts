@@ -14,7 +14,6 @@ import {
   type PathSpec,
 } from "../../core/src/index.ts";
 import { analyse, type Analysis, type AnalysisInput, type Check } from "../src/compute/analysis.ts";
-import { bumperCorners, convexDistance, convexHull, convexOverlap } from "../src/compute/polygons.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const AUTO_ROUTE = readPath(readFileSync(join(ROOT, "lib", "src", "test", "resources", "example.path.json"), "utf8"));
@@ -158,27 +157,5 @@ describe("checks", () => {
     const speed = kinds(ok(turnAtStart).checks, "speed");
     expect(speed).toHaveLength(1);
     expect(speed[0]!.message).toMatch(/can't start at 3\.00 m\/s/);
-  });
-});
-
-describe("polygons", () => {
-  it("hulls, overlaps and distances", () => {
-    expect(convexHull([[0, 0], [1, 0], [0.5, 0.2], [1, 1], [0, 1]])).toHaveLength(4);
-    const robot = bumperCorners(0, 0, Math.PI / 4, 1, 1);
-    const square = [[1, -0.5], [2, -0.5], [2, 0.5], [1, 0.5]] as [number, number][];
-    expect(convexOverlap(robot, square)).toBe(false); // the corner reaches 0.707
-    expect(convexDistance(robot, square)).toBeCloseTo(1 - Math.SQRT1_2, 9);
-    const square2 = square.map(([x, y]) => [x - 0.4, y] as [number, number]);
-    expect(convexDistance(robot, square2)).toBe(0);
-  });
-});
-
-describe("signed clearance", () => {
-  it("is the gap when apart and minus the penetration when overlapping", async () => {
-    const { signedClearance } = await import("../src/compute/polygons.ts");
-    const square = (x: number, y: number, h: number) => [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]] as [number, number][];
-    expect(signedClearance(square(0, 0, 0.5), square(2, 0, 0.5))).toBeCloseTo(1, 12);
-    expect(signedClearance(square(0, 0, 0.5), square(0.8, 0, 0.5))).toBeCloseTo(-0.2, 12);
-    expect(signedClearance(square(0, 0, 0.5), square(0, 0, 0.5))).toBeCloseTo(-1, 12);
   });
 });

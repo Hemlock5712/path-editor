@@ -32,10 +32,12 @@
 // and changes nothing. It never adds waypoints, and only moves them when asked to.
 
 import {
+  convexHull,
   makeWaypoint,
   Path,
   PathGeometry,
   robotFootprints,
+  robotGaps,
   tangentRadians,
   type PathEvent,
   type PathSpec,
@@ -45,7 +47,7 @@ import { round5 } from "../model/positions.ts";
 import { analyse, CHECKS, type AnalysisInput } from "./analysis.ts";
 import { hasReversal, reversedTangents } from "./cusps.ts";
 import { FootprintTimeline } from "./footprints.ts";
-import { convexHull, insideRectMargin, outlineCorners, signedClearance, type Pt } from "./polygons.ts";
+import type { Pt } from "./polygons.ts";
 
 export interface OptimiseOptions {
   /** Also move the unlocked interior waypoints (off: only the curve's tangents change). */
@@ -135,27 +137,14 @@ const CLEARANCE_STEP = 0.05;
 export interface Hull {
   readonly name: string;
   readonly hull: Pt[];
-  /** Bounding box: min x, min y, max x, max y. */
-  readonly box: readonly [number, number, number, number];
 }
 
-function box(points: readonly Pt[]): [number, number, number, number] {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of points) {
-    x0 = Math.min(x0, x);
-    y0 = Math.min(y0, y);
-    x1 = Math.max(x1, x);
-    y1 = Math.max(y1, y);
-  }
-  return [x0, y0, x1, y1];
-}
-
-/** The obstacles as convex hulls with their boxes (degenerate ones dropped). */
+/** The obstacles as convex hulls (degenerate ones dropped). */
 export function hullsOf(obstacles: AnalysisInput["obstacles"]): Hull[] {
-  return obstacles
-    .map((o) => ({ name: o.name, hull: convexHull(o.polygon) }))
-    .filter((o) => o.hull.length >= 3)
-    .map((o) => ({ ...o, box: box(o.hull) }));
+  return obstacles.flatMap((o) => {
+    const hull = convexHull(o.polygon);
+    return hull ? [{ name: o.name, hull }] : [];
+  });
 }
 
 export interface Shortfall {
@@ -202,33 +191,41 @@ export function shortfall(path: Path, input: AnalysisInput, hulls: readonly Hull
     path,
   );
   const n = Math.max(1, Math.ceil(L / CLEARANCE_STEP));
+  const stations = Array.from({ length: n + 1 }, (_, i) => path.sample((L * i) / n));
+  const gaps = robotGaps(
+    {
+      x: stations.map((p) => p.xMeters),
+      y: stations.map((p) => p.yMeters),
+      heading: stations.map((p) => p.headingRadians),
+      outline: (i) => outline.at((L * i) / n, stations[i]!.seconds).footprint,
+    },
+    hulls.map((o) => o.hull),
+    input.fieldLengthMeters,
+    input.fieldWidthMeters,
+    margin, // only clearance under the margin counts
+  );
   let total = 0;
   let least = Infinity;
   let worst = "";
   let worstHull: Hull | null = null;
   let at = { s: 0, x: 0, y: 0 };
   for (let i = 0; i <= n; i++) {
-    const p = path.sample((L * i) / n);
-    const body = outlineCorners(p.xMeters, p.yMeters, p.headingRadians, outline.at((L * i) / n, p.seconds).footprint);
-    let here = insideRectMargin(body, input.fieldLengthMeters / 2, input.fieldWidthMeters / 2);
+    let here = gaps.wall[i]!;
     let what = "the field wall";
     let whatHull: Hull | null = null;
-    const [x0, y0, x1, y1] = box(body);
-    for (const o of hulls) {
-      // boxes apart by the margin: the polygons are too (only clearance under the margin counts)
-      const gap = Math.max(o.box[0] - x1, x0 - o.box[2], o.box[1] - y1, y0 - o.box[3]);
-      const c = gap >= margin ? gap : signedClearance(body, o.hull);
+    for (let k = 0; k < hulls.length; k++) {
+      const c = gaps.obstacles[k]![i]!;
       if (c < here) {
         here = c;
-        what = o.name;
-        whatHull = o;
+        whatHull = hulls[k]!;
+        what = whatHull.name;
       }
     }
     if (here < least) {
       least = here;
       worst = what;
       worstHull = whatHull;
-      at = { s: (L * i) / n, x: p.xMeters, y: p.yMeters };
+      at = { s: (L * i) / n, x: stations[i]!.xMeters, y: stations[i]!.yMeters };
     }
     if (here < margin) total += (margin - here) * (L / n);
   }

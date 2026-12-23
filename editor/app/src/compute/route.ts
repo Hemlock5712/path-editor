@@ -8,7 +8,7 @@
 // event has a mechanism out over the stretch, the planner plans with that footprint (every one in force there, merged).
 
 import {
-  BUMPERS, makeRotationTarget, Path, plannerNumbers, RustPanic, type FootprintExtension, type PosePlan, type RobotConfig, type RustPosePlanner,
+  BUMPERS, makeRotationTarget, Path, plannerNumbers, robotGaps, RustPanic, type FootprintExtension, type PosePlan, type RobotConfig, type RustPosePlanner,
 } from "../../../core/src/index.ts";
 import { addRotationTarget, deleteWaypoint, insertWaypoint, removeRotationTarget, setTangent } from "../model/edits.ts";
 import { round5, round5Radians } from "../model/positions.ts";
@@ -16,7 +16,6 @@ import type { EditorPath, FieldDoc } from "../model/project.ts";
 import { CHECKS, type Analysis } from "./analysis.ts";
 import { outlineAtS, outlineOver } from "./footprints.ts";
 import { hullsOf, shortfall } from "./optimiser.ts";
-import { convexHull, convexOverlap, outlineCorners } from "./polygons.ts";
 
 export interface RouteSetup {
   readonly field: FieldDoc;
@@ -92,13 +91,17 @@ export function routeAround(
     return [w.xMeters, w.yMeters, Number.isNaN(w.headingRadians) ? headingAt(a, s[i]!) : w.headingRadians] as const;
   };
   // a waypoint the robot can't stand on: say so (the route goes between waypoints and never moves them)
+  const solid = hullsOf(setup.field.obstacles);
   for (const i of legs) {
     const here = outlineAtS(a.outlines, s[i]!).footprint;
-    const body = outlineCorners(...pose(i), here);
-    const hit = setup.field.obstacles.find((o) => {
-      const hull = convexHull(o.polygon);
-      return hull.length >= 3 && convexOverlap(body, hull);
-    });
+    const [x, y, heading] = pose(i);
+    const gaps = robotGaps(
+      { x: [x], y: [y], heading: [heading], outline: () => here },
+      solid.map((o) => o.hull),
+      setup.field.lengthMeters,
+      setup.field.widthMeters,
+    );
+    const hit = solid.find((_, k) => gaps.obstacles[k]![0]! <= 0);
     if (!hit) continue;
     return {
       ok: false,

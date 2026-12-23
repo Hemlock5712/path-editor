@@ -21,6 +21,7 @@ import {
   makeWaypoint,
   plannerNumbers,
   readPath,
+  robotGaps,
   rust,
   runFollowerSim,
   tractionMetersPerSecondSquared,
@@ -180,24 +181,9 @@ const MIN_CLEARANCE = 0.1;
 
 /** The closest the bumpers came to an obstacle or a wall over a run, metres (0 = touching). */
 export function clearance(trace: FollowTrace): number {
-  const [length, wide] = BUMPERS;
-  let closest = Infinity;
-  for (let i = 0; i < trace.x.length; i++) {
-    const c = Math.cos(trace.heading[i]!);
-    const sn = Math.sin(trace.heading[i]!);
-    const qx: number[] = [];
-    const qy: number[] = [];
-    for (const [dx, dy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
-      const lx = (dx * length) / 2;
-      const ly = (dy * wide) / 2;
-      qx.push(trace.x[i]! + lx * c - ly * sn);
-      qy.push(trace.y[i]! + lx * sn + ly * c);
-    }
-    for (const o of FIELD_MAP.obstacles) closest = Math.min(closest, o.distanceToPolygon(qx, qy));
-    for (let k = 0; k < 4; k++) {
-      closest = Math.min(closest, FIELD[0] / 2 - Math.abs(qx[k]!), FIELD[1] / 2 - Math.abs(qy[k]!));
-    }
-  }
+  const outline = bumperFootprint(...BUMPERS);
+  const gaps = robotGaps({ x: trace.x, y: trace.y, heading: trace.heading, outline: () => outline }, FIELD_MAP.obstacles, ...FIELD);
+  const closest = [gaps.wall, ...gaps.obstacles].reduce((least, row) => row.reduce((a, b) => Math.min(a, b), least), Infinity);
   return Math.max(0, closest);
 }
 
