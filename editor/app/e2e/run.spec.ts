@@ -28,6 +28,7 @@ test("plays the simulated run to its end, and leaves the editor's playback as it
   await expect(timeline).toBeVisible();
   const end = Number(await timeline.getAttribute("aria-valuemax"));
   expect(end).toBeGreaterThan(1);
+  for (const camera of ["Field", "Top", "Driver", "Follow"]) await page.getByRole("radio", { name: camera }).click();
   await page.getByTestId("run-play").click();
   await expect(page.getByTestId("run-play")).toHaveAttribute("aria-label", "Pause");
   await expect(timeline).toHaveAttribute("aria-valuenow", String(end), { timeout: 15_000 });

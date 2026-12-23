@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { clearModel, loadAsset, loadPicked, models, startModels, type Loading, type Model, type ModelKind } from "../../run3d/models.ts";
 import { NO_RIG, partOffset, rides, rigs, setRig, START, type Axis, type Motion } from "../../run3d/motion.ts";
 import { runPoseAt, runSpeeds } from "../../run3d/run.ts";
+import { wheelsAt, wheelTrack } from "../../run3d/wheels.ts";
 import { RunScene, type CameraMode } from "../../run3d/scene.ts";
 import { currentRun, sim, simSettings } from "../../sim/state.ts";
 import type { SimPreview } from "../../sim/preview.ts";
@@ -26,6 +27,7 @@ import "../../run3d/run.css";
 const CAMERAS: readonly { value: CameraMode; label: string; tip: string }[] = [
   { value: "follow", label: "Follow", tip: "Stays with the robot: drag to look round it, scroll to zoom" },
   { value: "field", label: "Field", tip: "The whole field: drag to turn it, right-drag to move, scroll to zoom" },
+  { value: "top", label: "Top", tip: "Straight down, like the editor: drag to move, scroll to zoom" },
   { value: "driver", label: "Driver", tip: "From behind the blue wall" },
 ];
 
@@ -378,7 +380,14 @@ export default function RunPage() {
   }, []);
 
   useEffect(() => scene.current?.setField(fieldModel, field), [fieldModel, field]);
-  useEffect(() => scene.current?.setRobot(robot, settings.bumperLengthMeters, settings.bumperWidthMeters), [robot, settings.bumperLengthMeters, settings.bumperWidthMeters]);
+  const { bumperLengthMeters, bumperWidthMeters } = settings;
+  const { wheelRadiusMeters } = settings.config;
+  const moduleHalfMeters = settings.config.moduleRadiusMeters / Math.SQRT2;
+  useEffect(
+    () => scene.current?.setRobot(robot, { bumperLengthMeters, bumperWidthMeters, moduleHalfMeters, wheelRadiusMeters }),
+    [robot, bumperLengthMeters, bumperWidthMeters, moduleHalfMeters, wheelRadiusMeters],
+  );
+  const wheels = useMemo(() => (run ? wheelTrack(run, moduleHalfMeters, wheelRadiusMeters) : null), [run, moduleHalfMeters, wheelRadiusMeters]);
   useEffect(() => {
     const events = plan ? path.spec.events.map((_, i) => plan.events.find((e) => e.index === i) ?? { x: Number.NaN, y: Number.NaN }) : [];
     scene.current?.setPath(plan ? { x: plan.stations.x, y: plan.stations.y, v: plan.stations.v, top: settings.config.maxWheelMetersPerSecond, events } : null);
@@ -393,17 +402,17 @@ export default function RunPage() {
     if (!run && start) scene.current?.setRun({ x: start.xMeters, y: start.yMeters, heading: Number.isNaN(start.headingRadians) ? 0 : start.headingRadians }, [], []);
     const tick = () => {
       const { t } = playback.get();
-      if (run && t !== last) {
+      if (run && wheels && t !== last) {
         last = t;
         const offsets = robot?.parts.map((_, i) => partOffset(rig.motions, run.events, i, t)) ?? [];
-        scene.current?.setRun(runPoseAt(run, t), offsets, run.events.map((e) => e.t <= t), rig.carriedBy);
+        scene.current?.setRun(runPoseAt(run, t), offsets, run.events.map((e) => e.t <= t), rig.carriedBy, wheelsAt(wheels, run, t));
       }
       scene.current?.draw();
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [run, robot, rig, path.spec]);
+  }, [run, wheels, robot, rig, path.spec]);
 
   const drawn = isDrawn(path.spec);
   const simFailed = drawn && simState.input?.spec === path.spec && simState.result && !simState.result.ok ? simState.result.error : null;
