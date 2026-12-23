@@ -147,6 +147,7 @@ export default defineConfig({
             'start/first-path',
           ],
         },
+        group('Set up a robot', 'setup', true),
         {
           label: 'Autonomous paths',
           items: ['guides/follow-a-path', 'guides/events', 'guides/chaining-paths', 'guides/alliances'],
