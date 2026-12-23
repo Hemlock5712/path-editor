@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanName, condense } from "../src/run3d/condense.ts";
 import { partOffset, rides, START, type Motion } from "../src/run3d/motion.ts";
+import { wheelsAt, wheelTrack } from "../src/run3d/wheels.ts";
 import { runPoseAt, runSpeeds } from "../src/run3d/run.ts";
 import { boxGlb } from "./tinyGlb.ts";
 
@@ -56,6 +57,43 @@ describe("the run between loops", () => {
 
   it("has the speed the robot really went", () => {
     for (const v of runSpeeds(run)) expect(v).toBeCloseTo(2);
+  });
+});
+
+describe("the wheels", () => {
+  const t = Array.from({ length: 51 }, (_, i) => i * 0.02);
+  const zeros = t.map(() => 0);
+  const last = (track: ReturnType<typeof wheelTrack>) => track.map((w) => w.at(-1)!);
+
+  it("point the way the robot goes, whichever way it faces, and roll as far as it went", () => {
+    const facingLeft = { t, x: t.map((s) => s), y: zeros, heading: t.map(() => Math.PI / 2) };
+    for (const w of last(wheelTrack(facingLeft, 0.3, 0.05))) {
+      expect(w.steer).toBeCloseTo(-Math.PI / 2);
+      expect(w.roll).toBeCloseTo(1 / 0.05);
+    }
+  });
+
+  it("turn across the corners to spin on the spot", () => {
+    const spin = { t, x: zeros, y: zeros, heading: t.map((s) => Math.atan2(Math.sin(4 * s), Math.cos(4 * s))) };
+    const track = wheelTrack(spin, 0.3, 0.05);
+    expect(track.map((w) => Math.round((w[10]!.steer * 180) / Math.PI))).toEqual([135, 45, -135, -45]);
+    for (const w of last(track)) expect(w.roll).toBeCloseTo((4 * 0.3 * Math.SQRT2) / 0.05, 1);
+  });
+
+  it("roll backwards rather than turn right round, and stay put when stopped", () => {
+    const there = t.map((s) => (s < 0.5 ? s : 1 - s));
+    const back = last(wheelTrack({ t, x: there, y: zeros, heading: zeros }, 0.3, 0.05))[0]!;
+    expect(back.steer).toBeCloseTo(0);
+    expect(back.roll).toBeCloseTo(0);
+    expect(last(wheelTrack({ t, x: zeros, y: zeros, heading: zeros }, 0.3, 0.05))[0]).toEqual({ steer: 0, roll: 0 });
+  });
+
+  it("are read between loops and held at the ends", () => {
+    const run = { t, x: t.map((s) => s), y: zeros, heading: zeros };
+    const track = wheelTrack(run, 0.3, 0.05);
+    expect(wheelsAt(track, run, 0.51)[0]!.roll).toBeCloseTo(0.51 / 0.05);
+    expect(wheelsAt(track, run, 99)[0]!.roll).toBeCloseTo(1 / 0.05);
+    expect(wheelsAt(track, run, -1)[0]!.roll).toBe(0);
   });
 });
 

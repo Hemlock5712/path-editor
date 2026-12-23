@@ -8,11 +8,13 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { IMAGE_FIELD, speedColour } from "../ui/draw.ts";
 import type { FieldDoc } from "../model/project.ts";
 import { bumpsOf, groundHeight, type Bump } from "../sim/bump.ts";
+import { buildChassis, type ChassisSize, type ChassisWheel } from "./chassis.ts";
 import type { CondensedMesh } from "./condense.ts";
 import type { Model, Turn } from "./models.ts";
 import type { PartOffset } from "./motion.ts";
+import type { WheelPose } from "./wheels.ts";
 
-export type CameraMode = "follow" | "field" | "driver";
+export type CameraMode = "follow" | "field" | "top" | "driver";
 
 export interface PathLine {
   readonly x: ArrayLike<number>;
@@ -36,6 +38,12 @@ export interface Pose3 {
 const RIBBON_METERS = 0.09;
 /** Across the blue wall, metres (AdvantageScope's 2026 field; the tower stands between the last two). */
 const DRIVER_STATIONS_Y = [-3.08, -1.25, 1.83];
+const TOP_FOV = 12;
+/** Pixels the Top camera leaves for the buttons above and the timeline below. */
+const TOP_ROOM = 64;
+const BOTTOM_ROOM = 120;
+/** And round the field for its walls, metres. */
+const WALL_ROOM = 0.6;
 const EVENT_OFF = new THREE.Color("#34d399");
 const EVENT_ON = new THREE.Color("#fbbf24");
 const HIGHLIGHT = new THREE.Color("#fb923c");
@@ -113,8 +121,12 @@ export class RunScene {
   private path = new THREE.Group();
   private markers: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private parts: Part[] = [];
+  /** The plain chassis's wheels (none on a model: its wheels are part of its body). */
+  private wheels: ChassisWheel[] = [];
   private mode: CameraMode = "follow";
   private fieldLength = 16.54;
+  private fieldWidth = 8.07;
+  private readonly fog = new THREE.Fog("#0b0e13", 22, 60);
   private bumps: readonly Bump[] = [];
   private readonly resizer: ResizeObserver;
   private changed = true;
@@ -130,7 +142,6 @@ export class RunScene {
     host.append(this.renderer.domElement);
 
     this.scene.background = new THREE.Color("#0b0e13");
-    this.scene.fog = new THREE.Fog("#0b0e13", 22, 60);
     const room = new RoomEnvironment();
     const maker = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = maker.fromScene(room, 0.04).texture;
@@ -169,6 +180,7 @@ export class RunScene {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.mode === "top") this.lookDown();
     this.changed = true;
   }
 
@@ -176,6 +188,7 @@ export class RunScene {
   setField(model: Model | null, doc: FieldDoc): void {
     dispose(this.field);
     this.fieldLength = doc.lengthMeters;
+    this.fieldWidth = doc.widthMeters;
     this.bumps = bumpsOf(doc);
     const field = new THREE.Group();
     if (model) {
@@ -216,10 +229,11 @@ export class RunScene {
     this.changed = true;
   }
 
-  /** The robot's model, or without one a plain chassis the size of its bumpers. */
-  setRobot(model: Model | null, length: number, width: number): void {
+  /** The robot's model, or without one a plain swerve chassis of its size. */
+  setRobot(model: Model | null, size: ChassisSize): void {
     for (const c of [...this.robot.children]) dispose(c);
     this.parts = [];
+    this.wheels = [];
     if (model) {
       const place = placement(model.config.rotations, model.config.position);
       const base = meshOf(model.base, true);
@@ -238,15 +252,9 @@ export class RunScene {
         this.parts.push({ group, pivot: new THREE.Vector3().setFromMatrixPosition(joint) });
       });
     } else {
-      const box = (l: number, w: number, h: number, z: number, colour: string, roughness = 0.7) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(l, w, h), new THREE.MeshStandardMaterial({ color: colour, roughness, ...COVERS }));
-        m.position.z = z;
-        m.castShadow = m.receiveShadow = true;
-        return m;
-      };
-      const front = box(0.05, width * 0.5, 0.02, 0.26, "#fbbf24");
-      front.position.x = length * 0.3;
-      this.robot.add(box(length, width, 0.13, 0.12, "#2f6fd6"), box(length - 0.16, width - 0.16, 0.1, 0.2, "#c3cad4", 0.4), front);
+      const { group, wheels } = buildChassis(size, COVERS);
+      this.robot.add(group);
+      this.wheels = wheels;
     }
     this.changed = true;
   }
@@ -296,6 +304,16 @@ export class RunScene {
     this.mode = mode;
     const p = this.robotAt;
     this.controls.enabled = mode !== "driver";
+    // from above it is a plan: a long lens far up, nothing leaning over, and dragging moves it
+    const top = mode === "top";
+    Object.assign(this.camera, top ? { fov: TOP_FOV, near: 5, far: 200 } : { fov: 42, near: 0.05, far: 120 });
+    this.camera.updateProjectionMatrix();
+    this.scene.fog = top ? null : this.fog;
+    this.controls.enableRotate = !top;
+    this.controls.maxDistance = top ? 180 : 30;
+    this.controls.minDistance = top ? 8 : 0.6;
+    this.controls.mouseButtons.LEFT = top ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    this.controls.touches.ONE = top ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
     if (mode === "follow") {
       this.controls.target.set(p.x, p.y, 0.25);
       this.camera.position.set(p.x + 1.7, p.y - 2.3, 1.7);
@@ -304,11 +322,24 @@ export class RunScene {
       const back = (this.fieldLength * 0.6) / (Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.max(0.6, this.camera.aspect));
       this.controls.target.set(0, -0.6, 0);
       this.camera.position.set(0, -back * 0.72, back * 0.72);
+    } else if (top) {
+      this.lookDown();
     } else {
       const station = DRIVER_STATIONS_Y.reduce((a, b) => (Math.abs(b - p.y) < Math.abs(a - p.y) ? b : a));
       this.camera.position.set(this.fieldLength / 2 + 0.9, station, 1.75);
     }
     this.changed = true;
+  }
+
+  /** The field from straight above, the way up the editor has it, in the room the buttons and the timeline leave. */
+  private lookDown(): void {
+    const { clientWidth: w, clientHeight: h } = this.host;
+    if (w === 0 || h === 0) return;
+    const perMeter = Math.max(1, Math.min(w / (this.fieldLength + 2 * WALL_ROOM), (h - TOP_ROOM - BOTTOM_ROOM) / (this.fieldWidth + 2 * WALL_ROOM)));
+    const up = h / perMeter / 2 / Math.tan(THREE.MathUtils.degToRad(TOP_FOV / 2));
+    const y = (TOP_ROOM - BOTTOM_ROOM) / 2 / perMeter;
+    this.controls.target.set(0, y, 0);
+    this.camera.position.set(0, y - up * 1e-4, up); // a hair south, so north is up
   }
 
   /** Lights a part up (null: none), so the user can see which one a number means. */
@@ -326,7 +357,7 @@ export class RunScene {
   }
 
   /** The robot at a pose, its parts moved, and which of the path's events have fired. */
-  setRun(pose: Pose3, offsets: readonly PartOffset[], fired: readonly boolean[], carriedBy: Readonly<Record<number, number>> = {}): void {
+  setRun(pose: Pose3, offsets: readonly PartOffset[], fired: readonly boolean[], carriedBy: Readonly<Record<number, number>> = {}, wheels: readonly WheelPose[] = []): void {
     const by = new THREE.Vector3(pose.x - this.robotAt.x, pose.y - this.robotAt.y, 0);
     this.robotAt.set(pose.x, pose.y, 0);
     this.robot.position.copy(this.robotAt);
@@ -354,6 +385,10 @@ export class RunScene {
     const own = this.parts.map((p) => p.group.matrix.clone());
     this.parts.forEach(({ group }, i) => {
       for (let c = carriedBy[i], n = 0; c !== undefined && own[c] && n < own.length; c = carriedBy[c], n++) group.matrix.premultiply(own[c]);
+    });
+    this.wheels.forEach(({ steer, roll }, i) => {
+      steer.rotation.z = wheels[i]?.steer ?? 0;
+      roll.rotation.y = wheels[i]?.roll ?? 0;
     });
     this.markers.forEach((m, i) => m.material.color.copy(fired[i] ? EVENT_ON : EVENT_OFF));
     this.changed = true;

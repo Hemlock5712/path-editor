@@ -99,10 +99,12 @@ after PathPlanner's.
   obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).
 - **Run page** (a prototype). The Sim preview's run in 3D: the robot drives the active path on the field, and one
-  timeline shows its speed, its events and where the bumpers hit. Drag to look round; Space plays.
+  timeline shows its speed, its events and where the bumpers hit. Drag to look round; Space plays. The
+  **Top** camera looks straight down, the way up the editor has the field.
   - **Models** are AdvantageScope's asset folders (`config.json`, `model.glb`, `model_0.glb`…). Choose one with
     **Choose a model folder**: it stays on the computer, slimmed in the browser (the 2026 robot goes from 6.5
-    million triangles to under a million) and remembered. With none, a plain chassis drives on the field picture.
+    million triangles to under a million) and remembered. With none, a plain swerve
+    chassis of the robot settings' size drives on the field picture, its wheels steering and rolling with the run.
     `npm run dev` finds the ones AdvantageScope has on this computer by itself (`advantagescope-dev.ts`).
   - **Moving parts.** Each motion says which event moves which part, where to and in how long; **Which part carries
     which** puts a hood on its turret. It is an animation, not the robot's command, and is kept in this browser,
