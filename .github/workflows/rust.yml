@@ -8,7 +8,7 @@ name: Rust library
 
 on:
   push:
-    paths: ["rust/**", "fixtures/**", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "lib/**", "fixtures/**", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -53,6 +53,18 @@ jobs:
           cargo build --release --lib --target aarch64-apple-darwin
           cargo build --release --lib --target x86_64-apple-darwin
           mkdir -p out && lipo -create -output out/libmyelin_core.dylib target/*-apple-darwin/release/libmyelin_core.dylib
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # what a simulation on this kind of computer does: Java loads the library just built and plans with it
+      - name: Java plans with it
+        working-directory: .
+        run: |
+          sh lib/gradlew -p lib test --tests '*PosePlannerTest' -PmyelinLibrary="$(ls "$PWD"/rust/out/*)"
+          grep 'PosePlannerTest.*skipped="0"' lib/build/test-results/test/*PosePlannerTest.xml
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
