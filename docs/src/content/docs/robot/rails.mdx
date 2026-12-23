@@ -44,15 +44,11 @@ What the driver feels:
 
 ## The code
 
-In `frc.robot.assist`:
-
 | Class | Job |
 | --- | --- |
-| [`Rail`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/assist/Rail.java) | The line: where it is, which way it runs, where it ends, a heading to hold, how hard it pulls. |
-| [`RailLaw`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/assist/RailLaw.java) | The law: what velocity to want this loop. The numbers to tune are here. |
-| [`RailFollower`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/assist/RailFollower.java) | The law, then the library's limiter, then the feed-forward. No robot in it, so it tests on its own. |
-| [`AssistDrive`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/assist/AssistDrive.java) | The wiring: reads the pose and the clock, turns the rail for red, sends the result. |
-| [`DriveOnRail`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/commands/DriveOnRail.java) | The command: reads the sticks and logs. |
+| `Rail` | The line: where it is, which way it runs, where it ends, a heading to hold, how hard it pulls |
+| `RailLaw` | The law: what velocity to want this loop. The numbers to tune are here. |
+| `DriveOnRail` | The command: reads the sticks, turns the rail for red, runs the law, then limits and sends the result |
 
 ### Define a rail
 
@@ -60,12 +56,11 @@ In `frc.robot.assist`:
 // Written for the blue alliance. Through (3.0, 1.2), running along the field's +X
 Rail rail = Rail.through(new Translation2d(3.0, 1.2), Rotation2d.ZERO)
     .withHeading(Rotation2d.k180deg)          // also hold this heading
-    .withEnds(-1.5, 2.0)                      // stop 1.5 m before the point and 2 m after it
+    .between(-1.5, 2.0)                       // stop 1.5 m before the point and 2 m after it
     .withPullIn(DriveTuning.RAIL_PULL_IN);    // how hard it pulls the robot on
 ```
 
-A rail is turned for red when the command starts. `asWritten()` turns that off. `Rail.between(from, to)` makes
-one from two spots: drive the robot to each end, read the poses, and paste them in.
+`Rail.between(from, to)` makes one from two spots: drive the robot to each end, read the poses, and paste them in.
 
 ### How far off, and which way
 
@@ -90,7 +85,10 @@ toward the line, and a floor so a released stick still settles.
 ### Across: stop on the line
 
 ```java
-double crossLaw = Math.min(crossTop, stopSpeed(Math.abs(cross), approaching, driveSpeed));
+double crossTop = Math.min(pull, driveSpeed);
+double crossSpeed =
+    Math.copySign(
+        Math.min(crossTop, stopSpeed(Math.abs(cross), approaching, driveSpeed)), cross);
 ```
 
 `stopSpeed` is the library's `StoppingLaw.speed`: the fastest speed that can still stop in the distance left,
@@ -101,22 +99,37 @@ braking at `ACROSS_SHARE` of the traction limit.
 ```java
 if (Math.abs(cross) > STEER_BLEND_METERS || Math.abs(crossNow) > ACROSS_SETTLED_METERS_PER_SECOND) {
   double step = alongAccel * dt;
-  alongSpeed = Math.max(alongNow - step, Math.min(alongNow + step, alongSpeed));
+  alongSpeed = Math.clamp(alongSpeed, alongNow - step, alongNow + step);
 }
 ```
 
-Without this, a full reverse stick took all the grip while the robot still slid across, and it overshot the
-line by 4.6 cm in the simulator.
+Without this, a full reverse stick could take all the grip while the robot still slides across.
 
 ### Use it
 
 ```java
-AssistDrive assist = drivetrain.assistDrive();   // one per command, in its constructor
+// When the command starts: the alliance is known by then
+rail = blueRail.forAlliance(myelin);
+commanded = drive.getFieldVelocity();
+assist.reset();
 
-assist.reset();                                  // when the command starts; reads the alliance
+// Every loop. driver is the sticks, in field directions.
+ChassisVelocities wanted =
+    law.wanted(rail, drive.getPose(), commanded, driver, drive.getMaxLinearSpeedMetersPerSec(), dt);
+commanded = assist.drive(wanted);   // limits it, sends it, and returns what was sent
+```
 
-// Every loop. This sends the command to the drivetrain and returns what it sent.
-assist.driveOnRail(rail, fromTheSticks, maxSpeed);
+### Bind it
+
+```java
+controller.faceLeft().whileTrue(
+    new DriveOnRail(
+        drive,
+        robot.myelin,
+        rail,
+        () -> -controller.getLeftY(),
+        () -> -controller.getLeftX(),
+        () -> -controller.getRightX()));
 ```
 
 ## The numbers
@@ -147,23 +160,23 @@ Too high and pressing the button yanks the robot sideways. Too low and it joins 
 
 ## What to log
 
-`DriveOnRail` publishes under `DriveOnRail/`.
+`DriveOnRail` publishes three velocities under `DriveOnRail/`, all in field directions.
 
 | Entry | What it tells you |
 | --- | --- |
-| `CrossMeters` | How far off the line, signed |
-| `AlongMeters` | How far along the rail |
-| `PullMetersPerSecond` | The most the rail was allowed to pull across |
-| `CrossMetersPerSecond`, `AlongMetersPerSecond` | What it asked for across the rail, and what the driver got along it |
-| `Driver`, `Wanted`, `Commanded` | The sticks, the law's wish before the limiter, and what was sent |
+| `Driver` | What the sticks asked for |
+| `Wanted` | What the law asked for, before the limiter |
+| `Commanded` | What was sent |
+
+Draw the robot's pose on the field view too, to see how far off the line it is.
 
 Reading a log:
 
-- **`CrossMeters` changes sign as the robot joins.** It overshot. Lower `ACROSS_SHARE` or raise `STEER_MARGIN`.
-- **`AlongMetersPerSecond` lags `Driver` for a long time.** The robot is slow to count as on the line. Check
-  `CrossMeters` is really settling inside `STEER_BLEND_METERS`.
-- **`Wanted` and `Commanded` differ for the whole approach.** The limiter is doing the work, which means the
-  law is asking for more than the robot's traction. Lower `ACROSS_SHARE`.
+- **The pose crosses the line as the robot joins.** It overshot. Lower `ACROSS_SHARE` or raise `STEER_MARGIN`.
+- **`Commanded` lags `Driver` for a long time.** The robot is slow to count as on the line. Check that it really
+  settles within `STEER_BLEND_METERS` of it.
+- **`Wanted` and `Commanded` differ for the whole approach.** The law is asking for more than the robot's
+  traction. Lower `ACROSS_SHARE`.
 
 ## What it does not do
 
@@ -174,6 +187,7 @@ Reading a log:
 
 ## More
 
+- [Ride a rail](/setup/rail/): the setup step that adds this.
 - [The stopping law](/concepts/stopping-law/) and [The output limiter](/concepts/output-limiter/): the library
   pieces this is built from.
 - [Intake assist](/robot/intake-assist/): the gentler assist, which only nudges.

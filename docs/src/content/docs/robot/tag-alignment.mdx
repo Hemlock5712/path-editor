@@ -1,6 +1,6 @@
 ---
 title: Aligning on a tag
-description: Filter a camera's sightings of one AprilTag into a steady spot to stop at. Robot code you own and tune.
+description: Blend a camera's photos of one AprilTag into a steady spot to stop at. Robot code you own and tune.
 sidebar:
   order: 1
 ---
@@ -10,146 +10,137 @@ A real field is built by hand, so a scoring element can sit a few centimeters fr
 To stop square on it, measure the stopping spot from the tag the camera sees, not from the map.
 
 This is **robot code, not part of the library**. The library drives to whatever goal you hand it
-([Goals from a camera](/guides/moving-goals/)). Working out that goal from camera frames is yours, because its
-numbers depend on your cameras and you will want to change them from a log.
+([Goals from a camera](/guides/moving-goals/)). Working out that goal from photos is yours.
 
-<Scene name="tag" caption="The faint tag is where the field map puts it. The robot sets off for the map's spot, then switches to the spot measured from the real tag. The gap is far larger than a real field is off, so that it shows. Simulated drivetrain, default numbers." />
+<Scene name="tag" caption="The faint tag is where the field map puts it. The robot sets off for the map's spot, then switches to the spot measured from the real tag. The gap is far larger than a real field is off, so that it shows. Simulated drivetrain, recorded with an earlier version of the tracker." />
 
 ## The approach
 
-Three ideas carry it.
-
-1. **Keep the tag in the wheel-odometry frame.** Wheel odometry (wheels and gyro, never corrected by vision)
-   drifts slowly but never jumps. The field pose is right on average but moves a centimeter or two with every
-   vision correction. Store the tag where odometry says it is and a correction cannot shake the goal.
-2. **Trust a sighting by how good it is.** A tag seen from 3 m is far noisier than one seen from 1 m. Each
-   sighting moves the estimate by a share that depends on its distance.
-3. **Do not believe one wild sighting.** A sighting far from the estimate is a wrong tag or a flipped solve.
-   Skip it, unless several in a row agree; then the estimate was the wrong one.
+1. **Keep the tag in the wheels' pose.** The wheels and gyro alone drift slowly but never jump. The robot's
+   pose on the field moves a little with every camera correction, and that would shake the goal.
+2. **Move toward each photo a little.** The first photo is the whole guess. After that, each one moves the
+   guess part of the way.
+3. **Do not believe one wild photo.** Skip a photo far from the guess. Three in a row mean the guess was the
+   wrong one, so start over.
 
 ## The code
 
-Two classes in `frc.robot.subsystems.vision`:
-
 | Class | Job |
 | --- | --- |
-| [`TagTracker`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/subsystems/vision/TagTracker.java) | Reads the cameras. Picks the frames that show the tag, drops the poor ones, looks up where odometry said the robot was when the picture was taken, and logs. |
-| [`TagFilter`](https://github.com/Hemlock5712/Precision-Drive/blob/library-drive/src/main/java/frc/robot/subsystems/vision/TagFilter.java) | The maths. No cameras in it, so it can be tested with made-up sightings. |
+| `TagTracker` | Picks the good photos of one tag, blends them, and works out where to stop |
+| `DriveToTag` | The command: drives there with Myelin |
 
-### Place the sighting
-
-The camera gives the tag in the robot's frame. Odometry at the moment of the photo turns that into a spot in
-the odometry frame, so the robot's motion since the photo does not smear it.
+### Pick the good photos
 
 ```java
-Pose2d sighting = odometryAtCapture.transformBy(
-    new Transform2d(tagInRobot.getTranslation(), tagInRobot.getRotation()));
+private boolean isGood(TagSighting seen) {
+  double distance = seen.tagInRobot().getTranslation().getNorm();
+  double age = Timer.getTimestamp() - seen.timestamp();
+  return distance <= MAX_DISTANCE_METERS
+      && seen.ambiguity() <= MAX_AMBIGUITY
+      && age <= MAX_AGE_SECONDS;
+}
 ```
 
-### Decide how noisy it is
+### Place the tag
+
+The camera says where the tag was from the robot. The wheels say where the robot was when the photo was taken.
 
 ```java
-double xyNoise = XY_NOISE_FLOOR + XY_NOISE_PER_M2 * distance * distance;
-double yawNoise = YAW_NOISE_FLOOR + YAW_NOISE_PER_M * distance;
+drive
+    .getWheelPoseAt(seen.timestamp())
+    .ifPresent(robotThen -> addPhoto(robotThen.plus(asTransform(seen.tagInRobot()))));
 ```
 
-Position noise grows with the square of distance and yaw noise with distance. Those two shapes are what a
-camera measuring pixels gives you.
-
-### Skip a jump
+### Skip a stray
 
 ```java
-if (Math.hypot(dx, dy) > JUMP_METERS) {
-  if (++jumpsInARow < JUMPS_TO_RESTART) {
-    return false;                          // one stray sighting: ignore it
+if (guess != null
+    && photo.getTranslation().getDistance(guess.getTranslation()) > STRAY_METERS) {
+  straysInARow++;
+  if (straysInARow < STRAYS_TO_RESTART) {
+    return;   // ignore a stray
   }
-  restart(sighting, noise, timeSeconds);   // three in a row: the old estimate was wrong
-  return true;
+  reset();    // three strays in a row: the guess was the wrong one
 }
 ```
 
 ### Blend it in
 
-This is a Kalman filter on each of x, y and yaw. In plain words: move toward the sighting by "how unsure I am"
-divided by "how unsure I am plus how noisy this sighting is", and be that much surer afterwards.
-
 ```java
-variance[axis] += drift[axis];                                 // a little less sure than last time
-gain[axis] = variance[axis] / (variance[axis] + noise[axis]);  // how much to trust this sighting
-variance[axis] *= 1.0 - gain[axis];                            // surer now
-x += gain[0] * dx;
+photos++;
+double share = Math.max(1.0 / photos, MIN_SHARE);   // 1, 1/2, 1/3, 1/4, then always 1/5
+guess =
+    guess == null
+        ? photo
+        : new Pose2d(
+            guess.getTranslation().interpolate(photo.getTranslation(), share),
+            guess.getRotation().interpolate(photo.getRotation(), share));
 ```
 
 ### Hand out the goal
 
-The goal is measured from where the robot is now in odometry, then placed on the field pose. When vision moves
-the field pose, the robot and the goal move together and the correction cancels.
+Measure the goal from the robot in the wheels' pose, then place it on the robot's field pose. When a camera
+corrects the field pose, the goal moves with it.
 
 ```java
-Pose2d goalInOdometry = tagPose.transformBy(tagToGoal);
-return Optional.of(fieldNow.transformBy(goalInOdometry.minus(odometryNow)));
+return Optional.of(drive.getPose().plus(guess.plus(tagToGoal).minus(drive.getWheelPose())));
 ```
 
 ### Drive to it
 
-The library does the driving. Set off for the map's spot, follow the measured one once it exists, and do not
-finish on the map's guess.
-
 ```java
-Command align = myelin.driveToMeasured(() -> mapGoal)
-    .withMovingGoal(tracker::getFieldGoal)   // empty until locked, so the first goal is kept
-    .finishWhen(tracker::hasLock);
+myelin
+    .driveToMeasured(() -> mapGoal)          // set off for the field map's spot
+    .withMovingGoal(
+        () -> {
+          tracker.update();
+          return tracker.getFieldGoal();     // empty until locked
+        })
+    .finishWhen(tracker::hasLock)            // do not finish on the map's spot
+    .withTolerance(0.01, Rotation2d.fromDegrees(0.5));
 ```
 
-Call `tracker.reset()` when a new approach starts, or the robot drives to the last approach's tag.
+Call `tracker.reset(tagId)` when an approach starts, or the robot drives to the last approach's tag.
 
 ## The numbers
 
-All are constants at the top of `TagFilter`. Change one, redeploy, and it is live. None has been set on a real
-robot: they start as a typical camera.
+Constants at the top of `TagTracker`. None has been set on a real robot.
 
 | Constant | Starts at | Raise it and | Lower it and |
 | --- | --- | --- | --- |
-| `MAX_DISTANCE_METERS` | 3.5 m | Locks sooner, on noisier sightings | Locks later, on better ones |
-| `JUMP_METERS` | 0.25 m | Fewer good sightings skipped, more bad ones let in | A tag that really is far off the map takes three frames to accept |
-| `JUMPS_TO_RESTART` | 3 | Slower to give up a wrong estimate | One bad run of frames can move the goal |
-| `SIGHTINGS_TO_LOCK` | 3 | Later, safer lock | Finishes on fewer frames |
-| `XY_NOISE_FLOOR`, `XY_NOISE_PER_M2` | 0.005 m, 0.01 m/m² | Steadier goal, slower to settle | Follows each frame more closely |
-| `YAW_NOISE_FLOOR`, `YAW_NOISE_PER_M` | 0.5°, 1.5°/m | The same, for the tag's angle | |
-| `XY_DRIFT`, `YAW_DRIFT` | 0.002 m, 0.1° | Newer sightings count for more | The estimate stops listening sooner |
-
-Measure the noise numbers instead of guessing them: park the robot at a few distances from a tag, log the
-spread of `TagInRobot`, and fit the floor and the slope. `MeasureCameraNoiseOpMode` does this.
+| `MAX_DISTANCE_METERS` | 3.5 m | Locks sooner, on noisier photos | Locks later, on better ones |
+| `MAX_AMBIGUITY` | 0.3 | Uses photos where the tag may be read flipped | Skips more photos |
+| `MAX_AGE_SECONDS` | 0.25 s | Uses later photos | Skips more when the camera is slow |
+| `MIN_SHARE` | 0.2 | Follows each photo more closely | Steadier, slower to settle |
+| `STRAY_METERS` | 0.25 m | Skips fewer good photos, lets in more bad ones | Skips more of both |
+| `STRAYS_TO_RESTART` | 3 | Slower to give up a wrong guess | A short run of bad photos can move the goal |
+| `PHOTOS_TO_LOCK` | 3 | A later, safer lock | Locks on fewer photos |
 
 ## What to log
 
-`TagTracker` publishes under `TagTracker/<tag id>/`.
+`TagTracker` publishes under `TagTracker/`.
 
 | Entry | What it tells you |
 | --- | --- |
-| `LastSighting` | `USED`, `TOO_FAR`, `JUMP` or `RESTARTED`: why the estimate did or did not move this loop |
-| `Sightings`, `JumpsInARow` | How much the estimate is built from, and whether it is being argued with |
-| `XYStdDevMeters`, `YawStdDevRadians` | How sure the filter thinks it is |
-| `Locked`, `SecondsSinceSeen` | Whether a goal is being handed out, and how long odometry has carried it |
-| `TagPose` | The estimate itself, in the odometry frame |
-| `TagInRobot`, `RobotAtCapture`, `Distance`, `Ambiguity`, `FrameAgeSeconds` | The raw inputs, logged before the filter, so a different filter can be replayed over the same run |
+| `Photos` | How many photos the guess is built from. It drops when the guess starts over. |
+| `Locked` | Whether a goal is being handed out |
+| `Tag` | The guess, in the wheels' pose |
 
 Reading a log:
 
-- **`TagPose` wanders while the robot is parked.** The noise numbers are too low, or the camera's mounting
-  correction is off.
-- **`LastSighting` shows `JUMP` again and again.** Two cameras disagree about the tag (check their
-  corrections), or the tag is being solved flipped at long range (lower `MAX_DISTANCE_METERS`).
-- **The robot stops a steady distance off.** That is not noise. Check `tagToGoal` and the camera corrections.
+- **`Tag` wanders while the robot is parked.** Lower `MIN_SHARE`.
+- **`Photos` keeps dropping back.** Two cameras may disagree about the tag. Check where each is mounted.
+- **The robot stops a steady distance off.** That is not noise. Check `tagToGoal` and the camera's position.
 
 ## What it does not do
 
 - **It tracks one tag.** Use one tracker per tag.
 - **It does not correct the robot's pose.** That is the pose estimator's job.
-- **It has not run on a real robot.** The defaults come from a simulated camera.
+- **It has not run on a real robot.** The numbers come from a simulated camera.
 
 ## More
 
+- [Drive to a tag](/setup/drive-to-tag/): the setup step that adds this.
 - [Goals from a camera](/guides/moving-goals/): the library side, `withMovingGoal` and `finishWhen`.
-- [Tracking game pieces](/robot/piece-tracking/): the same idea for many objects at once.
-- [What your drivetrain provides](/start/drivetrain/#optional-extras): keeping the wheel-only pose and its history.
+- [Tracking a game piece](/robot/piece-tracking/): the same blend for a piece on the floor.
