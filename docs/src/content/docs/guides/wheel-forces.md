@@ -39,11 +39,6 @@ myelin.withWheelForces(
 From then on every path command and the [driver assist](/guides/teleop-limiter/) send the velocity and the
 forces through this method, and the velocity-only output is no longer called.
 
-:::note[Corner origin]
-On a robot that sets `myelin.withCornerOrigin(...)`, the library converts the forces with the velocity. See
-[What your drivetrain provides](/start/drivetrain/#the-field-frame).
-:::
-
 ## Check it on the robot
 
 The forces rest on four assumptions.
@@ -56,8 +51,8 @@ The forces rest on four assumptions.
 | The drive gains use the forces at all | Log the drive motors' output with the forces on and off, on the same move. |
 
 :::caution
-The last one is open. It is not confirmed that CTRE's module code applies the forces when the drive gains are
-voltage gains. Give the robot a switch that turns the forces off, and compare logs before relying on them.
+In CTRE's simulator (Phoenix 27.0.0-beta-1) the forces are applied with voltage gains and with torque-current gains: 50 N on a
+wheel adds 0.46 V or 18.8 A. That has not been checked on a real motor. Give the robot a switch that turns the forces off, and compare logs before relying on them.
 :::
 
 ## Good to know

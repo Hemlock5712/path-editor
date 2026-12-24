@@ -1,3 +1,20 @@
+# WPILib 2027.1-1.0-beta, and no more corner origin (not published yet)
+
+WPILib's own poses now start at the field's centre with +X toward the blue wall, the frame the library and its files
+always used. There is nothing left to convert.
+
+| Was | Now |
+|---|---|
+| `Myelin.withCornerOrigin(length, width)` | removed: delete the call |
+| poses you wrote from the blue corner (goals, starting poses) | write them from the centre: `(L/2 - x, W/2 - y, heading + 180°)` |
+| `driverForward()` with a corner origin: 0 on blue, π on red | π on blue, 0 on red |
+| CTRE's `ForwardPerspectiveValue.BlueAlliance` in the drive method | `RedAlliance`: it still means "don't turn it" |
+| `Myelin.json`'s `wpilibYear` | `wpilibVersion`: replace the whole file |
+
+**Disabling the robot ends a path.** The beta's Commands v3 cancels any command that needs a mechanism when the robot is
+disabled, and won't schedule one until it is enabled. A path doesn't carry on when the robot is enabled again. A test that
+runs paths has to enable the robot first (`DriverStationSim.setEnabled(true)`, then `notifyNewData()`).
+
 # Paths are built in Rust (not published yet)
 
 `Path.build`, `Myelin.load` and on-the-fly planning all use the `myelin-core` library, and there is no Java version to

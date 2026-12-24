@@ -7,16 +7,24 @@ import java.util.List;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
+import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.simulation.DriverStationSim;
 
 /**
  * A robot for the adapter tests: its velocity is the last command (one loop late), on an independent
- * scheduler, with its own clock. Blue unless {@link #red} is set.
+ * scheduler, with its own clock. Blue unless {@link #red} is set. Enabled: the scheduler runs nothing that needs the
+ * drivetrain while the robot is disabled.
  */
 final class Bot {
   static final double LOOP = 0.02;
+
+  static {
+    HAL.initialize();
+    setEnabled(true);
+  }
 
   final Scheduler scheduler = Scheduler.createIndependentScheduler();
   final Mechanism drive = new Mechanism() {
@@ -33,6 +41,13 @@ final class Bot {
   /** Every command sent through the velocity-only output. */
   final List<ChassisVelocities> sent = new ArrayList<>();
   Pose2d sticksNear; // creeping in to this spot (under 0.5 m/s in its last 30 cm) the robot doesn't move
+
+  /** Enables or disables the robot, as the driver station does. */
+  static void setEnabled(boolean enabled) {
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setEnabled(enabled);
+    DriverStationSim.notifyNewData();
+  }
 
   Bot(Pose2d start) {
     pose = start;

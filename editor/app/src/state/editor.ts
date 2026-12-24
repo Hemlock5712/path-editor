@@ -29,8 +29,6 @@ export interface ViewState {
   readonly centerY: number;
   /** Ghost robot footprints along the path every this many metres; 0 = off. */
   readonly footprintSpacing: number;
-  /** Show the selected waypoint's tangent handle, to shape the curve by hand (else travel is automatic). */
-  readonly shapeCurve: boolean;
   /** Snap new and dragged waypoints to a 0.25 m grid. */
   readonly gridSnap: boolean;
 }
@@ -65,7 +63,6 @@ export const DEFAULT_VIEW: ViewState = {
   centerX: 0,
   centerY: 0,
   footprintSpacing: 0,
-  shapeCurve: false,
   gridSnap: false,
 };
 

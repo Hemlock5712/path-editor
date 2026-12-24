@@ -55,10 +55,12 @@ export function moveWaypoint(path: EditorPath, i: number, x: number, y: number):
   return withSpec(path, { waypoints: replaceAt(path.spec.waypoints, i, changed(w, { xMeters: x, yMeters: y })) });
 }
 
-/** Sets the tangent direction (NaN = automatic) and scale of waypoint i. */
-export function setTangent(path: EditorPath, i: number, radians: number, scale: number): EditorPath {
+/** Sets the tangent direction (NaN = automatic) and scale of waypoint i. Set by hand, the optimiser keeps it. */
+export function setTangent(path: EditorPath, i: number, radians: number, scale: number, byHand = false): EditorPath {
   const w = path.spec.waypoints[i]!;
-  return withSpec(path, { waypoints: replaceAt(path.spec.waypoints, i, changed(w, { tangentRadians: normalAngle(radians), tangentScale: scale })) });
+  const waypoints = replaceAt(path.spec.waypoints, i, changed(w, { tangentRadians: normalAngle(radians), tangentScale: scale }));
+  const automatic = Number.isNaN(radians) && scale === 1;
+  return { ...withSpec(path, { waypoints }), shaped: replaceAt(path.shaped, i, byHand && !automatic) };
 }
 
 /**
@@ -105,8 +107,10 @@ export function insertWaypoint(path: EditorPath, k: number, f: number, x: number
   links.splice(k + 1, 0, null);
   const pinned = path.pinned.slice();
   pinned.splice(k + 1, 0, false);
+  const shaped = path.shaped.slice();
+  shaped.splice(k + 1, 0, false);
   const fraction = Math.min(0.999, Math.max(0.001, f));
-  return { ...withSpec(path, { ...remapPositions(path.spec, (p) => afterInsert(p, k, fraction)), waypoints }), links, pinned };
+  return { ...withSpec(path, { ...remapPositions(path.spec, (p) => afterInsert(p, k, fraction)), waypoints }), links, pinned, shaped };
 }
 
 /**
@@ -120,7 +124,7 @@ export function appendWaypoint(path: EditorPath, x: number, y: number): EditorPa
   const waypoints = old.slice();
   if (last > 0) waypoints[last] = changed(end, { headingRadians: Number.NaN });
   waypoints.push(makeWaypoint(x, y, Number.NaN, 1, end.headingRadians));
-  return { ...withSpec(path, { waypoints }), links: [...path.links, null], pinned: [...path.pinned, false] };
+  return { ...withSpec(path, { waypoints }), links: [...path.links, null], pinned: [...path.pinned, false], shaped: [...path.shaped, false] };
 }
 
 /**
@@ -130,7 +134,7 @@ export function appendWaypoint(path: EditorPath, x: number, y: number): EditorPa
  */
 export function addWaypointAfter(path: EditorPath, i: number, x: number, y: number, f = 0.5): EditorPath {
   const n = path.spec.waypoints.length;
-  if (n === 0) return { ...withSpec(path, { waypoints: [makeWaypoint(x, y, Number.NaN, 1, 0)] }), links: [null], pinned: [false] };
+  if (n === 0) return { ...withSpec(path, { waypoints: [makeWaypoint(x, y, Number.NaN, 1, 0)] }), links: [null], pinned: [false], shaped: [false] };
   if (i >= n - 1) return appendWaypoint(path, x, y);
   return insertWaypoint(path, i, f, x, y);
 }
@@ -146,7 +150,7 @@ export function deleteWaypoint(path: EditorPath, i: number): EditorPath {
   if (heir >= 0 && Number.isNaN(waypoints[heir]!.headingRadians)) {
     waypoints[heir] = changed(waypoints[heir]!, { headingRadians: gone.headingRadians });
   }
-  return { ...withSpec(path, { ...remapped, waypoints }), links: removeAt(path.links, i), pinned: removeAt(path.pinned, i) };
+  return { ...withSpec(path, { ...remapped, waypoints }), links: removeAt(path.links, i), pinned: removeAt(path.pinned, i), shaped: removeAt(path.shaped, i) };
 }
 
 // ------------------------------------------------------------------------------ rotation targets

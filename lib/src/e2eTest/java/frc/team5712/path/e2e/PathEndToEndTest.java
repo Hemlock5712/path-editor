@@ -68,6 +68,7 @@ class PathEndToEndTest {
 
   @BeforeAll
   static void load() throws IOException {
+    SimDrive.enableRobot();
     File paths = DIR.resolve("robot-project/src/main/deploy/paths").toFile();
     assertTrue(paths.isDirectory(), paths + " is missing: author the suite first (node tools/e2e.mjs)");
     library = load(paths);

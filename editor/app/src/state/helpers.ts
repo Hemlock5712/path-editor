@@ -156,7 +156,7 @@ export async function paste(): Promise<void> {
     return;
   }
   const source = c.path;
-  const copy = makeEditorPath(uniquePathName(s.project, `${source.name}Copy`), source.spec, s.project.paths.length, source.links, source.pinned);
+  const copy = makeEditorPath(uniquePathName(s.project, `${source.name}Copy`), source.spec, s.project.paths.length, source.links, source.pinned, source.shaped);
   execute(insertPath("Paste path", copy, s.project.paths.length));
   setActivePath(copy.id);
 }

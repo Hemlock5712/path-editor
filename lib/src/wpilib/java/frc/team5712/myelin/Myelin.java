@@ -50,8 +50,8 @@ import org.wpilib.system.Timer;
  * misspelt or renamed name is a compile error. Every method that takes one also takes the plain name.
  *
  * <p>Options, all set once after {@code load}: {@link #withWheelForces} (send the feed-forward), {@link
- * #withSettings} (the follower's few tuning numbers), {@link #withMirroredField}, {@link #withCornerOrigin}
- * and {@link #withFootprint}. {@link #driverAssist} gives teleop the same limits.
+ * #withSettings} (the follower's few tuning numbers), {@link #withMirroredField} and
+ * {@link #withFootprint}. {@link #driverAssist} gives teleop the same limits.
  */
 public final class Myelin {
   final PathLibrary library;
@@ -65,9 +65,6 @@ public final class Myelin {
   BooleanSupplier isRed;
   Supplier<String> footprint;
   Consumer<PathStatus> statusListener;
-  /** The field's size when poses are written from the blue corner; NaN when they are written from the centre. */
-  double cornerLength = Double.NaN;
-  double cornerWidth = Double.NaN;
   /** A path's last command where it ended still moving, for the path that starts next. */
   private FieldSpeeds handedCommand;
   private double handedAt = Double.NEGATIVE_INFINITY;
@@ -151,22 +148,6 @@ public final class Myelin {
   }
 
   /**
-   * For a robot whose poses are written from the blue alliance's corner, +X toward the red wall (WPILib before
-   * the 2027 field frame). The library writes them from the middle of the field, +X toward the blue wall, and
-   * with this it converts everything that crosses: the poses and velocities it reads, the goals it is given,
-   * and the velocities and forces it sends. Delete the call once the robot's WPILib has the origin in the
-   * middle.
-   *
-   * @param fieldLengthMeters blue wall to red wall
-   * @param fieldWidthMeters across
-   */
-  public Myelin withCornerOrigin(double fieldLengthMeters, double fieldWidthMeters) {
-    this.cornerLength = fieldLengthMeters;
-    this.cornerWidth = fieldWidthMeters;
-    return this;
-  }
-
-  /**
    * Every command plans with this footprint (robot.json's, or {@code "bumpers"}, the default), read as each
    * one starts: e.g. {@code () -> intake.isOut() ? "intakeOut" : "bumpers"}.
    */
@@ -237,8 +218,7 @@ public final class Myelin {
    * Write the pose for the blue alliance: it is turned for red when the command starts.
    */
   public PathCommand driveTo(Pose2d blueGoal) {
-    // converted when the command starts, not here: withCornerOrigin may be called after this
-    return PathCommand.planning(this, "Pathfind", frame -> frame.fromBlue(poseIn(blueGoal)), null);
+    return PathCommand.planning(this, "Pathfind", frame -> frame.fromBlue(Conversions.toPose(blueGoal)), null);
   }
 
   /** Drives to an editor named point ({@code Points.X}), arriving at {@code heading}. Both turned for red. */
@@ -250,7 +230,7 @@ public final class Myelin {
   public PathCommand driveTo(String pointName, Rotation2d heading) {
     double[] xy = library.namedPoint(pointName);
     return PathCommand.planning(this, "Pathfind " + pointName,
-        frame -> frame.fromBlue(new Pose(xy[0], xy[1], headingIn(heading.getRadians()))), null);
+        frame -> frame.fromBlue(new Pose(xy[0], xy[1], heading.getRadians())), null);
   }
 
   /**
@@ -259,7 +239,7 @@ public final class Myelin {
    * again at each re-plan.
    */
   public PathCommand driveToMeasured(Supplier<Pose2d> goal) {
-    return PathCommand.planning(this, "Pathfind", frame -> poseIn(goal.get()), null);
+    return PathCommand.planning(this, "Pathfind", frame -> Conversions.toPose(goal.get()), null);
   }
 
   /**
@@ -327,8 +307,7 @@ public final class Myelin {
   }
 
   /**
-   * A named point ({@code Points.X}), for the blue alliance, written as the robot's own pose is written: from
-   * the blue corner once {@link #withCornerOrigin} is set, else from the middle of the field.
+   * A named point ({@code Points.X}), for the blue alliance, from the middle of the field.
    */
   public Translation2d point(PointId point) {
     return point(point.pointName());
@@ -337,13 +316,12 @@ public final class Myelin {
   /** {@link #point(PointId)} by the point's name. */
   public Translation2d point(String pointName) {
     double[] xy = library.namedPoint(pointName);
-    return poseOut(new Pose(xy[0], xy[1], 0.0)).getTranslation();
+    return new Translation2d(xy[0], xy[1]);
   }
 
   /**
    * The planner over field.json's obstacles for the bumpers, built at load: for code that plans
-   * by hand with {@code frc.team5712.path.plan}. It works in the library's own frame (the middle of the field,
-   * +X toward the blue wall) whatever {@link #withCornerOrigin} says.
+   * by hand with {@code frc.team5712.path.plan}.
    */
   public Planner planner() {
     return library.planner();
@@ -363,20 +341,18 @@ public final class Myelin {
 
   /**
    * A pose written for blue, on the alliance now: turned for red, or mirrored with {@link #withMirroredField},
-   * the way the library's own goals and paths are. Written and returned as the robot's pose is written.
+   * the way the library's own goals and paths are.
    */
   public Pose2d forAlliance(Pose2d bluePose) {
-    return poseOut(frame().fromBlue(poseIn(bluePose)));
+    return Conversions.toPose2d(frame().fromBlue(Conversions.toPose(bluePose)));
   }
 
   /**
-   * The field heading the driver's "forward" faces, away from their own wall, as the robot's pose is written:
-   * from the blue corner ({@link #withCornerOrigin}) 0 on blue and π on red; from the middle π on blue and 0 on
-   * red.
+   * The field heading the driver's "forward" faces, away from their own wall: π on blue and 0 on red.
    */
   public Rotation2d driverForward() {
-    // in the library's frame +X is toward the blue wall, so blue's driver faces π
-    return poseOut(new Pose(0.0, 0.0, frame().headingFromBlue(Math.PI))).getRotation();
+    // +X is toward the blue wall, so blue's driver faces π
+    return new Rotation2d(frame().headingFromBlue(Math.PI));
   }
 
   // ------------------------------------------------------------------------------ frames (library side)
@@ -389,50 +365,17 @@ public final class Myelin {
     return isRed.getAsBoolean() ? redFrame : FieldFrame.BLUE;
   }
 
-  boolean cornerOrigin() {
-    return !Double.isNaN(cornerLength);
-  }
-
-  /** A pose from the robot's code, in the library's frame. */
-  Pose poseIn(Pose2d p) {
-    if (!cornerOrigin()) {
-      return Conversions.toPose(p);
-    }
-    return new Pose(cornerLength / 2.0 - p.getX(), cornerWidth / 2.0 - p.getY(),
-        p.getRotation().plus(Rotation2d.k180deg).getRadians());
-  }
-
-  /** A pose in the library's frame, as the robot's code writes it (the same sum both ways). */
-  Pose2d poseOut(Pose p) {
-    if (!cornerOrigin()) {
-      return Conversions.toPose2d(p);
-    }
-    return new Pose2d(cornerLength / 2.0 - p.xMeters(), cornerWidth / 2.0 - p.yMeters(),
-        new Rotation2d(p.headingRadians()).plus(Rotation2d.k180deg));
-  }
-
-  /** A heading from the robot's code, in the library's frame. */
-  double headingIn(double radians) {
-    return cornerOrigin() ? new Rotation2d(radians).plus(Rotation2d.k180deg).getRadians() : radians;
-  }
-
-  /** A field-relative velocity from the robot's code, in the library's frame. */
-  FieldSpeeds velocityIn(ChassisVelocities v) {
-    double sign = cornerOrigin() ? -1.0 : 1.0;
-    return new FieldSpeeds(sign * v.vx, sign * v.vy, v.omega);
-  }
-
   Pose measuredPose() {
-    return poseIn(pose.get());
+    return Conversions.toPose(pose.get());
   }
 
   FieldSpeeds measuredVelocity() {
-    return velocityIn(fieldVelocity.get());
+    return Conversions.toFieldSpeeds(fieldVelocity.get());
   }
 
-  /** Sends a command in the library's frame to the drivetrain. */
+  /** Sends a command to the drivetrain. */
   void send(FieldSpeeds velocity, FieldSpeeds acceleration, double headingRadians) {
-    output.send(velocity, acceleration, headingRadians, cornerOrigin());
+    output.send(velocity, acceleration, headingRadians);
   }
 
   // ------------------------------------------------------------------------------ hand-overs

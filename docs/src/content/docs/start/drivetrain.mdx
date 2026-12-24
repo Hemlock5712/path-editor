@@ -38,8 +38,8 @@ These are the team's. `drivetrain` is the class Tuner X generates.
 // Field-relative closed-loop velocity. Closed-loop, so slow final moves still happen.
 private final SwerveRequest.ApplyFieldVelocity fieldVelocityRequest =
     new SwerveRequest.ApplyFieldVelocity()
-        // Fixed to blue. The library's output must not be turned round on red a second time.
-        .withForwardPerspective(SwerveRequest.ForwardPerspectiveValue.BlueAlliance)
+        // Red's perspective is the field frame itself: nothing is turned. The library's output must not be turned round on red a second time.
+        .withForwardPerspective(SwerveRequest.ForwardPerspectiveValue.RedAlliance)
         .withDriveRequestType(DriveRequestType.Velocity);
 
 public Pose2d getPose() {
@@ -60,31 +60,11 @@ public void driveFieldVelocity(ChassisVelocities fieldVelocity) {
 ## The field frame
 
 The library works in the **WPILib 2027 field frame**: the origin is the center of the field, +X points at the
-blue alliance wall, and +Y is to the left when you face that wall. WPILib 2027 alpha-7 and alpha-8 still put the
-origin at the blue corner with +X toward the red wall.
+blue alliance wall, and +Y is to the left when you face that wall. WPILib's own poses use it since the 2027 beta, so
+there is nothing to convert.
 
 <FieldFrames />
 
-On alpha-7 or alpha-8, tell the library once, right after `load`.
-
-```java
-// The field's length, blue wall to red wall, and its width, in meters
-myelin.withCornerOrigin(FIELD_LENGTH, FIELD_WIDTH);
-```
-
-:::caution[Add this call on alpha-7 and alpha-8]
-Without it the library reads a corner pose as a center pose, and the robot drives away from the path.
-:::
-
-The library then converts everything that crosses. Your code keeps writing poses the way your robot does.
-
-| Crossing | What the library does |
-| --- | --- |
-| The pose it reads, and every goal you give it | `(L/2 - x, W/2 - y, heading + 180°)` |
-| The velocity it reads and the velocity it sends | `(-vx, -vy, omega)` |
-| Wheel forces it sends | each one negated |
-
-`L` and `W` are the field's length and width. When WPILib moves its origin to the center, delete the call.
 [The field frame](/concepts/field-frame/) has the background.
 
 ## Optional extras
@@ -101,14 +81,14 @@ None of these is needed to follow a path.
 
 A wrong sign here looks like a broken follower later. Check the three methods in your robot's own frame first.
 
-1. Put the robot on the field, facing the red wall on alpha-7, and drive it by hand toward the red wall. The pose's
+1. Put the robot on the field, facing the blue wall, and drive it by hand toward the blue wall. The pose's
    `x` should grow and `getFieldVelocity().vx` should be positive.
 2. Slide it to its left. `y` should grow and `vy` should be positive.
 3. Turn it counterclockwise seen from above. The heading should grow and `omega` should be positive.
 4. Call `driveFieldVelocity(new ChassisVelocities(0.5, 0, 0))` from a test command. The robot should move toward
-   the red wall at half a meter per second whichever way it is facing, and on either alliance.
+   the blue wall at half a meter per second whichever way it is facing, and on either alliance.
 
 ## More
 
 - [The first path](/start/first-path/): load the library and follow a path.
-- [The field frame](/concepts/field-frame/): the two frames in full.
+- [The field frame](/concepts/field-frame/): the frame and the flips in full.

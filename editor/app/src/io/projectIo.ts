@@ -90,6 +90,7 @@ interface Sidecar {
     readonly colour?: string;
     readonly links?: readonly (string | null)[];
     readonly pinned?: readonly boolean[];
+    readonly shaped?: readonly boolean[];
     /** A linked copy: the source path's name and the transform. */
     readonly mirrorOf?: { readonly name: string; readonly transform: Transform } | null;
   }[];
@@ -102,7 +103,7 @@ export function writeSidecar(project: Project, view: ViewState): string {
   const root: JsonObject = {
     schema: SIDECAR_SCHEMA,
     paths: project.paths.filter((p) => isDrawn(p.spec)).map((p) => {
-      const meta: JsonObject = { name: p.name, colour: p.colour, links: [...p.links], pinned: [...p.pinned] };
+      const meta: JsonObject = { name: p.name, colour: p.colour, links: [...p.links], pinned: [...p.pinned], shaped: [...p.shaped] };
       const source = p.mirrorOf ? project.paths.find((q) => q.id === p.mirrorOf!.id) : undefined;
       if (source) meta.mirrorOf = { name: source.name, transform: p.mirrorOf!.transform };
       return meta;
@@ -130,7 +131,6 @@ export function writeSidecar(project: Project, view: ViewState): string {
       centerX: view.centerX,
       centerY: view.centerY,
       footprintSpacing: view.footprintSpacing,
-      shapeCurve: view.shapeCurve,
       gridSnap: view.gridSnap,
     },
   };
@@ -225,7 +225,8 @@ export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | n
       const meta = sidecar?.paths.find((p) => p.name === name);
       const links = meta?.links?.length === spec.waypoints.length ? meta.links : undefined;
       const pinned = meta?.pinned?.length === spec.waypoints.length ? meta.pinned : undefined;
-      const path = makeEditorPath(name, spec, paths.length, links, pinned);
+      const shaped = meta?.shaped?.length === spec.waypoints.length ? meta.shaped : undefined;
+      const path = makeEditorPath(name, spec, paths.length, links, pinned, shaped);
       paths.push(meta?.colour ? { ...path, colour: meta.colour } : path);
     } catch (e) {
       problems.push(`${name}${PATH_SUFFIX}: ${(e as Error).message}`);

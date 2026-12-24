@@ -78,8 +78,7 @@ public final class DriverAssist {
   public ChassisVelocities drive(ChassisVelocities sticks) {
     double dt = loopSeconds();
     FieldSpeeds command = limiter.limit(Conversions.toFieldSpeeds(sticks), dt);
-    lastCommand = myelin.output.send(command, limiter.acceleration(), myelin.pose.get().getRotation().getRadians(),
-        false);
+    lastCommand = myelin.output.send(command, limiter.acceleration(), myelin.pose.get().getRotation().getRadians());
     return lastCommand;
   }
 

@@ -51,16 +51,11 @@ final class DriveOutput {
 
   /**
    * Sends {@code velocity}, with the wheel forces for {@code acceleration} if the drivetrain takes them.
-   * {@code headingRadians} is the robot's heading in the frame the velocity is in. With {@code turned}, the
-   * velocity and forces are in the library's frame and the robot's is that turned half a turn ({@link
-   * Myelin#withCornerOrigin}): x and y point the other way, the spin is the same.
+   * {@code headingRadians} is the robot's heading on the field.
    */
-  ChassisVelocities send(FieldSpeeds velocity, FieldSpeeds acceleration, double headingRadians, boolean turned) {
-    double sign = turned ? -1.0 : 1.0;
-    ChassisVelocities v = new ChassisVelocities(sign * velocity.vxMetersPerSecond(),
-        sign * velocity.vyMetersPerSecond(), velocity.omegaRadPerSec());
+  ChassisVelocities send(FieldSpeeds velocity, FieldSpeeds acceleration, double headingRadians) {
+    ChassisVelocities v = Conversions.toChassisVelocities(velocity);
     if (feedforwardDrive != null) {
-      // robot-relative, so the same in the library's frame and the robot's: nothing to turn
       double[][] m = feedforwards.forMotion(velocity, acceleration, headingRadians);
       feedforwardDrive.accept(v, new DriveFeedforwards(m[0], m[1], m[2], m[3], m[4]));
       return v;
@@ -70,13 +65,6 @@ final class DriveOutput {
       return v;
     }
     double[][] f = forces.forAcceleration(acceleration, headingRadians);
-    if (turned) {
-      for (double[] axis : f) {
-        for (int i = 0; i < axis.length; i++) {
-          axis[i] = -axis[i];
-        }
-      }
-    }
     forceDrive.drive(v, f[0], f[1]);
     return v;
   }

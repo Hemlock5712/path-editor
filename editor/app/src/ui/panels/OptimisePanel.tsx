@@ -56,7 +56,7 @@ function useOptimise() {
   const forThisPath = o.pathId === path.id;
   const saved = o.beforeSeconds - o.bestSeconds;
   const locked = path.spec.waypoints.map((_, i) => path.pinned[i] === true || path.links[i] !== null);
-  const options = { moveWaypoints: o.moveWaypoints, corridorMeters: o.corridorMeters, locked, segment: o.segment };
+  const options = { moveWaypoints: o.moveWaypoints, corridorMeters: o.corridorMeters, locked, shaped: path.shaped, segment: o.segment };
   // the curve can always be reshaped once there is one: never greyed out for a path with an end
   const drawn = isDrawn(path.spec);
   const found = forThisPath ? o.found : null;

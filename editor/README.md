@@ -190,9 +190,11 @@ optionally, a heading.
   tabs row), and to 5 cm with Shift.
 - **+** starts a new path where the active one ends, facing the way the robot ends up. A named point's
   **Start a path here** starts one there, linked to it.
-- Travel direction is automatic, so double-clicks alone make a smooth path. **Shape the curve by hand** (in the
-  waypoint's card) shows its tangent handle, to set the direction and `tangentScale` by hand; **Reset
-  to auto** undoes that.
+- Travel direction is automatic, so double-clicks alone make a smooth path. In Select, the selected point has a line off each
+  side the path runs (one at the start and end, two between). Drag either square to bend the path by hand: its
+  direction sets the travel direction, its length the `tangentScale`. The two sides stay in line and the same
+  length. A filled square was set by hand and **Optimise path** keeps it; a hollow one is automatic. Double-click a
+  square, or press **Reset to auto** in the card, to let it go.
 - **Obstacle** (O): click corners, then double-click or press Enter to finish.
 - **Select** (V): drag robots, knobs, face points, named points, events (they slide along the path) and
   obstacles; press on the path and drag to insert a point. Each zone has a chip beside its middle (its
@@ -375,8 +377,8 @@ Draw page. It is enabled for any path with a start and an end.
   exactly where it is, lock it. Limited to a segment, it only reshapes the curve.
 - **Curves and speeds.** Reshaping changes only the curve, not the waypoints or headings:
   the tangent's direction (up to 60° either way) and scale (half to double) at every waypoint, the ends
-  included. The speed plan follows (it slows where the curve bends harder), and that is also how it clears a
-  wall: bend harder and slow down.
+  included, less any handle set by hand. The speed plan follows (it slows where the curve bends harder), and that is
+  also how it clears a wall: bend harder and slow down.
 - **Also move unlocked waypoints** (a switch in **Optimiser settings**, off by default). The interior
   waypoints may also move, each within the corridor (0.5 m by default), with or without a heading; a heading
   goes with its waypoint unchanged.
@@ -477,7 +479,7 @@ floor), speed (time to finish all courses, and the planned time), when something
   - It subscribes with "all" so no loop is coalesced away.
 
 **Tested against the real thing.** `npm run test:nt4` starts lib's `Nt4TelemetryServer` with `gradlew nt4Server`.
-That is WPILib's ntcore as an NT4 server, from the alpha-7 jars and desktop natives, with a real `PathFollower` in
+That is WPILib's ntcore as an NT4 server, from the beta's jars and desktop natives, with a real `PathFollower` in
 `FollowPathCommand` running the S-curve on the simulated drivetrain in real time. The client connects and checks:
 
 - the v4.1 protocol is negotiated;

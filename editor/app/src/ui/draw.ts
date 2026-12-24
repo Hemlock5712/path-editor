@@ -17,8 +17,8 @@ import { drawDeleteHandle, drawFlow, drawZoneChips, type ItemRef } from "./drawI
 /** The field image's field rectangle in image pixels (AdvantageScope's 2026 field, as on master). */
 export const IMAGE_FIELD = { x: 524, y: 95, w: 3378 - 524, h: 1489 - 95 };
 
-/** A tangent handle is this long (metres) at tangentScale 1. */
-export const TANGENT_HANDLE_METERS = 0.6;
+/** A tangent handle is this long (metres) at tangentScale 1: clear of the knob that turns the robot. */
+export const TANGENT_HANDLE_METERS = 1.0;
 
 export const COLOURS = {
   background: "#1b1c1e",
@@ -754,18 +754,24 @@ function drawHeadingGhost(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   ctx.globalAlpha = 1;
 }
 
-/** Where waypoint i's tangent handle is (blue frame), with its direction. */
-export function tangentHandle(m: Pick<DrawModel, "active" | "geometry">, i: number): { x: number; y: number; angle: number; auto: boolean } | null {
+/**
+ * Waypoint i's curve handles (blue frame): one on each side the path runs, in line through the point. `back`: the
+ * side the robot arrives from. `byHand`: set by hand, so the optimiser keeps it. A linked copy has none.
+ */
+export function tangentHandles(m: Pick<DrawModel, "active" | "geometry">, i: number): { x: number; y: number; back: boolean; byHand: boolean }[] {
   const w = m.active.spec.waypoints[i];
-  if (!w) return null;
+  const n = m.active.spec.waypoints.length;
+  if (!w || n < 2 || m.active.mirrorOf) return [];
   const auto = Number.isNaN(w.tangentRadians);
   let angle = w.tangentRadians;
   if (auto) {
-    if (!m.geometry || i >= m.geometry.waypointCount) return null;
+    if (!m.geometry || i >= m.geometry.waypointCount) return [];
     angle = m.geometry.waypointTangentRadians(i);
   }
   const reach = TANGENT_HANDLE_METERS * w.tangentScale;
-  return { x: w.xMeters + reach * Math.cos(angle), y: w.yMeters + reach * Math.sin(angle), angle, auto };
+  const byHand = m.active.shaped[i] === true;
+  const at = (back: boolean, r: number) => ({ x: w.xMeters + r * Math.cos(angle), y: w.yMeters + r * Math.sin(angle), back, byHand });
+  return [...(i < n - 1 ? [at(false, reach)] : []), ...(i > 0 ? [at(true, -reach)] : [])];
 }
 
 /** A small padlock: this waypoint is pinned (the optimiser leaves it). */
@@ -805,18 +811,18 @@ function drawWaypoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     drawMechanism(ctx, m, p.x, p.y, p.heading, m.analysis?.waypointS[i] ?? Number.NaN);
     if (sel || hovered) drawRotateHandle(ctx, m, waypointHandle(m, i), sel ? COLOURS.selected : p.set ? COLOURS.waypoint : "rgba(248,250,252,0.6)", p.set, sel);
   });
-  if (selected >= 0 && m.view.view.shapeCurve) {
-    const h = tangentHandle(m, selected);
+  // only in Select: a click places something in the other tools
+  if (selected >= 0 && m.tool === "select" && !m.flow?.kind) {
     const w = spec.waypoints[selected]!;
-    if (h) {
+    for (const h of tangentHandles(m, selected)) {
       const [ax, ay] = m.view.toCanvas(w.xMeters, w.yMeters);
       const [bx, by] = m.view.toCanvas(h.x, h.y);
       ctx.strokeStyle = "#a78bfa";
       ctx.lineWidth = 1.5;
-      if (h.auto) ctx.setLineDash([4, 3]);
+      if (!h.byHand) ctx.setLineDash([4, 3]);
       line(ctx, ax, ay, bx, by);
       ctx.setLineDash([]);
-      ctx.fillStyle = h.auto ? COLOURS.background : "#a78bfa";
+      ctx.fillStyle = !h.byHand ? COLOURS.background : "#a78bfa";
       ctx.fillRect(bx - 5, by - 5, 10, 10);
       ctx.strokeRect(bx - 5, by - 5, 10, 10);
     }

@@ -36,12 +36,13 @@ Each step is one change, and the robot builds and runs in the simulator after ev
 Step 7 changes how often the loop runs. If you are at 50 Hz and happy there, skip it.
 
 :::caution
-These steps have run in the simulator, on both alliances. The finished code has not driven a real robot.
+These steps have run in the simulator on alpha-7, on both alliances, and not yet on the beta. The finished
+code has not driven a real robot.
 :::
 
 ## Good to know
 
-- **It is written for WPILib 2027 alpha-7**, Commands v3 and CTRE swerve.
+- **It is written for the WPILib 2027 beta**, Commands v3 and CTRE swerve.
 - **No gains are given.** Measure your own robot's.
 - **Already have a swerve robot?** Start at [step 9](/setup/stick-limiter/), or go straight to
   [Install](/start/install/).

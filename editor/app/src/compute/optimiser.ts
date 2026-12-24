@@ -41,6 +41,8 @@ export interface OptimiseOptions {
   readonly corridorMeters: number;
   /** Per waypoint: true = never move it (locked, or linked to a named point). */
   readonly locked: readonly boolean[];
+  /** Per waypoint: true = keep its tangent (its handle was set by hand). */
+  readonly shaped: readonly boolean[];
   /** Only change the path between these two waypoints (null = the whole path). */
   readonly segment: readonly [number, number] | null;
   /** Also change the tangent scales (within half to double), not just their directions. */
@@ -68,6 +70,7 @@ export const DEFAULT_OPTIONS: OptimiseOptions = {
   moveWaypoints: false,
   corridorMeters: 0.5,
   locked: [],
+  shaped: [],
   segment: null,
   optimiseScales: true,
   seed: 1,
@@ -182,18 +185,20 @@ export function fixedWaypoints(spec: PathSpec, locked: readonly boolean[], segme
   return whyFixed(spec, locked, segment).map((w) => w !== null);
 }
 
-/** The waypoints whose tangents may change: all of them, or the segment's (its ends included). */
-export function turnableWaypoints(spec: PathSpec, segment: readonly [number, number] | null = null): number[] {
+/** The waypoints whose tangents may change: all of them, or the segment's (its ends included), less those shaped by hand. */
+export function turnableWaypoints(spec: PathSpec, segment: readonly [number, number] | null = null, shaped: readonly boolean[] = []): number[] {
   const n = spec.waypoints.length;
   if (n < 2) return [];
   const [a, b] = segment ? [Math.max(0, Math.min(...segment)), Math.min(n - 1, Math.max(...segment))] : [0, n - 1];
-  return spec.waypoints.map((_, i) => i).filter((i) => i >= a && i <= b);
+  return spec.waypoints.map((_, i) => i).filter((i) => i >= a && i <= b && shaped[i] !== true);
 }
 
 /** Says what the optimiser will change, for the button's tooltip. */
-export function whatMoves(spec: PathSpec, options: Pick<OptimiseOptions, "moveWaypoints" | "locked" | "segment" | "corridorMeters">): string {
-  const t = turnableWaypoints(spec, options.segment).length;
-  const curves = `Reshape the curve at ${t} waypoint${t === 1 ? "" : "s"} (tangent directions and scales; the speeds follow)`;
+export function whatMoves(spec: PathSpec, options: Pick<OptimiseOptions, "moveWaypoints" | "locked" | "shaped" | "segment" | "corridorMeters">): string {
+  const t = turnableWaypoints(spec, options.segment, options.shaped).length;
+  const kept = turnableWaypoints(spec, options.segment).length - t;
+  const hand = kept > 0 ? `, keeping the ${kept} you shaped by hand` : "";
+  const curves = `Reshape the curve at ${t} waypoint${t === 1 ? "" : "s"} (tangent directions and scales; the speeds follow)${hand}`;
   if (!options.moveWaypoints) return `${curves}. Waypoints and headings stay where they are.`;
   const m = fixedWaypoints(spec, options.locked, options.segment).filter((f) => !f).length;
   return `${curves}, and move ${m} unlocked waypoint${m === 1 ? "" : "s"} within ${options.corridorMeters} m, keeping their headings.`;
@@ -208,13 +213,17 @@ export function named(what: string): string {
 /** The plain-words reason a result isn't clear, and what to do about it. */
 export function blockedMessage(
   r: Pick<OptimiseResult, "blockedBy" | "blockedAt">,
-  options: Pick<OptimiseOptions, "moveWaypoints" | "corridorMeters">,
+  options: Pick<OptimiseOptions, "moveWaypoints" | "corridorMeters"> & Partial<Pick<OptimiseOptions, "shaped">>,
 ): string {
   const what = named(r.blockedBy ?? "the obstacles");
   const where = r.blockedAt ? ` between waypoints ${r.blockedAt.fromWaypoint} and ${r.blockedAt.fromWaypoint + 1}` : "";
+  // a handle held by hand may be what bends it into the way
+  const k = r.blockedAt?.fromWaypoint;
+  const held = k === undefined ? undefined : [k, k + 1].find((i) => options.shaped?.[i] === true);
+  const reset = held === undefined ? "" : `, or reset waypoint ${held}'s curve to auto`;
   return options.moveWaypoints
-    ? `Can't clear ${what}${where} within ${options.corridorMeters} m: widen the corridor or move a waypoint.`
-    : `Can't clear ${what}${where}: move a waypoint.`;
+    ? `Can't clear ${what}${where} within ${options.corridorMeters} m: widen the corridor or move a waypoint${reset}.`
+    : `Can't clear ${what}${where}: move a waypoint${reset}.`;
 }
 
 /** How the search stands, as myelin_optimiser_run writes it. */
@@ -250,7 +259,7 @@ export class Optimiser {
     const { spec } = input;
     const fixed = fixedWaypoints(spec, options.locked, options.segment);
     this.free = options.moveWaypoints ? fixed.flatMap((f, i) => (f ? [] : [i])) : [];
-    this.turned = turnableWaypoints(spec, options.segment);
+    this.turned = turnableWaypoints(spec, options.segment, options.shaped);
     this.library = rust();
     const numbers = Float64Array.from([
       ...problemNumbers(input),

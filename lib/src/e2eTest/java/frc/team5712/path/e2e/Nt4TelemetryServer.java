@@ -16,7 +16,6 @@ import org.wpilib.backend.NetworkTablesTelemetryBackend;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
-import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.networktables.NetworkTableInstance;
@@ -26,7 +25,7 @@ import org.wpilib.telemetry.TelemetryRegistry;
 import org.wpilib.telemetry.TelemetryTable;
 
 /**
- * A real NetworkTables 4 server (WPILib's ntcore, from the 2027 alpha-7 jars and desktop natives) with a
+ * A real NetworkTables 4 server (WPILib's ntcore, from the 2027 beta's jars and desktop natives) with a
  * robot on it: the S-curve, with events, loaded through Myelin and followed by a real PathFollower
  * inside its follow command on {@link SimDrive}, in real time at 50 Hz, over and over. What it publishes:
  *
@@ -53,7 +52,7 @@ public final class Nt4TelemetryServer {
     int port = args.length > 0 ? Integer.parseInt(args[0]) : 5810;
     double seconds = args.length > 1 ? Double.parseDouble(args[1]) : 60.0;
 
-    HAL.initialize();
+    SimDrive.enableRobot();
     NetworkTableInstance inst = NetworkTableInstance.create();
     File persist = File.createTempFile("nt4-harness", ".json");
     persist.deleteOnExit();

@@ -23,7 +23,7 @@ import { eventNames } from "../../model/project.ts";
 import { round5, round5Radians } from "../../model/positions.ts";
 import { newPath } from "../../state/actions.ts";
 import { geometryOf, playback } from "../../state/analysis.ts";
-import { editPath, editProject, select, setView, type Selection } from "../../state/editor.ts";
+import { editPath, editProject, select, type Selection } from "../../state/editor.ts";
 import { Button, formatNumber, IconButton, NumberField, Segmented, SelectField, Switch, TextField } from "../controls.tsx";
 import { useStore } from "../../state/store.ts";
 import { ui } from "../../state/ui.ts";
@@ -34,7 +34,6 @@ import { DEGREES, PositionField, toDegrees, useActivePath, useAnalysis, useEdito
 export function WaypointInspector({ index }: { index: number }) {
   const path = useActivePath();
   const points = useEditor((s) => s.project.namedPoints);
-  const shapeCurve = useEditor((s) => s.view.shapeCurve);
   const more = useStore(ui, (s) => s.cardMore);
   const analysisResult = useAnalysis();
   const w = path.spec.waypoints[index];
@@ -157,41 +156,32 @@ export function WaypointInspector({ index }: { index: number }) {
             testId="waypoint-lock"
             onChange={(on) => editPath(on ? "Lock" : "Unlock", (p) => setPinned(p, index, on))}
           />
-          <Switch
-            label="Shape the curve by hand"
-            checked={shapeCurve}
-            testId="shape-curve"
-            title="Show this point's handle on the field; otherwise the curve shapes itself"
-            onChange={(on) => setView({ shapeCurve: on })}
-          />
-          {shapeCurve && (
-            <div className="grid2">
-              <NumberField
-                label="Travel direction"
-                unit="°"
-                value={toDegrees(w.tangentRadians)}
-                blank="auto"
-                blankValue={Number.NaN}
-                title="Direction of travel through this waypoint; blank = automatic"
-                onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, Number.isNaN(v) ? v : round5Radians(v * DEGREES), w.tangentScale))}
-              />
-              <NumberField
-                label="Tangent scale"
-                value={w.tangentScale}
-                min={0.01}
-                title="Above 1 holds the direction longer"
-                onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, w.tangentRadians, v))}
-              />
-              <Button
-                className="span2"
-                variant="ghost"
-                disabled={Number.isNaN(w.tangentRadians) && w.tangentScale === 1}
-                onClick={() => editPath("Automatic tangent", (p) => setTangent(p, index, Number.NaN, 1))}
-              >
-                Reset to auto
-              </Button>
-            </div>
-          )}
+          <div className="grid2">
+            <NumberField
+              label="Travel direction"
+              unit="°"
+              value={toDegrees(w.tangentRadians)}
+              blank="auto"
+              blankValue={Number.NaN}
+              title="Direction of travel through this waypoint; blank = automatic. Optimise keeps one you set"
+              onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, Number.isNaN(v) ? v : round5Radians(v * DEGREES), w.tangentScale, true))}
+            />
+            <NumberField
+              label="Tangent scale"
+              value={w.tangentScale}
+              min={0.01}
+              title="Above 1 holds the direction longer"
+              onCommit={(v) => editPath("Change tangent", (p) => setTangent(p, index, w.tangentRadians, v, true))}
+            />
+            <Button
+              className="span2"
+              variant="ghost"
+              disabled={Number.isNaN(w.tangentRadians) && w.tangentScale === 1}
+              onClick={() => editPath("Automatic tangent", (p) => setTangent(p, index, Number.NaN, 1))}
+            >
+              Reset to auto
+            </Button>
+          </div>
         </>
       )}
     </div>

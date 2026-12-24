@@ -131,11 +131,11 @@ describe("project files", () => {
   it("keeps pins and the drawing view settings in the sidecar", () => {
     const project = sampleProject();
     const auto = project.paths[1]!;
-    const pinned = { ...project, paths: [project.paths[0]!, { ...auto, pinned: auto.pinned.map((_, i) => i === 1) }] };
-    const loaded = fromFiles(toFiles(pinned, { ...DEFAULT_VIEW, shapeCurve: true, gridSnap: true }))!;
+    const pinned = { ...project, paths: [project.paths[0]!, { ...auto, pinned: auto.pinned.map((_, i) => i === 1), shaped: auto.shaped.map((_, i) => i === 0) }] };
+    const loaded = fromFiles(toFiles(pinned, { ...DEFAULT_VIEW, gridSnap: true }))!;
     expect(loaded.project.paths[1]!.pinned).toEqual(auto.pinned.map((_, i) => i === 1));
+    expect(loaded.project.paths[1]!.shaped).toEqual(auto.shaped.map((_, i) => i === 0));
     expect(loaded.project.paths[0]!.pinned.every((p) => !p)).toBe(true);
-    expect(loaded.view.shapeCurve).toBe(true);
     expect(loaded.view.gridSnap).toBe(true);
   });
 

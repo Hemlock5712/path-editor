@@ -37,6 +37,8 @@ export interface EditorPath {
   readonly links: readonly (string | null)[];
   /** Per waypoint: pinned, so the optimiser leaves it where it is. Same length as spec.waypoints. */
   readonly pinned: readonly boolean[];
+  /** Per waypoint: its curve handle was set by hand, so the optimiser keeps it. Same length as spec.waypoints. */
+  readonly shaped: readonly boolean[];
   readonly colour: string;
   /** A linked copy: this path is always its source turned by the transform, and isn't edited itself. */
   readonly mirrorOf?: Twin | null;
@@ -252,6 +254,7 @@ export function makeEditorPath(
   index: number,
   links?: readonly (string | null)[],
   pinned?: readonly boolean[],
+  shaped?: readonly boolean[],
 ): EditorPath {
   return {
     id: newId("path"),
@@ -259,6 +262,7 @@ export function makeEditorPath(
     spec,
     links: links ?? spec.waypoints.map(() => null),
     pinned: pinned ?? spec.waypoints.map(() => false),
+    shaped: shaped ?? spec.waypoints.map(() => false),
     colour: PATH_COLOURS[index % PATH_COLOURS.length]!,
   };
 }

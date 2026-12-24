@@ -14,9 +14,14 @@ jar the next time it builds.
 
 | Requirement | Why |
 | --- | --- |
-| WPILib 2027 alpha-7 | The library is compiled against it. `Myelin.json` names it as `wpilibYear: 2027_alpha7`. |
+| WPILib 2027.1-1.0-beta | The library is compiled against it. `Myelin.json` names it as `wpilibVersion: 2027.1-1`. |
 | The Commands v3 vendordep | Every command in the library is a Commands v3 `Command`. |
 | A swerve drivetrain that reports a pose | The library drives a holonomic robot. See [What your drivetrain provides](/start/drivetrain/). |
+
+:::caution[The beta version is not published yet]
+These pages describe the version for the WPILib beta. The published file is still 2027.0.0-alpha-9, which needs WPILib
+2027 alpha-7 and a `myelin.withCornerOrigin(fieldLength, fieldWidth)` call after `load`.
+:::
 
 ## Add the vendordep
 
@@ -34,7 +39,7 @@ jar the next time it builds.
    vendordeps/
      CommandsV3.json
      Myelin.json
-     Phoenix6-26.70.0-alpha-2.json
+     Phoenix6-27.0.0-beta-1.json
    ```
 
 3. Build. The first build needs a network connection to download `frc.team5712:myelin-java`.

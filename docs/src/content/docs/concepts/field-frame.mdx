@@ -51,23 +51,6 @@ Until 2026-11-26 the frame had +X toward the red wall. An older file is turned h
 you do not edit it by hand. See the [path file](/files/path-file/).
 :::
 
-## WPILib alpha-7 and alpha-8
-
-:::caution
-WPILib 2027.0.0-alpha-7 and alpha-8 still report poses with the old origin at a corner of the field. Call
-`myelin.withCornerOrigin(L, W)` and the library converts everything that crosses between the two.
-:::
-
-With `L` the field's length and `W` its width in meters:
-
-| What | Direction | Conversion |
-| --- | --- | --- |
-| Poses: the measured pose, goals | Into the library | `(L/2 - x, W/2 - y, heading + 180 degrees)` |
-| Velocities | Into the library and back out | `(-vx, -vy, ω)` |
-| Wheel forces | Out of the library | Every force negated |
-
-If a first run does not follow its path, check this before anything else.
-
 ## What it does not do
 
 - **It does not read the alliance.** The commands ask the driver station, or the supplier given to

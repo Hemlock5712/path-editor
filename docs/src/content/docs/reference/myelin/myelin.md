@@ -59,7 +59,6 @@ Each returns the same `Myelin`, so they chain after `load`.
 | `withWheelForces(Translation2d[] moduleLocations, WheelForceDrive drive)` | Velocity only, through `fieldOutput`. | Each loop [`drive`](/reference/myelin/wheelforcedrive/) gets the velocity and each wheel's force in newtons, and `fieldOutput` is no longer called. `moduleLocations` are in meters, in the drivetrain's module order. It reaches commands that were already built. Throws `IllegalArgumentException` if the array is empty or every module is at the same place. |
 | `withSettings(UnaryOperator<FollowerConfig.Builder> change)` | The defaults, with what the robot file's `"follower"` section sets. | Changes the follower's [settings](/reference/follow/followerconfig/), for example `s -> s.latencySeconds(0.07).easeInPerSecond(8)`. Applies to commands and driver assists made after the call. |
 | `withMirroredField()` | Red is blue turned half a turn. | For a field that is mirrored between the alliances: red is blue reflected. Read as each command starts. |
-| `withCornerOrigin(double fieldLengthMeters, double fieldWidthMeters)` | Origin at the field center, +X toward the blue wall. | For a robot whose poses are written from the blue alliance's corner with +X toward the red wall. The library converts the poses and velocities it reads, the goals it is given, and the velocities and forces it sends. `fieldLengthMeters` is blue wall to red wall, `fieldWidthMeters` is across. |
 | `withFootprint(Supplier<String> footprintName)` | `"bumpers"` | Planned paths plan with this [footprint](/concepts/footprints/) from `robot.json`. Read once, as each command starts. A name `robot.json` does not have throws `NoSuchElementException` then. |
 | `withStatusListener(Consumer<PathStatus> listener)` | None. | Hands every loop of every running path to `listener` as a `PathStatus` record (path, phase, progress, errors, speeds, reference and goal), for robot code that logs its own way. The library still publishes the same numbers. See [Telemetry](/guides/telemetry/#log-it-your-own-way). |
 | `withClock(DoubleSupplier seconds)` | `Timer.getTimestamp()` | Replaces the clock, in seconds. Read when a command starts and every loop. For tests and replay. |
@@ -103,8 +102,8 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 | Method | Returns | What it gives |
 | --- | --- | --- |
 | `isRed()` | `boolean` | True on red: `withAlliance`'s answer, or the driver station's. Unknown counts as blue. |
-| `forAlliance(Pose2d bluePose)` | `Pose2d` | A pose written for blue, on the alliance now: turned for red, or mirrored with `withMirroredField`, the way `driveTo` turns its goal. In and out in the frame of the robot's own pose. |
-| `driverForward()` | `Rotation2d` | The field heading the driver's forward faces, away from their own wall. With `withCornerOrigin`, 0 on blue and 180° on red; from the field center, 180° on blue and 0 on red. |
+| `forAlliance(Pose2d bluePose)` | `Pose2d` | A pose written for blue, on the alliance now: turned for red, or mirrored with `withMirroredField`, the way `driveTo` turns its goal. |
+| `driverForward()` | `Rotation2d` | The field heading the driver's forward faces, away from their own wall. 180° on blue and 0 on red. |
 
 ## What was loaded
 
@@ -118,9 +117,9 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 | `eventNames()` | `Set<String>` | Every event name the loaded paths use, sorted. |
 | `unboundEventNames()` | `Set<String>` | The event names with no command yet, sorted. |
 | `pointNames()` | `Set<String>` | Every named point loaded. Empty when there is no project file. |
-| `point(PointId point)` | `Translation2d` | A named point, in meters, for blue, written as the robot's own pose is written: from the blue corner once `withCornerOrigin` is set, otherwise from the field center. Not turned for red. |
+| `point(PointId point)` | `Translation2d` | A named point, in meters, for blue, from the field center. Not turned for red. |
 | `point(String pointName)` | `Translation2d` | The same, by the point's name. Throws `NoSuchElementException`, listing the points that exist, if there is none. |
-| `planner()` | `Planner` | The planner over `field.json`'s obstacles for the bumpers, built at load. It works in the library's own frame (the field center, +X toward the blue wall) whatever `withCornerOrigin` says. For code that plans by hand. |
+| `planner()` | `Planner` | The planner over `field.json`'s obstacles for the bumpers, built at load. For code that plans by hand. |
 | `loadMillis()` | `double` | How long loading took, in milliseconds: building every path, then the field, the pathfinders and their warm-up. |
 
 ## What load reads
@@ -158,8 +157,7 @@ A `deploy/paths` folder that does not exist is not an error. The library loads w
 
 ## Good to know
 
-- **The library's own frame** has its origin at the field center with +X toward the blue alliance wall. `pose`, `fieldVelocity` and `fieldOutput` are in that frame unless you call `withCornerOrigin`.
-- **With `withCornerOrigin`**, write `blueGoal`, `heading` and the measured goal from the blue corner, the way the robot's own pose is written. Named points and drawn paths come from the editor and need nothing.
+- **The field frame** is WPILib 2027's: the origin at the field center, +X toward the blue alliance wall.
 - **Starting a drawn path does no path work.** The command follows the object built at load, on either alliance. Nothing is rebuilt for red.
 - **End the `on` chain with `requireAllEventsBound()`.** Without it, an event with no command does nothing and says nothing.
 - **An event's command is looked up when the event fires**, so an `on` after a command was built still counts.
@@ -170,5 +168,5 @@ A `deploy/paths` folder that does not exist is not an error. The library loads w
 ## More
 
 - [Follow a path](/guides/follow-a-path/), [Events](/guides/events/), [Driving to a pose](/guides/drive-to-pose/) and [Pathfinding](/guides/pathfinding/): the guides.
-- [Alliances](/guides/alliances/) and [The field frame](/concepts/field-frame/): written for blue, turned for red, and the corner origin.
+- [Alliances](/guides/alliances/) and [The field frame](/concepts/field-frame/): written for blue, turned for red.
 - [The drivetrain](/start/drivetrain/): what the library needs from `drive`.

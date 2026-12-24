@@ -167,7 +167,7 @@ export function transformPath(project: Project, pathId: string, t: Transform, mo
     return [{ ...withTwins, paths: withTwins.paths.map((p) => (p.id === pathId ? { ...p, ...parts } : p)) }, pathId];
   }
   const copy: EditorPath = {
-    ...makeEditorPath(uniquePathName(withTwins, `${path.name}${SUFFIX[t].path}`), parts.spec, withTwins.paths.length, parts.links, path.pinned),
+    ...makeEditorPath(uniquePathName(withTwins, `${path.name}${SUFFIX[t].path}`), parts.spec, withTwins.paths.length, parts.links, path.pinned, path.shaped),
     mirrorOf: mode === "linked" ? { id: path.id, transform: t } : null,
   };
   const paths = withTwins.paths.slice();
@@ -195,7 +195,7 @@ export function syncLinked(before: Project, after: Project): Project {
     const sourceWas = before.paths.find((p) => p.id === link.id);
     if (was === copy && sourceWas === source) continue;
     const [next, parts] = turned(out, source, link.transform);
-    out = { ...next, paths: next.paths.map((p) => (p.id === copy.id ? { ...p, ...parts, pinned: source.pinned } : p)) };
+    out = { ...next, paths: next.paths.map((p) => (p.id === copy.id ? { ...p, ...parts, pinned: source.pinned, shaped: source.shaped } : p)) };
   }
   return out;
 }

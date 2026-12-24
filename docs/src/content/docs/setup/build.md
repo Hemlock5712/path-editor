@@ -6,23 +6,28 @@ sidebar:
   order: 1
 ---
 
-Start from AdvantageKit's TalonFX swerve template. On WPILib 2027 alpha-7 it needs a few fixes before it compiles.
+Start from AdvantageKit's TalonFX swerve template. It needs a few fixes before it compiles.
 
-## Remove what alpha-7 does not have
+:::caution
+Myelin needs the WPILib 2027 beta. On 2026-12-23 AdvantageKit had no release for it, only for the alphas. Wait for one
+before you start.
+:::
+
+## Remove what 2027 does not have
 
 - **SysId.** Delete the SysId routine from the drive subsystem and its entries in the auto chooser.
 - **The team number.** Put yours in `.wpilib/wpilib_preferences.json`.
 
 ## Point the sticks away from the driver
 
-Poses on alpha-7 are measured from the blue corner, so the driver faces 0° on blue and 180° on red.
+Poses are measured from the field's center with +X toward the blue wall, so the driver faces 180° on blue and 0° on red.
 
 ```java
-/** The field heading the driver faces, from the blue corner: 0° on blue, 180° on red. */
+/** The field heading the driver faces: 180° on blue, 0° on red. */
 public static Rotation2d driverForward() {
   return MatchState.getAlliance().equals(Optional.of(Alliance.RED))
-      ? Rotation2d.PI
-      : Rotation2d.ZERO;
+      ? Rotation2d.ZERO
+      : Rotation2d.PI;
 }
 
 // In both joystick commands: from the driver's directions to the robot's

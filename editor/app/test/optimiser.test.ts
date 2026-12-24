@@ -84,7 +84,7 @@ describe("optimiser", () => {
     // its reported time is the core's plan of what it returns
     const a = analyse({ ...carpet, spec: r.spec });
     expect(a.ok && a.totalTimeSeconds).toBe(r.afterSeconds);
-    expect(whatMoves(weave, { moveWaypoints: false, locked: [], segment: null, corridorMeters: 0.5 })).toBe(
+    expect(whatMoves(weave, { moveWaypoints: false, locked: [], shaped: [], segment: null, corridorMeters: 0.5 })).toBe(
       "Reshape the curve at 5 waypoints (tangent directions and scales; the speeds follow). Waypoints and headings stay where they are.",
     );
   });
@@ -99,9 +99,34 @@ describe("optimiser", () => {
       const o = weave.waypoints[i]!;
       expect(Math.hypot(w.xMeters - o.xMeters, w.yMeters - o.yMeters)).toBeLessThanOrEqual(0.5 + 1e-5);
     });
-    expect(whatMoves(weave, { moveWaypoints: true, locked: [], segment: null, corridorMeters: 0.5 })).toContain(
+    expect(whatMoves(weave, { moveWaypoints: true, locked: [], shaped: [], segment: null, corridorMeters: 0.5 })).toContain(
       "move 3 unlocked waypoints within 0.5 m",
     );
+  });
+
+  it("keeps a handle set by hand, and says so", () => {
+    const direction = 60 * DEG;
+    const waypoints = weave.waypoints.map((w, i) => (i === 2 ? makeWaypoint(w.xMeters, w.yMeters, direction, 1.4) : w));
+    const guided = makePathSpec({ ...weave, waypoints });
+    const shaped = waypoints.map((_, i) => i === 2);
+    const r = optimise(input(guided), { ...quick, shaped });
+    expect(r.turned).toEqual([0, 1, 3, 4]);
+    expect([r.spec.waypoints[2]!.tangentRadians, r.spec.waypoints[2]!.tangentScale]).toEqual([direction, 1.4]);
+    expect(r.afterSeconds).toBeLessThan(r.beforeSeconds);
+    // not marked as set by hand, it is the optimiser's to change
+    expect(optimise(input(guided), quick).spec.waypoints[2]!.tangentRadians).not.toBe(direction);
+    expect(whatMoves(guided, { moveWaypoints: false, locked: [], shaped, segment: null, corridorMeters: 0.5 })).toContain("at 4 waypoints");
+    expect(whatMoves(guided, { moveWaypoints: false, locked: [], shaped, segment: null, corridorMeters: 0.5 })).toContain("keeping the 1 you shaped by hand");
+    // every handle set by hand: nothing to change, and it still answers
+    const all = optimise(input(guided), { ...quick, shaped: waypoints.map(() => true) });
+    expect([all.changed, all.afterSeconds]).toEqual([false, all.beforeSeconds]);
+  });
+
+  it("in the way, it says which handle set by hand to let go", () => {
+    const at = { s: 1, x: 0, y: 0, fromWaypoint: 1, suggestX: 0, suggestY: 0 };
+    const say = (shaped: boolean[]) => blockedMessage({ blockedBy: "red hub", blockedAt: at }, { moveWaypoints: false, corridorMeters: 0.5, shaped });
+    expect(say([false, false, true])).toBe("Can't clear the red hub between waypoints 1 and 2: move a waypoint, or reset waypoint 2's curve to auto.");
+    expect(say([true, false, false])).toBe("Can't clear the red hub between waypoints 1 and 2: move a waypoint.");
   });
 
   it("is deterministic for a seed and budget", () => {
