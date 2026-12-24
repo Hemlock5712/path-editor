@@ -1,4 +1,4 @@
-# WPILib 2027.1-1.0-beta, and no more corner origin (not published yet)
+# WPILib 2027.1-1.0-beta, and no more corner origin (2026-12-23, published as 2027.0.0-beta-1)
 
 WPILib's own poses now start at the field's centre with +X toward the blue wall, the frame the library and its files
 always used. There is nothing left to convert.

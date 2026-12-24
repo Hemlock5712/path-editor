@@ -163,11 +163,14 @@ WPILib commands, without the bench's command-line tools), its sources jar so stu
 planner, `frc.team5712:myelin-core`, and `Myelin.json` for the robot project's `vendordeps` folder.
 
 **To install it:** put this file in the robot project's `vendordeps` folder (it also needs the Commands v3
-vendordep, and WPILib 2027 alpha-7; the source here is ahead of it and needs the 2027.1-1.0-beta):
+vendordep, and WPILib 2027.1-1.0-beta):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
-Version 2027.0.0-alpha-9 is there since 2026-12-22. It is alpha-8 with the Rust planner for Macs and desktop Linux as well;
+Version 2027.0.0-beta-1 is there since 2026-12-23. It is the first for the WPILib beta, whose poses start at the field's
+centre (lib/MIGRATION.md, top). It has not run on a Systemcore.
+
+alpha-9 (2026-12-22) is the last for WPILib alpha-7. It is alpha-8 with the Rust planner for Macs and desktop Linux as well;
 GitHub's Mac and Linux machines plan with it from Java at every change (`.github/workflows/rust.yml`). The 2027 template
 builds and passes its tests with it in simulation; it has not run on a Systemcore.
 
