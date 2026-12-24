@@ -3,12 +3,13 @@
   <groupId>frc.team5712</groupId>
   <artifactId>myelin-core</artifactId>
   <versioning>
-    <latest>2027.0.0-alpha-9</latest>
-    <release>2027.0.0-alpha-9</release>
+    <latest>2027.0.0-beta-1</latest>
+    <release>2027.0.0-beta-1</release>
     <versions>
       <version>2027.0.0-alpha-8</version>
       <version>2027.0.0-alpha-9</version>
+      <version>2027.0.0-beta-1</version>
     </versions>
-    <lastUpdated>20261223021951</lastUpdated>
+    <lastUpdated>20261224015040</lastUpdated>
   </versioning>
 </metadata>

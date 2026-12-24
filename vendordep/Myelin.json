@@ -1,9 +1,9 @@
 {
     "fileName": "Myelin.json",
     "name": "Myelin",
-    "version": "2027.0.0-alpha-9",
+    "version": "2027.0.0-beta-1",
     "uuid": "5712a5e1-7a11-4d0e-9b2f-6d79656c696e",
-    "wpilibYear": "2027_alpha7",
+    "wpilibVersion": "2027.1-1",
     "mavenUrls": [
         "https://hemlock5712.github.io/path-editor/vendordep/maven/"
     ],
@@ -12,14 +12,14 @@
         {
             "groupId": "frc.team5712",
             "artifactId": "myelin-java",
-            "version": "2027.0.0-alpha-9"
+            "version": "2027.0.0-beta-1"
         }
     ],
     "jniDependencies": [
         {
             "groupId": "frc.team5712",
             "artifactId": "myelin-core",
-            "version": "2027.0.0-alpha-9",
+            "version": "2027.0.0-beta-1",
             "skipInvalidPlatforms": true,
             "isJar": false,
             "validPlatforms": [
