@@ -45,8 +45,7 @@ and this file when it is empty.
 
 The library is on it. Still to do:
 
-- [ ] Publish a new vendordep version for the beta. alpha-9, the last one, needs WPILib alpha-7.
-- [ ] Move the robot template and Precision-Drive once AdvantageKit has a release for the beta (none on 2026-12-23):
+- [ ] Move the robot template and Precision-Drive (AdvantageKit's 27.0.0-beta-1 is out):
       delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
 - [ ] Draw paths on red's side in the editor (its own change). The authoring spec
       (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests already draw at x < 0, red's half.

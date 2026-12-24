@@ -26,8 +26,9 @@ test("plays the simulated run to its end, and leaves the editor's playback as it
   await page.getByTestId("view-3d").click();
   const timeline = page.getByTestId("run-timeline");
   await expect(timeline).toBeVisible();
+  // it says 1 until the run has been simulated
+  await expect.poll(async () => Number(await timeline.getAttribute("aria-valuemax"))).toBeGreaterThan(1);
   const end = Number(await timeline.getAttribute("aria-valuemax"));
-  expect(end).toBeGreaterThan(1);
   for (const camera of ["Field", "Top", "Driver", "Follow"]) await page.getByRole("radio", { name: camera }).click();
   await page.getByTestId("run-play").click();
   await expect(page.getByTestId("run-play")).toHaveAttribute("aria-label", "Pause");
