@@ -4,9 +4,11 @@ import frc.team5712.path.core.FieldSpeeds;
 import frc.team5712.path.core.Pose;
 import java.util.ArrayDeque;
 import java.util.Random;
+import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.simulation.DriverStationSim;
 
 /**
  * The simulated drivetrain for the end-to-end suite: a swerve drive reduced to its chassis.
@@ -40,6 +42,14 @@ final class SimDrive {
    * robot's figure; the suite sets it to this.
    */
   static final double RESPONSE_DELAY_SECONDS = LATENCY_SECONDS + LAG_SECONDS + 0.5 * 0.020;
+
+  /** Enables the robot, as the driver station does: a disabled one runs no command that needs the drivetrain. */
+  static void enableRobot() {
+    HAL.initialize();
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setEnabled(true);
+    DriverStationSim.notifyNewData();
+  }
 
   private final Random noise;
   private final ArrayDeque<double[]> inFlight = new ArrayDeque<>(); // {time it takes effect, vx, vy, omega}

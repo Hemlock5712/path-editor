@@ -29,37 +29,36 @@ and this file when it is empty.
 - [ ] **Bench, a goal that really moves** (a rolling piece at 0.5 to 1 m/s). This is the case that would justify
       the state-to-state generator in RESEARCH.md item 3.
 - [ ] **Predict the pose over the latency** (RESEARCH.md item 1, second half). Not tried.
-- [ ] **The library's own telemetry is in its own frame.** Since alpha-5, `PathStatus` (what
-      `withStatusListener` hands robot code) is converted to the robot's frame when `withCornerOrigin` is set, so
-      a robot that logs it can overlay the path on the robot. `/Telemetry/Path/<name>/` (`Reference`, `Goal`,
-      `Plan`), which `PathTelemetry` publishes and the editor's live view reads, is not: on alpha-7 it lands
-      mirrored against the robot in AdvantageScope. Convert it too, or leave it until WPILib moves the origin.
-      `Plan` is also a plain list of numbers, which AdvantageScope doesn't draw.
+- [ ] **`Plan` in the telemetry is a plain list of numbers**, which AdvantageScope doesn't draw.
 - [ ] **The on-the-fly limit's default is still 6 m/s²** when a robot file has no
       `onTheFlyMaxMetersPerSecondSquared` (the bench's on-the-fly comparison and the plan fixtures are at 6;
       Precision-Drive sets 9). The editor keeps the key when it saves (checked 2026-12-09, `io.test.ts`), but has
       no field for it, so it can only be set by editing `robot.json`: add it, and `onTheFlyMaxMetersPerSecond`, to
       the editor's robot settings.
 - [ ] **The vendordep doesn't say it needs Commands v3.** The published `Myelin.json` has no `requires` entry.
-      Not checked: whether GradleRIO alpha-7 handles one, and installing through the WPILib VS Code "Manage Vendor
+      Not checked: whether GradleRIO handles one, and installing through the WPILib VS Code "Manage Vendor
       Libraries" command rather than by copying the file.
 - [ ] The editor's TypeScript follower (`editor/core/src/follow.ts`) doesn't have `commandedAcceleration`. It never
       had the moving goal, so the sim preview is unaffected; port them only if the editor needs them.
 
-## When WPILib moves the field origin (allwpilib PR 9590)
+## Moving to the WPILib beta (2027.1-1.0-beta: centre origin, +X towards blue)
 
-The editor, the fixtures and the library use WPILib 2027's frame (centre origin, +X towards blue). The WPILib
-build is still alpha-7, which has the old corner origin, as does alpha-8, so the robot converts everything that
-crosses between the two with `myelin.withCornerOrigin(length, width)`. On the first release with PR 9590:
+The library is on it. Still to do:
 
-- [ ] Move `lib/build.gradle` to it.
-- [ ] Delete `.withCornerOrigin(...)` in Precision-Drive's `DriveMechanism`, and update `AllianceFlip` and the
-      "blue corner" comments there.
-- [ ] The end-to-end authoring spec (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests draw their
-      paths at x < 0, now red's half. They don't depend on the side; move them if that confuses.
+- [ ] Publish a new vendordep version for the beta. alpha-9, the last one, needs WPILib alpha-7.
+- [ ] Move the robot template and Precision-Drive once AdvantageKit has a release for the beta (none on 2026-12-23):
+      delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
+- [ ] Draw paths on red's side in the editor (its own change). The authoring spec
+      (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests already draw at x < 0, red's half.
 
 ## For Joe to decide
 
+- [ ] **Slower over a bump, or in a sharp turn?** Optimise doesn't look at either. In the simulated run (2026-12-23):
+      over the bump, full speed is quickest, but with a turn near it the robot comes off course by 10 cm (curve) to
+      23 cm (turn just after); at 2.5 m/s it is 1 cm, for 0.26 s more. The spring is a guess: from half to four times as
+      soft, full speed gave 3 to 25 cm and 2.5 m/s stayed at 1 cm. In a sharp turn, slower than planned never helps with the
+      robot file's grip. With 20 % less grip, an optimised turn goes 4 to 9 cm wide; 10 % slower through it is 0.5 cm,
+      for 0.04 to 0.08 s at 90 and 120 degrees.
 - [ ] **Two kinds of feed-forward.** `DriverAssist.drive` (plain teleop) sends the limiter's whole step, up to
       the limit without its margin. The rail and the piece assist, in Precision-Drive's `AssistDrive` since
       alpha-5, send the plan's part, held to the traction limit with its margin, and so does `driveTowardPiece`
@@ -84,8 +83,8 @@ crosses between the two with `myelin.withCornerOrigin(length, width)`. On the fi
       logged as `Drivetrain/WheelForcesSent`; compare the drive motors' output); wheel slip and odometry drift
       with them on and off; a lower drive kP with them on (RESULTS.md, "A softer drive velocity loop": 3 % at
       the limit with less slip). Try the softer kP only with the forces on.
-- [ ] **Drive output, open:** whether Phoenix applies the forces with voltage drive gains at all (the module code
-      is native and couldn't be read); torque current (`kDriveClosedLoopOutput = TorqueCurrentFOC`, drive gains
+- [ ] **Drive output, open:** Phoenix does apply the forces with voltage drive gains in its own simulator
+      (27.0.0-beta-1: 50 N a wheel adds 0.46 V, or 18.8 A with torque-current gains); see it on a real motor. Torque current (`kDriveClosedLoopOutput = TorqueCurrentFOC`, drive gains
       retuned in amps, needs Phoenix Pro, never simulated); and CTRE's comment that the forces "should include
       friction", which ours don't, so check the drive kS covers it.
 - [ ] **WheelForces' assumptions** (its class comment lists them): module positions measured from the centre of
@@ -122,8 +121,9 @@ crosses between the two with `myelin.withCornerOrigin(length, width)`. On the fi
 The research in RESEARCH.md could not open arxiv.org, Chief Delphi, docs.wpilib.org, pathplanner.dev,
 choreo.autos, CTRE's doc sites or ssl.robocup.org. Papers were checked from abstracts and search summaries only.
 
-- [ ] **CTRE Phoenix 6 swerve.** The odometry rate on Systemcore, and how the native module code applies the
-      wheel force feed-forward with voltage and with torque-current drive gains.
+- [ ] **CTRE Phoenix 6 swerve.** The odometry rate on Systemcore, and the 27.0.0-beta-1 coupling fix: before it, the coupling was
+      applied backwards on inverted drive motors (the template inverts its right side). Phoenix's simulator has no
+      coupling, so compare odometry on the robot, turning the modules on the spot.
 - [ ] **Systemcore.** Its real CPU, whether the kernel is PREEMPT_RT, and whether WPILib 2027 runs the main loop
       at 250 Hz. RESEARCH.md assumes roughly a Raspberry Pi CM5.
 - [ ] **Team practice that could not be sourced:** Team 254's 2024 traction control, Team 1690's skid detection,

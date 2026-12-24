@@ -348,9 +348,6 @@ async function setWaypoint(page: Page, i: number, [x, y, tangent]: readonly [num
   }
   if (tangent !== undefined) {
     await openMore(page);
-    // the travel direction is set by hand behind "Shape the curve by hand"
-    const shape = page.getByTestId("shape-curve");
-    if ((await shape.getAttribute("aria-checked")) !== "true") await shape.click();
     await setNumber(g.getByLabel("Travel direction", { exact: true }), tangent);
   }
 }

@@ -9,7 +9,7 @@ import {
   makeWaypoint,
   PathGeometry,
 } from "../../core/src/index.ts";
-import { addWaypointAfter, appendWaypoint, deleteWaypoint, insertWaypoint, moveWaypoint, setHeading, setPinned } from "../src/model/edits.ts";
+import { addWaypointAfter, appendWaypoint, deleteWaypoint, insertWaypoint, moveWaypoint, setHeading, setPinned, setTangent } from "../src/model/edits.ts";
 import { addNamedPoint, linkToPoint, moveNamedPoint, removeNamedPoint } from "../src/model/namedPoints.ts";
 import { afterDelete, afterInsert, round5, round5Radians, waypointAtS } from "../src/model/positions.ts";
 import { draftSpec, emptyProject, eventNames, isDrawn, makeEditorPath, startSpec, starterSpec, type Project } from "../src/model/project.ts";
@@ -124,6 +124,17 @@ describe("headings and pins", () => {
     expect(Number.isNaN(p.spec.waypoints[1]!.headingRadians)).toBe(true);
     expect(p.pinned).toEqual([false, false, true, false]);
     expect(deleteWaypoint(p, 1).pinned).toEqual([false, true, false]);
+  });
+
+  it("a handle set by hand is marked and stays with its waypoint; resetting it, or the editor setting one, isn't", () => {
+    const p = setTangent(posed, 1, 0.5, 1.2, true);
+    expect(p.shaped).toEqual([false, true, false]);
+    expect(moveWaypoint(p, 1, 0, 0.2).shaped).toEqual([false, true, false]);
+    expect(insertWaypoint(p, 0, 0.5, -3, 0.5).shaped).toEqual([false, false, true, false]);
+    expect(deleteWaypoint(insertWaypoint(p, 0, 0.5, -3, 0.5), 1).shaped).toEqual([false, true, false]);
+    expect(appendWaypoint(p, 2, 1).shaped).toEqual([false, true, false, false]);
+    expect(setTangent(p, 1, Number.NaN, 1, true).shaped).toEqual([false, false, false]);
+    expect(setTangent(p, 1, 0.5, 1.2).shaped).toEqual([false, false, false]);
   });
 
   it("the ends always keep a heading", () => {

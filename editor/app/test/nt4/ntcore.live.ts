@@ -1,5 +1,5 @@
 // The editor's NT4 client against WPILib's real ntcore server: lib's Nt4TelemetryServer starts ntcore
-// (2027 alpha-7 jars and desktop natives) and runs a real PathFollower in the library's follow command on the
+// (2027 beta's jars and desktop natives) and runs a real PathFollower in the library's follow command on the
 // simulated drivetrain, in real time, publishing its telemetry, the robot's pose and the server's clock.
 // Run with: npm run test:nt4 (it starts the server through gradle).
 

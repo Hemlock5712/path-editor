@@ -76,12 +76,6 @@ Three plots answer most questions.
 | `CrossTrack` | Within a few centimeters, widest in the tight turns | Growing through a turn: the plan corners harder than the tires hold. Check `frictionCoefficient`. |
 | `AlongTrack` | Near zero | Steadily negative: the robot cannot keep the plan's schedule. |
 
-:::caution[The poses are in the library's frame]
-`Reference`, `Goal` and `Plan` are written from the center of the field. On a robot that sets
-`myelin.withCornerOrigin(...)` they do not line up with the robot's own pose in AdvantageScope. Compare the
-scalar entries instead.
-:::
-
 ## Log it your own way
 
 The library publishes with WPILib's `Telemetry`. To log the same numbers through your own logger, for example as

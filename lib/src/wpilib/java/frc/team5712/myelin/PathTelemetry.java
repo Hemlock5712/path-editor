@@ -127,7 +127,7 @@ final class PathTelemetry {
       myelin.statusListener.accept(new PathStatus(pathName, f.phase().name(), f.progressMeters(),
           f.remainingMeters(), f.crossTrackMeters(), f.alongTrackMeters(), f.headingErrorRadians(),
           f.measuredMetersPerSecond(), f.plannedMetersPerSecond(), f.measuredOmegaRadPerSec(),
-          f.plannedOmegaRadPerSec(), f.elapsedSeconds(), myelin.poseOut(f.reference()), myelin.poseOut(f.goal())));
+          f.plannedOmegaRadPerSec(), f.elapsedSeconds(), Conversions.toPose2d(f.reference()), Conversions.toPose2d(f.goal())));
     }
   }
 }

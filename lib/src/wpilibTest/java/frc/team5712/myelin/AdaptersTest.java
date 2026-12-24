@@ -194,54 +194,40 @@ class AdaptersTest {
     assertEquals(1.0, mirrored.pose.getY(), 0.02);
   }
 
+  /** A goal written for blue, then a measured one, which isn't turned: each ends where it says. */
+  @Test
+  void goalsEndWhereTheySay(@TempDir File dir) {
+    Pose2d goal = new Pose2d(2.0, 1.0, Rotation2d.ZERO);
+    Bot driver = new Bot(new Pose2d());
+    Myelin myelin = driver.myelin(dir);
+    driver.run(myelin.driveTo(goal), 8.0);
+    assertEquals(0.0, driver.distanceTo(goal), 0.02);
+    assertEquals(0.0, driver.pose.getRotation().getDegrees(), 1.0);
+    driver.red = true;
+    driver.run(myelin.driveToMeasured(() -> new Pose2d()), 8.0);
+    assertEquals(0.0, driver.distanceTo(new Pose2d()), 0.02);
+  }
+
   /**
-   * A robot whose poses are written from the blue corner drives exactly what one written from the middle does:
-   * the same path, loop for loop, with every pose, velocity and force turned half a turn about the middle.
+   * Since the WPILib beta, disabling the robot cancels a command that needs the drivetrain. A path stops there, and
+   * enabling again doesn't start it again: the auto has to be scheduled again.
    */
   @Test
-  void aCornerOriginRobotDrivesTheSamePath(@TempDir File dir) throws IOException {
+  void disablingEndsThePath(@TempDir File dir) throws IOException {
     PathFile.write(FixturePaths.sCurve(), dir.toPath().resolve("SCurve.path.json"));
-    double length = 16.54;
-    double width = 8.07;
-    Bot centre = new Bot(S_CURVE_START);
-    List<double[]> centreForces = new ArrayList<>();
-    PathCommand a = centre.myelin(dir).withWheelForces(MODULES, (v, fx, fy) -> {
-      centre.command = v;
-      centre.sent.add(v);
-      centreForces.add(new double[] {fx[0], fy[0], fx[3], fy[3]});
-    }).follow("SCurve");
-    Bot corner = new Bot(new Pose2d(length / 2 + 4.0, width / 2 + 1.0, Rotation2d.k180deg));
-    List<double[]> cornerForces = new ArrayList<>();
-    PathCommand b = corner.myelin(dir).withCornerOrigin(length, width).withWheelForces(MODULES, (v, fx, fy) -> {
-      corner.command = v;
-      corner.sent.add(v);
-      cornerForces.add(new double[] {fx[0], fy[0], fx[3], fy[3]});
-    }).follow("SCurve");
-    centre.run(a, 10.0);
-    corner.run(b, 10.0);
-    assertTrue(a.follower().isFinished());
-    assertEquals(centre.sent.size(), corner.sent.size(), "the same number of loops");
-    for (int i = 0; i < centre.sent.size(); i++) {
-      assertEquals(-centre.sent.get(i).vx, corner.sent.get(i).vx, 1e-9, "vx, loop " + i);
-      assertEquals(-centre.sent.get(i).vy, corner.sent.get(i).vy, 1e-9, "vy, loop " + i);
-      assertEquals(centre.sent.get(i).omega, corner.sent.get(i).omega, 1e-9, "omega, loop " + i);
-      for (int k = 0; k < 4; k++) {
-        assertEquals(-centreForces.get(i)[k], cornerForces.get(i)[k], 1e-6, "force, loop " + i);
-      }
+    Bot bot = new Bot(S_CURVE_START);
+    PathCommand path = bot.myelin(dir).follow("SCurve");
+    bot.run(path, 0.5);
+    assertTrue(bot.running(path));
+    Bot.setEnabled(false);
+    try {
+      bot.carryOn(path, 0.1, () -> {});
+      assertFalse(bot.running(path), "disabled");
+    } finally {
+      Bot.setEnabled(true);
     }
-    assertEquals(length / 2 - 4.0, corner.pose.getX(), 0.02, "it ends where the path does, from the corner");
-    assertEquals(width / 2 - 1.0, corner.pose.getY(), 0.02);
-
-    // goals too: a pose written from the corner for blue, and a measured one
-    Pose2d cornerGoal = new Pose2d(length / 2 - 2.0, width / 2 - 1.0, Rotation2d.k180deg); // the middle's (2, 1, 0°)
-    Bot driver = new Bot(new Pose2d(length / 2, width / 2, Rotation2d.k180deg));
-    Myelin myelin = driver.myelin(dir).withCornerOrigin(length, width);
-    driver.run(myelin.driveTo(cornerGoal), 8.0);
-    assertEquals(0.0, driver.distanceTo(cornerGoal), 0.02);
-    assertEquals(180.0, Math.abs(driver.pose.getRotation().getDegrees()), 1.0);
-    Pose2d back = new Pose2d(length / 2, width / 2, Rotation2d.k180deg);
-    driver.run(myelin.driveToMeasured(() -> back), 8.0);
-    assertEquals(0.0, driver.distanceTo(back), 0.02);
+    bot.carryOn(path, 0.1, () -> {});
+    assertFalse(bot.running(path), "enabled again");
   }
 
   /** A path that ends still moving hands its last command to the path that starts next: no drop in between. */

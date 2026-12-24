@@ -401,6 +401,48 @@ async function redNear(page: Page, x: number, y: number): Promise<boolean> {
   );
 }
 
+test("the lines off a selected point bend the path from either side, and Optimise path keeps the one you set", async ({ page }) => {
+  await page.goto("/");
+  await fieldSettled(page);
+  for (const [x, y] of [
+    [-2, -2],
+    [0, 0],
+    [2, -2],
+  ]) {
+    await dblField(page, x!, y!);
+  }
+  await page.keyboard.press("Enter"); // back in Select
+  await clickField(page, 0, 0);
+  const file = async () =>
+    (await page.evaluate(() => (window as unknown as { pathEditorTest: { doc(): { file: { waypoints: Record<string, number>[] } } } }).pathEditorTest.doc())).file.waypoints;
+  await expect.poll(async () => (await file()).length).toBe(3);
+  expect((await file())[1]).not.toHaveProperty("tangentDegrees");
+
+  // the square behind the point: 1 m back along the way it is driven. Pull it round to 45° and further out
+  const p = await poses(page);
+  const mid = p.waypoints[1]!;
+  const travel = p.plan.reduce((b, q) => (Math.hypot(q.x - mid.x, q.y - mid.y) < Math.hypot(b.x - mid.x, b.y - mid.y) ? q : b)).travel;
+  await dragField(
+    page,
+    { x: mid.x - Math.cos(travel), y: mid.y - Math.sin(travel) },
+    { x: mid.x - 1.3 * Math.cos(45 * DEG), y: mid.y - 1.3 * Math.sin(45 * DEG) },
+  );
+  const bent = (await file())[1]!;
+  expect(bent.tangentDegrees).toBeCloseTo(45, 3);
+  expect(bent.tangentScale).toBeCloseTo(1.3, 1);
+  expect([bent.x, bent.y]).toEqual([mid.x, mid.y]);
+
+  await expect(page.getByTestId("optimise-path")).toHaveAttribute("data-tip", /at 2 waypoints .*keeping the 1 you shaped by hand/);
+  await page.getByTestId("optimise-path").click();
+  await expect(page.getByTestId("optimise-apply")).toBeVisible({ timeout: 20_000 });
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await expect(page.getByTestId("optimise-apply")).toBeEnabled();
+  await page.getByTestId("optimise-apply").click();
+  const after = await file();
+  expect(after[1]).toEqual(bent);
+  expect(after[0]).toHaveProperty("tangentDegrees");
+});
+
 test("a path through the hub turns red and the hub with it; one press of Optimise finds a way round", async ({ page }) => {
   await page.goto("/");
   await drawStarter(page);

@@ -64,11 +64,6 @@ public DriveMechanism() {
 }
 ```
 
-:::caution
-On WPILib alpha-7 and alpha-8, add `myelin.withCornerOrigin(...)` after `load`. See
-[The field frame](/start/drivetrain/#the-field-frame).
-:::
-
 ## Make the command
 
 ```java
@@ -131,7 +126,7 @@ sends a zero velocity.
 | --- | --- |
 | The robot code stops at boot with `path ...FirstPath.path.json: ...` | The file is damaged. Save it again from the editor. |
 | It stops at boot with `PathEditorNames doesn't match deploy/paths` | The names class and the deployed files are from different saves. Save, build and deploy again. |
-| The robot drives away from the path, or follows it mirrored | The pose is measured from the blue corner and `withCornerOrigin` is missing. |
+| The robot drives away from the path, or follows it mirrored | The pose is not in WPILib 2027's frame: the origin at the field's center, +X toward the blue wall. |
 | It runs on blue but drives the wrong way on red | The drive method applies the driver's perspective on top of the library's field velocity. |
 
 [Troubleshooting](/guides/troubleshooting/) has the full list.

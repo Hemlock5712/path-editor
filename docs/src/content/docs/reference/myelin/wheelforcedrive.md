@@ -46,7 +46,6 @@ public void driveFieldVelocity(ChassisVelocities velocity, double[] forcesX, dou
 ## Good to know
 
 - **The arrays are in the order of the module locations** you gave to `withWheelForces`. The forces are field-relative, like the velocity, not robot-relative.
-- **With `withCornerOrigin`** the velocity and the forces arrive already converted to the robot's own frame.
 - **Friction is not included.** It is left to the drive motors' static gain, kS, and their velocity loops.
 - **The module locations are treated as measured from the center of mass.** On a robot whose weight sits well off-center, each wheel's share will be off by that much.
 

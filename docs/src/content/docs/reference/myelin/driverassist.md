@@ -52,7 +52,7 @@ assist.drive(fromTheSticks);
 
 ## Good to know
 
-- **Everything is in the frame the robot's pose is in**: the sticks and the velocity returned. `withCornerOrigin` changes nothing here.
+- **Everything is in the robot's own field frame**: the sticks and the velocity returned.
 - **The robot's limits are picked up at `reset()`.** A `myelin.withSettings` call made after the assist was created applies from its next reset.
 - **A first call without `reset()` resets first.**
 - **It does not detect slip.** On a floor with less grip than the robot file says, lower the grip in the robot file. See [Traction](/concepts/traction/).

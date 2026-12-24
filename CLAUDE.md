@@ -7,7 +7,7 @@ is the design as built, `TODO.md` is the open work, `RESEARCH.md` is what to try
 
 | Folder | What | Check it with |
 | --- | --- | --- |
-| `lib/` | Java library (WPILib 2027 alpha-7, JDK 25): the follower, the files, and reading a built path. `rust/` builds the paths, so nothing runs without its library. `src/wpilib` is what robot code imports | `lib/gradlew -p lib check` |
+| `lib/` | Java library (WPILib 2027.1-1.0-beta, JDK 25): the follower, the files, and reading a built path. `rust/` builds the paths, so nothing runs without its library. `src/wpilib` is what robot code imports | `lib/gradlew -p lib check` |
 | `editor/core/` | What the editor is built on: `rust/`'s path maths in the browser (`src/rust.ts`; the TypeScript only reads its arrays), and TypeScript ports of the path files, the follower and its simulator. Must reproduce `fixtures/` exactly | `cd editor/core && npm test` |
 | `editor/app/` | The editor (React + Vite) | `cd editor/app && npm test` (`npm run e2e` drives Edge) |
 | `rust/` | The only path maths and the only planner: the robot (`lib/`'s `Path.build` and `PosePlanner`) and the editor both call it. Must reproduce `fixtures/`. `node tools/build-wasm.mjs` builds it for the browser | `cd rust && cargo test --release`; `node tools/compare_planners.mjs` (browser build = native) |
@@ -16,7 +16,7 @@ is the design as built, `TODO.md` is the open work, `RESEARCH.md` is what to try
 | `docs/` | The vendordep's docs site (Astro Starlight) | `cd docs && npm run build` |
 | everything | Editor authors paths, Java follower drives them in sim | `node tools/e2e.mjs` |
 
-Build Java with `JAVA_HOME=C:/Users/Public/wpilib/2027_alpha7/jdk`.
+Build Java with `JAVA_HOME=C:/Users/Public/wpilib/2027_alpha7/jdk` (the alpha-7 installer's JDK 25; WPILib itself comes from its web maven).
 
 - A change to the path maths goes in `rust/` only, with fixtures regenerated. A change to how a path is *read* at a
   distance or time goes in `rust/`, `lib/` and `editor/core/` (`geometry.ts`, `heading.ts`, `profile.ts`).

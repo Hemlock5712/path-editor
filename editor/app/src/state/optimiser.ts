@@ -81,6 +81,7 @@ export function startOptimise(): void {
     seed: o.seed,
     optimiseScales: o.optimiseScales,
     locked,
+    shaped: path.shaped,
     segment,
   };
   stopWorker();
@@ -143,7 +144,7 @@ export function applyOptimise(): void {
     notify("The path changed since the optimiser ran; run it again.", "error");
     return;
   }
-  const { spec, links, pinned } = o.found.path;
-  editPath("Optimise path", (p) => ({ ...p, spec, links, pinned }));
+  const { spec, links, pinned, shaped } = o.found.path;
+  editPath("Optimise path", (p) => ({ ...p, spec, links, pinned, shaped }));
   discardOptimise();
 }

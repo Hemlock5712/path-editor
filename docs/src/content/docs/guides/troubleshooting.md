@@ -38,8 +38,7 @@ these.
 
 | What you see | Cause |
 | --- | --- |
-| It heads for the wrong part of the field, turned half a turn | `myelin.withCornerOrigin(...)` is missing on a robot whose poses are written from the blue corner, or set on a robot whose poses are written from the center. |
-| It drives the path a fixed distance away from where it was drawn | `withCornerOrigin` was given the wrong field length or width. |
+| It heads for the wrong part of the field, turned half a turn | The robot's poses are not from the field's center with +X toward the blue wall. Check the starting pose and the tag layout's origin. |
 | Correct on blue, backward on red | The drive method applies the operator perspective to the library's field velocity. |
 | Correct on blue, a wrong but sensible path on red | The red flip is wrong for this field: `myelin.withMirroredField()` is missing on a mirrored field, or set on a turned one. |
 | It spins as it drives | `getFieldVelocity` returns a robot-relative velocity. |
@@ -79,7 +78,7 @@ these.
 | What you see | Cause |
 | --- | --- |
 | No `Path/` entries | No path command has started. The entries appear on the first start. |
-| The reference does not line up with the robot in AdvantageScope | The library's poses are from the field's center and the robot's from the corner. See [Telemetry](/guides/telemetry/). |
+| The reference does not line up with the robot in AdvantageScope | AdvantageScope's field origin is not set to the field's center. |
 
 ## Still stuck
 

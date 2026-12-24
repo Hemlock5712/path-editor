@@ -133,7 +133,7 @@ export function* findPath(
   const deadline = performance.now() + options.timeBudgetMs;
 
   function* shape(p: EditorPath, o: OptimiseOptions): Generator<Progress, OptimiseResult, void> {
-    const search = new Optimiser({ ...input, spec: p.spec }, o);
+    const search = new Optimiser({ ...input, spec: p.spec }, { ...o, shaped: p.shaped });
     try {
       for (;;) {
         const stopped = search.run(search.evaluationCount + CHUNK, deadline, cancelled);

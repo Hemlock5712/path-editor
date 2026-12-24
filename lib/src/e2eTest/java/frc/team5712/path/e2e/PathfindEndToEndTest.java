@@ -86,6 +86,7 @@ class PathfindEndToEndTest {
 
   @BeforeAll
   static void load() throws IOException {
+    SimDrive.enableRobot();
     Path dir = Files.createTempDirectory("otf-deploy");
     Files.copy(FIELD, dir.resolve("field.json"));
     Files.writeString(dir.resolve(".pathproject.json"),

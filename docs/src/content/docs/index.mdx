@@ -63,9 +63,3 @@ The teleop limiter does not need a path. A team can use only the limiter and nev
 This is version 2027.0.0-alpha-5. Its tests pass in simulation, and it has not run on a real robot. Treat every
 default as a starting point.
 :::
-
-:::caution[The field origin]
-The library's origin is the center of the field. WPILib 2027 alpha-7 and alpha-8 still measure from the blue
-corner, so robot code adds one call, `myelin.withCornerOrigin(...)`, and the library converts. See
-[What your drivetrain provides](/start/drivetrain/#the-field-frame).
-:::

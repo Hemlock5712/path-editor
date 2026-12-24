@@ -27,10 +27,9 @@ public ChassisVelocities getFieldVelocity() {
 ```
 
 ```java
-// Robot.java. withCornerOrigin is for alpha-7, whose poses start at the blue corner.
+// Robot.java
 myelin =
-    Myelin.load(drive, drive::getPose, drive::getFieldVelocity, drive::runFieldVelocity)
-        .withCornerOrigin(Fields.DEFAULT_FIELD.length, Fields.DEFAULT_FIELD.width);
+    Myelin.load(drive, drive::getPose, drive::getFieldVelocity, drive::runFieldVelocity);
 ```
 
 ## Send the sticks through it

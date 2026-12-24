@@ -3,7 +3,7 @@
 //
 // Swerve-first: a waypoint is a robot pose. Its footprint moves it, the knob on its ring turns it
 // (15° steps; Alt turns freely), and a pass-through point shows the plan's heading, dashed. Travel
-// direction is automatic; the tangent handle only shows with "shape the curve" on.
+// direction is automatic; the selected point's handles bend it by hand.
 
 import { QuickStartOverlay } from "./QuickStart.tsx";
 import { FlowBar, FlowForm } from "./editor/FlowBar.tsx";
@@ -62,7 +62,7 @@ import {
   insideFootprint,
   rotationHandle,
   rotationTargetS,
-  tangentHandle,
+  tangentHandles,
   TANGENT_HANDLE_METERS,
   waypointHandle,
   waypointPose,
@@ -76,7 +76,7 @@ type Drag =
   /** `under`: the point a click without a drag goes on to, in a pile. */
   | { kind: "waypoint"; index: number; label: string; startX: number; startY: number; moved: boolean; under: number | null }
   | { kind: "turn"; index: number }
-  | { kind: "tangent"; index: number }
+  | { kind: "tangent"; index: number; back: boolean }
   | { kind: "rotation"; index: number }
   | { kind: "slide"; index: number }
   | { kind: "insert"; s: number; startX: number; startY: number; started: boolean }
@@ -91,7 +91,7 @@ type Drag =
 type Hit =
   | { kind: "waypoint"; index: number; pile: readonly number[] }
   | { kind: "turn"; index: number }
-  | { kind: "tangent"; index: number }
+  | { kind: "tangent"; index: number; back: boolean }
   | { kind: "rotation"; index: number }
   | { kind: "slide"; index: number }
   | { kind: "face"; index: number }
@@ -528,9 +528,8 @@ export function FieldCanvas() {
       const h = rotationHandle(model, spec.rotationTargets[i]!);
       if (h && near(v, px, py, h[2], h[3])) return { kind: "rotation", index: i };
     }
-    if (s.view.shapeCurve && s.selection?.kind === "waypoint") {
-      const h = tangentHandle(model, s.selection.index);
-      if (h && near(v, px, py, h.x, h.y)) return { kind: "tangent", index: s.selection.index };
+    for (const h of selected >= 0 && s.tool === "select" ? tangentHandles(model, selected) : []) {
+      if (near(v, px, py, h.x, h.y)) return { kind: "tangent", index: selected, back: h.back };
     }
     if (dot) return waypointHit(dot);
     if (g) {
@@ -978,11 +977,13 @@ export function FieldCanvas() {
       case "tangent": {
         onPath((p) => {
           const w = p.spec.waypoints[drag.index]!;
-          const dx = fx - w.xMeters;
-          const dy = fy - w.yMeters;
+          // the handle behind the point pulls the same line from its other end
+          const side = drag.back ? -1 : 1;
+          const dx = side * (fx - w.xMeters);
+          const dy = side * (fy - w.yMeters);
           const angle = snapHeading(Math.atan2(dy, dx), !e.shiftKey);
           const scale = Math.round(Math.min(3, Math.max(0.2, Math.hypot(dx, dy) / TANGENT_HANDLE_METERS)) * 100) / 100;
-          return setTangent(p, drag.index, angle, scale);
+          return setTangent(p, drag.index, angle, scale, true);
         });
         return;
       }
@@ -1347,7 +1348,7 @@ function dragLabel(drag: Exclude<Drag, { kind: "pan" } | { kind: "insert" } | { 
     case "turn":
       return "Turn waypoint";
     case "tangent":
-      return "Change tangent";
+      return "Bend the path";
     case "rotation":
       return "Turn heading";
     case "slide":

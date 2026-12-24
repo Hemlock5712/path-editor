@@ -54,7 +54,7 @@ Each returns the same command, so they chain. Set them when you build the comman
 
 | Moment | A drawn path | A planned path |
 | --- | --- | --- |
-| Built | Its follower is made. No path work is left for the start. | Nothing. A pose written for blue is converted for `withCornerOrigin` now. |
+| Built | Its follower is made. No path work is left for the start. | Nothing. |
 | Starts | Reads the clock, the pose, the velocity and the alliance, and starts the follower. | Reads the alliance and the footprint, then the clock, the pose and the velocity, and plans. This takes a few milliseconds. |
 | Each loop | Reads the pose, the velocity and the clock, takes one follower step, sends the velocity, publishes telemetry, and forks the command bound to each event that fired. | The same without events, and it plans again when the robot is more than 0.2 m off the path, at most once every 0.5 s. |
 | Finishes | Sends zero velocity, with zero wheel forces if those are in use. On a rolling end it sends nothing. | Sends zero velocity. From `driveToThenFollow` it waits one loop, then follows the drawn path from its own last command. |

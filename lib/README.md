@@ -163,7 +163,7 @@ WPILib commands, without the bench's command-line tools), its sources jar so stu
 planner, `frc.team5712:myelin-core`, and `Myelin.json` for the robot project's `vendordeps` folder.
 
 **To install it:** put this file in the robot project's `vendordeps` folder (it also needs the Commands v3
-vendordep, and WPILib 2027 alpha-7):
+vendordep, and WPILib 2027 alpha-7; the source here is ahead of it and needs the 2027.1-1.0-beta):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
@@ -220,7 +220,7 @@ maven/frc/team5712/myelin-core/<version>/     the Rust planner, a zip for each p
   that folder (`osxuniversal/`, `linuxx86-64/`), as alpha-9 was. Without it the
   version has only the Systemcore and Windows.
 - A robot project also needs the Commands v3 vendordep (the library's commands are v3) and the WPILib release the
-  library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibYear` follows it).
+  library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibVersion` follows it: 2027.1-1.0-beta is `2027.1-1`).
 
 Checked 2026-11-27, first with a `file:///` URL and then from the published address: a clean copy of
 Precision-Drive's `library-drive` with the source include taken out of its `build.gradle` and `Myelin.json` put
@@ -398,9 +398,8 @@ either way.
 
 ### The robot's side (`src/wpilib`, package `frc.team5712.myelin`)
 
-These are compiled against WPILib 2027.0.0-alpha-7 from the installer's offline maven repo
-(`C:/Users/Public/wpilib/2027_alpha7/maven`; `-PwpilibMaven=<dir>` points elsewhere). The build
-skips them with a warning if the repo is missing.
+These are compiled against WPILib 2027.1-1.0-beta from WPILib's web maven repo (`-PwpilibMaven=<url>` points
+elsewhere). A disabled robot runs no path: since the beta, disabling cancels any command that needs the drivetrain.
 
 Robot code imports one package and builds one object. `lib/MIGRATION.md` lists every name this replaced
 (2026-11-28).
@@ -442,9 +441,9 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 - **Options, set once on `Myelin`:** `withWheelForces(modules, drive)` (the feed-forward),
   `withSettings(s -> s.latencySeconds(0.07))` (the follower's `FollowerConfig`, for commands built after it),
   `withMirroredField()` (red is blue mirrored; turned half a turn unless set), `withFootprint(supplier)`,
-  `withClock` and `withAlliance` (tests and replay), and `withCornerOrigin(length, width)` (below).
+  and `withClock` and `withAlliance` (tests and replay).
 - **The alliance, for robot code:** `isRed()`, `forAlliance(bluePose)` (a blue pose turned or mirrored for
-  red) and `driverForward()` (the heading the driver's forward faces), all in the robot's pose frame.
+  red) and `driverForward()` (the heading the driver's forward faces).
 - **`myelin.on(event, command)`** binds an event to a command once, for every path.
   `requireAllEventsBound()` fails if any event the files use has nothing bound; `unboundEventNames()` lists them.
 - **`PathCommand`** (Commands v3) runs the follower in its coroutine and forks event commands as children. It
@@ -452,12 +451,6 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   sends no zero: it leaves its last command, and a path that starts within 0.1 s carries on from it, so paths
   in a sequence hand over by themselves. Its options are `withMovingGoal`, `finishWhen`, `withTolerance` and
   `withFootprint`. `follower()` and `onTheFly()` give the library's own objects, for logging and tests.
-- **The corner origin.** The library writes field poses from the middle of the field, +X toward the blue wall
-  (WPILib 2027's frame). A robot on a WPILib that still writes them from the blue corner calls
-  `withCornerOrigin(fieldLength, fieldWidth)`, and the library converts everything that crosses: the pose and
-  velocity it reads, the goals it is given, and the velocities and forces it sends. `AdaptersTest` drives the
-  same path both ways and checks every loop's command and forces are the same, turned. The driver assist needs
-  no conversion: it works in whichever frame the robot's pose is in.
 - **Telemetry** goes out under `/Telemetry/Path/<path>/` in NetworkTables: the phase, progress, the distance
   left, cross-track, the reference and goal (Pose2d structs, the library's field frame) and the events fired. The
   shared `/Telemetry/PathFollower/` table says which path is running (`Active`), its `EventsFired` and the
@@ -575,10 +568,7 @@ and in the editor:
 | `field.json` | `"schema": 2` | no `schema` |
 | `.pathproject.json` (named points) | `"schema": 2` | schema 1 |
 
-The installed WPILib the build uses (2027.0.0-alpha-7) and alpha-8 still have the old corner origin: a robot on
-either has to convert what crosses between it and the follower, until a WPILib release has PR 9590: poses in
-(the measured pose, moving goals) as `(L/2 - x, W/2 - y, heading + 180°)`, and velocities, in and out, as
-`(-vx, -vy, omega)`.
+WPILib itself uses this frame since 2027.1-1.0-beta, so robot code has nothing to convert.
 
 ### On-the-fly paths on the robot
 

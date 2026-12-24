@@ -92,7 +92,7 @@ public final class PathCommand implements Command {
   }
 
   private Optional<Pose> movingGoalInLibraryFrame() {
-    return movingGoal.get().map(myelin::poseIn);
+    return movingGoal.get().map(Conversions::toPose);
   }
 
   // ------------------------------------------------------------------------------ options
