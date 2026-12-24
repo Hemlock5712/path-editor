@@ -7,15 +7,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { clearModel, loadAsset, loadGlb, loadPicked, models, setPlainFront, startModels, type Loading, type Model, type ModelKind } from "../../run3d/models.ts";
 import { FRONTS } from "../../run3d/plainGlb.ts";
 import { NO_RIG, partOffset, rides, rigs, setRig, START, type Axis, type Motion } from "../../run3d/motion.ts";
-import { runPoseAt, runSpeeds } from "../../run3d/run.ts";
+import { runOnField, runPoseAt, runSpeeds } from "../../run3d/run.ts";
 import { wheelsAt, wheelTrack } from "../../run3d/wheels.ts";
 import { RunScene, type CameraMode } from "../../run3d/scene.ts";
+import type { Station } from "../../run3d/stations.ts";
+import { flipHeading, flipPoint, type FieldFrame } from "../../../../core/src/index.ts";
 import { currentRun, sim, simSettings } from "../../sim/state.ts";
 import type { SimPreview } from "../../sim/preview.ts";
 import { bumpWords } from "../../sim/bumpWords.ts";
 import { bumpsOf } from "../../sim/bump.ts";
 import { isDrawn } from "../../model/project.ts";
 import { playback } from "../../state/analysis.ts";
+import { setView } from "../../state/editor.ts";
 import { useStore } from "../../state/store.ts";
 import { setView3d } from "../../state/ui.ts";
 import { Button, IconButton, NumberField, Segmented, SelectField, Switch } from "../controls.tsx";
@@ -25,12 +28,23 @@ import { useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
 import { ViewSwitch } from "./ViewSwitch.tsx";
 import "../../run3d/run.css";
 
-const CAMERAS: readonly { value: CameraMode; label: string; tip: string }[] = [
+const cameras = (red: boolean): readonly { value: CameraMode; label: string; tip: string }[] => [
   { value: "follow", label: "Follow", tip: "Stays with the robot: drag to look round it, scroll to zoom" },
   { value: "field", label: "Field", tip: "The whole field: drag to turn it, right-drag to move, scroll to zoom" },
   { value: "top", label: "Top", tip: "Straight down, like the editor: drag to move, scroll to zoom" },
-  { value: "driver", label: "Driver", tip: "From behind the blue wall" },
+  { value: "driver", label: "Driver", tip: `From behind the ${red ? "red" : "blue"} wall` },
 ];
+
+const ALLIANCES = [
+  { value: "blue", label: "Blue", tip: "The path as drawn, for blue|A" },
+  { value: "red", label: "Red", tip: "The path as it runs for red|A" },
+] as const;
+
+const STATIONS = [
+  { value: "1", label: "1", tip: "Driver station 1, on the drivers' left" },
+  { value: "2", label: "2", tip: "Driver station 2, in the middle" },
+  { value: "3", label: "3", tip: "Driver station 3, on the drivers' right" },
+] as const;
 
 /** What a motion does, as one choice: slide forward, turn about the left-right axis... */
 const MOVES: readonly { value: `${Motion["kind"]}-${Axis}`; label: string }[] = [
@@ -322,6 +336,7 @@ export default function Run3D() {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<RunScene | null>(null);
   const [camera, setCamera] = useState<CameraMode>("follow");
+  const [station, setStation] = useState<Station>(2);
   const [panel, setPanel] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const path = useActivePath();
@@ -329,6 +344,11 @@ export default function Run3D() {
   const settings = useEditor((s) => s.project.robot);
   const simState = useStore(sim, (s) => s);
   const run = simState.input?.spec === path.spec ? currentRun(simState) : null;
+  const alliance = useEditor((s) => s.view.alliance);
+  const redFrame = useEditor((s) => s.project.settings.redFrame);
+  const frame: FieldFrame = alliance === "red" ? redFrame : "BLUE";
+  // what is drawn; the timeline's numbers are the same on both sides
+  const shown = useMemo(() => run && runOnField(run, frame), [run, frame]);
   const plan = useAnalysis();
   const robot = useStore(models, (m) => m.robot);
   const fieldModel = useStore(models, (m) => m.field);
@@ -360,32 +380,41 @@ export default function Run3D() {
     () => scene.current?.setRobot(robot, { bumperLengthMeters, bumperWidthMeters, moduleHalfMeters, wheelRadiusMeters }),
     [robot, bumperLengthMeters, bumperWidthMeters, moduleHalfMeters, wheelRadiusMeters],
   );
-  const wheels = useMemo(() => (run ? wheelTrack(run, moduleHalfMeters, wheelRadiusMeters) : null), [run, moduleHalfMeters, wheelRadiusMeters]);
+  const wheels = useMemo(() => (shown ? wheelTrack(shown, moduleHalfMeters, wheelRadiusMeters) : null), [shown, moduleHalfMeters, wheelRadiusMeters]);
   useEffect(() => {
-    const events = plan ? path.spec.events.map((_, i) => plan.events.find((e) => e.index === i) ?? { x: Number.NaN, y: Number.NaN }) : [];
-    scene.current?.setPath(plan ? { x: plan.stations.x, y: plan.stations.y, v: plan.stations.v, top: settings.config.maxWheelMetersPerSecond, events } : null);
-  }, [plan, path.spec, settings.config.maxWheelMetersPerSecond, field]);
-  useEffect(() => scene.current?.setCamera(camera), [camera]);
+    const events = plan ? path.spec.events.map((_, i) => flipPoint(frame, plan.events.find((e) => e.index === i) ?? { x: Number.NaN, y: Number.NaN })) : [];
+    const line = plan ? Array.from(plan.stations.x, (x, i) => flipPoint(frame, { x, y: plan.stations.y[i]! })) : [];
+    scene.current?.setPath(plan ? { x: line.map((p) => p.x), y: line.map((p) => p.y), v: plan.stations.v, top: settings.config.maxWheelMetersPerSecond, events } : null);
+  }, [plan, path.spec, settings.config.maxWheelMetersPerSecond, field, frame]);
 
   // The robot follows the playback clock outside React: one update per drawn frame, and only when it moved
   useEffect(() => {
-    let frame = 0;
+    let next = 0;
     let last = Number.NaN;
     const start = path.spec.waypoints[0];
-    if (!run && start) scene.current?.setRun({ x: start.xMeters, y: start.yMeters, heading: Number.isNaN(start.headingRadians) ? 0 : start.headingRadians }, [], []);
-    const tick = () => {
+    if (!shown && start) {
+      const heading = flipHeading(frame, Number.isNaN(start.headingRadians) ? 0 : start.headingRadians);
+      scene.current?.setRun({ ...flipPoint(frame, { x: start.xMeters, y: start.yMeters }), heading }, [], []);
+    }
+    const place = () => {
       const { t } = playback.get();
-      if (run && wheels && t !== last) {
+      if (shown && wheels && t !== last) {
         last = t;
-        const offsets = robot?.parts.map((_, i) => partOffset(rig.motions, run.events, i, t)) ?? [];
-        scene.current?.setRun(runPoseAt(run, t), offsets, run.events.map((e) => e.t <= t), rig.carriedBy, wheelsAt(wheels, run, t));
+        const offsets = robot?.parts.map((_, i) => partOffset(rig.motions, shown.events, i, t)) ?? [];
+        scene.current?.setRun(runPoseAt(shown, t), offsets, shown.events.map((e) => e.t <= t), rig.carriedBy, wheelsAt(wheels, shown, t));
       }
-      scene.current?.draw();
-      frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [run, wheels, robot, rig, path.spec]);
+    place();
+    const tick = () => {
+      place();
+      scene.current?.draw();
+      next = requestAnimationFrame(tick);
+    };
+    next = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(next);
+  }, [shown, wheels, robot, rig, path.spec, frame]);
+  useEffect(() => scene.current?.setCamera(camera), [camera]);
+  useEffect(() => scene.current?.setStation(station, frame), [station, frame]);
 
   const drawn = isDrawn(path.spec);
   const simFailed = drawn && simState.input?.spec === path.spec && simState.result && !simState.result.ok ? simState.result.error : null;
@@ -395,10 +424,12 @@ export default function Run3D() {
         <div className="run-stage">
           <div ref={host} className="run-canvas" data-testid="run-canvas" />
           <div className="run-top">
-            <Segmented label="Camera" value={camera} options={CAMERAS} onChange={setCamera} />
+            <Segmented label="Camera" value={camera} options={cameras(alliance === "red")} onChange={setCamera} />
+            {camera === "driver" && <Segmented label="Driver station" value={`${station}`} options={STATIONS} onChange={(s) => setStation(Number(s) as Station)} />}
             <IconButton label="Put the camera back" onClick={() => scene.current?.setCamera(camera)}>
               <RotateCcw size={16} />
             </IconButton>
+            <Segmented label="Alliance" value={alliance} options={ALLIANCES} onChange={(a) => setView({ alliance: a })} />
             <ViewSwitch />
           </div>
           {(failed || !drawn || simFailed) && (

@@ -5,26 +5,35 @@
 
 import { Download, Pause, Play, Plug, Radio, Unplug, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { robotAddress } from "../../nt4/client.ts";
 import { DEFAULT_LIVE, type LiveSettings } from "../../nt4/liveFeed.ts";
 import { localAccess, type LocalAccess } from "../../nt4/localAccess.ts";
 import { exportRun, summarise, type RecordedRun } from "../../nt4/recorder.ts";
+import { TARGETS, targetFromAddress, targetHost, teamProblem, type Target, type TargetKind } from "../../nt4/target.ts";
 import { live } from "../../state/live.ts";
 import { useStore } from "../../state/store.ts";
 import { addImported, connect, disconnect, followLive, selectedRun, selectRun, setCursor, telemetry } from "../../state/telemetry.ts";
 import { toast, ui } from "../../state/ui.ts";
-import { Button, formatNumber, IconButton, NumberField, Segmented, Slider, Switch, TextField } from "../controls.tsx";
+import { Button, formatNumber, IconButton, NumberField, Segmented, SelectField, Slider, Switch, TextField } from "../controls.tsx";
 import { TrackingCharts } from "../telemetry/TrackingCharts.tsx";
 import { TrackingField } from "../telemetry/TrackingField.tsx";
 
 const STORAGE_KEY = "pathEditor.live2";
 
-function loadSettings(): LiveSettings {
+/** The connection's settings, with the choice its address comes from. */
+interface Settings extends LiveSettings {
+  readonly target: Target;
+}
+
+function loadSettings(): Settings {
+  let saved: Partial<Settings> = {};
   try {
-    return { ...DEFAULT_LIVE, ...(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<LiveSettings>) };
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<Settings>;
   } catch {
-    return DEFAULT_LIVE;
+    // unreadable: the defaults
   }
+  // settings from before the list have only the address that was typed
+  const target = saved.target ?? targetFromAddress(saved.address ?? DEFAULT_LIVE.address);
+  return { ...DEFAULT_LIVE, ...saved, target, address: targetHost(target) };
 }
 
 const cm = (m: number, d = 1) => (Number.isFinite(m) ? `${formatNumber(m * 100, d)} cm` : "-");
@@ -33,7 +42,7 @@ function Connection() {
   const [settings, setSettings] = useState(loadSettings);
   const s = useStore(live, (l) => l);
   const overlay = useStore(ui, (u) => u.liveOverlay);
-  const update = (change: Partial<LiveSettings>) => {
+  const update = (change: Partial<Settings>) => {
     const next = { ...settings, ...change };
     setSettings(next);
     try {
@@ -42,9 +51,14 @@ function Connection() {
       // the settings just aren't remembered
     }
   };
+  const setTarget = (change: Partial<Target>) => {
+    const target = { ...settings.target, ...change };
+    update({ target, address: targetHost(target) });
+  };
+  const pick = (kind: TargetKind) => setTarget(kind === "other" && settings.target.other === "" ? { kind, other: host } : { kind });
   // from the https site, Local Network Access stands between the page and the robot: say what to do
   const [access, setAccess] = useState<LocalAccess>({ state: "fine", message: "" });
-  const host = robotAddress(settings.address);
+  const host = settings.address;
   useEffect(() => {
     let current = true;
     void localAccess(host).then((a) => current && setAccess(a));
@@ -57,8 +71,13 @@ function Connection() {
     <>
       <h2>Live robot</h2>
       <p className="hint">The robot (or a simulation) over NT4. Read-only: it never publishes. Every run of the path follower is recorded.</p>
-      <TextField label="Team number or address" value={settings.address} testId="live-address" onCommit={(address) => update({ address })} />
-      <p className="hint">Connects to {host}. Use localhost for a simulation.</p>
+      {/* connected: these say what it is connected to, so they can't change until it isn't */}
+      <fieldset className="live-target" disabled={running}>
+        <SelectField label="Connect to" value={settings.target.kind} options={TARGETS} onChange={pick} testId="live-target" />
+        {settings.target.kind === "team" && <TextField label="Team number" value={settings.target.team} validate={teamProblem} onCommit={(team) => setTarget({ team })} testId="live-team" />}
+        {settings.target.kind === "other" && <TextField label="Address" value={settings.target.other} onCommit={(other) => setTarget({ other })} testId="live-address" />}
+        <p className="hint">{running ? `Using ${host}. Disconnect to change it.` : `Connects to ${host}`}</p>
+      </fieldset>
       {access.state !== "fine" && (
         <p className={`check ${access.state === "ask" ? "warning" : "error"}`} data-testid="live-https">
           {access.message}
