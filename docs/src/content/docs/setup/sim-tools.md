@@ -29,7 +29,7 @@ tasks.named('run', JavaExec) {
 
 ## Pick the OpMode
 
-In `Robot.simulationInit`, find the OpMode with that name and select it.
+In `Robot.simulationStart`, find the OpMode with that name and select it.
 
 ```java
 for (OpModeOption option : DriverStationSim.getOpModeOptions()) {
