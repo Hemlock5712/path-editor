@@ -6,17 +6,36 @@ sidebar:
   order: 1
 ---
 
-Start from AdvantageKit's TalonFX swerve template. It needs a few fixes before it compiles.
+Start from AdvantageKit's TalonFX swerve template, for Commands v3. It needs a few fixes before it compiles.
 
-:::caution
-Myelin needs the WPILib 2027 beta. On 2026-12-23 AdvantageKit had no release for it, only for the alphas. Wait for one
-before you start.
+:::note
+On 2026-12-24 AdvantageKit's beta release had only its Skeleton template to download. The swerve template is in
+[AdvantageKit's source code](https://github.com/Mechanical-Advantage/AdvantageKit/tree/main/template_projects/sources/talonfx_swerve).
+Its files hold Commands v2 and v3 side by side: keep the parts marked `COMMANDS_V3`, and take `DriveCommands` from the
+`talonfx_swerve_commandsv3` folder next to it.
 :::
 
-## Remove what 2027 does not have
+## Use the betas
 
-- **SysId.** Delete the SysId routine from the drive subsystem and its entries in the auto chooser.
+| Library | Version |
+| --- | --- |
+| WPILib (GradleRIO in `build.gradle`) | 2027.1-1.0-beta |
+| Phoenix 6 | 27.0.0-beta-1 |
+| AdvantageKit | 27.0.0-beta-1 |
+
+## Take out what has no beta
+
+On 2026-12-24 two of the template's libraries had only alpha versions, and the WPILib beta refuses to build with those.
+
+| Library | Delete |
+| --- | --- |
+| PathPlanner | Its vendordep, `LocalADStarAK`, and its config and setup in the drive subsystem |
+| Studica (the NavX gyro) | Its vendordep and `GyroIONavX` |
+
+## Make it yours
+
 - **The team number.** Put yours in `.wpilib/wpilib_preferences.json`.
+- **SysId.** This guide does not use it. Delete the routine from the drive subsystem and its entries in the auto chooser.
 
 ## Point the sticks away from the driver
 
@@ -27,11 +46,19 @@ Poses are measured from the field's center with +X toward the blue wall, so the 
 public static Rotation2d driverForward() {
   return MatchState.getAlliance().equals(Optional.of(Alliance.RED))
       ? Rotation2d.ZERO
-      : Rotation2d.PI;
+      : Rotation2d.k180deg;
 }
 
 // In both joystick commands: from the driver's directions to the robot's
 velocities.toRobotRelative(drive.getRotation().minus(driverForward()));
+```
+
+Start the pose at 180° too, so a real robot facing away from blue's drivers has its sticks the right way round. On red
+they are backwards until an auto or a camera sets the pose.
+
+```java
+// Drive.java: give this to the pose estimator
+private static final Pose2d START_POSE = new Pose2d(Translation2d.ZERO, Rotation2d.k180deg);
 ```
 
 ## Try it
