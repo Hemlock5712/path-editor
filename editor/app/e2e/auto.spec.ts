@@ -40,7 +40,7 @@ async function newCommand(page: Page, name: string): Promise<void> {
   await page.keyboard.press("Enter");
 }
 
-const steps = (page: Page) => page.getByTestId("auto-steps").getByRole("button").evaluateAll((all) => all.map((b) => b.childNodes[1]!.textContent));
+const steps = (page: Page) => page.getByTestId("auto-steps").locator(".auto-step").evaluateAll((all) => all.map((b) => b.childNodes[1]!.textContent));
 
 test("an auto is built from paths and stops, timed, played, saved and opened again", async ({ page }) => {
   const errors: string[] = [];
@@ -151,4 +151,65 @@ test("a path opens from the auto to be drawn, and deleting it takes it out until
   await expect(page.getByTestId("auto-step-0")).toHaveCount(0);
   await page.getByTestId("undo").click();
   await expect(page.getByTestId("auto-step-0")).toContainText("ToMiddle");
+});
+
+/** Presses a step and drags it to a place along another one (0: its left edge, 1: its right), without letting go. */
+async function dragTo(page: Page, from: number, onto: number, along: number): Promise<void> {
+  const a = (await page.getByTestId(`auto-step-${from}`).boundingBox())!;
+  const b = (await page.getByTestId(`auto-step-${onto}`).boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * along, b.y + b.height / 2, { steps: 6 });
+}
+
+test("steps are dragged to another place, and added between any two", async ({ page }) => {
+  await start(page);
+  await inMenu(page, "path-menu", async () => {
+    await page.getByTestId("tab-ToMiddle").click();
+    await page.getByTestId("new-auto").click();
+  });
+  await add(page, "MiddleToScore");
+  await newCommand(page, "shoot");
+  expect(await steps(page)).toEqual(["ToMiddle", "MiddleToScore", "shoot"]);
+
+  // to the front, then to the end: a line shows where it lands, and it is the picked step after
+  await dragTo(page, 2, 0, 0.1);
+  await expect(page.locator(".auto-gap.drop")).toHaveCount(1);
+  if (process.env.AUTO_SHOTS) await page.screenshot({ path: `${process.env.AUTO_SHOTS}/drag.png` });
+  await page.mouse.up();
+  expect(await steps(page)).toEqual(["shoot", "ToMiddle", "MiddleToScore"]);
+  await expect(page.getByTestId("auto-step-0")).toHaveAttribute("aria-pressed", "true");
+  await dragTo(page, 0, 2, 0.9);
+  await page.mouse.up();
+  expect(await steps(page)).toEqual(["ToMiddle", "MiddleToScore", "shoot"]);
+  await page.getByTestId("undo").click(); // one undo for a drag
+  expect(await steps(page)).toEqual(["shoot", "ToMiddle", "MiddleToScore"]);
+
+  // let go beside where it was, or Escape: nothing moves
+  await dragTo(page, 0, 1, 0.1);
+  await expect(page.locator(".auto-gap.drop")).toHaveCount(0);
+  await page.mouse.up();
+  await dragTo(page, 0, 2, 0.9);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator(".auto-ghost")).toHaveCount(0);
+  expect(await steps(page)).toEqual(["shoot", "ToMiddle", "MiddleToScore"]);
+
+  // the + before the first step, and between two
+  await page.getByTestId("auto-insert-0").hover();
+  await page.getByTestId("auto-insert-0").click();
+  await page.getByTestId("auto-new-command").fill("stow");
+  await page.keyboard.press("Enter");
+  await page.getByTestId("auto-insert-3").hover();
+  if (process.env.AUTO_SHOTS) await page.waitForTimeout(300).then(() => page.screenshot({ path: `${process.env.AUTO_SHOTS}/insert.png` }));
+  await page.getByTestId("auto-insert-3").click();
+  await page.getByTestId("auto-add-shoot").click();
+  expect(await steps(page)).toEqual(["stow", "shoot", "ToMiddle", "shoot", "MiddleToScore"]);
+
+  // the arrow keeps the keyboard, so a step can be walked along with it
+  await page.getByTestId("auto-earlier").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  expect(await steps(page)).toEqual(["stow", "shoot", "shoot", "ToMiddle", "MiddleToScore"]);
+  await expect(page.getByTestId("auto-step-1")).toHaveAttribute("aria-pressed", "true");
 });

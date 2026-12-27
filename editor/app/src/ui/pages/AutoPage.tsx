@@ -1,8 +1,8 @@
 // An open auto, in Draw's place: the field with the robot driving all of it (the Plan page's player), its timeline, and its
-// steps in a row. Click a step to change, move or remove it; what is added goes after it.
+// steps in a row (AutoSteps.tsx). Click a step to change, move or remove it.
 
-import { ArrowLeft, ArrowRight, ChevronDown, Clock, Pencil, Plus, Route, Trash2, TriangleAlert } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Pencil, Trash2, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AUTO_SECONDS, autoProblems, commandSeconds, insertStep, moveStep, removeStep, replaceStep, setCommandSeconds, type Auto, type AutoStep } from "../../model/autos.ts";
 import { eventNames, isDrawn, type Project } from "../../model/project.ts";
 import { playAuto } from "../../plan/autoItem.ts";
@@ -12,59 +12,19 @@ import { startPreload } from "../../run3d/preload.ts";
 import { autoRuns, startAutoRuns } from "../../state/autoRuns.ts";
 import { editProject, setActivePath } from "../../state/editor.ts";
 import { useStore } from "../../state/store.ts";
-import { formatNumber, IconButton, NumberField, Popover, SelectField, TextField } from "../controls.tsx";
+import { IconButton, NumberField, SelectField, TextField } from "../controls.tsx";
 import { useEditor } from "../panels/common.tsx";
 import { autoKeys } from "../shortcuts.ts";
+import { AddButton, nameOf, StepsRow } from "./AutoSteps.tsx";
 import { Stat } from "../TimeStrip.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
 import "./auto.css";
 
-const nameOf = (project: Project, s: AutoStep) => (s.kind === "command" ? s.name : project.paths.find((p) => p.id === s.id)!.name);
-
-/** What can be added: every path, every command the project already names, or a new one. */
-function AddStep({ project, add }: { project: Project; add: (step: AutoStep) => void }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const paths = project.paths.filter((p) => isDrawn(p.spec));
-  const put = (step: AutoStep) => {
-    setOpen(false);
-    add(step);
-  };
-  return (
-    <>
-      <button ref={button} type="button" className="btn auto-add" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="auto-add">
-        <Plus size={16} /> Add <ChevronDown size={14} />
-      </button>
-      <Popover anchor={button} open={open} close={() => setOpen(false)} width={300} label="Add a step" className="auto-menu">
-        {paths.length > 0 && <h2>Drive a path</h2>}
-        {paths.map((p) => (
-          <button key={p.id} type="button" className="menu-item" onClick={() => put({ kind: "path", id: p.id })} data-testid={`auto-add-${p.name}`}>
-            <span className="auto-colour" style={{ background: p.colour }} />
-            {p.name}
-          </button>
-        ))}
-        <h2>Stop and run a command</h2>
-        {eventNames(project).map((name) => (
-          <button key={name} type="button" className="menu-item" onClick={() => put({ kind: "command", name })} data-testid={`auto-add-${name}`}>
-            <Clock size={16} />
-            {name}
-          </button>
-        ))}
-        <TextField label="New command" value="" placeholder="shoot" onCommit={(name) => put({ kind: "command", name })} testId="auto-new-command" />
-      </Popover>
-    </>
-  );
-}
-
 /** The picked step's settings, under the row. */
-function StepCard({ project, auto, at, pick }: { project: Project; auto: Auto; at: number; pick: (at: number | null) => void }) {
+function StepCard({ project, auto, at, move, removed }: { project: Project; auto: Auto; at: number; move: (from: number, to: number) => void; removed: () => void }) {
   const step = auto.steps[at]!;
   const name = nameOf(project, step);
-  const move = (to: number) => {
-    editProject("Move step", (p) => moveStep(p, auto.id, at, to));
-    pick(to);
-  };
   return (
     <div className="auto-card" role="group" aria-label={`Step ${at + 1}, ${name}`} data-testid="auto-card">
       {step.kind === "command" ? (
@@ -97,16 +57,16 @@ function StepCard({ project, auto, at, pick }: { project: Project; auto: Auto; a
         </>
       )}
       <span className="auto-card-end">
-        <IconButton label="Move earlier" onClick={() => move(at - 1)} disabled={at === 0} testId="auto-earlier">
+        <IconButton label="Move earlier" onClick={() => move(at, at - 1)} disabled={at === 0} testId="auto-earlier">
           <ArrowLeft size={17} />
         </IconButton>
-        <IconButton label="Move later" onClick={() => move(at + 1)} disabled={at === auto.steps.length - 1} testId="auto-later">
+        <IconButton label="Move later" onClick={() => move(at, at + 1)} disabled={at === auto.steps.length - 1} testId="auto-later">
           <ArrowRight size={17} />
         </IconButton>
         <IconButton
           label="Remove from the auto"
           onClick={() => {
-            pick(null);
+            removed();
             editProject("Remove step", (p) => removeStep(p, auto.id, at));
           }}
           testId="auto-remove"
@@ -124,7 +84,8 @@ export function AutoPage({ auto }: { auto: Auto }) {
   const runs = useStore(autoRuns, (s) => s.runs);
   const played = useMemo(() => playAuto(project, auto, (spec) => runs.get(spec)), [project, auto, runs]);
   const problems = useMemo(() => autoProblems(project, auto), [project, auto]);
-  const [picked, setPicked] = useState<number | null>(null);
+  /** The picked step. `card` stays while that step is moved, so its settings keep the keyboard. */
+  const [picked, setPicked] = useState<{ readonly at: number; readonly card: number } | null>(null);
   const [now, setNow] = useState({ t: 0, playing: false });
   const box = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
@@ -184,15 +145,21 @@ export function AutoPage({ auto }: { auto: Auto }) {
   const over = total > AUTO_SECONDS;
   // where the clock is; a step just picked keeps its place at its own start
   const running = times && total > 0 ? times.steps.findIndex((s) => now.t >= s.from && now.t < s.from + s.seconds) : -1;
-  const at = picked !== null && picked < auto.steps.length ? picked : null;
+  const at = picked !== null && picked.at < auto.steps.length ? picked.at : null;
+  const choose = (i: number) => setPicked((p) => ({ at: i, card: (p?.card ?? 0) + 1 }));
   const pick = (i: number | null) => {
-    setPicked(i);
-    if (i !== null && times?.steps[i]) player.current?.seek(times.steps[i].from);
+    if (i === null) return setPicked(null);
+    choose(i);
+    if (times?.steps[i]) player.current?.seek(times.steps[i].from);
   };
-  const add = (step: AutoStep) => {
-    const i = at === null ? auto.steps.length : at + 1;
+  const insert = (i: number, step: AutoStep) => {
     editProject("Add step", (p) => insertStep(p, auto.id, i, step));
-    setPicked(i);
+    choose(i);
+  };
+  const move = (from: number, to: number) => {
+    editProject("Move step", (p) => moveStep(p, auto.id, from, to));
+    if (from === at) setPicked((p) => p && { ...p, at: to });
+    else choose(to);
   };
   const said = [...failed, ...problems.map((p) => p.text), ...(over ? [`${(total - AUTO_SECONDS).toFixed(1)} s over the ${AUTO_SECONDS} s an auto has.`] : [])];
 
@@ -201,40 +168,23 @@ export function AutoPage({ auto }: { auto: Auto }) {
       <div className="auto-field" ref={box} />
       <section className="auto-steps" aria-label="Steps">
         <div className="auto-row">
-          <ol data-testid="auto-steps">
-            {auto.steps.map((s, i) => {
-              const path = s.kind === "path" ? project.paths.find((p) => p.id === s.id)! : null;
-              const time = times?.steps[i]?.seconds;
-              return (
-                <Fragment key={i}>
-                  {i > 0 && (
-                    <li className="auto-arrow" aria-hidden="true">
-                      <ArrowRight size={14} />
-                    </li>
-                  )}
-                  <li>
-                    <button
-                      type="button"
-                      className={["auto-step", s.kind, i === running && now.t > 0 && "running", problems.some((p) => p.step === i) && "problem"].filter(Boolean).join(" ")}
-                      aria-pressed={i === at}
-                      onClick={() => pick(i === at ? null : i)}
-                      data-testid={`auto-step-${i}`}
-                    >
-                      {path ? <Route size={15} style={{ color: path.colour }} aria-label="Path" /> : <Clock size={15} aria-label="Command" />}
-                      {nameOf(project, s)}
-                      <small>{s.kind === "command" ? `~${formatNumber(commandSeconds(project, s.name), 2)} s` : time === undefined ? "…" : `${time.toFixed(2)} s`}</small>
-                    </button>
-                  </li>
-                </Fragment>
-              );
-            })}
-          </ol>
-          <AddStep project={project} add={add} />
+          <StepsRow
+            project={project}
+            auto={auto}
+            seconds={(i) => times?.steps[i]?.seconds}
+            picked={at}
+            running={now.t > 0 ? running : -1}
+            problem={(i) => problems.some((p) => p.step === i)}
+            pick={pick}
+            move={move}
+            insert={insert}
+          />
+          <AddButton project={project} add={(step) => insert(at === null ? auto.steps.length : at + 1, step)} />
           <div className={over ? "auto-total over" : "auto-total"} data-testid="auto-total">
             <Stat value={played ? total.toFixed(2) : "…"} unit="s" label={`of ${AUTO_SECONDS} s`} />
           </div>
         </div>
-        {at !== null && <StepCard key={at} project={project} auto={auto} at={at} pick={pick} />}
+        {at !== null && <StepCard key={picked!.card} project={project} auto={auto} at={at} move={move} removed={() => setPicked(null)} />}
         {auto.steps.length === 0 && <p className="hint">Add the first step.</p>}
         {said.length > 0 && (
           <ul className="auto-problems" aria-live="polite" data-testid="auto-problems">

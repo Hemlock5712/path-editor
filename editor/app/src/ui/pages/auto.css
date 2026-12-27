@@ -25,6 +25,11 @@
   height: 128px;
 }
 
+/* two stops in a row are two things */
+.auto-field .v-stop {
+  border-left: 2px solid var(--surface);
+}
+
 .auto-steps {
   display: flex;
   flex-direction: column;
@@ -44,7 +49,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s1);
   max-height: 124px;
   margin: 0;
   padding: 2px;
@@ -53,13 +57,92 @@
   scrollbar-width: thin;
 }
 
-.auto-arrow {
+/* between two steps: an arrow, or a + under the pointer, or the line where a dragged step lands */
+.auto-gap {
+  position: relative;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 36px;
   color: var(--faint);
+}
+
+.auto-gap.last {
+  width: 8px;
+}
+
+.auto-insert {
+  position: absolute;
+  inset: 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--r1);
+  background: var(--accent);
+  color: var(--bg);
+  opacity: 0;
+}
+
+.auto-insert:hover,
+.auto-insert:focus-visible,
+.auto-insert[aria-expanded="true"] {
+  opacity: 1;
+}
+
+/* no pointer to hover with: always there, in place of the arrow */
+@media (hover: none) {
+  .auto-insert {
+    background: var(--raised-2);
+    color: var(--muted);
+    opacity: 1;
+  }
+}
+
+.auto-row > ol.dragging,
+.dragging .auto-step {
+  cursor: grabbing;
+}
+
+.dragging .auto-insert {
+  visibility: hidden;
+}
+
+.auto-gap.drop::after {
+  position: absolute;
+  inset: 0 auto;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.auto-gap.drop > svg {
+  visibility: hidden;
+}
+
+.auto-step.lifted {
+  opacity: 0.4;
+}
+
+.auto-ghost {
+  position: fixed;
+  z-index: 50;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r2);
+  background: var(--raised-2);
+  color: var(--text);
+  transform: translate(12px, -50%);
+  pointer-events: none;
 }
 
 .auto-step {
   display: flex;
+  touch-action: none;
+  user-select: none;
   align-items: center;
   gap: var(--s2);
   min-height: 36px;

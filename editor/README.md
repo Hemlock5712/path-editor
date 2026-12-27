@@ -105,6 +105,7 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   the Plan page's player, in 2D or 3D, over one timeline: its paths as the sim preview drives them, one after another
   (`state/autoRuns.ts`), and its commands for as long as "Takes about" says. A path's time runs to when its command finishes
   on the robot, not to when it arrives, as that is when the next step starts. Paths and stops in order is all an auto is.
+  Steps are dragged along the row, and a + between two of them adds one there (`ui/pages/AutoSteps.tsx`).
 - **Plan page.** What Claude plans, on the field (`ui/pages/PlanPage.tsx`, [mcp/README.md](mcp/README.md)). It has a button
   to connect to Claude, things to ask, and the answer: the fastest cycles or autos, or what-ifs in a table with the
   reasons they differ. Each plays in 2D or 3D. Planning and setting up are Claude's, with the code in `plan/`.

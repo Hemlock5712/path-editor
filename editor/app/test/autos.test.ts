@@ -11,6 +11,7 @@ import { simulate } from "../src/sim/preview.ts";
 import { DEFAULT_SIM_SETTINGS, simInput } from "../src/sim/state.ts";
 import { activeAuto, editor, editProject, loadProject, openAuto, redo, setActivePath, undo, DEFAULT_VIEW } from "../src/state/editor.ts";
 import { newAuto, removeActivePath } from "../src/state/actions.ts";
+import { gapAt } from "../src/ui/pages/AutoSteps.tsx";
 import { analysisInput } from "../src/state/analysis.ts";
 import { autoRuns, startAutoRuns } from "../src/state/autoRuns.ts";
 import { AnalysisRunner, type WorkerLike } from "../src/compute/runner.ts";
@@ -204,5 +205,20 @@ describe("an open auto's paths", () => {
     await expect.poll(() => all() && autoRuns.get().runs.get(extra.spec) !== before).toBe(true);
     expect(autoRuns.get().runs.size).toBe(3);
     stop();
+  });
+});
+
+describe("where a dragged step lands", () => {
+  // two rows of steps, as a long auto wraps: 0 and 1 above, 2 below
+  const box = (left: number, top: number) => ({ left, right: left + 100, top, bottom: top + 36 });
+  const rows = [box(0, 0), box(124, 0), box(0, 40)];
+
+  it("is the gap nearest the pointer, on the row it is over", () => {
+    expect(gapAt(rows, 10, 18)).toBe(0);
+    expect(gapAt(rows, 90, 18)).toBe(1);
+    expect(gapAt(rows, 130, 18)).toBe(1);
+    expect(gapAt(rows, 900, 18)).toBe(2);
+    expect(gapAt(rows, 10, 60)).toBe(2);
+    expect(gapAt(rows, 900, 300)).toBe(3);
   });
 });
