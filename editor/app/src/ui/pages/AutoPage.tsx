@@ -12,7 +12,8 @@ import { startPreload } from "../../run3d/preload.ts";
 import { autoRuns, startAutoRuns } from "../../state/autoRuns.ts";
 import { editProject, setActivePath } from "../../state/editor.ts";
 import { useStore } from "../../state/store.ts";
-import { IconButton, NumberField, SelectField, TextField } from "../controls.tsx";
+import { IconButton, NumberField, SelectField } from "../controls.tsx";
+import { NameField } from "../NameField.tsx";
 import { useEditor } from "../panels/common.tsx";
 import { autoKeys } from "../shortcuts.ts";
 import { AddButton, nameOf, StepsRow } from "./AutoSteps.tsx";
@@ -29,7 +30,7 @@ function StepCard({ project, auto, at, move, removed }: { project: Project; auto
     <div className="auto-card" role="group" aria-label={`Step ${at + 1}, ${name}`} data-testid="auto-card">
       {step.kind === "command" ? (
         <>
-          <TextField label="Command" value={step.name} options={eventNames(project)} onCommit={(to) => editProject("Change step", (p) => replaceStep(p, auto.id, at, { kind: "command", name: to }))} testId="auto-command" />
+          <NameField label="Command" value={step.name} names={eventNames(removeStep(project, auto.id, at))} onCommit={(to) => editProject("Change step", (p) => replaceStep(p, auto.id, at, { kind: "command", name: to }))} testId="auto-command" />
           <NumberField
             label="Takes about"
             unit="s"

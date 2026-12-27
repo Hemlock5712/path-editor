@@ -323,24 +323,51 @@ interface TextFieldProps {
   readonly testId?: string;
   readonly autoFocus?: boolean;
   readonly placeholder?: string;
+  /** What to use for what was typed, or what was likely meant, which is asked before anything is committed. */
+  readonly check?: (value: string) => { readonly use: string } | { readonly ask: string };
+  /** Only Enter or a suggestion commits: leaving the field drops what was typed. */
+  readonly enterOnly?: boolean;
 }
 
-export function TextField({ label, value, onCommit, options, validate, testId, autoFocus, placeholder }: TextFieldProps) {
+/** Asks about a likely misspelling. */
+export function DidYouMean({ typed, meant, choose, focus }: { typed: string; meant: string; choose: (name: string) => void; focus: boolean }) {
+  return (
+    <div className="did-you-mean" role="alert" data-testid="did-you-mean">
+      <span>
+        Did you mean <strong>{meant}</strong>?
+      </span>
+      <button type="button" className="btn primary" autoFocus={focus} onClick={() => choose(meant)} data-testid="use-meant">
+        Use {meant}
+      </button>
+      <button type="button" className="btn" onClick={() => choose(typed)} data-testid="keep-typed">
+        Keep {typed}
+      </button>
+    </div>
+  );
+}
+
+export function TextField({ label, value, onCommit, options, validate, testId, autoFocus, placeholder, check, enterOnly }: TextFieldProps) {
   const id = useId();
   const [text, setText] = useState(value);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [asked, setAsked] = useState<{ readonly typed: string; readonly meant: string; readonly focus: boolean } | null>(null);
+  /** Enter or Escape has dealt with the text, so the blur that follows doesn't commit what was there before it. */
+  const settled = useRef(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => setText(value), [value]);
+  useEffect(() => {
+    setText(value);
+    setAsked(null);
+  }, [value]);
   const matches = options ? options.filter((o) => o !== text && o.toLowerCase().includes(text.trim().toLowerCase())).slice(0, 8) : [];
   const showList = open && matches.length > 0;
   const style = usePopoverPosition(wrap, showList);
   useDismiss(showList, () => setOpen(false), wrap, list);
 
-  const commit = (t0 = text) => {
-    const t = t0.trim();
+  const commit = (t0 = text, entered = false) => {
+    let t = t0.trim();
     const problem = t === "" ? "Can't be empty" : (validate?.(t) ?? null);
     if (problem) {
       setError(problem);
@@ -348,6 +375,13 @@ export function TextField({ label, value, onCommit, options, validate, testId, a
       return;
     }
     setError(null);
+    if (check && t !== value) {
+      const match = check(t);
+      if ("ask" in match) return setAsked({ typed: t, meant: match.ask, focus: entered });
+      t = match.use;
+    }
+    setAsked(null);
+    setText(t);
     if (t !== value) onCommit(t);
   };
 
@@ -372,31 +406,37 @@ export function TextField({ label, value, onCommit, options, validate, testId, a
           role={options ? "combobox" : undefined}
           onChange={(e) => {
             setText(e.target.value);
+            setAsked(null);
             setOpen(true);
             setActive(-1);
           }}
           onFocus={() => setOpen(true)}
           onBlur={() => {
             setOpen(false);
-            commit();
+            if (!settled.current && !enterOnly) commit();
+            settled.current = false;
           }}
           onKeyDown={(e) => {
+            const leave = () => {
+              settled.current = true;
+              e.currentTarget.blur();
+            };
             if (showList && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
               e.preventDefault();
               setActive((a) => (a + (e.key === "ArrowDown" ? 1 : matches.length - 1) + (a < 0 ? 1 : 0)) % matches.length);
             } else if (e.key === "Enter") {
               const picked = showList && active >= 0 ? matches[active] : undefined;
-              if (picked !== undefined) setText(picked);
+              e.preventDefault(); // it would press the button that asks, once that has the focus
               setOpen(false);
-              if (picked !== undefined) {
-                commit(picked);
-                (e.target as HTMLInputElement).blur();
-              } else (e.target as HTMLInputElement).blur();
+              if (picked !== undefined) setText(picked);
+              commit(picked, true);
+              leave();
             } else if (e.key === "Escape") {
               if (showList) setOpen(false);
               else {
                 setText(value);
-                (e.target as HTMLInputElement).blur();
+                setAsked(null);
+                leave();
               }
             }
           }}
@@ -424,6 +464,18 @@ export function TextField({ label, value, onCommit, options, validate, testId, a
             ))}
           </ul>
         </Portal>
+      )}
+      {asked && (
+        <DidYouMean
+          typed={asked.typed}
+          meant={asked.meant}
+          focus={asked.focus}
+          choose={(name) => {
+            setAsked(null);
+            setText(name);
+            if (name !== value) onCommit(name);
+          }}
+        />
       )}
       {error && (
         <span className="field-error" role="alert">

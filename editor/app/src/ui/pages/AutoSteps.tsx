@@ -4,7 +4,8 @@ import { ArrowRight, ChevronDown, Clock, Plus, Route } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { commandSeconds, type Auto, type AutoStep } from "../../model/autos.ts";
 import { eventNames, isDrawn, type Project } from "../../model/project.ts";
-import { formatNumber, Popover, TextField } from "../controls.tsx";
+import { formatNumber, Popover } from "../controls.tsx";
+import { NameField } from "../NameField.tsx";
 
 export const nameOf = (project: Project, s: AutoStep) => (s.kind === "command" ? s.name : project.paths.find((p) => p.id === s.id)!.name);
 
@@ -16,6 +17,7 @@ export function AddStep({ project, add, className, label, testId, children }: { 
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const paths = project.paths.filter((p) => isDrawn(p.spec));
+  const names = eventNames(project);
   const put = (step: AutoStep) => {
     setOpen(false);
     add(step);
@@ -34,13 +36,13 @@ export function AddStep({ project, add, className, label, testId, children }: { 
           </button>
         ))}
         <h2>Stop and run a command</h2>
-        {eventNames(project).map((name) => (
+        {names.map((name) => (
           <button key={name} type="button" className="menu-item" onClick={() => put({ kind: "command", name })} data-testid={`auto-add-${name}`}>
             <Clock size={16} />
             {name}
           </button>
         ))}
-        <TextField label="New command" value="" placeholder="shoot" onCommit={(name) => put({ kind: "command", name })} testId="auto-new-command" />
+        <NameField label="New command" value="" names={names} placeholder="shoot" onCommit={(name) => put({ kind: "command", name })} testId="auto-new-command" enterOnly />
       </Popover>
     </>
   );

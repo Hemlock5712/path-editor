@@ -3430,3 +3430,17 @@ button.mark-event:not(.selected):hover > span {
     text-overflow: ellipsis;
   }
 }
+
+/* a likely misspelling, asked about (controls.tsx) */
+.did-you-mean {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  font-size: var(--fs-sm);
+}
+
+.did-you-mean > span {
+  flex-basis: 100%;
+  color: var(--warning);
+}

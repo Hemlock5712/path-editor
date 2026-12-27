@@ -213,3 +213,62 @@ test("steps are dragged to another place, and added between any two", async ({ p
   expect(await steps(page)).toEqual(["stow", "shoot", "shoot", "ToMiddle", "MiddleToScore"]);
   await expect(page.getByTestId("auto-step-1")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("a slip in a command's or event's name is the name there is, and a misspelling is asked about", async ({ page }) => {
+  await start(page);
+  await inMenu(page, "path-menu", async () => {
+    await page.getByTestId("tab-ToMiddle").click();
+    await page.getByTestId("new-auto").click();
+  });
+  // the paths' events are intakeDown and spinUp
+  await newCommand(page, "IntakeDown ");
+  expect(await steps(page)).toEqual(["ToMiddle", "intakeDown"]);
+  await newCommand(page, "spnUp");
+  await expect(page.getByTestId("did-you-mean")).toContainText("Did you mean spinUp?");
+  if (process.env.AUTO_SHOTS) await page.screenshot({ path: `${process.env.AUTO_SHOTS}/meant.png` });
+  expect(await steps(page)).toEqual(["ToMiddle", "intakeDown"]);
+  await page.keyboard.press("Enter"); // the button that uses it has the keyboard
+  expect(await steps(page)).toEqual(["ToMiddle", "intakeDown", "spinUp"]);
+
+  // clicking away adds nothing half typed
+  await page.getByTestId("auto-add").click();
+  await page.getByTestId("auto-new-command").pressSequentially("sho");
+  await page.mouse.click(640, 300);
+  await expect(page.getByTestId("auto-new-command")).toHaveCount(0);
+  expect(await steps(page)).toEqual(["ToMiddle", "intakeDown", "spinUp"]);
+
+  // in a step's own box: a suggestion taken with the keys, Escape, and a new name kept
+  const box = page.getByTestId("auto-command");
+  await box.fill("intake");
+  await box.press("ArrowDown");
+  await box.press("Enter");
+  expect(await steps(page)).toEqual(["ToMiddle", "intakeDown", "intakeDown"]);
+  await box.click();
+  await box.fill("climb");
+  await box.press("Escape"); // the suggestions, if any are open
+  await box.press("Escape");
+  await expect(box).toHaveValue("intakeDown");
+  expect(await steps(page)).toEqual(["ToMiddle", "intakeDown", "intakeDown"]);
+  await box.fill("spinUpp");
+  await box.press("Enter");
+  await page.getByTestId("keep-typed").click();
+  expect(await steps(page)).toEqual(["ToMiddle", "intakeDown", "spinUpp"]);
+
+  // the same along a path
+  await page.getByTestId("auto-step-0").click();
+  await page.getByTestId("auto-edit-path").click();
+  await page.keyboard.press("m");
+  const field = (await page.getByTestId("field").boundingBox())!;
+  const [x, y] = await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] } }).pathEditorTest.toCanvas(4.6, 3.4));
+  await page.mouse.click(field.x + x, field.y + y);
+  await page.getByTestId("flow-name").fill("intkaeDown");
+  await page.getByTestId("flow-name").press("Enter");
+  await expect(page.getByTestId("did-you-mean")).toContainText("Did you mean intakeDown?");
+  await expect(page.getByTestId("use-meant")).toBeInViewport();
+  if (process.env.AUTO_SHOTS) await page.waitForTimeout(500).then(() => page.screenshot({ path: `${process.env.AUTO_SHOTS}/meant-path.png` }));
+  await page.getByTestId("use-meant").click();
+  await expect(page.locator("[data-testid^=event-name-]")).toHaveValue("intakeDown");
+  await page.locator("[data-testid^=event-name-]").fill("SpinUp");
+  await page.locator("[data-testid^=event-name-]").press("Enter");
+  await expect(page.locator("[data-testid^=event-name-]")).toHaveValue("spinUp");
+});
