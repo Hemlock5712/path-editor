@@ -101,7 +101,8 @@ register()
 
 # ============================================================================================ make
 def make(cli, root):
-    """Each trajectory in a folder of its own while Choreo solves it, eight at a time."""
+    """Each trajectory in a folder of its own while Choreo solves it, eight at a time. A plan far slower than ours for
+    the same course is a solve that went wrong (alpha-3 gave a 2.3 s hairpin 14.6 s): the next variant is tried."""
     from concurrent.futures import ThreadPoolExecutor
 
     sys.path.insert(0, os.path.join(HERE, "choreo"))
@@ -117,7 +118,7 @@ def make(cli, root):
         proj["config"]["cof"] = e(traction() / CHOREO_G)
         with open(os.path.join(root, folder, folder + ".chor"), "w") as fh:
             json.dump(proj, fh, indent=1)
-        jobs += [(cli, root, folder, b) for b in bases]
+        jobs += [(cli, root, folder, b, SLOW_PLAN * ours_plan(name(b)) if cli else None) for b in bases]
     with ThreadPoolExecutor(8) as pool:
         for line in pool.map(_make_job, jobs):
             print(line, flush=True)
@@ -129,7 +130,7 @@ def _make_job(job):
 
     from make_project import e, trajectory
 
-    cli, root, folder, b = job
+    cli, root, folder, b, too_slow = job
     kept = os.path.join(root, folder, b + ".traj")
     with tempfile.TemporaryDirectory() as d:
         chor = shutil.copy(os.path.join(root, folder, folder + ".chor"), d)
@@ -145,7 +146,7 @@ def _make_job(job):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             with open(path) as fh:
                 s = json.load(fh)["trajectory"]["samples"]
-            if s:
+            if s and s[-1]["t"] < too_slow:
                 shutil.copy(path, kept)
                 return f"{folder}/{b} [{variant}]: {len(s)} samples, {s[-1]['t']:.3f} s, solved in {time.perf_counter() - t0:.1f} s"
     return f"{folder}/{b}: solver failed"
@@ -154,6 +155,7 @@ def _make_job(job):
 # Choreo's solver fails now and then ("line search failed") on the same problem. These variants have the same
 # limits (the grip circle already caps |a| at the traction limit, so MaxAcceleration at that value changes nothing)
 # and are tried in order until one converges: no guard, the guard, then targetDt 0.04 s / 0.06 s.
+SLOW_PLAN = 1.5  # times ours as drawn, planned at 95 % (Choreo's at 75 % is 1.15 times its own at 95 %)
 VARIANTS = ["plain", "guard", "dt0.04", "dt0.06", "guard dt0.04"]
 
 
