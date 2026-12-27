@@ -9,7 +9,7 @@ A robot project has Commands v2 or Commands v3, never both. The other pages use 
 of a `Myelin`, and every method on it has the same name.
 
 :::caution
-`MyelinV2` is not in version 2027.0.0-beta-1. It needs a later one.
+`MyelinV2` needs version 2027.0.0-beta-2 or later. See [Install](/start/install/).
 :::
 
 ## Load the library

@@ -1,4 +1,4 @@
-# Commands v2 (not published yet)
+# Commands v2 (2026-12-27, published as 2027.0.0-beta-2)
 
 A robot on Commands v2 uses `MyelinV2` and `PathCommandV2`, with the same methods as `Myelin` and `PathCommand`. Nothing
 changes for robots on Commands v3.
