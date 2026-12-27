@@ -38,26 +38,26 @@ export interface MatchedData {
 export type CourseGroup = "plan" | "disturbed";
 
 /** The methods on the page, ours first. */
-export const SHOWN: readonly string[] = ["ours_opt", "ours", "choreo_hold", "choreo", "pp_path2", "bline"];
-export const OURS = new Set<string>(["ours_opt", "ours"]);
+export const SHOWN: readonly string[] = ["ours_opt", "ours_tuned", "choreo_lead", "choreo_best", "choreo", "pp_lib", "bline"];
+export const OURS = new Set<string>(["ours_opt", "ours_tuned"]);
 
 export const METHOD_NAMES: Record<string, string> = {
-  ours_opt: "Ours (optimised)",
-  ours: "Ours (as drawn)",
-  choreo: "Choreo",
-  choreo_hold: "Choreo + final hold",
-  pathplanner: "PathPlanner",
-  pp_path2: "PathPlanner path2",
+  ours_opt: "Ours (defaults)",
+  ours_tuned: "Ours (tuned)",
+  choreo_lead: "Choreo (tuned + read-ahead)",
+  choreo_best: "Choreo (tuned)",
+  choreo: "Choreo (as shipped)",
+  pp_lib: "PathPlanner (tuned)",
   bline: "BLine",
 };
 
 export const METHOD_NOTES: Record<string, string> = {
-  ours_opt: "Our planner with the editor's Optimise path, followed by our follower (velocities only, as our robot code sends)",
-  ours: "Our planner on the path exactly as drawn, followed by our follower (velocities only, as our robot code sends)",
-  choreo_hold: "Choreo's trajectory and ChoreoLib's documented controller with its wheel forces, then held on the end pose until it gets there",
-  choreo: "Choreo's trajectory, followed by ChoreoLib with its documented controller and its wheel forces, as CTRE's Choreo example sends them. It stops when the trajectory's time runs out",
-  pathplanner: "PathPlanner 2027's trajectory and follower, tuned, with its wheel forces as CTRE's template sends them, holding on the end pose",
-  pp_path2: "PathPlanner's new path system (this season's; the app's own controller until the robot command is released), tuned, with each waypoint's speed capped for its corner",
+  ours_opt: "Our planner with the editor's Optimise path, followed by our follower on the library's defaults (velocities only)",
+  ours_tuned: "The same, reading the plan 0.07 s ahead in place of the default 0.05 s: the best for this robot",
+  choreo_lead: "Choreo's trajectory with ChoreoLib's documented gains, its velocities and wheel forces read 0.07 s ahead, then held on the end pose. ChoreoLib has no such option: a team would write it",
+  choreo_best: "Choreo's trajectory planned at 80 % of the limit, ChoreoLib's documented controller with stiffer gains, its wheel forces, then held on the end pose until it gets there",
+  choreo: "Choreo's trajectory and ChoreoLib's documented controller with its wheel forces. It stops when the trajectory's time runs out",
+  pp_lib: "PathPlanner's own robot library (the new-path branch), planned at 90 % of the limit, tuned, with a final hold",
   bline: "BLine, tuned, with BLine-Web's corner speed caps and a 0.1 m handoff so it passes through the waypoints",
 };
 
@@ -193,6 +193,11 @@ export function summaries(d: MatchedData, rule: string, pose: string, group: Cou
     });
   }
   return out;
+}
+
+/** Courses where any of our entries finishes first, ties included. */
+export function ourWins(d: MatchedData, rule: string, pose: string, group: CourseGroup): number {
+  return d.courses[group].filter((c) => courseWinners(d, rule, pose, c).some((m) => OURS.has(m))).length;
 }
 
 /** Planned time summed over the clean courses, per method that makes a timed plan. */

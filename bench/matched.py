@@ -11,7 +11,7 @@ The limits: 95 % of the robot's grip-or-tipping limit (AccelerationLimiter's rul
 - ours: the course's acceleration cap is raised to that limit, so the traction rule alone sets |a|, speeding up,
   braking and cornering together (a friction circle, spin sharing it through the I / (m r) lever);
 - Choreo: wheel_cof = traction / 9.8 (Choreo's own g), so the four modules' grip circles add up to the same circle;
-- PathPlanner path2 and BLine: the same limit as their acceleration cap;
+- BLine (and PathPlanner path2, the port used before 2026-12-27): the same limit as their acceleration cap;
 - PathPlannerLib itself (`pp_lib`): the same limit as its wheel grip.
 A library that finishes sooner planned below the limit is also run there (`choreo_best`, `pp_lib`).
 What still differs is each planner's model: the motors (ours has the Kraken curve, Choreo a flat torque), and the
@@ -316,10 +316,14 @@ def run_options(m):
         # ours as drawn, sending the wheel forces too (Myelin.withWheelForces); not on the page: --methods
         "ours_ff": ("ours_v2", {"robot": OURS_ROBOT, "ff": True}),
         "ours_opt_ff": ("ours_opt", {"robot": OURS_ROBOT, "ff": True}),
+        # tuned on these courses as the rivals are: the plan read 0.07 s ahead in place of the default 0.05
+        "ours_tuned": ("ours_opt", {"robot": OURS_ROBOT, "latencySeconds": 0.07}),
         "ours_def": ("ours_opt", {"robot": {}}),  # nothing set at all: 90 % of grip and the spin cap; not on the page
         "choreo": ("choreo", {"ff": True}),
         # Choreo at its best: planned at 80 % of the limit in place of 95 %, stiffer gains
         "choreo_best": ("choreo_80", {"kp": 14.0, "kp_rot": 10.0, "ff": True, "hold": True, "hold_deg": 0.5}),
+        # Choreo's documented gains with its feed-forward read ahead, as ours reads its plan: a change a team would write
+        "choreo_lead": ("choreo", {"kp": 10.0, "kp_rot": 7.5, "ff": True, "hold": True, "hold_deg": 0.5, "lead": 0.07}),
         # PathPlannerLib itself (followers/pathplanner_lib.py): tuned, and with its own defaults
         "pp_lib": ("pp_lib", {"kp": 13.0, "kp_ct": 0.5, "kp_rot": 5.0, "handoff": 0.1, "accel": 0.9 / MARGIN * a,
                               "alpha_deg": 57295.0, "end_distance": 0.02, "end_degrees": 0.5, "hold": True}),
@@ -331,7 +335,7 @@ def run_options(m):
     }[m]
 
 
-RUN_METHODS = ["ours_opt", "ours", "choreo_hold", "choreo", "pp_path2", "bline"]
+RUN_METHODS = ["ours_opt", "ours_tuned", "choreo_lead", "choreo_best", "choreo", "pp_lib", "bline"]
 RESULTS = os.path.join(OUT, "matched.json")
 
 
@@ -373,9 +377,10 @@ def run(procs, seeds, methods, poses, course_list):
 
 # ============================================================================================ export
 EXPORT = os.path.join(os.path.dirname(HERE), "editor", "app", "public", "bench", "matched.json")
-EXPORT_METHODS = {"ours_opt": "Ours, optimised", "ours": "Ours, as drawn", "choreo": "Choreo + ChoreoLib",
-                  "choreo_hold": "Choreo + ChoreoLib + final hold",
-                  "pp_path2": "PathPlanner path2 (pre-release, tuned)", "bline": "BLine (tuned, corner caps)"}
+EXPORT_METHODS = {"ours_opt": "Ours, optimised", "ours_tuned": "Ours, optimised + tuned read-ahead",
+                  "choreo_lead": "Choreo, feed-forward read ahead + final hold",
+                  "choreo_best": "Choreo, tuned + final hold", "choreo": "Choreo + ChoreoLib, as shipped",
+                  "pp_lib": "PathPlanner (new-path, tuned)", "bline": "BLine (tuned, corner caps)"}
 STATS = ("t_5cm", "t_settle", "err_end_cm", "ct_own_rms_cm", "ct_own_max_cm", "wheel_slip_ms", "tip_ms", "wp_miss_cm", "overshoot_cm")
 
 

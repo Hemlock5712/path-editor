@@ -103,12 +103,16 @@ class ChoreoLib(Follower):
     """ff=True sends each sample's module forces as wheel force feedforward, as CTRE's Choreo example does
     (ApplyFieldSpeeds.withWheelForceFeedforwardsX/Y(sample.moduleForcesX/Y())). hold=True keeps the
     controller on the final sample once the clock runs out, until within 2 cm / hold_deg and under 5 cm/s
-    (the same final hold PathPlanner gets): what a team adds when it wants the robot to end on the target."""
+    (the same final hold PathPlanner gets): what a team adds when it wants the robot to end on the target.
+    lead: the velocities and forces are read this many seconds ahead, to cover the drivetrain's lag as ours does (its
+    follower reads the plan 0.05 s ahead); the position error stays at the current time. ChoreoLib has no such option:
+    a team would write it into its controller."""
 
     ff_forces = None
 
-    def __init__(self, kp=10.0, kp_rot=7.5, ff=False, hold=False, hold_deg=2.0, limits: Limits = Limits()):
-        self.kp, self.kp_rot = kp, kp_rot
+    def __init__(self, kp=10.0, kp_rot=7.5, ff=False, hold=False, hold_deg=2.0, limits: Limits = Limits(),
+                 lead=0.0):
+        self.kp, self.kp_rot, self.lead = kp, kp_rot, lead
         self.ff, self.hold = ff, hold
         self.hold_rad = math.radians(hold_deg)  # the hold's heading tolerance
         self.lim = limits
@@ -130,9 +134,10 @@ class ChoreoLib(Follower):
         self.state = "running"
         self.ff_forces = None
 
-    def _control(self, s, pose):
-        return (s[4] + self.kp * (s[1] - pose[0]), s[5] + self.kp * (s[2] - pose[1]),
-                s[6] + self.kp_rot * wrap(s[3] - pose[2]))
+    def _control(self, s, pose, ahead=None):
+        v = ahead or s
+        return (v[4] + self.kp * (s[1] - pose[0]), v[5] + self.kp * (s[2] - pose[1]),
+                v[6] + self.kp_rot * wrap(s[3] - pose[2]))
 
     def step(self, t, pose, vel):
         self.ff_forces = None
@@ -147,9 +152,9 @@ class ChoreoLib(Follower):
             self.state = "done"
             return (0.0, 0.0, 0.0)
         now = t - self.t0
-        out = self._control(sample_at(self.samples, now), pose)  # cmdExecute
+        out = self._control(sample_at(self.samples, now), pose, sample_at(self.samples, now + self.lead))  # cmdExecute
         if self.ff and self.forces:
-            self.ff_forces = forces_at(self.times, self.forces, now)
+            self.ff_forces = forces_at(self.times, self.forces, now + self.lead)
         if now > self.total:  # cmdIsFinished -> cmdEnd: the controller on the final sample, once
             out = self._control(self.samples[-1], pose)
             self.state = "holding" if self.hold else "ended"

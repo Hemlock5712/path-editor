@@ -17,10 +17,10 @@ or finishes it stops and saves nothing: mend the wrapper first (`bench/pathplann
 ## What is measured
 
 - **The Bench page** (`bench/matched.py`, snapshot in `editor/app/public/bench/matched.json`): ours, Choreo, PathPlanner
-  path2 and BLine planning to the same limits (95 % of the robot's grip-or-tipping limit, 11.84 m/s², and up to
+  and BLine planning to the same limits (95 % of the robot's grip-or-tipping limit, 11.84 m/s², and up to
   4.5 m/s) on the same simulated robot (0.254 m modules, centre of mass 0.2 m, μ 1.5). Ten courses, plus the S-curve
   shoved halfway and on a slippery floor (μ 0.91); 10 seeds; perfect pose and wheel odometry. Ours runs the library's
-  defaults with nothing set.
+  defaults with nothing set, and once more tuned as the rivals are.
 - **On the fly** (`bench/h2h.py`): ours (`OnTheFly`, as the robot's `Pathfinding` commands build it) against
   PathPlannerLib's own pathfinder (its older AD* and BLine fed our route before 2026-12-27), on six fields (the 2026 field, open, narrow gaps, a U
   trap, dense clutter, a dog-leg corridor), 40 start/goal pairs each.
@@ -78,6 +78,26 @@ plans the long auto in 3.13 s against Choreo's 3.19 s.
 | PathPlannerLib as shipped | 0 | never | | 3.93 (10.1) | 33.9 | 49.2 | 9.5 |
 
 "As shipped" both end their command with the robot still moving, so they never meet the finish rule.
+
+**The read-ahead decides who is first.** Our follower reads its plan 0.05 s ahead to cover the drivetrain's lag;
+ChoreoLib's documented controller reads its trajectory at the current time. Given a read-ahead for its velocities and
+forces (`choreo_lead`: planned at 95 %, kP 10 / 7.5, the hold, 0.07 s), Choreo beats our defaults. Tuned the same way, ours is level with
+it (0.5 % ahead). ChoreoLib has no option for this, so a team would write it. Same courses, 10 seeds:
+
+| Method | Finished | Settled, total s | Within 5 cm, s | End error, cm: mean (worst) | Slip, wheel-s | Odometry only, cm | Shoved, s | Slippery, s |
+|---|---|---|---|---|---|---|---|---|
+| Ours, optimised, defaults (0.05 s) | 100 | 23.61 | 21.05 | **0.17** (1.49) | 35.0 | 6.9 | 2.99 | 3.18 |
+| Ours, optimised, 0.07 s | 100 | **22.67** | 21.29 | 0.52 (**0.97**) | **33.6** | **6.5** | 2.78 | **2.86** |
+| Choreo, 0.07 s | 100 | 22.79 | **20.85** | 0.30 (1.76) | 37.6 | 11.1 | **2.43** | 3.35 |
+
+Ours by read-ahead (4 seeds, total s):
+
+| Read-ahead, s | 0.04 | 0.05 | 0.06 | 0.07 | 0.08 |
+|---|---|---|---|---|---|
+| Velocities only | 24.18 | 23.63 | 23.30 | **22.67** | 22.81 |
+| With wheel forces | **23.26** | 23.57 | 23.90 | 24.56 | 24.95 |
+
+The forces do part of the read-ahead's job, so with them less is better. The default is unchanged (TODO.md).
 
 | Settled, s | Ours, optimised | Choreo, tuned | PathPlannerLib, tuned |
 |---|---|---|---|

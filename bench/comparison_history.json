@@ -283,5 +283,340 @@
     }
    }
   }
+ },
+ {
+  "date": "2026-12-27",
+  "versions": {
+   "ours": {
+    "version": "dce86c8",
+    "code": "5daf117d1daa"
+   },
+   "choreo": {
+    "version": "v2027.0.0-alpha-3",
+    "digest": "sha256:ec62d9488ea6c45f861fefd01df7eb24b92d242d6cea5080bd2ecc43bcd7c0ce"
+   },
+   "pathplanner": {
+    "version": "new-path 85cf6930",
+    "commit": "85cf6930c58b1dade83a60078a79c68d77fe523c"
+   }
+  },
+  "tuned": {
+   "Ours, tuned": "read 70 ms ahead",
+   "Choreo": "planned at 80%, kP 14 / 10",
+   "Choreo, read ahead": "planned at 90%, kP 10 / 7.5, read 50 ms ahead",
+   "PathPlanner": "92.5% of the limit, kP 13, across 0.5"
+  },
+  "plan_s": {
+   "Choreo": 21.42655,
+   "Ours": 21.695579000338448
+  },
+  "planned": {
+   "Ours": {
+    "runs": 100,
+    "finished": 100,
+    "settled_s": 23.6055999999995,
+    "within_5cm_s": 21.05399999999968,
+    "end_error_cm": 0.1673607121642211,
+    "end_error_worst_cm": 1.4882959684522417,
+    "waypoint_miss_cm": 6.192382709124835,
+    "odometry_end_error_cm": 6.851962577430578,
+    "courses": {
+     "straight_3m": 1.2732000000000012,
+     "s_curve": 1.8352000000000015,
+     "hairpin": 2.389999999999958,
+     "slalom": 2.3223999999999654,
+     "long_auto": 3.4943999999998367,
+     "figure_eight": 3.3547999999998526,
+     "wall_hug": 2.6051999999999347,
+     "spin_while_driving": 2.0703999999999936,
+     "fast_long": 2.4043999999999572,
+     "heavy_robot": 1.8556000000000015,
+     "hit_mid_path": 2.990799999999892,
+     "low_grip_s_curve": 3.1807999999998713
+    }
+   },
+   "Ours + wheel forces": {
+    "runs": 100,
+    "finished": 100,
+    "settled_s": 23.554399999999497,
+    "within_5cm_s": 21.642399999999636,
+    "end_error_cm": 0.09166180533266337,
+    "end_error_worst_cm": 0.1829143633495542,
+    "waypoint_miss_cm": 6.168130398156436,
+    "odometry_end_error_cm": 5.866766233736752,
+    "courses": {
+     "straight_3m": 1.249200000000001,
+     "s_curve": 1.8060000000000014,
+     "hairpin": 2.37199999999996,
+     "slalom": 2.313199999999967,
+     "long_auto": 3.4703999999998394,
+     "figure_eight": 3.4259999999998443,
+     "wall_hug": 2.5851999999999364,
+     "spin_while_driving": 2.131999999999987,
+     "fast_long": 2.385999999999959,
+     "heavy_robot": 1.8144000000000013,
+     "hit_mid_path": 2.9591999999998957,
+     "low_grip_s_curve": 3.071999999999883
+    }
+   },
+   "Ours, tuned": {
+    "runs": 100,
+    "finished": 100,
+    "settled_s": 22.66839999999958,
+    "within_5cm_s": 21.292799999999666,
+    "end_error_cm": 0.5221170722753316,
+    "end_error_worst_cm": 0.9709818765275168,
+    "waypoint_miss_cm": 7.020916882652132,
+    "odometry_end_error_cm": 6.4658102215366435,
+    "courses": {
+     "straight_3m": 1.157200000000001,
+     "s_curve": 1.7088000000000014,
+     "hairpin": 2.2531999999999734,
+     "slalom": 2.1903999999999804,
+     "long_auto": 3.37839999999985,
+     "figure_eight": 3.298399999999859,
+     "wall_hug": 2.4803999999999484,
+     "spin_while_driving": 2.0707999999999935,
+     "fast_long": 2.2835999999999697,
+     "heavy_robot": 1.8472000000000015,
+     "hit_mid_path": 2.7779999999999156,
+     "low_grip_s_curve": 2.855199999999907
+    }
+   },
+   "Choreo": {
+    "runs": 100,
+    "finished": 100,
+    "settled_s": 24.429599999999407,
+    "within_5cm_s": 21.251999999999637,
+    "end_error_cm": 0.20201837446781568,
+    "end_error_worst_cm": 0.3210326138153814,
+    "waypoint_miss_cm": 6.773114904834254,
+    "odometry_end_error_cm": 7.424376410328298,
+    "courses": {
+     "straight_3m": 1.267200000000001,
+     "s_curve": 1.8308000000000013,
+     "hairpin": 2.489599999999947,
+     "slalom": 2.4203999999999555,
+     "long_auto": 3.5855999999998267,
+     "figure_eight": 3.672399999999817,
+     "wall_hug": 2.6539999999999293,
+     "spin_while_driving": 2.2511999999999732,
+     "fast_long": 2.4079999999999564,
+     "heavy_robot": 1.8504000000000012,
+     "hit_mid_path": 3.041999999999887,
+     "low_grip_s_curve": 4.424399999999735
+    }
+   },
+   "Choreo, read ahead": {
+    "runs": 100,
+    "finished": 100,
+    "settled_s": 22.881599999999523,
+    "within_5cm_s": 20.973599999999667,
+    "end_error_cm": 0.2914922020371325,
+    "end_error_worst_cm": 0.8575964624901236,
+    "waypoint_miss_cm": 6.080561197588598,
+    "odometry_end_error_cm": 8.56031856616422,
+    "courses": {
+     "straight_3m": 1.0952000000000006,
+     "s_curve": 1.6804000000000012,
+     "hairpin": 2.2807999999999704,
+     "slalom": 2.2263999999999764,
+     "long_auto": 3.514799999999834,
+     "figure_eight": 3.455999999999841,
+     "wall_hug": 2.475599999999949,
+     "spin_while_driving": 2.209999999999978,
+     "fast_long": 2.2707999999999715,
+     "heavy_robot": 1.671600000000001,
+     "hit_mid_path": 2.5063999999999456,
+     "low_grip_s_curve": 3.3983999999998473
+    }
+   },
+   "PathPlanner": {
+    "runs": 100,
+    "finished": 100,
+    "settled_s": 26.375999999999234,
+    "within_5cm_s": 22.413999999999547,
+    "end_error_cm": 0.36003622104344657,
+    "end_error_worst_cm": 0.9929321085968673,
+    "waypoint_miss_cm": 9.86985413824555,
+    "odometry_end_error_cm": 9.054105929836133,
+    "courses": {
+     "straight_3m": 1.311200000000001,
+     "s_curve": 2.1427999999999856,
+     "hairpin": 2.637999999999931,
+     "slalom": 2.750799999999918,
+     "long_auto": 3.869599999999795,
+     "figure_eight": 3.931999999999788,
+     "wall_hug": 2.73879999999992,
+     "spin_while_driving": 2.330799999999965,
+     "fast_long": 2.5063999999999456,
+     "heavy_robot": 2.155599999999984,
+     "hit_mid_path": 2.3875999999999586,
+     "low_grip_s_curve": 3.5563999999998295
+    }
+   }
+  },
+  "on_the_fly": {
+   "rest truth": {
+    "ours": {
+     "runs": 240,
+     "clean": 240,
+     "touched": 0,
+     "no_route": 0,
+     "plan_ms": 0.7800499999999999
+    },
+    "ours_ff": {
+     "runs": 240,
+     "clean": 240,
+     "touched": 0,
+     "no_route": 0,
+     "plan_ms": 0.8102
+    },
+    "pp": {
+     "runs": 240,
+     "clean": 195,
+     "touched": 45,
+     "no_route": 0,
+     "plan_ms": 0.1229,
+     "ours_time_against_it": -0.05528239407809632
+    },
+    "pp_wide": {
+     "runs": 240,
+     "clean": 200,
+     "touched": 6,
+     "no_route": 34,
+     "plan_ms": 0.06225,
+     "ours_time_against_it": -0.10967801015771261
+    }
+   },
+   "rest odom": {
+    "ours": {
+     "runs": 240,
+     "clean": 185,
+     "touched": 9,
+     "no_route": 0,
+     "plan_ms": 0.80705
+    },
+    "ours_ff": {
+     "runs": 240,
+     "clean": 185,
+     "touched": 4,
+     "no_route": 0,
+     "plan_ms": 0.8167500000000001
+    },
+    "pp": {
+     "runs": 240,
+     "clean": 143,
+     "touched": 43,
+     "no_route": 0,
+     "plan_ms": 0.11854999999999999,
+     "ours_time_against_it": 0.003328523328524069
+    },
+    "pp_wide": {
+     "runs": 240,
+     "clean": 133,
+     "touched": 5,
+     "no_route": 34,
+     "plan_ms": 0.06145,
+     "ours_time_against_it": -0.0382500646460765
+    }
+   },
+   "moving odom": {
+    "ours": {
+     "runs": 72,
+     "clean": 55,
+     "touched": 9,
+     "no_route": 0,
+     "plan_ms": 1.3768
+    },
+    "ours_ff": {
+     "runs": 72,
+     "clean": 60,
+     "touched": 5,
+     "no_route": 0,
+     "plan_ms": 1.39215
+    },
+    "pp": {
+     "runs": 72,
+     "clean": 42,
+     "touched": 21,
+     "no_route": 0,
+     "plan_ms": 0.1281,
+     "ours_time_against_it": 0.015256526649100266
+    },
+    "pp_wide": {
+     "runs": 72,
+     "clean": 41,
+     "touched": 13,
+     "no_route": 9,
+     "plan_ms": 0.0644,
+     "ours_time_against_it": -0.024009430060382808
+    }
+   },
+   "movegoal truth": {
+    "ours": {
+     "runs": 72,
+     "clean": 72,
+     "touched": 0,
+     "no_route": 0,
+     "plan_ms": 0.7138
+    },
+    "ours_ff": {
+     "runs": 72,
+     "clean": 72,
+     "touched": 0,
+     "no_route": 0,
+     "plan_ms": 0.7526999999999999
+    },
+    "pp": {
+     "runs": 72,
+     "clean": 62,
+     "touched": 10,
+     "no_route": 0,
+     "plan_ms": 0.1408,
+     "ours_time_against_it": -0.05287662121715675
+    },
+    "pp_wide": {
+     "runs": 72,
+     "clean": 58,
+     "touched": 5,
+     "no_route": 9,
+     "plan_ms": 0.0612,
+     "ours_time_against_it": -0.10198779673943403
+    }
+   },
+   "movegoal odom": {
+    "ours": {
+     "runs": 72,
+     "clean": 62,
+     "touched": 3,
+     "no_route": 0,
+     "plan_ms": 0.74695
+    },
+    "ours_ff": {
+     "runs": 72,
+     "clean": 60,
+     "touched": 2,
+     "no_route": 0,
+     "plan_ms": 0.7722
+    },
+    "pp": {
+     "runs": 72,
+     "clean": 44,
+     "touched": 13,
+     "no_route": 0,
+     "plan_ms": 0.1285,
+     "ours_time_against_it": 0.007011150502070684
+    },
+    "pp_wide": {
+     "runs": 72,
+     "clean": 46,
+     "touched": 1,
+     "no_route": 9,
+     "plan_ms": 0.0613,
+     "ours_time_against_it": -0.06420185303061832
+    }
+   }
+  }
  }
 ]
