@@ -4,6 +4,7 @@
 | --- | --- |
 | `core/` | The path maths and planner from `rust/`, built for the browser, and TypeScript ports of `lib/`'s path files, follower and simulator. Reproduces `fixtures/` exactly. |
 | `app/` | The editor: React + TypeScript + Vite. Every number it shows comes from `core/`, imported by relative path. |
+| `mcp/` | Myelin in Claude: finds the fastest cycles, plays them on the field and saves them. See [mcp/README.md](mcp/README.md). |
 
 ## Running it
 

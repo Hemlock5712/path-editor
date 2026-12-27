@@ -49,6 +49,29 @@ The library is on it. Still to do:
       delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
 - [ ] Draw paths on red's side in the editor (its own change). The authoring spec
       (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests already draw at x < 0, red's half.
+      Claude's planning changes with it: `DRAWN_FOR` in `editor/mcp/src/spots.ts`.
+
+## Planning cycles with Claude (editor/mcp)
+
+The first version finds the fastest cycle, plays it in Claude and saves it. Next, in this order:
+
+- [ ] A team's own robot model in Claude's 3D view: today it is our 2026 robot, or a plain chassis of the right size.
+- [ ] The Plan page in the editor, using the same planning code.
+- [ ] Best autos: the order of pickups and shots that fits in the time.
+- [ ] Measure the bounce on a robot (`SAG_METERS` and `DAMPING` in `editor/app/src/sim/bump.ts`): the bump speeds Claude's
+      planning picks rest on them.
+- [ ] Gearing: the same cycle at several ratios, on a full and a tired battery.
+- [ ] Robots and defense: choke points, a blocked bump, and where two robots' routes meet.
+- [ ] One-click install (a `.mcpb` file for the Claude app).
+- [ ] **Claude on the web** (Joe, 2026-12-26: a goal, not an extra). It needs Myelin hosted online, as a remote MCP server a
+      team adds by link. Each team's plans kept apart (today `~/.myelin/plans` is one person's), and a way to save with no
+      folder to write to: download the paths, or GitHub. The viewer and the planner should carry over as they are.
+- [ ] In the Claude app's regular chat every conversation shares one server, so the project opened and the robot described
+      in one carry into the next. Give `find_cycles` and `show_path` the folder and the robot themselves.
+- [ ] The editor doesn't notice a path Claude saves while it has the project open: saving from the editor then puts its
+      own copy back over a replaced one. Watch the folder, and ask.
+- [ ] **Match logs** (Joe, 2026-12-26, for after the above): read a match's log, split it into cycles, show where the
+      time went (driving, picking up, scoring, waiting) against the planned cycle, and say what to improve first.
 
 ## For Joe to decide
 

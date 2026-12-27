@@ -6,13 +6,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { FieldFrame } from "../../../core/src/index.ts";
-import { IMAGE_FIELD, speedColour } from "../ui/draw.ts";
+import { speedColour } from "../ui/draw.ts";
 import type { FieldDoc } from "../model/project.ts";
 import { stationAt, type Station } from "./stations.ts";
 import { bumpsOf, groundHeight, type Bump } from "../sim/bump.ts";
 import { buildChassis, type ChassisSize, type ChassisWheel } from "./chassis.ts";
 import type { CondensedMesh } from "./condense.ts";
-import { fieldPicture } from "./preload.ts";
+import { fieldPicture } from "./picture.ts";
 import type { Model, Turn } from "./models.ts";
 import type { PartOffset } from "./motion.ts";
 import type { WheelPose } from "./wheels.ts";
@@ -203,12 +203,13 @@ export class RunScene {
       const carpet = new THREE.Mesh(new THREE.PlaneGeometry(doc.lengthMeters, doc.widthMeters), new THREE.MeshStandardMaterial({ color: "#5b6169", roughness: 1 }));
       carpet.receiveShadow = true;
       field.add(carpet);
-      new THREE.TextureLoader().load(fieldPicture(), (t) => {
+      const { url, part } = fieldPicture();
+      new THREE.TextureLoader().load(url, (t) => {
         const { width, height } = t.image as { width: number; height: number };
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 8;
-        t.repeat.set(IMAGE_FIELD.w / width, IMAGE_FIELD.h / height);
-        t.offset.set(IMAGE_FIELD.x / width, 1 - (IMAGE_FIELD.y + IMAGE_FIELD.h) / height);
+        t.repeat.set(part.w / width, part.h / height);
+        t.offset.set(part.x / width, 1 - (part.y + part.h) / height);
         carpet.material.map = t;
         carpet.material.color.set("#ffffff");
         carpet.material.needsUpdate = true;

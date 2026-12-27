@@ -20,7 +20,7 @@ import {
   type RobotConfig,
   type Shove,
 } from "../../../core/src/index.ts";
-import { airTimes, BumpGround, type AirTime, type Bump, type Stance } from "./bump.ts";
+import { airTimes, BumpGround, type AirTime, type Bump, type BumpOptions, type Stance } from "./bump.ts";
 
 export interface SimInput {
   readonly spec: PathSpec;
@@ -32,6 +32,8 @@ export interface SimInput {
   readonly shove: Shove | null;
   /** The bumps on the field (none: a flat floor). */
   readonly bumps?: readonly Bump[];
+  /** How the robot sits on its wheels, to try other guesses. */
+  readonly bumpOptions?: BumpOptions;
 }
 
 /** What a bump did to the run. */
@@ -124,7 +126,7 @@ export function simulate(input: SimInput): SimResult {
   // simulated drivetrain's own delay: a follower tuned to the drivetrain it is on.
   const config = followerConfig(input.robot, { latencySeconds: responseDelaySeconds(drive), ...input.follower });
   const planSeconds = path.totalTimeSeconds;
-  const ground = input.bumps?.length ? new BumpGround(input.bumps, input.robot, drive.gripMetersPerSecondSquared) : null;
+  const ground = input.bumps?.length ? new BumpGround(input.bumps, input.robot, drive.gripMetersPerSecondSquared, input.bumpOptions) : null;
   const trace = runFollowerSim(path, config, drive, "BLUE", input.shove, AFTER_SECONDS, planSeconds + OVERRUN_SECONDS, ground);
   const flat = ground?.touched ? simulate({ ...input, bumps: [] }) : null;
 

@@ -1,0 +1,32 @@
+{
+  "name": "@team5712/myelin-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Myelin in Claude: plan cycles, watch them on the field, and save them as paths.",
+  "type": "module",
+  "bin": {
+    "myelin-mcp": "dist/myelin-mcp.mjs"
+  },
+  "scripts": {
+    "wasm": "node ../../tools/build-wasm.mjs",
+    "prebuild": "npm run wasm",
+    "build": "node build.mjs",
+    "pretest": "npm run build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/core": "2.6.0",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
