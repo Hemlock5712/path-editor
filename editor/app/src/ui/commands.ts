@@ -77,17 +77,19 @@ export const COMMANDS: readonly Command[] = [
   { id: "docs", label: "Library documentation (opens in a new tab)", group: "Help", run: openDocs },
 ];
 
-/** Where the library's documentation is: next to the deployed editor, at /docs (see vercel.json). */
-export const DOCS_URL = "https://paths.frc5712.com/docs/";
-
 /**
- * Opens the documentation in a new tab. On a deployed site (production or a preview) it is that deployment's
- * own /docs; in development and in the desktop app, which serve no docs, it is the published one.
+ * Where something the site serves beside the editor is (see tools/vercel-build.sh). On a deployed site (production or a
+ * preview) it is that deployment's own; in development and in the desktop app, which don't have it, the published one.
  */
-export function openDocs(): void {
+export function onSite(path: string): string {
   const { protocol, hostname } = window.location;
   const deployed = protocol === "https:" && hostname !== "localhost" && !hostname.endsWith(".localhost");
-  window.open(deployed ? "/docs/" : DOCS_URL, "_blank", "noopener");
+  return deployed ? path : `https://paths.frc5712.com${path}`;
+}
+
+/** Opens the library's documentation in a new tab. */
+export function openDocs(): void {
+  window.open(onSite("/docs/"), "_blank", "noopener");
 }
 
 export function commandById(id: string): Command | undefined {

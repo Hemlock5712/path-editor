@@ -39,7 +39,8 @@ loads a folder and **Save** downloads a zip to unpack over the robot project.
 preview deploys. A clean install builds with
 `npm ci --prefix editor/core && npm ci --prefix editor/app && npm --prefix editor/app run build`. The same
 deployment serves the library's documentation at `/docs` (built from `docs/` and copied in by
-`tools/merge-docs.mjs`; `tools/vercel-install.sh` installs Rust there; see [docs/README.md](../docs/README.md)). The book icon in the top bar opens it. On the
+`tools/merge-docs.mjs`; see [docs/README.md](../docs/README.md)) and Myelin for the Claude app at `/myelin.mcpb`
+([mcp/README.md](mcp/README.md)). `tools/vercel-install.sh` installs Rust there, and `tools/vercel-build.sh` builds it all. The book icon in the top bar opens it. On the
 https site, connecting to a robot needs the browser's permission (see **Live robot**, below).
 
 **Install it as an app.** The deployed site is a PWA. In Edge or Chrome, use **Install app** (or the install

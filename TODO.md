@@ -61,8 +61,6 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
 - [ ] Defense that moves. What-ifs (`compare_what_ifs`) park a robot in the way; next is one that drives at yours: how soon it
       can reach each part of a route, and what stopping or going round costs. Then where two robots' routes meet, and timing
       a whole alliance's routes together.
-- [ ] For other teams: one-click install (a `.mcpb` file for the Claude app), then the web. The Plan page needs Claude for
-      everything, so this is what stands between another team and using it.
 - [ ] **Claude on the web** (Joe, 2026-12-26: a goal, not an extra). It needs Myelin hosted online, as a remote MCP server a
       team adds by link. Each team's plans kept apart (today `~/.myelin/plans` is one person's), and a way to save with no
       folder to write to: download the paths, or GitHub. The viewer and the planner should carry over as they are.

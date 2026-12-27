@@ -40,7 +40,8 @@ const stored = (key: string) => {
 const address = () => `http://127.0.0.1:${Number(stored(PORT)) || CLAUDE_PORT}`;
 
 const NOT_THERE = "Couldn't find Claude on this computer. Open Claude with Myelin added to it, then try again.";
-const OLD = "Myelin here and Myelin in Claude are different versions. Reload this page, and update the one in Claude.";
+/** The two send each other different things: the older one is to be updated. */
+const mismatch = (theirs: number) => (theirs < PROTOCOL ? "Myelin in Claude is out of date. Add it to Claude again." : "This page is out of date. Reload it.");
 
 let events: EventSource | null = null;
 let timer = 0;
@@ -64,9 +65,7 @@ function send(): void {
   sent = state;
   fetch(`${address()}/page`, { method: "POST", headers: { "content-type": "application/json" }, body: state }).then(
     (r) => {
-      if (r.status !== 400) return;
-      disconnect();
-      claude.set({ message: OLD });
+      if (r.status === 400) disconnect("Claude couldn't read this page. Reload it, and add Myelin to Claude again.");
     },
     () => {
       sent = ""; // it went away: the stream says so too, and this goes again when it is back
@@ -96,11 +95,8 @@ export async function connect(): Promise<void> {
   events = stream;
   const on = (name: string, fn: (json: string) => void) => stream.addEventListener(name, (e) => fn((e as MessageEvent<string>).data));
   on("hello", (json) => {
-    if (JSON.parse(json) !== PROTOCOL) {
-      disconnect();
-      claude.set({ message: OLD });
-      return;
-    }
+    const theirs = JSON.parse(json) as number;
+    if (theirs !== PROTOCOL) return disconnect(mismatch(theirs));
     reached = true;
     remember(true);
     claude.set({ state: "on", message: null });

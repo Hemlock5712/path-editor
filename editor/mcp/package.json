@@ -1,6 +1,6 @@
 {
   "name": "@team5712/myelin-mcp",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Myelin in Claude: plan cycles, watch them on the field, and save them as paths.",
   "type": "module",
@@ -11,7 +11,9 @@
     "wasm": "node ../../tools/build-wasm.mjs",
     "prebuild": "npm run wasm",
     "build": "node build.mjs",
-    "pretest": "npm run build",
+    "premcpb": "npm run build",
+    "mcpb": "node pack.mjs",
+    "pretest": "npm run mcpb",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -23,6 +25,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
     "@types/node": "22.20.7",
     "esbuild": "0.28.2",
     "playwright-core": "1.65.1",

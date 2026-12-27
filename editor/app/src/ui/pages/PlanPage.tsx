@@ -14,12 +14,11 @@ import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
 import { addPaths, inputs, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button } from "../controls.tsx";
+import { onSite } from "../commands.ts";
 import { useEditor } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
 import "./plan.css";
-
-const SETTING_UP = "https://github.com/Hemlock5712/path-editor/blob/master/editor/mcp/README.md";
 
 const QUESTIONS = [
   "What's our fastest cycle from the middle?",
@@ -109,9 +108,13 @@ function ClaudeLink() {
           <Button variant="primary" className="big" onClick={() => void connect()} disabled={state === "connecting"} testId="plan-claude">
             <Plug size={16} /> {state === "connecting" ? "Connecting…" : "Connect to Claude"}
           </Button>
-          <a className="plan-link" href={SETTING_UP} target="_blank" rel="noreferrer">
+          <a className="plan-link" href={onSite("/myelin.mcpb")} download>
             Add Myelin to Claude
           </a>
+          <ol className="hint">
+            <li>In the Claude app, open Settings, then Extensions.</li>
+            <li>Drag the file in and click Install.</li>
+          </ol>
         </>
       )}
       {message && (

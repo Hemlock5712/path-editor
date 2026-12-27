@@ -19,7 +19,7 @@ It needs Node 22.12 or newer.
 
 ## Where it is served
 
-At https://paths.frc5712.com/docs/, from the same Vercel deployment as the editor. The root `vercel.json` builds
+At https://paths.frc5712.com/docs/, from the same Vercel deployment as the editor. The root `tools/vercel-build.sh` builds
 the editor, builds this site with the base path `/docs`, and `tools/merge-docs.mjs` copies `docs/dist` into
 `editor/app/dist/docs`. The editor's catch-all rewrite leaves `/docs` alone, and its service worker never caches
 anything under it. To try the whole thing on one machine:
