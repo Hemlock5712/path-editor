@@ -194,6 +194,11 @@ code {
   background: #abc9ff;
 }
 
+.btn.update {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .btn.ghost {
   background: transparent;
   border-color: transparent;
@@ -743,6 +748,32 @@ code {
 .field-input:hover .steppers,
 .field-input:focus-within .steppers {
   opacity: 1;
+}
+
+.take-from {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  flex: none;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--faint);
+}
+
+.take-from:hover,
+.take-from[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.take-from-item {
+  height: 30px;
+  justify-content: space-between;
+}
+
+.take-from-item .unit {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .steppers button {

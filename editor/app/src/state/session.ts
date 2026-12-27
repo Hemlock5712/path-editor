@@ -36,6 +36,9 @@ function pathFilesOf(): Set<string> {
   return new Set(editor.get().project.paths.map((p) => `${PATHS_DIR}/${p.name}${PATH_SUFFIX}`));
 }
 
+/** What a new project starts with; plan.ts adds the spots kept on this computer. */
+export const fresh = { project: emptyProject };
+
 async function confirmDiscard(): Promise<boolean> {
   return !isDirty(editor.get()) || (await askConfirm("Discard the unsaved changes?", "Discard"));
 }
@@ -44,6 +47,8 @@ async function openFiles(files: ProjectFiles, writable: boolean): Promise<void> 
   session.set({ busy: true });
   try {
     const loaded = await loadFrom(files);
+    // first, so that its spots aren't taken for the ones kept with no project open
+    session.set({ files, writable });
     if (loaded) {
       loadProject(loaded.project, loaded.view);
       session.set({ files, writable, hadField: loaded.hadField, hadRobot: loaded.hadRobot, knownPathFiles: pathFilesOf() });
@@ -144,7 +149,7 @@ export function downloadZip(): void {
 
 export async function newProject(): Promise<void> {
   if (!(await confirmDiscard())) return;
-  loadProject(emptyProject());
+  loadProject(fresh.project());
   session.set({ files: null, writable: false, hadField: false, hadRobot: false, knownPathFiles: new Set() });
   notify("New project. Open a robot project folder or save to choose one.");
 }

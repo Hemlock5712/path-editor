@@ -63,9 +63,13 @@ export class Link {
     return s?.project ? s : null;
   }
 
-  /** Changes the settings the page and Claude share. A page that connects later gets them too. */
+  /** The settings and spots, whether or not a page is connected. */
+  async board(): Promise<Board> {
+    return (await this.readPage())?.board ?? DEFAULT_BOARD;
+  }
+
+  /** Changes the settings and spots the page and Claude share. A page that connects later gets them too. */
   async change(fn: (b: Board) => Partial<Board>): Promise<void> {
-    if (this.port === 0) return;
     const was = (await this.readPage()) ?? { protocol: PROTOCOL, board: DEFAULT_BOARD, project: null, looking: null };
     const part = fn(was.board);
     if (Object.keys(part).length === 0) return;
@@ -130,7 +134,8 @@ export class Link {
     if (!json) return null;
     try {
       const s = unpack<PageState>(json);
-      return s.protocol === PROTOCOL ? { ...s, board: readBoard(s.board) } : null;
+      // from another version, only the settings and spots are sure to read right
+      return { ...(s.protocol === PROTOCOL ? s : { protocol: PROTOCOL, project: null, looking: null }), board: readBoard(s.board) };
     } catch {
       return null;
     }

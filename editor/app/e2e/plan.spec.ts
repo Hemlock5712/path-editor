@@ -221,6 +221,106 @@ test("with no project open here, it shows the robot of the one Claude has", asyn
   });
 });
 
+/** A place on the whole field as it is shown while spots are changed, in the window's pixels. */
+async function onField(page: Page, x: number, y: number) {
+  const box = (await page.locator(".plan-field canvas").first().boundingBox())!;
+  const [wide, high] = [box.width - 58, box.height - 70];
+  const scale = Math.min(wide / 16.54, high / 8.07);
+  return { x: box.x + 12 + wide / 2 + x * scale, y: box.y + 58 + high / 2 - y * scale };
+}
+
+test("adds, moves, turns and removes spots on the field, and keeps them", async ({ page }) => {
+  await openPlan(page, 9);
+  const card = page.getByTestId("spot-card");
+  const press = async (x: number, y: number) => {
+    const at = await onField(page, x, y);
+    await page.mouse.click(at.x, at.y);
+  };
+  const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2);
+    await page.mouse.move(to.x, to.y);
+    await page.mouse.up();
+  };
+  await press(-6, 0);
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("spot-name")).toBeFocused();
+  await page.getByTestId("spot-name").fill("Steal 1");
+  await page.keyboard.press("Enter");
+  await expect(card.getByRole("radio", { name: "Pickup" })).toHaveAttribute("aria-checked", "true");
+  await card.getByRole("radio", { name: "Scoring" }).click();
+
+  await drag(await onField(page, -6, 0), await onField(page, -5, 1));
+  const [x, y, turn] = ["X", "Y", "Rotation"].map((name) => card.getByRole("textbox", { name, exact: true })) as [any, any, any];
+  await expect(async () => expect(Math.abs(Number(await x.inputValue()) + 5)).toBeLessThan(0.05)).toPass();
+  await expect(async () => expect(Math.abs(Number(await y.inputValue()) - 1)).toBeLessThan(0.05)).toPass();
+  // the handle is ahead of the robot, which faces left
+  const spot = await onField(page, -5, 1);
+  await drag({ x: spot.x - 45, y: spot.y }, { x: spot.x, y: spot.y - 60 });
+  await expect(turn).toHaveValue("90");
+  await page.screenshot({ path: "test-results/plan-spot.png" });
+
+  // each of its numbers from another point
+  await card.getByRole("button", { name: "Y from another point" }).click();
+  await page.screenshot({ path: "test-results/plan-spot-from.png" });
+  await page.getByRole("menuitem", { name: /^outpost/ }).click();
+  await expect(y).toHaveValue("3.3");
+  await card.getByRole("button", { name: "Rotation from another point" }).click();
+  await page.getByRole("menuitem", { name: /^red depot/ }).click();
+  await expect(turn).toHaveValue("180");
+
+  // a press beside the card closes it and adds nothing
+  await press(-1, -2);
+  await expect(card).toBeHidden();
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByTestId("page-plan").click();
+  const now = await onField(page, Number(-5), 3.3);
+  await page.mouse.click(now.x, now.y);
+  await expect(page.getByTestId("spot-name")).toHaveValue("Steal 1");
+  await expect(card.getByRole("radio", { name: "Scoring" })).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("spot-delete").click();
+  await expect(card).toBeHidden();
+  await page.keyboard.press("Control+z");
+  await page.mouse.click(now.x, now.y);
+  await expect(page.getByTestId("spot-name")).toHaveValue("Steal 1");
+});
+
+test("the page and Claude change the same spots, also over an answer", async ({ page }, info) => {
+  await withClaude(info.workerIndex, async (claude, port) => {
+    await connected(page, claude, port);
+    await claude.call("edit_spots", { changes: [{ name: "Steal 1", for: "pickup", x: 1, y: 1, heading_degrees: 180 }] });
+    const card = page.getByTestId("spot-card");
+    const at = await onField(page, 1, 1);
+    await expect(async () => {
+      await page.mouse.click(at.x, at.y);
+      await expect(page.getByTestId("spot-name")).toHaveValue("Steal 1", { timeout: 500 });
+    }).toPass(SLOW);
+    await claude.call("find_cycles", { score: ["upper shot"], pickup: ["Steal 1"] });
+    await expect(items(page)).toHaveCount(1, SLOW);
+    await expect(card).toBeHidden();
+
+    // Spots brings them back over the answer, and moving the one it goes to makes it old
+    await page.getByRole("button", { name: "Spots", exact: true }).click();
+    const now = await onField(page, 1, 1); // the timeline has moved it
+    await page.mouse.click(now.x, now.y);
+    await page.screenshot({ path: "test-results/plan-spots-over.png" });
+    await card.getByRole("textbox", { name: "X", exact: true }).fill("1.5");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("plan-old")).toContainText("Steal 1 has moved since", SLOW);
+    await expect(async () => expect((await claude.call("look_at_field")).text).toMatch(/"Steal 1" \(pickup\) at 1\.50, 1\.00/)).toPass(SLOW);
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect(card).toBeHidden();
+    await expect(page.getByRole("button", { name: "Spots", exact: true })).toHaveAttribute("aria-pressed", "false");
+
+    // the same spot in Draw, by the same name, beside the field's own
+    await page.getByTestId("page-editor").click();
+    expect(await page.evaluate(() => (window as any).pathEditorTest.doc().namedPoints.map((p: any) => p.name))).toEqual(["Steal 1"]);
+    await page.screenshot({ path: "test-results/draw-spots.png" });
+  });
+});
+
 test("fits a narrow window, with Claude below the field", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 760 });
   await openPlan(page);

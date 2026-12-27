@@ -1,13 +1,13 @@
 // What a plan is made from besides the project: Claude's settings (editor/mcp), which the Plan page shows. While they are
 // connected both have the same ones, and the newest change by either wins.
 
-import type { Project } from "../model/project.ts";
+import type { NamedPoint, Project } from "../model/project.ts";
 import type { ViewState } from "../state/editor.ts";
 import type { RobotAnswers } from "./robot.ts";
 import { readAnswers } from "./whatIf.ts";
 
 /** Raise it when what the page and Claude send each other changes, so an old copy of either says so. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 /** Where the page finds Claude, on this computer. */
 export const CLAUDE_PORT = 15712;
 
@@ -22,9 +22,13 @@ export interface Board {
   readonly once: boolean;
   /** The robot, where it isn't the project's. */
   readonly answers: RobotAnswers;
+  /** The spots kept on this computer: the user's own, with no robot project open. */
+  readonly spots: readonly NamedPoint[];
+  /** The page's project's spots as Claude has changed them, until the page takes them. */
+  readonly points: { readonly of: string; readonly list: readonly NamedPoint[] } | null;
 }
 
-export const DEFAULT_BOARD: Board = { rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, answers: {} };
+export const DEFAULT_BOARD: Board = { rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, answers: {}, spots: [], points: null };
 
 /** What the page tells Claude. */
 export interface PageState {
@@ -39,6 +43,22 @@ export interface PageState {
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const within = (v: unknown, lo: number, hi: number, otherwise: number) => (typeof v === "number" && v >= lo && v <= hi ? v : otherwise);
 
+/** Most spots kept. */
+const MOST_SPOTS = 200;
+
+/** Spots from JSON, which has null for no heading; what isn't one is left out. */
+export function readSpots(v: unknown): NamedPoint[] {
+  const real = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+  return (Array.isArray(v) ? v : []).slice(0, MOST_SPOTS).flatMap((p): NamedPoint[] => {
+    if (!isObject(p) || typeof p.id !== "string" || typeof p.name !== "string" || p.name.trim() === "" || !real(p.x) || !real(p.y)) return [];
+    const twin = isObject(p.twin) && typeof p.twin.id === "string" && typeof p.twin.transform === "string" ? (p.twin as unknown as NonNullable<NamedPoint["twin"]>) : null;
+    return [{ id: p.id, name: p.name, x: p.x, y: p.y, heading: real(p.heading) ? p.heading : Number.NaN, ...(p.kind === "pickup" || p.kind === "score" ? { kind: p.kind } : {}), ...(twin ? { twin } : {}) }];
+  });
+}
+
+/** Whether two lists have the same spots in them. */
+export const sameSpots = (a: readonly NamedPoint[], b: readonly NamedPoint[]) => JSON.stringify(readSpots(a)) === JSON.stringify(readSpots(b));
+
 /** A board from a file or the other side, with anything that isn't right left at its default. */
 export function readBoard(v: unknown): Board {
   if (!isObject(v)) return DEFAULT_BOARD;
@@ -50,5 +70,7 @@ export function readBoard(v: unknown): Board {
     limitSeconds: within(v.limitSeconds, 1, 180, d.limitSeconds),
     once: v.once === true,
     answers: readAnswers(v.answers),
+    spots: readSpots(v.spots),
+    points: isObject(v.points) && typeof v.points.of === "string" ? { of: v.points.of, list: readSpots(v.points.list) } : null,
   };
 }

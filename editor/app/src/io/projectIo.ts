@@ -111,6 +111,7 @@ export function writeSidecar(project: Project, view: ViewState): string {
     namedPoints: project.namedPoints.map((p) => {
       const meta: JsonObject = { id: p.id, name: p.name, x: p.x, y: p.y };
       if (p.heading !== undefined && !Number.isNaN(p.heading)) meta.heading = p.heading;
+      if (p.kind) meta.kind = p.kind;
       if (p.twin) meta.twin = { id: p.twin.id, transform: p.twin.transform };
       return meta;
     }),

@@ -53,6 +53,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
+| `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
 | `show_path` | Shows paths the project already has |
 | `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |
@@ -70,7 +71,11 @@ server, on the same computer:
   and the page says so.
 - What Claude finds shows on the page as well as in the conversation. What the
   user tells Claude of the robot shows too, and can be put back.
-- Nothing is saved over the link. "Add to my paths" puts new paths in the open project, under names nothing has.
+- The spots are one list, changed from either side: `edit_spots` here, or a click on the field there. With a project open in
+  Myelin they are its named points, and Save writes them. With none they are kept on the computer, by the browser and in
+  `page.json`. A project open only in Claude keeps its own points as they are, and changes to them go in that list.
+- Red's side has its spots too, by name ("red depot"), for stealing. They are planned to only when asked for.
+- Nothing is saved to a project over the link. "Add to my paths" puts new paths in the open project, under names nothing has.
 
 `src/link.ts` answers at `127.0.0.1:15712` (`MYELIN_PORT` moves it, 0 turns it off), and only for Myelin's own pages. One
 copy of the server has the port. The others reach the page through `page.json` and `showing.json` beside the plans, and one

@@ -11,6 +11,7 @@ import { drawField, type DrawModel } from "../ui/draw.ts";
 import { FieldView } from "../ui/fieldView.ts";
 import { runSpeeds } from "../run3d/run.ts";
 import type { CameraMode } from "../run3d/scene.ts";
+import { spotEditor, type SpotEditing } from "./spotEdit.ts";
 import type { Stop, ViewItem, ViewLeg } from "./wire.ts";
 
 export type Child = Node | string | null | false;
@@ -78,6 +79,8 @@ export interface PlayerOptions {
   readonly height: (width: number) => number | null;
   /** Makes the 3D view, the first time it is asked for. */
   readonly three: (host: HTMLElement) => Promise<Stage>;
+  /** Left out where the spots only show. */
+  readonly spots?: SpotEditing;
 }
 
 export interface Player {
@@ -87,6 +90,8 @@ export interface Player {
   readonly bar: HTMLElement;
   choose(item: ViewItem | null): void;
   play(): void;
+  /** Opens a spot's card. */
+  pick(id: string | null): void;
   draw(): void;
   is3d(): boolean;
   set(scene: Scene): void;
@@ -163,6 +168,23 @@ export function createPlayer(options: PlayerOptions): Player {
   const doingNow = el("span", { class: "hint v-doing" });
   const note = el("span", { class: "hint end" });
 
+  // ---------------------------------------------------------------- the user's spots
+
+  /** Asked for over an answer; with none on show they can always be changed. */
+  let editing = false;
+  const changing = (): boolean => options.spots !== undefined && host.hidden && (editing || !item);
+  const edit = options.spots ? spotEditor(canvas, options.spots, () => changing(), () => draw()) : null;
+  const spotsButton = el("button", { type: "button", class: "btn v-spots", "aria-pressed": "false", click: () => editSpots(!editing) }, "Spots");
+  const spotsHint = el("span", { class: "hint v-spots-hint" }, "Click the field to add a spot");
+  function editSpots(on: boolean): void {
+    editing = on;
+    if (on) {
+      if (!host.hidden) show("2d");
+      if (playing) return pause();
+    }
+    draw();
+  }
+
   // ---------------------------------------------------------------- 2D or 3D
 
   let three: Stage | null = null;
@@ -173,7 +195,10 @@ export function createPlayer(options: PlayerOptions): Player {
     { class: "v-cameras", hidden: true },
     segmented<CameraMode>("Camera", [["follow", "Follow"], ["field", "Field"], ["top", "Top"], ["driver", "Driver"]], () => camera, (c) => three?.camera((camera = c))),
   );
-  const switcher = segmented<"2d" | "3d">("Field view", [["2d", "2D"], ["3d", "3D"]], () => (host.hidden ? "2d" : "3d"), (v) => {
+  const views = el("div", {});
+  const refreshViews = () => views.replaceChildren(segmented<"2d" | "3d">("Field view", [["2d", "2D"], ["3d", "3D"]], () => (host.hidden ? "2d" : "3d"), show));
+  function show(v: "2d" | "3d"): void {
+    if (v === "3d") editing = false;
     host.hidden = v === "2d";
     canvas.hidden = v === "3d";
     cameras.hidden = v === "2d";
@@ -192,7 +217,8 @@ export function createPlayer(options: PlayerOptions): Player {
     }
     draw();
     if (three && v === "3d") look();
-  });
+    refreshViews();
+  }
   /** 3D draws while it is on show: its camera glides, and its models arrive when they arrive. */
   let looking = 0;
   function look(): void {
@@ -279,6 +305,12 @@ export function createPlayer(options: PlayerOptions): Player {
     if (width === 0) return;
     const height = options.height(width);
     if (height !== null) stage.style.height = `${height}px`;
+    if (edit) {
+      spotsButton.hidden = !item;
+      spotsButton.setAttribute("aria-pressed", String(changing()));
+      spotsHint.hidden = !changing();
+      if (!changing()) edit.stop();
+    }
     const now = item && at(item, t);
     const doing = now?.doing ?? "";
     head.style.left = percent(t);
@@ -294,7 +326,7 @@ export function createPlayer(options: PlayerOptions): Player {
       if (now) three?.show(now.leg, now.into, item!.whatIf);
       return;
     }
-    draw2d(width, height ?? stage.clientHeight, now);
+    draw2d(width, height ?? stage.clientHeight, changing() ? null : now);
   }
 
   function draw2d(width: number, height: number, now: ReturnType<typeof at> | null): void {
@@ -304,8 +336,9 @@ export function createPlayer(options: PlayerOptions): Player {
     const VIEW: ViewState = { ...DEFAULT_VIEW, alliance };
     // the paths and spots and some room, as large as fits
     const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.redFrame);
-    const points = spots();
-    const shown = [
+    const over = changing();
+    const points = over ? edit!.points() : spots();
+    const shown = over ? [[-field.lengthMeters / 2, -field.widthMeters / 2] as const, [field.lengthMeters / 2, field.widthMeters / 2] as const] : [
       ...(item?.legs ?? []).flatMap((l) => Array.from(l.analysis.stations.x, (x, i) => flip.toRaw(...flip.toCanvas(x, l.analysis.stations.y[i]!)))),
       ...(item ? [] : points).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
     ];
@@ -334,7 +367,7 @@ export function createPlayer(options: PlayerOptions): Player {
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const active = now?.leg.path ?? NOTHING;
-    const project: Project = { paths: item ? item.legs.map((l) => l.path) : [active], namedPoints: points, field, robot, settings };
+    const project: Project = { paths: item && !over ? item.legs.map((l) => l.path) : [active], namedPoints: points, field, robot, settings };
     const model: DrawModel = {
       view, project,
       image: null,
@@ -353,7 +386,8 @@ export function createPlayer(options: PlayerOptions): Player {
       ghost: null,
     };
     drawField(ctx, model);
-    drawParked(ctx, view, item?.whatIf?.parked ?? []);
+    if (over) edit!.draw(ctx, view, data.robot);
+    else drawParked(ctx, view, item?.whatIf?.parked ?? []);
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
   }
 
@@ -366,6 +400,7 @@ export function createPlayer(options: PlayerOptions): Player {
   }
 
   function seek(time: number): void {
+    editing = false;
     t = Math.max(0, Math.min(end(), time));
     refreshButton();
     draw();
@@ -385,6 +420,7 @@ export function createPlayer(options: PlayerOptions): Player {
   }
   function play(): void {
     if (!item) return;
+    editing = false;
     if (t >= end()) t = 0;
     playing = true;
     last = null;
@@ -404,6 +440,7 @@ export function createPlayer(options: PlayerOptions): Player {
 
   function choose(next: ViewItem | null): void {
     item = next;
+    editing = false;
     t = 0;
     curves.clear();
     for (const l of item?.legs ?? []) curves.set(l.path.spec, new PathGeometry(l.curve));
@@ -419,7 +456,9 @@ export function createPlayer(options: PlayerOptions): Player {
     el("div", { class: "strip-play" }, playButton, clock),
     el("div", { class: "bottom-main" }, strip, el("div", { class: "bottom-foot" }, doingNow, note)),
   );
-  stage.append(el("div", { class: "run-top" }, cameras, el("div", { class: "view-switch" }, switcher)));
+  stage.append(el("div", { class: "run-top" }, cameras, edit && spotsHint, el("div", { class: "view-switch" }, edit && spotsButton, views)));
+  if (options.spots) stage.append(options.spots.card);
+  refreshViews();
   choose(null);
   const resized = new ResizeObserver(draw);
   resized.observe(stage);
@@ -428,6 +467,7 @@ export function createPlayer(options: PlayerOptions): Player {
     bar,
     choose,
     play,
+    pick: (id) => edit?.pick(id),
     draw,
     is3d: () => !host.hidden,
     set(next) {

@@ -1,7 +1,9 @@
 // Writes dist/sw.js at build time: the service worker that lets the installed app (Edge/Chrome's
 // "Install app") open offline. It precaches every file the build emitted plus public/ (but not the
 // bench snapshot, which is cached the first time it's opened), and names its cache after a hash of
-// them and their contents, so a new deploy replaces the old cache (even one that only changes an icon).
+// them and their contents, so a new deploy replaces the old cache (even one that only changes an icon). The one before is
+// kept, as an app left open still loads its parts from it. dist/version.json names the page's own script and styles, for
+// an app left open to see there is a newer one (src/state/update.ts).
 
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -28,6 +30,8 @@ export function serviceWorker(publicDir: string): Plugin {
       const hash = createHash("sha256").update(files.join("\n")).update(JSON.stringify(emitted.map((f) => [f, (bundle[f] as { code?: string }).code?.length ?? 0])));
       for (const p of extra) hash.update(readFileSync(join(publicDir, p)));
       const version = hash.digest("hex").slice(0, 12);
+      const page = Object.values(bundle).flatMap((f) => (f.type === "chunk" && f.isEntry ? [f.fileName, ...((f as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata?.importedCss ?? [])] : []));
+      this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ files: page.map((f) => `/${f}`) }) });
       this.emitFile({ type: "asset", fileName: "sw.js", source: workerSource(version, files) });
     },
   };
@@ -38,6 +42,9 @@ function workerSource(version: string, files: string[]): string {
 const CACHE = "path-editor-${version}";
 const PRECACHE = ${JSON.stringify(files)};
 
+// this version's file, or the one an app still open from the version before asks for
+const kept = (req) => caches.open(CACHE).then((c) => c.match(req, { ignoreVary: true })).then((hit) => hit || caches.match(req, { ignoreVary: true }));
+
 self.addEventListener("install", (event) => {
   // cache: "reload" skips the browser's HTTP cache, which would otherwise hand back the old icons for hours
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
@@ -45,7 +52,8 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("path-editor-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    // oldest first: all but the one before go
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("path-editor-") && k !== CACHE).slice(0, -1).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 
@@ -53,21 +61,23 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  // the documentation site under /docs and the file for the Claude app are not part of the app: always the network
-  if (url.pathname === "/docs" || url.pathname.startsWith("/docs/") || url.pathname === "/myelin.mcpb") return;
+  // the documentation site under /docs, the file for the Claude app and what the newest version is: always the network
+  if (url.pathname === "/version.json" || url.pathname === "/docs" || url.pathname.startsWith("/docs/") || url.pathname === "/myelin.mcpb") return;
   // pages: the network first (a new deploy shows at once), the cached app when offline
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(() => caches.match("/", { ignoreVary: true }).then((r) => r || caches.match("/index.html", { ignoreVary: true }))));
+    event.respondWith(fetch(req).catch(() => kept("/").then((r) => r || kept("/index.html"))));
     return;
   }
   // everything else: the cache first, then the network (and keep a copy of what it fetched). The files were
   // precached without an Origin header, and a server that answers "Vary: Origin" (Vite 8's preview does)
   // would otherwise miss on the page's crossorigin script and stylesheet: nothing here varies by origin.
   event.respondWith(
-    caches.match(req, { ignoreVary: true }).then(
+    kept(req).then(
       (hit) =>
         hit ||
         fetch(req).then((res) => {
+          // the site answers with the page for a file it no longer has
+          if (url.pathname.startsWith("/assets/") && (res.headers.get("content-type") || "").startsWith("text/html")) return new Response(null, { status: 404 });
           if (res.ok && res.type === "basic") {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put(req, copy));

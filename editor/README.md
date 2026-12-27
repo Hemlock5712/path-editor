@@ -46,7 +46,9 @@ https site, connecting to a robot needs the browser's permission (see **Live rob
 **Install it as an app.** The deployed site is a PWA. In Edge or Chrome, use **Install app** (or the install
 icon in the address bar), and it opens in its own window from the Start menu or the dock. The service worker
 (`app/sw-plugin.ts` writes `dist/sw.js` at build time) caches the built app, so once it has been opened it
-also opens offline. A new deploy replaces the cache the next time it opens online. `e2e/pwa.spec.ts` checks
+also opens offline. Opened online, it is always the newest version. One left open looks for a newer one every half hour and
+when it is come back to, and then has an **Update** button; until then its own files are kept, so all of it still works
+(`src/state/update.ts`, checked by `e2e/update.spec.ts`). `e2e/pwa.spec.ts` checks
 that the browser finds it installable and that it reloads with the network off. The worker isn't registered
 in development or under test automation. For native file access and NT4 without the browser's rules, see
 the desktop app (`editor/desktop/`).
@@ -60,7 +62,7 @@ Open the robot project's root folder (the one with `build.gradle`). The editor w
 | `src/main/deploy/paths/<name>.path.json` | one per path tab, written by `core`'s `writePath` (schema 4; schemas 1 to 3 still read, turned half a turn into the WPILib 2027 frame) | `PathLibrary.loadAll()` |
 | `src/main/deploy/paths/field.json` | field size and obstacle polygons (`"schema": 2`; a file without it is read turned half a turn) | `FieldMap.read` |
 | `src/main/deploy/paths/robot.json` | the robot (`RobotConfig`'s keys) plus `bumperLengthMeters` / `bumperWidthMeters` | `RobotFile`, `PlannerConfig.fromRobotFile` |
-| `src/main/deploy/paths/.pathproject.json` | editor-only: tab order and colours, named points (with their headings and twins) and which waypoints follow them, locked waypoints, linked copies, the red-frame and enum settings, the view | the editor only |
+| `src/main/deploy/paths/.pathproject.json` | editor-only: tab order and colours, named points (with their headings, what they are for, and twins) and which waypoints follow them, locked waypoints, linked copies, the red-frame and enum settings, the view | the editor only |
 | `src/main/java/<package>/PathEditorNames.java` | the project's names as constants: `Paths` (every path file), `Events` (every event name the paths use) and `Points` (the named points), implementing lib's `PathId`, `EventId` and `PointId`; package set in Robot > Project (`frc.robot` by default). It replaces the old `PathName.java`, which saving deletes | robot code (checked against deploy by `PathLibrary.loadAll()` at boot) |
 
 - **Only changed files are written.** `field.json` and `robot.json` are only created once you edit them.
@@ -100,8 +102,10 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
     optimiser's settings and the sim preview's card.
 - **Plan page.** What Claude plans, on the field (`ui/pages/PlanPage.tsx`, [mcp/README.md](mcp/README.md)). It has a button
   to connect to Claude, things to ask, and the answer: the fastest cycles or autos, or what-ifs in a table with the
-  reasons they differ. Each plays in 2D or 3D. Nothing is set or planned on the page: that is Claude's, with the code in
-  `plan/`. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
+  reasons they differ. Each plays in 2D or 3D. Planning and setting up are Claude's, with the code in `plan/`.
+  Spots are the one thing changed on the page (`plan/spotEdit.ts`): click the field to add one, drag it to move it, drag its
+  handle to turn it, and its card has its name, whether it is for picking up or scoring, and its place. They are the project's
+  named points; with no project open they are kept in the browser. Over an answer, **Spots** brings them back. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).
@@ -192,7 +196,9 @@ optionally, a heading.
   - **Named point** (N): click the spot, then its name and (optionally) its heading.
 - The path's **Heading between set headings** is *hold* (blend between them: the default) or *face
   travel*. Files from schemas 1 and 2 read as face travel, as they always behaved.
-- Snapping: to named points (a magnet, which also links the waypoint), to a 25 cm grid (**Grid** in the
+- **=** in an x, y or heading field takes that value from another point, once: it isn't linked.
+- The field's own spots (depot, outpost, middle) show faintly, under the names the Plan page and Claude use.
+- Snapping: to named points (a magnet, which also links the waypoint) and the field's spots, to a 25 cm grid (**Grid** in the
   tabs row), and to 5 cm with Shift.
 - **+** starts a new path where the active one ends, facing the way the robot ends up. A named point's
   **Start a path here** starts one there, linked to it.

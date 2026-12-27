@@ -28,6 +28,7 @@ import {
   updateRotationTarget,
 } from "../model/edits.ts";
 import { linkToPoint, moveNamedPoint } from "../model/namedPoints.ts";
+import { fieldSpots } from "../plan/spots.ts";
 import { type EditorPath, type Project } from "../model/project.ts";
 import { round5, round5Radians, waypointAtS } from "../model/positions.ts";
 import { solidObstacle } from "../compute/polygons.ts";
@@ -207,11 +208,11 @@ function snapHeading(radians: number, alt: boolean): number {
   return alt ? round5Radians(radians) : round5Radians(Math.round(radians / HEADING_STEP) * HEADING_STEP);
 }
 
-/** The named point within the magnet radius of (x, y), if any. */
-function magnet(project: Project, x: number, y: number): Project["namedPoints"][number] | undefined {
-  let best: Project["namedPoints"][number] | undefined;
+/** The named point, or the field's own spot, within the magnet radius of (x, y), if any. A waypoint follows only a named point. */
+function magnet(project: Project, x: number, y: number): { readonly id?: string; readonly x: number; readonly y: number } | undefined {
+  let best: { readonly id?: string; readonly x: number; readonly y: number } | undefined;
   let bestD = MAGNET_METERS;
-  for (const p of project.namedPoints) {
+  for (const p of [...fieldSpots(project.namedPoints), ...project.namedPoints]) {
     const d = Math.hypot(p.x - x, p.y - y);
     if (d <= bestD) {
       best = p;
@@ -323,6 +324,7 @@ export function FieldCanvas() {
       view,
       image: ui.get().fieldPhoto ? imageRef.current : null,
       project: s.project,
+      fieldSpots: fieldSpots(s.project.namedPoints),
       active,
       geometry: geometryOf(active.spec),
       analysis: a && a.ok ? a : null,
@@ -673,7 +675,7 @@ export function FieldCanvas() {
   const snapToElement = (x: number, y: number): { x: number; y: number; snappedTo: string | null } => {
     const s = editor.get();
     let best: { x: number; y: number; snappedTo: string | null; d: number } = { x, y, snappedTo: null, d: ELEMENT_SNAP_METERS };
-    for (const p of s.project.namedPoints) {
+    for (const p of [...fieldSpots(s.project.namedPoints), ...s.project.namedPoints]) {
       const d = Math.hypot(p.x - x, p.y - y);
       if (d < best.d) best = { x: p.x, y: p.y, snappedTo: p.name, d };
     }
@@ -692,7 +694,7 @@ export function FieldCanvas() {
     const s = editor.get();
     const v = view();
     for (const w of activePath(s).spec.waypoints) if (near(v, px, py, w.xMeters, w.yMeters, 12)) return [w.xMeters, w.yMeters];
-    for (const q of s.project.namedPoints) if (near(v, px, py, q.x, q.y, 12)) return [q.x, q.y];
+    for (const q of [...s.project.namedPoints, ...fieldSpots(s.project.namedPoints)]) if (near(v, px, py, q.x, q.y, 12)) return [q.x, q.y];
     const [fx, fy] = v.toField(px, py);
     return [snapMeters(fx, shift, false), snapMeters(fy, shift, false)];
   };
@@ -963,7 +965,7 @@ export function FieldCanvas() {
         const point = magnet(s.project, fx, fy);
         previewProject((base) => {
           const moved = { ...base, paths: base.paths.map((p) => (p.id === id ? moveWaypoint(p, drag.index, point?.x ?? x, point?.y ?? y) : p)) };
-          return point ? linkToPoint(moved, id, drag.index, point.id) : moved;
+          return point?.id ? linkToPoint(moved, id, drag.index, point.id) : moved;
         });
         return;
       }
@@ -1117,7 +1119,7 @@ export function FieldCanvas() {
       n === 0 ? "Place start" : n === 1 ? "Place end" : "Add waypoint",
       (pr) => {
         const added = { ...pr, paths: pr.paths.map((p) => (p.id === path.id ? addWaypointAfter(p, i, ax, ay, f) : p)) };
-        return point ? linkToPoint(added, path.id, at, point.id) : added;
+        return point?.id ? linkToPoint(added, path.id, at, point.id) : added;
       },
       { kind: "waypoint", index: at },
     );

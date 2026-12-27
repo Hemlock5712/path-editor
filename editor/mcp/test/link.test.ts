@@ -125,6 +125,33 @@ describe("the link to the Plan page", () => {
     }
   });
 
+  it("keeps the user's spots with no page or project, and gives them to a page that opens later", async () => {
+    const port = await freePort();
+    const options = { home: join(root, "spots"), cwd: root, port };
+    const first = await startClaude(options);
+    expect((await first.call("edit_spots", { changes: [{ name: "Steal 1", for: "pickup", x: "red depot", y: 1, heading_degrees: 180 }] })).text).toMatch(/"Steal 1" \(pickup\) at -7\.60, 1\.00, facing 180/);
+    await first.close();
+
+    const claude = await startClaude(options);
+    try {
+      expect((await claude.call("look_at_field")).text).toMatch(/"Steal 1" \(pickup\) at -7\.60, 1\.00/);
+      await soon(async () => expect((await fetch(`http://127.0.0.1:${port}/status`)).ok).toBe(true));
+      const page = await openPage(port);
+      await soon(() => expect(page.last("board").spots).toMatchObject([{ name: "Steal 1" }]));
+
+      // a page with a project open: its points are the spots, and a change goes to it by name
+      const points = [{ id: "a", name: "Ours", x: 1, y: 1, heading: 0 }];
+      await page.send({}, { namedPoints: points });
+      expect((await claude.call("edit_spots", { changes: [{ name: "ours", by_y: 0.5 }, { name: "New", x: 2, y: "ours" }] })).text).toMatch(/In Practice on the Plan page/);
+      await soon(() => expect(page.last("board").points).toMatchObject({ of: "Practice", list: [{ id: "a", y: 1.5 }, { name: "New", y: 1.5 }] }));
+      expect((await claude.call("edit_spots", { changes: [{ name: "New", remove: true }] })).text).toMatch(/Their spots: "Ours"/);
+      expect((await claude.call("edit_spots", { changes: [{ name: "Steal 1", remove: true }] })).isError).toBe(true);
+      page.close();
+    } finally {
+      await claude.close();
+    }
+  });
+
   it("finds the most pickups that fit in the time", async () => {
     const claude = await startClaude({ home: join(root, "auto"), cwd: root });
     try {
@@ -132,6 +159,9 @@ describe("the link to the Plan page", () => {
       expect(a.isError).toBe(false);
       const whole = Number(/([\d.]+) s in all/.exec(a.text)![1]);
       expect(whole).toBeLessThanOrEqual(14);
+      // red's spots are only for asking for by name
+      const any = await claude.call("find_route", { stops: [{ at: "upper shot" }, { at: "any pickup" }, { at: "any pickup" }], no_repeats: true });
+      expect([any.isError, /red /.test(any.text.split("Robot (")[0]!)]).toEqual([false, false]);
       const shorter = await claude.call("find_route", { limit_seconds: 7 });
       const stops = (t: string) => t.split("\n").find((l) => l.startsWith("1. "))!.split(">").length;
       expect(stops(shorter.text)).toBeLessThan(stops(a.text));

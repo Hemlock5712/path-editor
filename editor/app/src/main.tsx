@@ -5,6 +5,7 @@ import "@fontsource-variable/figtree/index.css";
 import "./theme.css";
 import { loadRust } from "./compute/loadRust.ts";
 import { isTauri } from "./io/native.ts";
+import { watchForUpdates } from "./state/update.ts";
 import { installTestHook } from "./testHook.ts";
 
 // Read-only, for the browser tests: the active path's preview numbers and poses, unrounded
@@ -14,6 +15,7 @@ installTestHook();
 // not under test automation (each test starts clean).
 if (import.meta.env.PROD && "serviceWorker" in navigator && !navigator.webdriver && !isTauri()) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => undefined));
+  watchForUpdates();
 }
 
 const root = createRoot(document.getElementById("root")!);
