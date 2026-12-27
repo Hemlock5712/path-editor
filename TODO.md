@@ -35,7 +35,7 @@ and this file when it is empty.
       Precision-Drive sets 9). The editor keeps the key when it saves (checked 2026-12-09, `io.test.ts`), but has
       no field for it, so it can only be set by editing `robot.json`: add it, and `onTheFlyMaxMetersPerSecond`, to
       the editor's robot settings.
-- [ ] **The vendordep doesn't say it needs Commands v3.** The published `Myelin.json` has no `requires` entry.
+- [ ] **The vendordep doesn't say it needs Commands v3 or v2.** Either will do, never both. The published `Myelin.json` has no `requires` entry.
       Not checked: whether GradleRIO handles one, and installing through the WPILib VS Code "Manage Vendor
       Libraries" command rather than by copying the file.
 - [ ] The editor's TypeScript follower (`editor/core/src/follow.ts`) doesn't have `commandedAcceleration`. It never

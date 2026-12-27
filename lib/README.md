@@ -131,7 +131,7 @@ The rest of this file is the detail and the measurements behind each piece.
 | `frc.team5712.path.follow` | `PathFollower`: one controller from path to pose | core |
 | `frc.team5712.path.plan` | `PosePlanner`: obstacle-avoiding paths during a match, in Rust (`../rust/README.md`); `OnTheFly`: plan, follow, re-plan | core |
 | `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge), `DriveSurvey` (drives planned paths in the simulator), `ClearanceJudge` (measures gaps for the tests, on its own maths) | core, follow, plan |
-| `frc.team5712.myelin` (source set `src/wpilib`) | what robot code imports: `Myelin`, its Commands v3 commands, the driver assist, telemetry | WPILib 2027 |
+| `frc.team5712.myelin` (source set `src/wpilib`) | what robot code imports: `Myelin` and its Commands v3 commands, `MyelinV2` and its Commands v2 ones, the driver assist, telemetry | WPILib 2027 |
 
 Rust (`rust/`) works out every path's curve, headings and speeds, on the robot and in the editor. `Path.build` sends it
 the path and the robot, and Java reads the arrays it sends back (`RustLibrary`). Building needs Rust installed
@@ -142,7 +142,7 @@ the path and the robot, and Java reads the arrays it sends back (`RustLibrary`).
 | What | Command |
 | --- | --- |
 | Tests (prints timings) | `lib/gradlew -p lib test` |
-| WPILib adapter tests | `lib/gradlew -p lib wpilibTest` (or `check` for everything) |
+| WPILib adapter tests | `lib/gradlew -p lib wpilibTest v2Test` (or `check` for everything) |
 | Regenerate `fixtures/*.json` | `lib/gradlew -p lib fixtures` |
 | Build the jar for the bench | `lib/gradlew -p lib jar` (core, follower and tools: `lib/build/libs/pathcore.jar`) |
 | Bench bridge | `java -cp lib/build/libs/pathcore.jar frc.team5712.path.tools.BenchServer` (protocol below) |
@@ -163,7 +163,7 @@ WPILib commands, without the bench's command-line tools), its sources jar so stu
 planner, `frc.team5712:myelin-core`, and `Myelin.json` for the robot project's `vendordeps` folder.
 
 **To install it:** put this file in the robot project's `vendordeps` folder (it also needs the Commands v3
-vendordep, and WPILib 2027.1-1.0-beta):
+or v2 vendordep, and WPILib 2027.1-1.0-beta):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
@@ -222,7 +222,7 @@ maven/frc/team5712/myelin-core/<version>/     the Rust planner, a zip for each p
 - `-PrustLibraries=<folder>` adds the planner for Mac and desktop Linux: download both artifacts of the "Rust library" workflow into
   that folder (`osxuniversal/`, `linuxx86-64/`), as alpha-9 was. Without it the
   version has only the Systemcore and Windows.
-- A robot project also needs the Commands v3 vendordep (the library's commands are v3) and the WPILib release the
+- A robot project also needs the Commands v3 vendordep, or the v2 one for `MyelinV2` (WPILib doesn't allow both), and the WPILib release the
   library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibVersion` follows it: 2027.1-1.0-beta is `2027.1-1`).
 
 Checked 2026-11-27, first with a `file:///` URL and then from the published address: a clean copy of
@@ -454,6 +454,11 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   sends no zero: it leaves its last command, and a path that starts within 0.1 s carries on from it, so paths
   in a sequence hand over by themselves. Its options are `withMovingGoal`, `finishWhen`, `withTolerance` and
   `withFootprint`. `follower()` and `onTheFly()` give the library's own objects, for logging and tests.
+- **Commands v2:** `MyelinV2` and `PathCommandV2` are the same two classes for a robot on Commands v2. Everything but
+  the commands is in `MyelinBase`, and what a path command does each loop is in `PathRun`, so both frameworks drive the
+  same. A robot project has only one framework installed, so nothing shared may use a type of either. An event's command
+  runs inside the path command, which requires what the event's command does: scheduled on its own, an intake event
+  would cancel an auto that uses the intake anywhere.
 - **Telemetry** goes out under `/Telemetry/Path/<path>/` in NetworkTables: the phase, progress, the distance
   left, cross-track, the reference and goal (Pose2d structs, the library's field frame) and the events fired. The
   shared `/Telemetry/PathFollower/` table says which path is running (`Active`), its `EventsFired` and the
@@ -468,7 +473,8 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   while NT4 values carry microseconds on the wire.
 - `wpilibTest` runs the commands for real, under an independent scheduler, with the
   desktop HAL natives extracted from the same repo. Commands v3 needs
-  `--add-opens java.base/jdk.internal.vm` and `java.base/java.lang`, which GradleRIO adds on a robot.
+  `--add-opens java.base/jdk.internal.vm` and `java.base/java.lang`, which GradleRIO adds on a robot. `v2Test` runs
+  `MyelinV2` with Commands v2 on the classpath and not v3, and checks a drawn path sends the same velocities, loop for loop.
 
 ### Bench bridge protocol (`BenchServer`)
 

@@ -121,7 +121,7 @@ final class PathTelemetry {
   }
 
   /** {@link #log(PathFollower)}, and the same loop handed to the robot's own listener, if it set one. */
-  public void log(PathFollower f, Myelin myelin) {
+  public void log(PathFollower f, MyelinBase<?, ?, ?> myelin) {
     log(f);
     if (myelin.statusListener != null) {
       myelin.statusListener.accept(new PathStatus(pathName, f.phase().name(), f.progressMeters(),

@@ -1,3 +1,13 @@
+# Commands v2 (not published yet)
+
+A robot on Commands v2 uses `MyelinV2` and `PathCommandV2`, with the same methods as `Myelin` and `PathCommand`. Nothing
+changes for robots on Commands v3.
+
+| Was (the v2 commands removed on 2026-11-25) | Now |
+|---|---|
+| `FollowPathCommandV2`, `PathfindCommandV2` | `PathCommandV2`, from `MyelinV2`'s `follow`, `driveTo`, `driveToMeasured` and `driveToThenFollow` |
+| an event's command was scheduled on its own | it runs inside the path command, which requires its subsystems, and ends with the path. `new ScheduleCommand(command)` gives the old way |
+
 # WPILib 2027.1-1.0-beta, and no more corner origin (2026-12-23, published as 2027.0.0-beta-1)
 
 WPILib's own poses now start at the field's centre with +X toward the blue wall, the frame the library and its files

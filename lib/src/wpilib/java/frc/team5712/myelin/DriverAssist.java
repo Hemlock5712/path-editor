@@ -32,14 +32,14 @@ public final class DriverAssist {
   static final double MIN_LOOP_SECONDS = 0.001;
   static final double MAX_LOOP_SECONDS = 0.1;
 
-  private final Myelin myelin;
+  private final MyelinBase<?, ?, ?> myelin;
   private OutputLimiter limiter;
   /** The robot the limiter was built for: it is rebuilt at a reset if the settings have changed since. */
   private RobotConfig builtFor;
   private double lastTime = Double.NaN;
   private ChassisVelocities lastCommand = new ChassisVelocities();
 
-  DriverAssist(Myelin myelin) {
+  DriverAssist(MyelinBase<?, ?, ?> myelin) {
     this.myelin = myelin;
     this.builtFor = myelin.settings.robot();
     this.limiter = new OutputLimiter(builtFor);

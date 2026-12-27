@@ -134,7 +134,8 @@ The pattern is PathPlanner's docs: a sentence or two, then a commented code exam
   `description` (one sentence, 18 words at most), `sidebar: { order: N }`.
 - Do not repeat the title as an `#` heading. Sections are `##`, sub-sections `###`.
 - Code blocks are fenced with a language (`java`, `json`, `text`, `bash`). Java examples are Commands v3 on
-  WPILib 2027: `Mechanism`, `Command`, `ChassisVelocities`, `Pose2d`. Never Commands v2, never `RobotContainer`.
+  WPILib 2027: `Mechanism`, `Command`, `ChassisVelocities`, `Pose2d`. Commands v2 only on its own page,
+  `guides/commands-v2.md`. Never `RobotContainer`.
   Lambdas are written `() -> drive.getPose()`, not `drive::getPose`. The drivetrain variable is `drive` and the
   library object is `myelin`.
 - Asides are `:::note`, `:::tip`, `:::caution` and `:::danger`. Two per page, three at most. An aside is for

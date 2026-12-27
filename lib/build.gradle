@@ -47,7 +47,7 @@ tasks.named('test') {
 }
 
 // ---------------------------------------------------------------------------------- WPILib adapters
-// src/wpilib/java: Pose2d/ChassisVelocities conversion, the Commands v3 adapters, PathLibrary and
+// src/wpilib/java: Pose2d/ChassisVelocities conversion, the Commands v3 and v2 adapters, PathLibrary and
 // telemetry. Built against WPILib 2027 from its maven server, so no WPILib install is needed (-PwpilibMaven=<url>
 // points elsewhere). The core above never depends on it.
 def wpilibVersion = '2027.1-1.0-beta'
@@ -59,6 +59,11 @@ sourceSets {
         runtimeClasspath += sourceSets.main.output
     }
     wpilibTest {
+        compileClasspath += sourceSets.main.output + sourceSets.wpilib.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output
+    }
+    // Commands v2 (MyelinV2), with no Commands v3 on the classpath: a robot project can only have one of them
+    v2Test {
         compileClasspath += sourceSets.main.output + sourceSets.wpilib.output
         runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output
     }
@@ -78,6 +83,8 @@ sourceSets {
 configurations {
     wpilibTestImplementation.extendsFrom wpilibImplementation, testImplementation
     wpilibTestRuntimeOnly.extendsFrom wpilibRuntimeOnly, testRuntimeOnly
+    v2TestImplementation.extendsFrom wpilibImplementation, testImplementation
+    v2TestRuntimeOnly.extendsFrom wpilibRuntimeOnly, testRuntimeOnly
     e2eTestImplementation.extendsFrom wpilibImplementation, testImplementation
     e2eTestRuntimeOnly.extendsFrom wpilibRuntimeOnly, testRuntimeOnly
 }
@@ -97,7 +104,14 @@ dependencies {
     wpilibImplementation "org.wpilib.telemetry:telemetry-java:$wpilibVersion"
     wpilibImplementation "org.wpilib.tunables:tunables-java:$wpilibVersion"
     wpilibImplementation "org.wpilib:annotations-java:$wpilibVersion"
-    wpilibImplementation "org.wpilib:commandsv3-java:$wpilibVersion"
+    // the adapters compile against both command frameworks; each set of tests runs with one, as a robot does
+    def commandsV3 = "org.wpilib:commandsv3-java:$wpilibVersion"
+    def commandsV2 = "org.wpilib.commandsv2:commandsv2-java:$wpilibVersion"
+    wpilibCompileOnly commandsV3
+    wpilibCompileOnly commandsV2
+    wpilibTestImplementation commandsV3
+    e2eTestImplementation commandsV3
+    v2TestImplementation commandsV2
     // third-party jars WPILib loads at run time (the versions in allwpilib's gradle/libs.versions.toml)
     wpilibRuntimeOnly "us.hebi.quickbuf:quickbuf-runtime:1.4"
     wpilibRuntimeOnly "org.ejml:ejml-simple:0.46.0"
@@ -144,7 +158,24 @@ tasks.register('wpilibTest', Test) {
         exceptionFormat = 'full'
     }
 }
-tasks.named('check') { dependsOn 'wpilibTest' }
+tasks.register('v2Test', Test) {
+    dependsOn 'extractWpilibNatives'
+    systemProperty 'java.library.path', nativesDir.get().asFile.absolutePath
+    group = 'verification'
+    description = 'Tests the Commands v2 adapters, without Commands v3.'
+    testClassesDirs = sourceSets.v2Test.output.classesDirs
+    classpath = sourceSets.v2Test.runtimeClasspath
+    useJUnitPlatform()
+    systemProperty 'myelin.library', rustLibrary
+    inputs.files(fileTree('../rust/target/release') { include '*myelin_core.*' }).optional()
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    testLogging {
+        events 'failed'
+        showStandardStreams = true
+        exceptionFormat = 'full'
+    }
+}
+tasks.named('check') { dependsOn 'wpilibTest', 'v2Test' }
 // A real NT4 server with a simulated robot following a path, for the editor's live NT4 test
 // (editor/app: npm run test:nt4). -Pnt4Port (default 5810), -Pnt4Seconds (default 60).
 tasks.register('nt4Server', JavaExec) {

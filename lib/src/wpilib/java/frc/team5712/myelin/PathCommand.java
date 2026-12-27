@@ -1,15 +1,7 @@
 package frc.team5712.myelin;
 
-import frc.team5712.path.core.FieldFrame;
-import frc.team5712.path.core.FieldSpeeds;
-import frc.team5712.path.core.Footprint;
-import frc.team5712.path.core.Path;
-import frc.team5712.path.core.Pose;
-import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.follow.PathFollower;
 import frc.team5712.path.plan.OnTheFly;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -41,58 +33,11 @@ import org.wpilib.math.geometry.Rotation2d;
  */
 public final class PathCommand implements Command {
   private final Myelin myelin;
-  private final String name;
-  private final PathTelemetry telemetry;
-  private FollowerConfig config;
-  private Supplier<Optional<Pose2d>> movingGoal;
-  private BooleanSupplier finishGate;
+  private final PathRun run;
 
-  // a drawn path: its follower is built here, in robot init
-  private final Path path;
-  private PathFollower follower;
-  private final List<String> fired = new ArrayList<>();
-
-  // a planned path: where to, and the drawn path it hands over to (or null)
-  private final Myelin.Goal goal;
-  private final PathCommand then;
-  private Supplier<String> footprint;
-  private OnTheFly run;
-  private boolean handedOver;
-
-  private PathCommand(Myelin myelin, String name, Path path, Myelin.Goal goal, PathCommand then) {
+  PathCommand(Myelin myelin, PathRun run) {
     this.myelin = myelin;
-    this.name = name;
-    this.path = path;
-    this.goal = goal;
-    this.then = then;
-    this.config = myelin.settings;
-    this.telemetry = new PathTelemetry(name);
-    if (path != null) {
-      buildFollower();
-    }
-  }
-
-  static PathCommand following(Myelin myelin, String pathName, Path path) {
-    return new PathCommand(myelin, pathName, path, null, null);
-  }
-
-  static PathCommand planning(Myelin myelin, String name, Myelin.Goal goal, PathCommand then) {
-    return new PathCommand(myelin, name, null, goal, then);
-  }
-
-  private void buildFollower() {
-    follower = new PathFollower(path, config);
-    follower.onEvent(fired::add);
-    if (movingGoal != null) {
-      follower.bindGoal(this::movingGoalInLibraryFrame);
-    }
-    if (finishGate != null) {
-      follower.finishWhen(finishGate);
-    }
-  }
-
-  private Optional<Pose> movingGoalInLibraryFrame() {
-    return movingGoal.get().map(Conversions::toPose);
+    this.run = run;
   }
 
   // ------------------------------------------------------------------------------ options
@@ -109,11 +54,7 @@ public final class PathCommand implements Command {
    * drawn path's end.
    */
   public PathCommand withMovingGoal(Supplier<Optional<Pose2d>> goal) {
-    if (then != null) {
-      then.setMovingGoal(goal);
-    } else {
-      setMovingGoal(goal);
-    }
+    run.setMovingGoal(goal);
     return this;
   }
 
@@ -124,11 +65,7 @@ public final class PathCommand implements Command {
    * comes true.
    */
   public PathCommand finishWhen(BooleanSupplier ready) {
-    if (then != null) {
-      then.setFinishGate(ready);
-    } else {
-      setFinishGate(ready);
-    }
+    run.setFinishGate(ready);
     return this;
   }
 
@@ -137,11 +74,7 @@ public final class PathCommand implements Command {
    * unless set. Loosen it for a spot that needn't be exact, or for a robot that can't hold 2 cm.
    */
   public PathCommand withTolerance(double meters, Rotation2d heading) {
-    if (then != null) {
-      then.setTolerance(meters, heading);
-    } else {
-      setTolerance(meters, heading);
-    }
+    run.setTolerance(meters, heading);
     return this;
   }
 
@@ -151,32 +84,8 @@ public final class PathCommand implements Command {
    * the same outline. It is about planning round obstacles, so it changes nothing on a drawn path.
    */
   public PathCommand withFootprint(Supplier<String> footprintName) {
-    this.footprint = footprintName;
+    run.setFootprint(footprintName);
     return this;
-  }
-
-  // The with... methods return the command, and WPILib's compiler check refuses a returned command that is
-  // thrown away. The library's own wiring calls these instead.
-  private void setMovingGoal(Supplier<Optional<Pose2d>> goal) {
-    this.movingGoal = goal;
-    if (follower != null) {
-      follower.bindGoal(this::movingGoalInLibraryFrame);
-    }
-  }
-
-  private void setFinishGate(BooleanSupplier ready) {
-    this.finishGate = ready;
-    if (follower != null) {
-      follower.finishWhen(ready);
-    }
-  }
-
-  private void setTolerance(double meters, Rotation2d heading) {
-    this.config = config.toBuilder().positionToleranceMeters(meters)
-        .headingToleranceRadians(heading.getRadians()).build();
-    if (path != null) {
-      buildFollower();
-    }
   }
 
   // ------------------------------------------------------------------------------ for logging and tests
@@ -187,25 +96,19 @@ public final class PathCommand implements Command {
    * after each re-plan (null before the first start, or when no route was found).
    */
   public PathFollower follower() {
-    if (path != null) {
-      return follower;
-    }
-    if (handedOver) {
-      return then.follower;
-    }
-    return run == null ? null : run.follower();
+    return run.follower();
   }
 
   /** A planned path's current run: its plan, how often it re-planned, why it failed (null on a drawn path, or before the first start). */
   public OnTheFly onTheFly() {
-    return run;
+    return run.onTheFly();
   }
 
   // ------------------------------------------------------------------------------ the command
 
   @Override
   public String name() {
-    return name;
+    return run.name;
   }
 
   @Override
@@ -216,113 +119,20 @@ public final class PathCommand implements Command {
 
   @Override
   public void run(Coroutine coroutine) {
-    if (path != null) {
-      follow(coroutine, null);
-    } else {
-      plan(coroutine);
-    }
-  }
-
-  /** Follows the drawn path. {@code handed} is the command to carry on from, or null for the usual start. */
-  private void follow(Coroutine coroutine, FieldSpeeds handed) {
-    double now = myelin.clock.getAsDouble();
-    FieldSpeeds measured = myelin.measuredVelocity();
-    FieldSpeeds from = handed != null ? handed : myelin.takeHandOver(now);
-    follower.start(now, myelin.measuredPose(), measured, myelin.frame(), from == null ? measured : from);
-    telemetry.begin(follower);
-    while (true) {
-      Pose measuredPose = myelin.measuredPose();
-      FieldSpeeds out = follower.step(myelin.clock.getAsDouble(), measuredPose, myelin.measuredVelocity());
-      myelin.send(out, follower.commandedAcceleration(), measuredPose.headingRadians());
-      telemetry.log(follower, myelin);
-      for (String event : fired) {
-        telemetry.event(event);
-        Command c = myelin.library.eventCommand(event).orElse(null);
-        if (c != null) {
-          coroutine.fork(c);
-        }
+    boolean finished = run.start(event -> {
+      Command c = myelin.eventCommand(event);
+      if (c != null) {
+        coroutine.fork(c);
       }
-      fired.clear();
-      if (follower.isFinished()) {
-        break;
-      }
+    });
+    while (!finished) {
       coroutine.yield();
+      finished = run.step();
     }
-    if (follower.rollingEnd()) {
-      myelin.leaveHandOver(follower.endCommand(), myelin.clock.getAsDouble());
-    } else {
-      myelin.output.stop();
-    }
-    telemetry.end();
-  }
-
-  /** Plans to the goal and follows the plan, then the drawn path if there is one. */
-  private void plan(Coroutine coroutine) {
-    FieldFrame frame = myelin.frame();
-    handedOver = false;
-    Supplier<String> outlineSource = footprint != null ? footprint : myelin.footprint;
-    String outline = outlineSource == null ? Footprint.BUMPERS : outlineSource.get();
-    run = new OnTheFly(myelin.library.planner(outline), config, () -> goal.apply(frame))
-        .onPlan(r -> {
-          telemetry.plan(r.lastPlan(), r.replans());
-          if (r.follower() != null) {
-            telemetry.begin(r.follower());
-          }
-        });
-    if (then != null) {
-      run.arriving(then.path.spec().startMetersPerSecond(), Myelin.startTangent(then.path, frame));
-    } else {
-      if (movingGoal != null) {
-        run.withMovingGoal(this::movingGoalInLibraryFrame);
-      }
-      if (finishGate != null) {
-        run.finishWhen(finishGate);
-      }
-    }
-    if (run.start(myelin.clock.getAsDouble(), myelin.measuredPose(), myelin.measuredVelocity())) {
-      while (true) {
-        Pose measuredPose = myelin.measuredPose();
-        FieldSpeeds out = run.step(myelin.clock.getAsDouble(), measuredPose, myelin.measuredVelocity());
-        myelin.send(out, run.commandedAcceleration(), measuredPose.headingRadians());
-        if (run.follower() != null) {
-          telemetry.log(run.follower(), myelin);
-        }
-        if (run.isFinished()) {
-          break;
-        }
-        coroutine.yield();
-      }
-    }
-    if (then == null || run.failure() != null) {
-      if (!run.rollingEnd()) {
-        myelin.output.stop();
-      }
-      telemetry.end();
-      return;
-    }
-    telemetry.end();
-    handedOver = true;
-    FieldSpeeds handed = run.endCommand();
-    coroutine.yield(); // the path's command starts on the next loop, as the next command in a sequence would
-    then.follow(coroutine, handed);
   }
 
   @Override
   public void onCancel() {
-    if (path != null) {
-      follower.cancel();
-      myelin.output.stop();
-      telemetry.end();
-      return;
-    }
-    if (handedOver) {
-      then.onCancel();
-      return;
-    }
-    if (run != null) {
-      run.cancel();
-    }
-    myelin.output.stop();
-    telemetry.end();
+    run.cancel();
   }
 }
