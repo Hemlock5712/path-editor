@@ -50,6 +50,20 @@ public final class StoppingLaw {
     return Math.min(decel, easeIn * commandSpeed);
   }
 
+  /**
+   * The share of a plan's braking owed by a robot going at {@code speedNow} where the plan goes at
+   * {@code planSpeed}, 0 to 1. A speed planned by position, {@code U(s)}, falls at {@code U'(s)·ds/dt} for the robot
+   * and at {@code U'(s)·U} for the plan, so the share is {@code ds/dt ÷ U}. With it a stopped robot is never held
+   * back: at rest the feed-forward is nothing, and the command, which is not, moves it. Past the plan's speed it
+   * stays at 1, and the wheels' velocity loops take off the rest.
+   */
+  static double share(double planSpeed, double speedNow) {
+    if (!(speedNow > 0.0)) {
+      return 0.0;
+    }
+    return speedNow >= planSpeed ? 1.0 : speedNow / planSpeed;
+  }
+
   /** The same law for turning; returns a signed spin rate toward {@code error}. */
   public static double spin(
       double error, double spinNow, double alpha, double reactionSeconds, double maxOmega,

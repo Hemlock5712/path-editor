@@ -12,13 +12,15 @@ planned acceleration needs before any error appears. It is optional.
 
 1. The follower reports the acceleration the **plan** calls for, as `commandedAcceleration()`. It does not
    difference the velocity commands, because the corrections in them carry pose noise.
-2. It holds that acceleration to the spin acceleration cap and the [limiter's](/concepts/output-limiter/)
+2. Braking and turning the travel are scaled to the speed the robot really has: a robot at half the plan's speed is
+   asked for half, and a stopped one for none, so the forces never hold it still. Speeding up is sent in full.
+3. It holds that acceleration to the spin acceleration cap and the [limiter's](/concepts/output-limiter/)
    budget. The value is zero when the path is not running.
-3. [`WheelForces`](/reference/follow/wheelforces/) finds the weight on each wheel, which changes as the robot
+4. [`WheelForces`](/reference/follow/wheelforces/) finds the weight on each wheel, which changes as the robot
    accelerates.
-4. Each wheel gets its share of the driving push, mass times acceleration.
-5. Each wheel also pushes at right angles to its arm to turn the robot, and wheels farther out push harder.
-6. The result is two arrays in the field frame, forces along x and along y, in newtons, one entry per module in
+5. Each wheel gets its share of the driving push, mass times acceleration.
+6. Each wheel also pushes at right angles to its arm to turn the robot, and wheels farther out push harder.
+7. The result is two arrays in the field frame, forces along x and along y, in newtons, one entry per module in
    the order the modules were given.
 
 Without a path, the feed-forward comes from somewhere else.

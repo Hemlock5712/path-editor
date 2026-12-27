@@ -56,7 +56,7 @@ If the condition given to `finishWhen` never becomes true, the path never finish
 | `cancel()` | `void` | Stops tracking. Events that have not fired are dropped. Has no effect unless the path is running. |
 | `isFinished()` | `boolean` | True once the path has finished normally. False after a cancel. |
 | `endCommand()` | `FieldSpeeds` | The last command, in the robot's frame. On a rolling end, the velocity to hand to the next follower. |
-| `commandedAcceleration()` | `FieldSpeeds` | The acceleration the plan calls for now: m/s² along x and y and rad/s² of spin, field-relative. Zero when the path is not running. From the plan, not from the difference between commands. For [`WheelForces`](/reference/follow/wheelforces/). |
+| `commandedAcceleration()` | `FieldSpeeds` | The acceleration the plan calls for now: m/s² along x and y and rad/s² of spin, field-relative. Zero when the path is not running. From the plan, not from the difference between commands; braking is scaled down for a robot slower than the plan. For [`WheelForces`](/reference/follow/wheelforces/). |
 
 ## Telemetry methods
 
