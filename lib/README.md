@@ -168,7 +168,12 @@ or v2 vendordep, and WPILib 2027.1-1.0-beta):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
-Version 2027.0.0-beta-2 is there since 2026-12-27. It adds `MyelinV2` for robots on Commands v2 (lib/MIGRATION.md).
+Version 2027.0.0-beta-3 is there since 2026-12-27. It adds autos (lib/MIGRATION.md), and the braking feed-forward no longer
+holds a stopped robot still. Clean Commands v2 and v3 projects build with it, and tests in each drive a drawn path, a planned
+one and an auto. Precision-Drive-2027 (`step19-arm`) builds with it and drives its "Drive To Pose" auto in simulation on both
+alliances. It has not run on a Systemcore.
+
+beta-2 (the same day) adds `MyelinV2` for robots on Commands v2 (lib/MIGRATION.md).
 Clean projects from WPILib's Commands v2 and v3 templates build with it from the published address, and a test in each
 drives a drawn path and a planned one. It has not run on a Systemcore.
 

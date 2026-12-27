@@ -1,4 +1,4 @@
-# Autos from the editor (not published yet)
+# Autos from the editor (2026-12-27, published as 2027.0.0-beta-3)
 
 Nothing to change. `Myelin` and `MyelinV2` gain `auto(...)` and `autoNames()`, and the generated `Autos` enum needs
 `AutoId`. So a project with an auto in it doesn't compile against an older version: update `Myelin.json` first. A project
@@ -33,7 +33,7 @@ always used. There is nothing left to convert.
 disabled, and won't schedule one until it is enabled. A path doesn't carry on when the robot is enabled again. A test that
 runs paths has to enable the robot first (`DriverStationSim.setEnabled(true)`, then `notifyNewData()`).
 
-# Paths are built in Rust (not published yet)
+# Paths are built in Rust (2026-12-23, published as 2027.0.0-beta-1)
 
 `Path.build`, `Myelin.load` and on-the-fly planning all use the `myelin-core` library, and there is no Java version to
 fall back to: without the library `Myelin.load` stops the robot program with a message. Replace the whole `Myelin.json`,
