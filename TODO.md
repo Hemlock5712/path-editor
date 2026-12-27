@@ -11,14 +11,13 @@ and this file when it is empty.
       `tools/robot_bench.ps1 <address>`.
 - [ ] **A plan that isn't clear is still driven.** Decide what the robot does instead: most are a
       long mechanism in a corner, or a fast start beside something.
-- [ ] **bench/RESULTS.md predates alpha-4.** It was last run on 2026-11-28 at 01:34, alpha-4 came out at 11:53.
-      Its courses whose robot file gives no spin limits now plan their turns to 540°/s and 720°/s² (0.9 of it),
-      so their times and heading numbers will have moved. Re-run it.
+- [ ] **The Bench page still shows 2026-10-23.** The new comparison (RESULTS.md, 2026-12-27) has PathPlanner's own
+      library and Choreo at its best, but the page's snapshot, methods and text are the old ones.
+- [ ] **Choose the heading between waypoints.** Choreo plans 7 % quicker on the spin while driving and 3 % on the long
+      auto only because it does; ours turns on a fixed blend (RESULTS.md, 2026-12-27).
 - [ ] **250 Hz.** The follower uses the real time step, but `PathFollower.NOMINAL_LOOP_SECONDS` (0.02) is still the
       first step's length and the floor of the read-ahead, and the end-to-end `SimDrive` and its tolerances assume
       50 Hz. Run the e2e suite at 250 Hz.
-- [ ] **Bench, feed-forward on the fly.** `BenchServer` takes `"modules"` on a load, but `bench/h2h.py`'s on-the-fly
-      op (`otf`) doesn't send them, so it still runs ours with the velocity alone.
 - [ ] **Bench, teleop feed-forward.** RESULTS.md's "Teleop" (the feed-forward cuts wheel slip by a third to a half
       below the limit) ran the Python port of the old `AccelerationLimiter`, not the library's `OutputLimiter`.
       Make it a bench course that runs the library's.

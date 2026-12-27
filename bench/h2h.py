@@ -1,12 +1,16 @@
-"""On-the-fly head to head: ours (OnTheFly) against PathPlanner's AD* + hold (the port) and BLine fed our route.
+"""On-the-fly head to head: ours (OnTheFly) against PathPlannerLib's own pathfinder and follower.
 
-    python bench/h2h.py run [--pairs 40] [--procs 6] [--methods ours,pp,bline] [--out bench/out/h2h.jsonl]
-    python bench/h2h.py summary [--out bench/out/h2h.jsonl]
+    python bench/h2h.py run --limits robot [--pairs 40] [--procs 6] [--methods ours,ours_ff,pp,pp_wide] [--out FILE]
+    python bench/h2h.py summary [--out FILE]
 
 Six fields, `--pairs` seeded start/goal pairs each: the 2026 field, an open field, narrow gaps, a U-shaped trap,
-dense clutter and a dog-leg corridor. Every method plans at 4 m/s and 6 m/s^2. Ours runs the library defaults
-the way the robot's Myelin.driveTo commands build it: the 0.15 m pathfinder first, the 0.05 m one when the wide
-route is much longer or there is none.
+dense clutter and a dog-leg corridor. Ours runs the library defaults the way the robot's Myelin.driveTo commands
+build it: the 0.15 m pathfinder first, the 0.05 m one when the wide route is much longer or there is none.
+`pp` and `pp_wide` run PathPlannerLib itself (build it with pathplanner/build.py) on two navgrids. `bline` follows
+our route: BLine has no pathfinder.
+
+Limits: `robot` is 4.5 m/s and the robot's grip-or-tipping limit. `shared` is 4 m/s and 6 m/s^2; PathPlannerLib has
+no acceleration setting, so there it gets a robot with less grip, which makes it drift off its route in turns.
 
 Modes (each pair):
 - rest: start at rest, perfect pose ("truth") and wheel odometry ("odom");
@@ -35,7 +39,7 @@ sys.path.insert(0, HERE)
 
 from common import RP, Limits  # noqa: E402
 from followers.base import Follower, Start  # noqa: E402
-from pathfind import LocalADStar, PathfindingCommand, load_field, point_poly_distance, swept_clearance  # noqa: E402,F401
+from pathfind import load_field, point_poly_distance, swept_clearance  # noqa: E402,F401
 
 ROBOT = {"bumper_length_m": 0.85, "bumper_width_m": 0.85}
 L, W = 16.54, 8.07
@@ -137,10 +141,10 @@ def moved_goal(fname, goal, idx):
 
 
 def robot_file():
-    """The bench plant's robot file at the library's default traction share (0.9)."""
+    """The bench plant's robot file at the race's traction share (the library's default is 0.9)."""
     from followers.ours_v2 import OURS_MU, robot_json
 
-    return dict(robot_json(OURS_MU), tractionShare=0.9)
+    return dict(robot_json(OURS_MU), tractionShare=LIMIT["share"])
 
 
 BLINE_TUNED = {"kp": 4.0, "kp_ct": 4.0, "tol": 0.01, "tol_deg": 0.5, "radius": 0.1, "caps": True}
@@ -149,7 +153,11 @@ BLINE_TUNED = {"kp": 4.0, "kp_ct": 4.0, "tol": 0.01, "tol_deg": 0.5, "radius": 0
 class Ours(Follower):
     """OnTheFly with the library defaults: plan, follow, re-plan after a shove or a moved goal."""
 
-    def __init__(self, replan_at=None, goal_move=None):
+    ff_forces = None
+
+    def __init__(self, replan_at=None, goal_move=None, ff=False):
+        """ff: send the wheel forces too (Myelin.withWheelForces), as PathPlannerLib does."""
+        self.ff = ff
         self.replan_at, self.goal_move = replan_at, goal_move
         self.replanned = self.moved = False
 
@@ -158,7 +166,10 @@ class Ours(Follower):
 
         msg = dict(op="otf", field=native["field"], start=[float(v) for v in start.pose],
                    vel=[float(v) for v in start.vel], goal=[float(v) for v in native["goal"]],
-                   robot=robot_file(), t=float(start.t), movingGoal=self.goal_move is not None)
+                   robot=robot_file(), t=float(start.t), movingGoal=self.goal_move is not None,
+                   maxSpeed=LIMIT["speed"], maxAccel=LIMIT["accel"])
+        if self.ff:
+            msg["modules"] = [list(m) for m in RP.module_positions]
         call_fresh(**msg)  # robot init's warm-up
         self.plan = call_fresh(**msg)
         self.srv = server()
@@ -175,54 +186,37 @@ class Ours(Follower):
         r = self.srv.call(op="step", t=float(t), pose=[float(v) for v in pose], vel=[float(v) for v in vel])
         self.finished = r["done"]
         self.last = r
+        self.ff_forces = tuple(tuple(f) for f in r["forces"]) if self.ff and "forces" in r else None
         return tuple(r["cmd"])
 
     def done(self):
         return self.finished
 
 
-_planners = {}
+# The limits every method gets: the shared ones the race has always used, and the robot's own (95 % of
+# grip-or-tipping, just under free speed; PathPlanner at 90 %, where it does best: matched.py).
+LIMITS = {"shared": {"speed": 4.0, "accel": 6.0, "share": 0.9, "pp_accel": 6.0},
+          "robot": {"speed": 4.5, "accel": 11.84, "share": 0.95, "pp_accel": 11.21}}
+LIMIT = LIMITS["shared"]
 
 
-def adstar(fname):
-    if fname not in _planners:
-        _planners[fname] = LocalADStar(FIELDS[fname])
-    return _planners[fname]
+# PathPlanner's navgrid is the team's choice: how far to stay from things, and the cell size. Tuned on 8 pairs per
+# field at the robot's limits: 0.60 m (the robot's corner) finishes the most runs, 0.70 m touched nothing in them.
+PP_GRIDS = {"pp": {"radius": 0.6, "cell": 0.1}, "pp_wide": {"radius": 0.7, "cell": 0.2}}
 
 
-class PP(Follower):
-    """The port's PathfindingCommand + hold. A moving goal restarts the command from the measured state (what a
-    team does with pathfindToPose: PathPlanner's pathfinding takes a fixed goal)."""
+def use_limits(name):
+    global LIMIT
+    LIMIT = LIMITS[name]
 
-    def __init__(self, fname, goal_move=None):
-        self.fname, self.goal_move = fname, goal_move
-        self.cmd = PathfindingCommand(hold=True)
-        self.moved = False
-        self.plan_ms = []
 
-    def _plan(self, start_pose, goal):
-        t0 = time.perf_counter()
-        steps = adstar(self.fname).plan(start_pose[:2], goal[:2])
-        self.plan_ms.append((steps[0][2], 1000 * (time.perf_counter() - t0)))
-        return steps
+def pathplanner(method, goal_move, options=None):
+    """PathPlannerLib's own pathfinder and follower (followers/pathplanner_lib.py), tuned as in matched.py."""
+    from followers.pathplanner_lib import PathPlannerPathfind
 
-    def reset(self, native, start):
-        steps = self._plan(start.pose, native["goal"])
-        self.steps = steps
-        self.ok = bool(steps and steps[-1][1])
-        self.cmd.reset({"paths": [s[1] for s in steps], "goal": native["goal"]}, start)
-
-    def step(self, t, pose, vel):
-        if self.goal_move is not None and not self.moved and t >= self.goal_move[0]:
-            self.moved = True
-            g = self.goal_move[1]
-            steps = self._plan(pose, g)
-            self.cmd = PathfindingCommand(hold=True)
-            self.cmd.reset({"paths": [s[1] for s in steps], "goal": g}, Start(t, pose, vel))
-        return self.cmd.step(t, pose, vel)
-
-    def done(self):
-        return self.cmd.done()
+    base = {"kp": 13.0, "kp_ct": 0.5, "kp_rot": 5.0, "end_distance": 0.02, "end_degrees": 0.5, "hold": True,
+            "accel": LIMIT["pp_accel"], "limits": replace(Limits(), max_speed=LIMIT["speed"], max_accel=LIMIT["accel"])}
+    return PathPlannerPathfind(goal_move=goal_move, **{**base, **PP_GRIDS[method], **(options or {})})
 
 
 def bline_elements(points, start, goal):
@@ -247,7 +241,8 @@ def ours_route(fname, start, goal, v0):
                       robot=robot_file(), t=0.0)
 
 
-def run(job):
+def run(job, options=None):
+    """One run; `options` tries other PathPlanner settings."""
     from courses import bline_corner_caps
     from followers.bline import BLine
     from sim import DisturbedPlant, end_metrics, simulate
@@ -270,10 +265,10 @@ def run(job):
     ref = ours_route(fname, start, goal, v0)
     out["shortest_m"] = ref.get("routeLengthMeters") if ref.get("planOk") else None
     native = {"field": field, "goal": goal}
-    if method == "ours":
-        f = Ours(replan_at=1.0 if mode == "replan" else None, goal_move=goal_move)
-    elif method == "pp":
-        f = PP(fname, goal_move=goal_move)
+    if method in ("ours", "ours_ff"):
+        f = Ours(replan_at=1.0 if mode == "replan" else None, goal_move=goal_move, ff=method == "ours_ff")
+    elif method.startswith("pp"):
+        f = pathplanner(method, goal_move, options)
     elif method == "bline":
         if not ref.get("planOk"):
             out["planOk"] = False
@@ -290,17 +285,16 @@ def run(job):
         raise ValueError(method)
     plant = DisturbedPlant(rp, start, v0, rng)
     r = simulate(f, native, start, v0, rp, rng, 15.0, pose_src, plant)
-    if method == "ours":
+    if method in ("ours", "ours_ff"):
         p = f.plan
         out.update(planOk=p["planOk"], plan_ms=p.get("planMs"), path_m=p.get("lengthMeters"),
                    plan_min_clear_cm=100 * p.get("minClearanceMeters", float("nan")), failure=p.get("failure"),
                    replans=f.last.get("replans", 0), max_plan_ms=f.last.get("maxPlanMicros", 0) / 1e3)
         if not p["planOk"]:
             return out
-    elif method == "pp":
-        wps = f.steps[-1][1] if f.steps else []
-        out.update(planOk=f.ok, plan_ms=f.plan_ms[0][1], path_m=polyline_len([w["anchor"] for w in wps]) if wps else None)
-        if not f.ok:
+    elif method.startswith("pp"):
+        out.update(planOk=f.plan["ok"], plan_ms=f.plan["planMs"])
+        if not f.plan["ok"]:
             return out
     else:
         out["planOk"] = True
@@ -393,7 +387,8 @@ def main():
     ap.add_argument("cmd", choices=["run", "summary"])
     ap.add_argument("--pairs", type=int, default=40)
     ap.add_argument("--procs", type=int, default=6)
-    ap.add_argument("--methods", default="ours,pp,bline")
+    ap.add_argument("--methods", default="ours,ours_ff,pp,pp_wide")
+    ap.add_argument("--limits", choices=list(LIMITS), default="robot")
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
     if a.cmd == "summary":
@@ -409,7 +404,7 @@ def main():
     print(len(js), "runs to go", flush=True)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     t0 = time.time()
-    with Pool(a.procs) as pool, open(a.out, "a") as fh:
+    with Pool(a.procs, use_limits, (a.limits,)) as pool, open(a.out, "a") as fh:
         for k, r in enumerate(pool.imap_unordered(safe_run, js, chunksize=2)):
             fh.write(json.dumps(r) + "\n")
             fh.flush()

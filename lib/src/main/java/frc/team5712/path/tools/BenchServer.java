@@ -121,17 +121,7 @@ public final class BenchServer {
     }
     long t0 = System.nanoTime();
     PathSpec spec = PathFile.fromJson(PathFile.asMap(msg.get("path"), "path"));
-    wheelForces = null;
-    if (msg.get("modules") instanceof List<?> modules) {
-      double[] mx = new double[modules.size()];
-      double[] my = new double[modules.size()];
-      for (int i = 0; i < mx.length; i++) {
-        List<?> xy = (List<?>) modules.get(i);
-        mx[i] = ((Number) xy.get(0)).doubleValue();
-        my[i] = ((Number) xy.get(1)).doubleValue();
-      }
-      wheelForces = new WheelForces(robot, mx, my);
-    }
+    wheelForces = wheelForces(msg, robot);
     path = msg.get("startCurvature") == null ? Path.build(spec, robot)
         : Path.build(spec, robot, VelocityProfile.DEFAULT_GRID_METERS, number(msg, "startCurvature"));
     double buildMs = (System.nanoTime() - t0) / 1e6;
@@ -145,6 +135,21 @@ public final class BenchServer {
     r.put("buildMs", buildMs);
     r.put("endCurvature", path.sample(path.lengthMeters()).curvature());
     return line(r);
+  }
+
+  /** The wheel forces' sum when {@code modules} gives where the modules are, else null: velocities only. */
+  private static WheelForces wheelForces(Map<String, Object> msg, RobotConfig robot) {
+    if (msg.get("modules") instanceof List<?> modules) {
+      double[] mx = new double[modules.size()];
+      double[] my = new double[modules.size()];
+      for (int i = 0; i < mx.length; i++) {
+        List<?> xy = (List<?>) modules.get(i);
+        mx[i] = ((Number) xy.get(0)).doubleValue();
+        my[i] = ((Number) xy.get(1)).doubleValue();
+      }
+      return new WheelForces(robot, mx, my);
+    }
+    return null;
   }
 
   /**
@@ -209,6 +214,7 @@ public final class BenchServer {
         }
       }
     }
+    wheelForces = wheelForces(msg, robot);
     String key = line(fieldTree) + "|" + robot + "|" + pc;
     Map<String, Object> r = new LinkedHashMap<>();
     r.put("ok", Boolean.TRUE);

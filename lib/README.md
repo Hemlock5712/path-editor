@@ -56,7 +56,8 @@ shared between the modules; CTRE's wheel force feed-forwards take exactly this),
 off the wheel slip on the bench at the same times, and removed the overshoot at the finish: a path planned at
 9 m/s² with it slips no more than one planned at 6 without (bench/RESULTS.md). It is the plan's acceleration
 (the path's speeding up, slowing down and `v²κ`, and the stopping law's braking), not the difference between
-one command and the next, which carries the pose's noise. `WheelForces` does the sum. Each wheel takes the share of the
+one command and the next, which carries the pose's noise. A robot slower than the plan is sent only its share of the
+braking (its speed over the plan's), so the forces can never hold a stopped robot still. `WheelForces` does the sum. Each wheel takes the share of the
 push that it carries of the weight: a robot speeding up leans back, and a quarter of the push is more than its
 front wheels' grip. The follow commands send it once they are told where the modules are:
 

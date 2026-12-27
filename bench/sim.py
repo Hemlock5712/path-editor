@@ -101,7 +101,10 @@ def simulate(follower, native, start, v0, rp, rng, T, pose_src, plant=None):
 
     dt = LP.sim_dt
     t, next_odom, next_main = 0.0, 0.0, LP.main_period
+    robot_relative = getattr(follower, "robot_relative", False)
     requests, cur_req, cur_ff = [], (v0[0], v0[1], v0[2]), None
+    if robot_relative:
+        cur_req = (*rot(v0[:2], -start[2]), v0[2])
     ts, xs, ys, ths, sp = [], [], [], [], []
     wheel_slip = 0.0
     t_done = None
@@ -113,6 +116,8 @@ def simulate(follower, native, start, v0, rp, rng, T, pose_src, plant=None):
                 _, cur_req, cur_ff = requests.pop(0)
             if cur_req == "idle":
                 plant.set_neutral()
+            elif robot_relative:  # PathPlannerLib's setpoints and forces, held as they are until the next one
+                plant.set_chassis_robot(*cur_req, cur_ff or ((0.0, 0.0),) * 4)
             else:
                 vr = rot((cur_req[0], cur_req[1]), -odo.pose[2])
                 # wheel force feedforward (field frame per module, FL FR BL BR), turned into the robot frame the

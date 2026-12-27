@@ -40,7 +40,7 @@ from followers.base import Follower, Start
 
 BUMPER_HALF = 0.425  # m: the 0.85 m square robot with bumpers
 # one plan for a whole chain of paths (path2 makes one path of the legs: its handoffs inside a path roll)
-WHOLE_ROUTE = ("ChoreoLib", "ChoreoHybrid", "DriveToPoseChain", "PathPlanner2")
+WHOLE_ROUTE = ("ChoreoLib", "ChoreoHybrid", "DriveToPoseChain", "PathPlanner2", "PathPlannerLib")
 KEEPS_GOING = 1.0  # m/s: at least this at the piece counts as driving through it
 
 
@@ -72,6 +72,8 @@ def _give_robot(f, r):
         f.cfg = RobotConfig(mass=r["mass"], moi=r["inertia"], current_limit=r["stator_limit"],
                             wheel_cof=f.cfg.wheel_cof)
         f.gen = SetpointGenerator(f.cfg, f.gen.steer_rate, f.gen.constraints)
+    elif name == "PathPlannerLib":
+        f.robot = r
     elif isinstance(f, OursV2):  # and its subclasses (optimised, on Choreo's trajectory)
         f.robot_overrides = dict(f.robot_overrides, massKg=r["mass"], momentOfInertiaKgM2=r["inertia"],
                                  statorCurrentLimitAmps=r["stator_limit"])

@@ -290,11 +290,11 @@ public final class PathFollower {
     }
     FieldSpeeds want;
     if (phase == Phase.TERMINAL) {
-      want = driveToGoal(pose);
+      want = driveToGoal(pose, vel);
     } else if (pureRotation && active == path) {
       want = turnOnTheSpot(pose);
     } else {
-      want = followPath(pose, remaining, timeSeconds);
+      want = followPath(pose, vel, remaining, timeSeconds);
     }
     headingError = Angles.wrap(refHeading - pose.headingRadians());
 
@@ -349,6 +349,11 @@ public final class PathFollower {
    * corrections across the path and the last centimetres' ease-in follow the pose), and a feed-forward made
    * from it kicks the robot about when it should be standing still. Corrections are left to the velocity
    * loops. It never exceeds the limiter's budget, and is zero once the path has finished.
+   *
+   * <p>The plan's speed is read by position, {@code U(s)}, so the acceleration that follows it is
+   * {@code dU/dt = U'(s)·ds/dt}: the plan's own {@code U'·U} only for a robot moving at the plan's speed. A
+   * slower one is asked for that share of the braking and of {@code v²κ}, and a stopped one for none. Sent in full
+   * it would hold a stopped robot still, wherever the wheels' pull to the command only equals it.
    */
   public FieldSpeeds commandedAcceleration() {
     if (phase != Phase.TRACKING && phase != Phase.TERMINAL) {
@@ -390,7 +395,7 @@ public final class PathFollower {
    * pointed along the tangent at s⁺ (which turns early by v²κτ: the curvature feed-forward); P across the
    * path; the planned turn rate at s⁺ plus P on the planned heading at s.
    */
-  private FieldSpeeds followPath(Pose pose, double remaining, double timeSeconds) {
+  private FieldSpeeds followPath(Pose pose, FieldSpeeds vel, double remaining, double timeSeconds) {
     VelocityProfile profile = active.profile();
     double lead = readAheadSeconds();
     if (active.spec().startMetersPerSecond() > 0.0) {
@@ -420,9 +425,17 @@ public final class PathFollower {
     refY = here.yMeters();
     refHeading = here.headingRadians();
     // What the plan calls for (the feed-forward): its speeding up or slowing down along the path, or the
-    // stopping law's braking once that governs, and v²κ toward the inside of the turn
+    // stopping law's braking once that governs, and v²κ toward the inside of the turn. Both are for a robot at
+    // the plan's speed, so one going slower owes only its share of them (StoppingLaw.share); speeding up is owed
+    // in full, as it is what brings a slow robot back to the plan
+    double planSpeed = Math.min(here.metersPerSecond(), StoppingLaw.brake(remaining, 0.0, cfg.brakeDecel(), 0.0, endSpeed));
+    double share = StoppingLaw.share(planSpeed,
+        vel.vxMetersPerSecond() * here.tangentX() + vel.vyMetersPerSecond() * here.tangentY());
     double along = ahead.metersPerSecond() <= brake ? ahead.metersPerSecondSquared() : -cfg.brakeDecel();
-    double inward = speed * speed * ahead.curvature();
+    if (along < 0.0) {
+      along *= share;
+    }
+    double inward = share * speed * speed * ahead.curvature();
     planAx = along * ahead.tangentX() - inward * ahead.tangentY();
     planAy = along * ahead.tangentY() + inward * ahead.tangentX();
     planAlpha = plannedSpinAcceleration(profile, here, ahead, speed);
@@ -430,7 +443,10 @@ public final class PathFollower {
         clampSpin(omega));
   }
 
-  /** The plan's spin acceleration: how much its turn rate changes from here to the point read ahead, per second. */
+  /**
+   * The plan's spin acceleration: how much its turn rate changes from here to the point read ahead, per second.
+   * Slowing the turn is owed by a robot that is turning: one turning slower than the plan owes its share.
+   */
   private double plannedSpinAcceleration(VelocityProfile profile, PathSample here, PathSample ahead, double speedAhead) {
     double seconds = profile.timeAt(ahead.s()) - profile.timeAt(here.s());
     if (!(seconds > 1e-3)) {
@@ -438,7 +454,9 @@ public final class PathFollower {
     }
     double spinHere = here.metersPerSecond() * here.headingRadiansPerMeter();
     double spinAhead = speedAhead * ahead.headingRadiansPerMeter();
-    return (spinAhead - spinHere) / seconds;
+    double alpha = (spinAhead - spinHere) / seconds;
+    return alpha * spinHere < 0.0
+        ? alpha * StoppingLaw.share(Math.abs(spinHere), Math.signum(spinHere) * measuredOmega) : alpha;
   }
 
   /**
@@ -463,7 +481,7 @@ public final class PathFollower {
   }
 
   /** The finish: DriveToPose's stopping law straight at the goal, and the same law for heading. */
-  private FieldSpeeds driveToGoal(Pose pose) {
+  private FieldSpeeds driveToGoal(Pose pose, FieldSpeeds vel) {
     double ex = goal.xMeters() - pose.xMeters();
     double ey = goal.yMeters() - pose.yMeters();
     double d = Math.sqrt(ex * ex + ey * ey);
@@ -494,13 +512,18 @@ public final class PathFollower {
     refX = goal.xMeters();
     refY = goal.yMeters();
     refHeading = goal.headingRadians();
-    // What the stopping law calls for (the feed-forward): slowing down along the line to the goal
+    // What the stopping law calls for (the feed-forward): slowing down along the line to the goal, for the speed
+    // the robot is really closing at. The command alone would hold a stopped robot still on soft velocity loops
     double slowing = StoppingLaw.slowing(speed, limiter.speed(), cfg.brakeDecel(), cfg.easeInPerSecond(),
         active.spec().maxMetersPerSecond());
+    double closing = d > 1e-6 ? (vel.vxMetersPerSecond() * ex + vel.vyMetersPerSecond() * ey) / d : 0.0;
+    slowing = Math.min(slowing, cfg.easeInPerSecond() * Math.max(0.0, closing));
     planAx = d > 1e-6 ? -ex / d * slowing : 0.0;
     planAy = d > 1e-6 ? -ey / d * slowing : 0.0;
     double spinSlowing = StoppingLaw.slowing(Math.abs(omega), Math.abs(limiter.omega()), cfg.maxAlphaRadPerSecSquared(),
         cfg.headingEaseInPerSecond(), cfg.maxOmegaRadPerSec());
+    spinSlowing = Math.min(spinSlowing,
+        cfg.headingEaseInPerSecond() * Math.max(0.0, Math.signum(headingError) * measuredOmega));
     planAlpha = -Math.signum(headingError) * spinSlowing;
     return new FieldSpeeds(d > 1e-6 ? ex / d * speed : 0.0, d > 1e-6 ? ey / d * speed : 0.0, omega);
   }

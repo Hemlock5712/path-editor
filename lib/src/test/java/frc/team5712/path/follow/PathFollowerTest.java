@@ -578,6 +578,80 @@ class PathFollowerTest {
         + " m/s², the feed-forward asks for at most " + worstFromPlan);
   }
 
+  /**
+   * A robot that feels the feed-forward: its velocity loops pull it to the command with time constant {@code lag}
+   * (mass over the loops' gain, N per m/s), and the feed-forward pushes it on top. {@code dv/dt = (u - v)/lag + a}.
+   */
+  private static final class ForcePlant {
+    final double lag;
+    double x;
+    double y;
+    double heading;
+    double vx;
+    double vy;
+    double omega;
+
+    ForcePlant(Pose start, double lag) {
+      this.lag = lag;
+      x = start.xMeters();
+      y = start.yMeters();
+      heading = start.headingRadians();
+    }
+
+    void step(FieldSpeeds u, FieldSpeeds a) {
+      int n = 40;
+      double h = DT / n;
+      for (int i = 0; i < n; i++) {
+        vx += h * ((u.vxMetersPerSecond() - vx) / lag + a.vxMetersPerSecond());
+        vy += h * ((u.vyMetersPerSecond() - vy) / lag + a.vyMetersPerSecond());
+        omega += h * ((u.omegaRadPerSec() - omega) / lag + a.omegaRadPerSec());
+        x += h * vx;
+        y += h * vy;
+        heading += h * omega;
+      }
+    }
+  }
+
+  /**
+   * Stopped dead where the plan is braking, the robot must drive on. The plan's braking is for a robot at the
+   * plan's speed: sent to one that is standing still, it holds the robot back against its velocity loops, and where
+   * they balance (a command of braking x lag) it never moves again. Tried from every 2 cm of paths that slow down
+   * for a corner, to double back and for a turn still to finish at the end, on stiff and soft velocity loops.
+   */
+  @Test
+  void theFeedForwardNeverHoldsAStoppedRobotStill() {
+    PathSpec turning = new PathSpec(List.of(Waypoint.at(0, 0, 0), Waypoint.at(2, 0, 0)),
+        List.of(RotationTarget.atWaypoint(0.0, 0.0), RotationTarget.atWaypoint(1.0, Math.toRadians(170))), List.of(),
+        List.of(), 4.0, 10.0, 0.0, 0.0);
+    int runs = 0;
+    List<String> stuck = new ArrayList<>();
+    for (PathSpec spec : List.of(FixturePaths.sCurve(), FixturePaths.hairpin(), FixturePaths.joeAutoCusp(), turning)) {
+      Path path = Path.build(spec, ROBOT);
+      for (double lag : new double[] {0.026, 0.055, 0.1}) {
+        for (double at = 0.02; at < path.lengthMeters() - 0.02; at += 0.02) {
+          PathSample from = path.sample(at);
+          ForcePlant plant = new ForcePlant(new Pose(from.xMeters(), from.yMeters(), from.headingRadians()), lag);
+          PathFollower f = new PathFollower(path, CFG);
+          f.start(0.0, new Pose(plant.x, plant.y, plant.heading), new FieldSpeeds(0, 0, 0), FieldFrame.BLUE);
+          double limit = path.totalTimeSeconds() + 1.5;
+          double t = 0.0;
+          while (t < limit && !f.isFinished()) {
+            t += DT;
+            FieldSpeeds u = f.step(t, new Pose(plant.x, plant.y, plant.heading),
+                new FieldSpeeds(plant.vx, plant.vy, plant.omega));
+            plant.step(u, f.commandedAcceleration());
+          }
+          runs++;
+          if (!f.isFinished()) {
+            stuck.add(String.format("%.0f m path, lag %.3f, from %.2f m, now at %.2f m", path.lengthMeters(), lag, at,
+                f.progressMeters()));
+          }
+        }
+      }
+    }
+    assertTrue(stuck.isEmpty(), stuck.size() + " of " + runs + " never got there: " + stuck.stream().limit(8).toList());
+  }
+
   @Test
   void aPathThatDrivesThroughItsGoalFollowsTheGoalAndKeepsGoing() {
     // an intake: the path ends at 2 m/s through a game piece, which is seen 10 cm to the side on the way

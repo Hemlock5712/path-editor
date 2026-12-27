@@ -11,7 +11,9 @@ The limits: 95 % of the robot's grip-or-tipping limit (AccelerationLimiter's rul
 - ours: the course's acceleration cap is raised to that limit, so the traction rule alone sets |a|, speeding up,
   braking and cornering together (a friction circle, spin sharing it through the I / (m r) lever);
 - Choreo: wheel_cof = traction / 9.8 (Choreo's own g), so the four modules' grip circles add up to the same circle;
-- PathPlanner path2 and BLine: the same limit as their acceleration cap.
+- PathPlanner path2 and BLine: the same limit as their acceleration cap;
+- PathPlannerLib itself (`pp_lib`): the same limit as its wheel grip.
+A library that finishes sooner planned below the limit is also run there (`choreo_best`, `pp_lib`).
 What still differs is each planner's model: the motors (ours has the Kraken curve, Choreo a flat torque), and the
 shape and headings Choreo chooses between waypoints. That is what this comparison measures.
 
@@ -27,6 +29,7 @@ import multiprocessing as mp
 import os
 import subprocess
 import sys
+import time
 from dataclasses import replace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -52,6 +55,11 @@ OURS_G = 9.81  # RobotConfig.GRAVITY
 # Every planner plans to the robot's real limits (2026-10-23, Joe): 95 % of grip-or-tip and up to 4.5 m/s.
 MARGIN = 0.95
 TOP_SPEED = 4.5
+# Ours' robot file. The wheel-speed cap is the motors' free speed, which is what the library uses with none; it is
+# written out because the editor's reader (tools/optimise.mjs) gives a file without one 90 % of it. The spin
+# acceleration cap is lifted off the library's default (720 deg/s^2): Choreo has none, so grip alone limits it.
+OURS_ROBOT = {"tractionShare": MARGIN, "maxWheelMetersPerSecond": RP.motor_kv * 12.0 / RP.drive_gear * RP.wheel_radius,
+              "maxAngularRadPerSecSquared": 1000.0}
 
 
 def traction():
@@ -92,34 +100,55 @@ register()
 
 
 # ============================================================================================ make
-def make(cli):
+def make(cli, root):
+    """Each trajectory in a folder of its own while Choreo solves it, eight at a time."""
+    from concurrent.futures import ThreadPoolExecutor
+
     sys.path.insert(0, os.path.join(HERE, "choreo"))
     from make_extra import heavy_project
-    from make_project import e, project, trajectory
+    from make_project import e, project
 
-    a = traction()
+    jobs = []
     for folder, proj, bases in ((TAG, project(), [b for b in BASE if b != "heavy_robot"]),
                                 (f"{TAG}_heavy", heavy_project(), ["heavy_robot"])):
-        d = os.path.join(CHOREO_DIR, folder)
-        os.makedirs(d, exist_ok=True)
+        os.makedirs(os.path.join(root, folder), exist_ok=True)
         proj = copy.deepcopy(proj)
         proj["name"] = folder
-        proj["config"]["cof"] = e(a / CHOREO_G)
-        chor = os.path.join(d, folder + ".chor")
-        json.dump(proj, open(chor, "w"), indent=1)
-        for b in bases:
-            path = os.path.join(d, b + ".traj")
-            for variant in VARIANTS:
-                json.dump(_variant(trajectory(name(b)), b, a, variant, e), open(path, "w"), indent=1)
-                if not cli:
-                    break
-                subprocess.run([cli, "--chor", chor, "--trajectory", b, "--generate"],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                s = json.load(open(path))["trajectory"]["samples"]
-                print(f"{folder}/{b} [{variant}]: " + (f"{len(s)} samples, {s[-1]['t']:.3f} s" if s
-                                                      else "solver failed"), flush=True)
-                if s:
-                    break
+        proj["config"]["cof"] = e(traction() / CHOREO_G)
+        with open(os.path.join(root, folder, folder + ".chor"), "w") as fh:
+            json.dump(proj, fh, indent=1)
+        jobs += [(cli, root, folder, b) for b in bases]
+    with ThreadPoolExecutor(8) as pool:
+        for line in pool.map(_make_job, jobs):
+            print(line, flush=True)
+
+
+def _make_job(job):
+    import shutil
+    import tempfile
+
+    from make_project import e, trajectory
+
+    cli, root, folder, b = job
+    kept = os.path.join(root, folder, b + ".traj")
+    with tempfile.TemporaryDirectory() as d:
+        chor = shutil.copy(os.path.join(root, folder, folder + ".chor"), d)
+        path = os.path.join(d, b + ".traj")
+        for variant in VARIANTS:
+            with open(path, "w") as fh:
+                json.dump(_variant(trajectory(name(b)), b, traction(), variant, e), fh, indent=1)
+            if not cli:
+                shutil.copy(path, kept)
+                return f"{folder}/{b}: written"
+            t0 = time.perf_counter()
+            subprocess.run([cli, "--chor", chor, "--trajectory", b, "--generate"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with open(path) as fh:
+                s = json.load(fh)["trajectory"]["samples"]
+            if s:
+                shutil.copy(path, kept)
+                return f"{folder}/{b} [{variant}]: {len(s)} samples, {s[-1]['t']:.3f} s, solved in {time.perf_counter() - t0:.1f} s"
+    return f"{folder}/{b}: solver failed"
 
 
 # Choreo's solver fails now and then ("line search failed") on the same problem. These variants have the same
@@ -152,7 +181,7 @@ def _robot(n):
     """Ours' robot file for a matched course: the bench plant at the shared margin, the course's robot if it has one."""
     from followers.ours_v2 import OURS_MU, robot_json
 
-    robot = dict(robot_json(OURS_MU), tractionShare=MARGIN)
+    robot = dict(robot_json(OURS_MU), **OURS_ROBOT)
     r = EXTRAS.get(n, {}).get("robot")
     if r:
         robot.update(massKg=r["mass"], momentOfInertiaKgM2=r["inertia"], statorCurrentLimitAmps=r["stator_limit"])
@@ -226,6 +255,7 @@ def _optimised():
     return _opt_cache
 
 
+from followers.choreo import ChoreoLib, load_traj  # noqa: E402
 from followers.ours_v2 import OursV2  # noqa: E402
 
 
@@ -242,8 +272,19 @@ class OursOptimised(OursV2):
         return {"path": tree, "geometry": np.column_stack([g["x"], g["y"]])}
 
 
+class Choreo80(ChoreoLib):
+    """Choreo's trajectories planned at 80 % of the grip-or-tipping limit (bench/choreo/matched80)."""
+
+    @staticmethod
+    def adapt(course):
+        return load_traj(course.name, folder="matched80")
+
+
 def _register_methods():
     from followers import LABELS, METHODS
+
+    METHODS["choreo_80"] = ("matched", "Choreo80", {})
+    LABELS["choreo_80"] = "Choreo, planned at 80 % of the limit"
 
     METHODS["ours_opt"] = ("matched", "OursOptimised", {})
     LABELS["ours_opt"] = "Ours, optimised (curves only)"
@@ -268,11 +309,19 @@ _register_methods()
 def run_options(m):
     a = traction()
     return {
-        "ours": ("ours_v2", {"robot": {"tractionShare": MARGIN}}),
-        "ours_opt": ("ours_opt", {"robot": {"tractionShare": MARGIN}}),
+        "ours": ("ours_v2", {"robot": OURS_ROBOT}),
+        "ours_opt": ("ours_opt", {"robot": OURS_ROBOT}),
         # ours as drawn, sending the wheel forces too (Myelin.withWheelForces); not on the page: --methods
-        "ours_ff": ("ours_v2", {"robot": {"tractionShare": MARGIN}, "ff": True}),
+        "ours_ff": ("ours_v2", {"robot": OURS_ROBOT, "ff": True}),
+        "ours_opt_ff": ("ours_opt", {"robot": OURS_ROBOT, "ff": True}),
+        "ours_def": ("ours_opt", {"robot": {}}),  # nothing set at all: 90 % of grip and the spin cap; not on the page
         "choreo": ("choreo", {"ff": True}),
+        # Choreo at its best: planned at 80 % of the limit in place of 95 %, stiffer gains
+        "choreo_best": ("choreo_80", {"kp": 14.0, "kp_rot": 10.0, "ff": True, "hold": True, "hold_deg": 0.5}),
+        # PathPlannerLib itself (followers/pathplanner_lib.py): tuned, and with its own defaults
+        "pp_lib": ("pp_lib", {"kp": 13.0, "kp_ct": 0.5, "kp_rot": 5.0, "handoff": 0.1, "accel": 0.9 / MARGIN * a,
+                              "alpha_deg": 57295.0, "end_distance": 0.02, "end_degrees": 0.5, "hold": True}),
+        "pp_shipped": ("pp_lib", {}),
         "choreo_hold": ("choreo", {"kp": 10.0, "kp_rot": 7.5, "ff": True, "hold": True, "hold_deg": 0.5}),
         "pp_path2": ("pp_path2", {"kp": 4.0, "kp_ct": 1.0, "handoff": 0.25, "end_distance": 0.02, "end_degrees": 0.5,
                                   "corner_caps": True, "cof": a / CHOREO_G, "accel_cap": a}),
@@ -371,6 +420,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["make", "optimise", "plans", "run", "export"])
     ap.add_argument("--cli")
+    ap.add_argument("--choreo-dir", default=CHOREO_DIR, help="where make writes, e.g. to compare two Choreo versions")
+    ap.add_argument("--share", type=float, help="make: plan at this share of the limit in place of 0.95")
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--methods", default=",".join(RUN_METHODS))
@@ -383,7 +434,11 @@ def main():
         RESULTS = os.path.abspath(a.out)
     os.makedirs(OUT, exist_ok=True)
     if a.cmd == "make":
-        make(a.cli)
+        if a.share:
+            global MARGIN
+            MARGIN = a.share
+            register()
+        make(a.cli, os.path.abspath(a.choreo_dir))
     elif a.cmd == "optimise":
         optimise(a.procs)
     elif a.cmd == "plans":
