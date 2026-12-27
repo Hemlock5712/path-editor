@@ -1,4 +1,4 @@
-// The app's window: the top bar, the page (Draw, Review, Robot or the bench), and
+// The app's window: the top bar, the page (Draw, Plan, Review, Robot or the bench), and
 // the app-wide layers (tooltips, toasts, menus, the palette, dialogs). Starts the analysis worker and the
 // playback clock.
 
@@ -12,6 +12,7 @@ import { useStore } from "./state/store.ts";
 import { ui } from "./state/ui.ts";
 import { BenchView } from "./ui/BenchView.tsx";
 import { EditorPage } from "./ui/editor/Stage.tsx";
+import { PlanPage } from "./ui/pages/PlanPage.tsx";
 import { SettingsPage } from "./ui/pages/SettingsPage.tsx";
 import { TelemetryPage } from "./ui/pages/TelemetryPage.tsx";
 import { isTauri } from "./io/native.ts";
@@ -105,6 +106,7 @@ export function App() {
             <Run3D />
           </Suspense>
         )}
+        {page === "plan" && <PlanPage />}
         {page === "telemetry" && <TelemetryPage />}
         {page === "bench" && <BenchView />}
         {page === "settings" && <SettingsPage />}

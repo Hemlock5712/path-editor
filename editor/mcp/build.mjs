@@ -26,7 +26,7 @@ const script = await build({
 });
 const styles = await build({
   stdin: {
-    contents: `${text("../app/src/theme.css")}\n${text("../app/src/run3d/run.css")}\n${text("src/viewer/viewer.css")}`,
+    contents: `${text("../app/src/theme.css")}\n${text("../app/src/run3d/run.css")}\n${text("../app/src/plan/player.css")}\n${text("src/viewer/viewer.css")}`,
     loader: "css",
   },
   write: false,

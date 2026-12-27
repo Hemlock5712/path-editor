@@ -49,18 +49,13 @@ The library is on it. Still to do:
       delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
 - [ ] Draw paths on red's side in the editor (its own change). The authoring spec
       (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests already draw at x < 0, red's half.
-      Claude's planning changes with it: `DRAWN_FOR` in `editor/mcp/src/spots.ts`.
+      Claude's planning changes with it: `DRAWN_FOR` in `editor/app/src/plan/spots.ts`.
 
-## Planning cycles with Claude (editor/mcp)
+## Planning cycles, on the Plan page and with Claude (editor/app/src/plan, editor/mcp)
 
-It finds the fastest cycle, and the fastest route through several points of interest, plays them in Claude and saves them.
+It finds the fastest cycle, and the fastest route through several points of interest, plays them on the Plan page and in Claude, and saves them.
 Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points. Next, in this order:
 
-- [ ] **The Plan page, live with Claude** (Joe asked for it again, 2026-12-26). A page in Myelin that Claude works on while the
-      user watches: Claude's routes appear on it, and what the user changes there (spots, times, robot) is what Claude plans
-      with next. `editor/mcp` runs on the user's computer, so the page connects to it as it does to a robot
-      (`app/src/nt4/localAccess.ts` has the browser's permission). The Claude app runs two copies of the server and only one
-      can hold the port, so the other reaches the page through the files in `~/.myelin/plans`. The page must also work alone.
 - [ ] **Gearing, from the modules a team can buy** (feedback, 2026-12-26). The team says "SDS MK4i" or "WCP X2" and Claude
       tries only that module's ratios, from the makers' own tables. For each: route time, top speed reached, how long it
       cruises, and acceleration, on a full and a tired battery.

@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { analyse } from "../../app/src/compute/analysis.ts";
 import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, FIELD_2026_OBSTACLES } from "../../app/src/model/project.ts";
 import { readPath, writePath } from "../../core/src/index.ts";
-import { bestPerPickup, drive, findCycles, findRoutes, inputFor, type Route, MOST_STRAY_METERS } from "../src/cycles.ts";
-import { robotFrom } from "../src/robot.ts";
-import { allSpots, FIELD_SPOTS, pickSpots } from "../src/spots.ts";
+import { bestPerPickup, drive, findCycles, findRoutes, inputFor, type Route, MOST_STRAY_METERS } from "../../app/src/plan/cycles.ts";
+import { robotFrom } from "../../app/src/plan/robot.ts";
+import { allSpots, FIELD_SPOTS, pickSpots } from "../../app/src/plan/spots.ts";
 
 const setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_PATH_DEFAULTS, sim: DEFAULT_SETTINGS.simPreview };
 const score = FIELD_SPOTS.filter((s) => s.kind === "score");

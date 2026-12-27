@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type FrameLocator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FIELD_SPOTS } from "../src/spots.ts";
+import { FIELD_SPOTS } from "../../app/src/plan/spots.ts";
 import { startClaude } from "./claude.ts";
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
@@ -83,7 +83,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["describe_robot", "find_cycles", "find_route", "open_project", "save_paths", "show_path"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["describe_robot", "find_cycles", "find_route", "open_project", "save_paths", "see_plan_page", "show_path"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {

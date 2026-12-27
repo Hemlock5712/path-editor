@@ -7,6 +7,7 @@ import wasm from "../../core/wasm/myelin_core.wasm";
 import { useRust } from "../../core/src/index.ts";
 import robotModel from "../../app/src/run3d/robots/2026.robot";
 import viewer from "../dist/viewer.html";
+import { CLAUDE_PORT } from "../../app/src/plan/board.ts";
 import { createServer } from "./server.ts";
 
 console.log = console.error;
@@ -14,4 +15,4 @@ useRust(new WebAssembly.Module(wasm as BufferSource));
 
 const at = process.argv.indexOf("--project");
 const folder = (at > 0 ? process.argv[at + 1] : process.env.MYELIN_PROJECT) ?? process.cwd();
-await createServer({ viewer, robotModel, folder }).connect(new StdioServerTransport());
+await createServer({ viewer, robotModel, folder, port: Number(process.env.MYELIN_PORT ?? CLAUDE_PORT) }).connect(new StdioServerTransport());

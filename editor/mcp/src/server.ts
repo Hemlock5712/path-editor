@@ -9,17 +9,19 @@ import { acceptedContent, inputRequired, inputResponse, McpServer, type CallTool
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { analyse } from "../../app/src/compute/analysis.ts";
-import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, makeEditorPath, type NamedPoint, type Project } from "../../app/src/model/project.ts";
-import type { SimPreview } from "../../app/src/sim/preview.ts";
+import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, type NamedPoint, type Project } from "../../app/src/model/project.ts";
 import { DEFAULT_VIEW } from "../../app/src/state/editor.ts";
-import { curveNumbers, rust, type PathSpec } from "../../core/src/index.ts";
-import { overBump } from "./words.ts";
-import { bestPerPickup, drive, findCycles, findRoutes, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "./cycles.ts";
+import type { PathSpec } from "../../core/src/index.ts";
+import { overBump } from "../../app/src/plan/words.ts";
+import { bestPerPickup, drive, findAuto, findCycles, findRoutes, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
 import { looksLikeProject, openFolder, savePaths, undoSave, type NewPath, type OpenProject, type Undo } from "./project.ts";
-import { robotFrom, robotInWords, type RobotAnswers } from "./robot.ts";
-import { allSpots, pickSpots, type Spot } from "./spots.ts";
+import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/robot.ts";
+import { pickSpots, type Spot } from "../../app/src/plan/spots.ts";
+import { curveOf, cycleItem, pointsOf, routeItem, runOf, title } from "../../app/src/plan/items.ts";
+import { spotsOn, tickedSpots, DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
+import { Link } from "./link.ts";
 import { Store } from "./store.ts";
-import { pack, unpack, type SaveAnswer, type Stop, type Taken, type ViewData, type ViewItem, type ViewLeg, type ViewRun } from "./wire.ts";
+import { pack, unpack, type SaveAnswer, type Taken, type ViewData, type ViewItem } from "../../app/src/plan/wire.ts";
 
 const VIEWER = "ui://myelin/viewer.html";
 /** The 3D view's robot: read by the viewer when it first shows 3D. */
@@ -31,14 +33,13 @@ const VERSION = "0.1.0";
 const MOST_SHOWN = 5;
 /** Routes are long, so fewer. */
 const MOST_ROUTES = 3;
-/** Seconds stopped at a spot of each kind, unless the user says. */
-const STOPPED = { score: 1.5, pickup: 1, point: 0 } as const;
 /** Undos and questions kept in memory. */
 const MOST_KEPT = 40;
 
 const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any team. Use it for any question about how fast a robot can cycle, drive between places on the field, or which cycle or path is best ("what's our fastest cycle from the middle?"). It works these out: don't search the robot code or logs for them, or estimate them by hand.
 - Every time comes from the planner on this field and robot. Quote those numbers; don't make up others.
 - With a robot project, call open_project first. Without one, ask the user for the robot's size with bumpers, weight and drive gear ratio (they can skip any) and call describe_robot.
+- The user may have Myelin's Plan page open beside you: what you plan shows there, and what they set there (robot, spots, times) is what the tools plan with. see_plan_page says what they have.
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. Myelin plans paths between places; it doesn't count game pieces.
 - Both show the user the field with the paths on it, playing. Don't describe the drawing; give the answer and what it assumes.
@@ -63,14 +64,22 @@ export interface ServerOptions {
   readonly robotModel: Uint8Array;
   /** The folder to start in, if it is a project. */
   readonly folder?: string | null;
+  /** The Plan page's port on this computer; 0 for no page. */
+  readonly port?: number;
 }
 
-export function createServer({ viewer, robotModel, folder = null }: ServerOptions): McpServer {
+export function createServer({ viewer, robotModel, folder = null, port = 0 }: ServerOptions): McpServer {
   const server = new McpServer({ name: "myelin", title: "Myelin", version: VERSION }, { instructions: INSTRUCTIONS });
 
   let open: OpenProject | null = null;
   let answers: RobotAnswers = {};
   const store = new Store();
+  const link = new Link(store, port);
+  link.start();
+  /** What the Plan page has, as of the last `current()`; null with none connected. */
+  let page: PageState | null = null;
+  /** The robot and field are the page's: always, but for when Claude has another project open. */
+  let pagesProject = false;
   const undos = new Map<string, Undo>();
   /** What the user was shown when asked about replacing, so a yes is only for that. */
   const asked = new Map<string, string>();
@@ -80,16 +89,26 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
     return id;
   };
 
-  /** The project as it is on disk now, with the user's answers over its robot. */
+  const board = () => page?.board ?? DEFAULT_BOARD;
+  const spots = (p: Project) => spotsOn(board(), p.namedPoints);
+
+  /** The project as the Plan page has it, or as it is on disk now, with the user's answers over its robot. */
   async function current(): Promise<Project> {
     if (open) open = await openFolder(open.files.root);
     else if (folder && looksLikeProject(folder)) open = await openFolder(folder);
+    page = await link.page();
+    if (page) answers = page.board.answers;
+    pagesProject = page !== null && (!open || open.files.label === page.project!.label);
+    if (pagesProject) {
+      const { robot, field, namedPoints, settings } = page!.project!;
+      return { paths: open?.loaded.project.paths ?? [], field, namedPoints, settings, robot: robotFrom(answers, robot) };
+    }
     const p = open?.loaded.project ?? { paths: [], namedPoints: [], field: DEFAULT_FIELD, robot: DEFAULT_ROBOT_SETTINGS, settings: DEFAULT_SETTINGS };
     return { ...p, robot: robotFrom(answers, p.robot) };
   }
 
   const robotLine = (p: Project) => {
-    const from = open?.loaded.hadRobot ? `from ${open.files.label}'s robot.json` : "the editor's default robot";
+    const from = pagesProject ? `from the Plan page${page!.project!.label ? `, ${page!.project!.label}` : ""}` : open?.loaded.hadRobot ? `from ${open.files.label}'s robot.json` : "the editor's default robot";
     const changed = Object.values(answers).some((v) => v !== undefined) ? ", with the user's answers in" : "";
     return `Robot (${from}${changed}): ${robotInWords(p.robot)}${answers.heightInches === undefined ? "" : `, ${answers.heightInches} in tall`}.`;
   };
@@ -99,7 +118,7 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
     items,
     project: { field: project.field, robot: project.robot, settings: project.settings, namedPoints: points },
     ourRobot: Math.max(Math.abs(project.robot.bumperLengthMeters - ROBOT_MODEL_METERS), Math.abs(project.robot.bumperWidthMeters - ROBOT_MODEL_METERS)) < 0.03,
-    view: { ...DEFAULT_VIEW, alliance: open?.loaded.view.alliance ?? "blue" },
+    view: { ...DEFAULT_VIEW, alliance: (pagesProject ? page!.project!.alliance : open?.loaded.view.alliance) ?? "blue" },
     folder: open && { name: open.files.label, paths: open.loaded.project.paths.map((p) => p.name) },
   });
 
@@ -126,7 +145,8 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
   const shown = async (data: ViewData, words: string): Promise<CallToolResult> => {
     const view = await store.put(`view-${randomUUID()}`, pack(data));
     await store.tidy();
-    return text(`${words}\n(Shown to the user in ${view}.)`);
+    await link.show(view);
+    return text(`${words}\n(Shown to the user in ${view}.${page ? " It is on their Plan page in Myelin too." : ""})`);
   };
 
   // ------------------------------------------------------------------------------ the robot and the project
@@ -143,6 +163,7 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
       try {
         open = await openFolder(asked);
         answers = {};
+        await link.change(() => ({ answers }));
       } catch (e) {
         return text(why(e), true);
       }
@@ -160,8 +181,8 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
   );
 
   const spotsLine = (p: Project) => {
-    const spots = allSpots(p.namedPoints);
-    const names = (kind: Spot["kind"]) => spots.filter((s) => s.kind === kind).map((s) => `"${s.name}"`).join(", ");
+    const all = spots(p);
+    const names = (kind: Spot["kind"]) => all.filter((s) => s.kind === kind).map((s) => `"${s.name}"`).join(", ");
     return `Spots to score from: ${names("score")}. To pick up at: ${names("pickup")}.${names("point") ? ` The project's own points: ${names("point")}.` : ""}`;
   };
 
@@ -182,6 +203,7 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async (a) => {
+      await current();
       answers = {
         ...answers,
         ...Object.fromEntries(
@@ -197,11 +219,37 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
         ),
       };
       try {
+        await link.change(() => ({ answers }));
         const p = await current();
         return text(`${robotLine(p)}\n${spotsLine(p)}`);
       } catch (e) {
         return text(why(e), true);
       }
+    },
+  );
+
+  server.registerTool(
+    "see_plan_page",
+    {
+      title: "See the Plan page",
+      description: "What the user has on the Plan page of Myelin: their robot, the spots they use or moved, their times, and the plan they are looking at. Call it when they talk about the page, or say they changed something there. The planning tools use all of it by themselves.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => {
+      const p = await current();
+      if (!page) return text("No Plan page is connected. In Myelin (https://paths.frc5712.com) the user opens Plan, then Connect to Claude, on this computer.");
+      const b = page.board;
+      const on = tickedSpots(b, p.namedPoints);
+      const where = (s: Spot) => `"${s.name}"${b.moved[s.name] ? ` (moved to ${s2(s.x)}, ${s2(s.y)} m, facing ${((s.heading * 180) / Math.PI).toFixed(0)} degrees)` : ""}`;
+      return text(
+        [
+          robotLine(p),
+          `Scores from: ${on.score.map(where).join(", ") || "nowhere"}. Picks up at: ${on.pickup.map(where).join(", ") || "nowhere"}.`,
+          `${b.pickupSeconds} s to pick up, ${b.scoreSeconds} s to score. An auto has ${b.limitSeconds} s${b.once ? " and goes to no pickup twice" : ""}.`,
+          page.looking ? `On show: ${page.looking}.` : "Nothing is planned there yet.",
+        ].join("\n"),
+      );
     },
   );
 
@@ -232,10 +280,10 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
       description:
         "Answers \"what's our fastest cycle?\" and \"how long is a cycle from the middle?\". Plans every score-to-pickup-and-back cycle between the given spots with Myelin's planner, drives each in simulation with the robot's own follower (choosing how fast to take a bump), ranks them by that, and shows the best on the field in a viewer that plays them in 2D and 3D. Takes about ten seconds for the whole field.",
       inputSchema: z.object({
-        pickup: spotList("Where to pick up. Left out: every pickup on the field. The middle is \"upper middle\", \"middle\" and \"lower middle\"."),
-        score: spotList("Where to score from. Left out: every scoring spot."),
-        pickup_seconds: z.number().min(0).max(30).default(1).describe("Time stopped to pick up"),
-        score_seconds: z.number().min(0).max(30).default(1.5).describe("Time stopped to score"),
+        pickup: spotList("Where to pick up. Left out: those on the Plan page if one is open, or every pickup on the field. The middle is \"upper middle\", \"middle\" and \"lower middle\"."),
+        score: spotList("Where to score from. Left out: those on the Plan page if one is open, or every scoring spot."),
+        pickup_seconds: z.number().min(0).max(30).optional().describe("Time stopped to pick up. Left out: the Plan page's, or 1"),
+        score_seconds: z.number().min(0).max(30).optional().describe("Time stopped to score. Left out: the Plan page's, or 1.5"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: VIEWER } },
@@ -243,13 +291,15 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
     async (a) => {
       try {
         const project = await current();
-        const known = allSpots(project.namedPoints);
-        const spots = (asked: typeof a.pickup, kind: Spot["kind"]) => (asked ? pickSpots(asked, known) : known.filter((s) => s.kind === kind));
-        const found = findCycles(spots(a.score, "score"), spots(a.pickup, "pickup"), setupFor(project));
-        if (found.cycles.length === 0) return text(`No cycle works. ${found.failed.join(". ")}.`, true);
+        const known = spots(project);
+        const ticked = tickedSpots(board(), project.namedPoints);
+        const stops = { pickup: a.pickup_seconds ?? board().pickupSeconds, score: a.score_seconds ?? board().scoreSeconds };
+        if (page) await link.change(() => ({ question: "cycle", pickupSeconds: stops.pickup, scoreSeconds: stops.score }));
+        await link.busy("Finding the fastest cycle");
+        const found = findCycles(a.score ? pickSpots(a.score, known) : ticked.score, a.pickup ? pickSpots(a.pickup, known) : ticked.pickup, setupFor(project));
+        if (found.cycles.length === 0) throw new Error(`No cycle works. ${found.failed.join(". ")}.`);
 
         const best = bestPerPickup(found.cycles).slice(0, MOST_SHOWN);
-        const stops = { pickup: a.pickup_seconds, score: a.score_seconds };
         const root = open?.files.root ?? null;
         const ids = new Map(await Promise.all(best.map(async (c) => [c, await store.put(`cycle-${randomUUID()}`, pack({ paths: [c.out.spec, c.back.spec], root } satisfies Kept))] as const)));
         const total = (c: Cycle) => c.driveSeconds + stops.pickup + stops.score;
@@ -272,6 +322,7 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
           ].join("\n"),
         );
       } catch (e) {
+        await link.busy(null);
         return text(why(e), true);
       }
     },
@@ -283,7 +334,7 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
     {
       title: "Find the fastest route",
       description:
-        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". Give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.",
+        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". For the best auto in the time there is, leave the stops out: it finds the most pickups that fit. Or give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.",
       inputSchema: z.object({
         stops: z
           .array(
@@ -291,14 +342,15 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
               at: z
                 .union([z.enum(["any score", "any pickup"]), spot, z.array(spot).min(1).max(12)])
                 .describe("\"any score\", \"any pickup\", one spot, or a list to pick the quickest from. Spots are names, or poses as in find_cycles."),
-              seconds: z.number().min(0).max(30).optional().describe("Time stopped there. Left out: 1 s at a pickup, 1.5 s at a scoring spot, 0 s at any other point"),
+              seconds: z.number().min(0).max(30).optional().describe("Time stopped there. Left out: the Plan page's times, or 1 s at a pickup and 1.5 s at a scoring spot; 0 s at any other point"),
             }),
           )
           .min(2)
-          .max(16)
+          .max(24)
+          .optional()
           .describe("In order. The first is where the robot starts; its seconds count, for shooting before it drives off."),
-        no_repeats: z.boolean().default(false).describe("Go to no pickup or other point twice, so with several allowed it also finds the best order. Scoring spots may repeat."),
-        limit_seconds: z.number().min(1).max(180).optional().describe("Time there is, such as the length of auto: says whether it fits, or how far it gets"),
+        no_repeats: z.boolean().optional().describe("Go to no pickup or other point twice, so with several allowed it also finds the best order. Scoring spots may repeat."),
+        limit_seconds: z.number().min(1).max(180).optional().describe("Time there is, such as the length of auto: says whether it fits, or how far it gets. With no stops and left out: the Plan page's, or 20"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: VIEWER } },
@@ -306,19 +358,26 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
     async (a) => {
       try {
         const project = await current();
-        const known = allSpots(project.namedPoints);
-        const stops = a.stops.map(({ at, seconds }): RouteStop => {
-          const spots = at === "any score" || at === "any pickup" ? known.filter((s) => s.kind === (at === "any score" ? "score" : "pickup")) : pickSpots(Array.isArray(at) ? at : [at], known);
-          return spots.map((s) => ({ spot: s, seconds: seconds ?? STOPPED[s.kind] }));
+        const known = spots(project);
+        const b = board();
+        const once = a.no_repeats ?? b.once;
+        const limit = a.limit_seconds ?? (a.stops ? undefined : b.limitSeconds);
+        const stopped = { score: b.scoreSeconds, pickup: b.pickupSeconds, point: 0 };
+        const stops = a.stops?.map(({ at, seconds }): RouteStop => {
+          const places = at === "any score" || at === "any pickup" ? known.filter((s) => s.kind === (at === "any score" ? "score" : "pickup")) : pickSpots(Array.isArray(at) ? at : [at], known);
+          return places.map((s) => ({ spot: s, seconds: seconds ?? stopped[s.kind] }));
         });
-        const found = findRoutes(stops, setupFor(project), a.no_repeats);
+        if (page) await link.change(() => ({ question: "auto", once, ...(limit === undefined ? {} : { limitSeconds: limit }) }));
+        await link.busy("Finding the fastest route");
+        const ticked = tickedSpots(b, project.namedPoints);
+        const found = stops ? findRoutes(stops, setupFor(project), once) : findAuto(ticked.score, ticked.pickup, stopped, limit!, setupFor(project), once);
         const best = found.routes.slice(0, MOST_ROUTES);
-        if (best.length === 0) return text(`No route works. ${found.failed.join(". ")}${found.failed.length > 0 ? "." : ""}`, true);
+        if (best.length === 0) throw new Error(`No route works. ${found.failed.join(". ")}${found.failed.length > 0 ? "." : ""}`);
         const root = open?.files.root ?? null;
         const ids = await Promise.all(best.map((r) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(r.legs)].map((l) => l.spec), root } satisfies Kept))));
         const rows = best.flatMap((r, i) => [
           `${i + 1}. ${r.stops.map((s) => s.spot.name).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
-          `   Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses ? ` (${l.crosses}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.${a.limit_seconds === undefined ? "" : ` ${within(r, a.limit_seconds)}`}`,
+          `   Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses ? ` (${l.crosses}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.${limit === undefined ? "" : ` ${within(r, limit)}`}`,
         ]);
         return await shown(
           viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r)), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
@@ -332,6 +391,7 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
           ].join("\n"),
         );
       } catch (e) {
+        await link.busy(null);
         return text(why(e), true);
       }
     },
@@ -460,10 +520,6 @@ export function createServer({ viewer, robotModel, folder = null }: ServerOption
   return server;
 }
 
-const curveOf = (spec: PathSpec) => rust().run(curveNumbers(spec.waypoints), (r) => r.myelin_curve());
-
-const runOf = ({ t, x, y, heading, s, bump }: SimPreview): ViewRun => ({ t, x, y, heading, s, bump });
-
 /** How a cycle crosses the hub line, for its row: ", over the bump (held to 3 m/s back)". */
 function crossed(c: Cycle): string {
   const ways = [...new Set([c.out.crosses, c.back.crosses])].filter((x) => x !== null).map((x) => (x === "bump" ? "over the bump" : "through the trench"));
@@ -472,16 +528,7 @@ function crossed(c: Cycle): string {
   return `, ${ways.join(" and ")}${held.length > 0 ? ` (held to ${held.join(", ")})` : ""}`;
 }
 
-const title = (c: Cycle) => `${c.score.name} to ${c.pickup.name}`;
-
-/** "upper middle" → "UpperMiddle". */
-const pascal = (name: string) => name.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join("");
-
 const inWords = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-
-/** The spots as named points, for drawing, each once. */
-const pointsOf = (spots: readonly Spot[]) =>
-  [...new Map(spots.map((s) => [`${s.name} ${s.x} ${s.y}`, s])).values()].map((s, i): NamedPoint => ({ id: `spot-${i}`, name: s.name, x: s.x, y: s.y, heading: s.heading }));
 
 /** Whether a route fits in the time there is, or the last stop it is done with by then. */
 function within(r: Route, limit: number): string {
@@ -493,50 +540,6 @@ function within(r: Route, limit: number): string {
     if (t <= limit) done = i + 1;
   }
   return `Too long for ${limit} s by ${s2(r.seconds - limit)} s: ${done === 0 ? "not even the first stop is done" : `done with ${done} of ${r.stops.length} stops by then, the last at ${r.stops[done - 1]!.spot.name}`}.`;
-}
-
-function legItem(l: Leg, then: Stop, save: ViewLeg["save"]): ViewLeg {
-  return {
-    path: makeEditorPath(save?.name ?? "Again", l.spec, 0),
-    curve: curveOf(l.spec),
-    analysis: l.analysis,
-    run: runOf(l.run),
-    seconds: l.run.arriveSeconds,
-    note: overBump(l.run, l.bumpLimit),
-    then,
-    save,
-  };
-}
-
-const DOING = { score: { what: "Scoring", short: "Score" }, pickup: { what: "Picking up", short: "Pick up" }, point: { what: "Stopped", short: "Stop" } } as const;
-
-function routeItem(id: string, r: Route): ViewItem {
-  const known = new Set<Leg>();
-  return {
-    id,
-    title: `from ${r.stops[0]!.spot.name}`,
-    note: `${s2(r.seconds)} s`,
-    before: { ...DOING[r.stops[0]!.spot.kind], seconds: r.stops[0]!.seconds },
-    legs: r.legs.map((l, i) => {
-      const { spot, seconds } = r.stops[i + 1]!;
-      const again = known.has(l);
-      known.add(l);
-      return legItem(l, { ...DOING[spot.kind], seconds }, again ? null : { label: `${known.size}. To ${spot.name}`, name: `${pascal(l.from.name)}To${pascal(l.to.name)}` });
-    }),
-  };
-}
-
-function cycleItem(id: string, c: Cycle, stops: { pickup: number; score: number }, note: string): ViewItem {
-  const leg = (l: Leg, what: string, short: string, seconds: number, label: string, name: string) => legItem(l, { what, short, seconds }, { label, name });
-  return {
-    id,
-    title: title(c),
-    note,
-    legs: [
-      leg(c.out, "Picking up", "Pick up", stops.pickup, "To the pickup", `${pascal(c.score.name)}To${pascal(c.pickup.name)}`),
-      leg(c.back, "Scoring", "Score", stops.score, "Back to score", `${pascal(c.pickup.name)}To${pascal(c.score.name)}`),
-    ],
-  };
 }
 
 function takenWords(taken: readonly Taken[]): string {

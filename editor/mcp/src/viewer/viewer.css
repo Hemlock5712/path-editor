@@ -106,73 +106,12 @@ main {
   color: var(--text);
 }
 
-/* the field, with the editor's buttons over it */
-.v-stage {
-  position: relative;
-  overflow: hidden;
-}
-
-.v-stage > canvas {
-  display: block;
-  width: 100%;
-}
-
-.run-top .view-switch {
-  margin-left: auto;
-}
-
-/* the editor's timeline, a little shorter */
-.bottom-bar {
-  height: 150px;
-}
-
-.strip-play {
-  padding-top: 12px;
-}
-
-.bottom-foot {
-  overflow: hidden;
-}
-
-.bottom-foot .hint {
-  font-size: var(--fs-sm);
-}
-
-.bottom-foot .hint.end {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.v-doing {
-  flex: none;
-  min-width: 74px;
-}
-
 .bottom-side {
   width: 210px;
 }
 
 .v-save-button .btn {
   width: 100%;
-}
-
-/* stopped, to pick up or score */
-.v-stop {
-  position: absolute;
-  bottom: 0;
-  height: 26px;
-  overflow: hidden;
-  border-top: 3px solid var(--warning);
-  background: rgba(251, 191, 36, 0.14);
-}
-
-.v-stop > span {
-  display: block;
-  padding: 2px 6px;
-  overflow: hidden;
-  font-size: var(--fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .v-save {

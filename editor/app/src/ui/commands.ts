@@ -67,6 +67,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "step-forward", label: "Playback on a tenth of a second", group: "View", shortcut: ".", run: () => stepPlayback(0.1) },
   { id: "charts", label: "Show or hide the charts", group: "View", run: () => ui.set({ chartsOpen: !ui.get().chartsOpen }) },
   { id: "page-editor", label: "Go to Draw", group: "Go", run: () => setPage("editor") },
+  { id: "page-plan", label: "Go to Plan (fastest cycles and autos, Claude)", group: "Go", run: () => setPage("plan") },
   { id: "page-telemetry", label: "Go to Review (live robot, telemetry)", group: "Go", run: () => setPage("telemetry") },
   { id: "page-bench", label: "Go to the bench comparison", group: "Go", run: () => setPage("bench") },
   { id: "settings", label: "Go to Robot (settings)", group: "Go", shortcut: "Ctrl+,", run: () => openSettings() },

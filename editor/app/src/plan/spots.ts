@@ -1,8 +1,8 @@
 // The places a cycle runs between: the 2026 field's own (bench/fields/match_2026.json), a project's named points, and
 // any the caller gives. Paths are saved for blue (the library turns them for red), so every spot is on blue's side.
 
-import match2026 from "../../../bench/fields/match_2026.json" with { type: "json" };
-import type { NamedPoint } from "../../app/src/model/project.ts";
+import match2026 from "../../../../bench/fields/match_2026.json" with { type: "json" };
+import type { NamedPoint } from "../model/project.ts";
 
 /** The alliance paths are drawn for. Change it here when the library reads paths as red's (TODO.md). */
 const DRAWN_FOR = "blue";
