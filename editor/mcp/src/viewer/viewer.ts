@@ -10,7 +10,7 @@ import { FieldView } from "../../../app/src/ui/fieldView.ts";
 import { runSpeeds } from "../../../app/src/run3d/run.ts";
 import type { CameraMode } from "../../../app/src/run3d/scene.ts";
 import { Stage3D } from "./stage3d.ts";
-import { unpack, type SaveAnswer, type ViewData, type ViewItem, type ViewLeg } from "../wire.ts";
+import { unpack, type SaveAnswer, type Stop, type ViewData, type ViewItem, type ViewLeg } from "../wire.ts";
 
 /** The editor's typeface, base64 (build.mjs). From memory: the page's rules block fonts from anywhere else. */
 declare const FIGTREE: string;
@@ -78,6 +78,8 @@ const message = (words: string) => root.replaceChildren(el("p", { class: "v-wait
 
 // ------------------------------------------------------------------------------ one plan on screen
 
+/** Kept clear round the picture, pixels: the 2D and 3D switch is along the top, and names hang off to the right. */
+const EDGES = { top: 58, right: 46, bottom: 12, left: 12 };
 /** Room round the path in the picture, metres, and the most it zooms in. */
 const ROOM = 1.1;
 const MOST_ZOOM = 2.2;
@@ -90,11 +92,12 @@ function show(data: ViewData): () => void {
   let frame = 0;
 
   const curves = new Map<PathSpec, PathGeometry>(data.items.flatMap((i) => i.legs).map((l) => [l.path.spec, new PathGeometry(l.curve)]));
-  const total = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.seconds + (l.then?.seconds ?? 0), 0);
+  const total = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.seconds + (l.then?.seconds ?? 0), i.before?.seconds ?? 0);
 
   /** The leg at a time, how far into it (going on through the stop after it), and what the robot is doing. */
   function at(time: number): { leg: ViewLeg; into: number; doing: string } {
-    let left = time;
+    let left = time - (item.before?.seconds ?? 0);
+    if (left < 0) return { leg: item.legs[0]!, into: 0, doing: item.before!.what };
     for (const leg of item.legs) {
       const stop = leg.then?.seconds ?? 0;
       if (left < leg.seconds) return { leg, into: left, doing: "Driving" };
@@ -177,6 +180,17 @@ function show(data: ViewData): () => void {
     const [times, speeds]: [number[], number[]] = [[], []];
     const marks: Node[] = [];
     let from = 0;
+    const stopFor = (s: Stop | null | undefined) => {
+      if (!s || s.seconds <= 0) return;
+      // too narrow for its words on a long route: they are in its title
+      const stop = el("span", { class: "v-stop", title: `${s.what}, ${s.seconds} s` }, s.seconds / end > 0.1 && el("span", {}, s.short));
+      Object.assign(stop.style, { left: percent(from), width: percent(s.seconds) });
+      marks.push(stop);
+      times.push(from, from + s.seconds);
+      speeds.push(0, 0);
+      from += s.seconds;
+    };
+    stopFor(item.before);
     for (const l of item.legs) {
       const v = runSpeeds(l.run);
       l.run.t.forEach((time, i) => {
@@ -192,14 +206,7 @@ function show(data: ViewData): () => void {
         marks.push(mark);
       }
       from += l.seconds;
-      if (l.then && l.then.seconds > 0) {
-        const stop = el("span", { class: "v-stop" }, el("span", {}, l.then.short));
-        Object.assign(stop.style, { left: percent(from), width: percent(l.then.seconds) });
-        marks.push(stop);
-        from += l.then.seconds;
-        times.push(from);
-        speeds.push(0);
-      }
+      stopFor(l.then);
     }
     const top = Math.max(0.5, ...speeds);
     const line = times.map((time, i) => `${((time / end) * 1000).toFixed(1)},${(100 - (speeds[i]! / top) * 76).toFixed(1)}`).join(" ");
@@ -255,16 +262,17 @@ function show(data: ViewData): () => void {
     const [xs, ys] = [shown.map((p) => p[0]), shown.map((p) => p[1])];
     const [x0, x1, y0, y1] = [Math.min(...xs) - ROOM, Math.max(...xs) + ROOM, Math.min(...ys) - ROOM, Math.max(...ys) + ROOM];
     const fit = (zoom: number, x: number, y: number) =>
-      new FieldView(width, height, field.lengthMeters, field.widthMeters, { ...data.view, zoom, centerX: x, centerY: y, footprintSpacing: 0 }, settings.redFrame, { top: 12, right: 12, bottom: 12, left: 12 });
+      new FieldView(width, height, field.lengthMeters, field.widthMeters, { ...data.view, zoom, centerX: x, centerY: y, footprintSpacing: 0 }, settings.redFrame, EDGES);
+    const [wide, high] = [width - EDGES.left - EDGES.right, height - EDGES.top - EDGES.bottom];
     const whole = fit(1, 0, 0).scale;
-    const zoom = Math.max(1, Math.min(MOST_ZOOM, (width - 24) / (x1 - x0) / whole, (height - 24) / (y1 - y0) / whole));
+    const zoom = Math.max(1, Math.min(MOST_ZOOM, wide / (x1 - x0) / whole, high / (y1 - y0) / whole));
     const scale = whole * zoom;
     // the picture stays on the field where the field is bigger than it
     const middle = (lo: number, hi: number, size: number, px: number) => {
-      const reach = Math.max(0, size / 2 - (px - 24) / scale / 2);
+      const reach = Math.max(0, size / 2 - px / scale / 2);
       return Math.max(-reach, Math.min(reach, (lo + hi) / 2));
     };
-    const view = fit(zoom, middle(x0, x1, field.lengthMeters, width), middle(y0, y1, field.widthMeters, height));
+    const view = fit(zoom, middle(x0, x1, field.lengthMeters, wide), middle(y0, y1, field.widthMeters, high));
 
     const dpr = window.devicePixelRatio || 1;
     const [w, h] = [Math.round(width * dpr), Math.round(height * dpr)];
@@ -345,7 +353,7 @@ function show(data: ViewData): () => void {
     );
     const stat = (value: string, label: string) => el("div", { class: "stat" }, el("strong", {}, value, el("small", {}, " s")), el("span", {}, label));
     const driving = item.legs.reduce((sum, l) => sum + l.seconds, 0);
-    stats.replaceChildren(...(driving < total(item) ? [stat(total(item).toFixed(2), "a cycle")] : []), stat(driving.toFixed(2), "driving"));
+    stats.replaceChildren(...(driving < total(item) ? [stat(total(item).toFixed(2), item.before ? "in all" : "a cycle")] : []), stat(driving.toFixed(2), "driving"));
     timeline();
     saveClosed();
     draw();
@@ -366,13 +374,13 @@ function show(data: ViewData): () => void {
 
   function saveForm(names: readonly string[], problem: string | null = null): void {
     const known = el("datalist", { id: "paths" }, ...data.folder!.paths.map((p) => el("option", { value: p })));
-    const inputs = item.legs.flatMap((l, i) => (l.save ? [{ label: l.save.label, input: el("input", { value: names[i] ?? "", list: "paths", spellcheck: "false", autocomplete: "off" }) }] : []));
+    const inputs = item.legs.flatMap((l) => l.save ?? []).map(({ label }, i) => ({ label, input: el("input", { value: names[i] ?? "", list: "paths", spellcheck: "false", autocomplete: "off" }) }));
     const go = () => void send(inputs.map((i) => i.input.value), null);
     for (const { input } of inputs) input.addEventListener("keydown", (e) => e.key === "Enter" && go());
     saveButton.replaceChildren();
     save.hidden = false;
     save.replaceChildren(
-      el("p", { class: problem ? "v-bad" : "v-muted" }, problem ?? `Two paths, saved in ${data.folder!.name}. Clear a name to leave that one out.`),
+      el("p", { class: problem ? "v-bad" : "v-muted" }, problem ?? `${inputs.length} ${inputs.length === 1 ? "path" : "paths"}, saved in ${data.folder!.name}. Clear a name to leave that one out.`),
       ...inputs.map(({ label, input }) => el("label", {}, label, input)),
       known,
       button("Save", "primary", go),
@@ -385,7 +393,7 @@ function show(data: ViewData): () => void {
     for (const b of save.querySelectorAll("button")) b.disabled = true;
     const from = item;
     try {
-      const a = await ask<SaveAnswer>("viewer_save", { cycle: from.id, out: names[0] ?? "", back: names[1] ?? "", seen });
+      const a = await ask<SaveAnswer>("viewer_save", { id: from.id, names, seen });
       if (from !== item) return;
       if (a.taken) replaceQuestion(names, a);
       else saved(a);
@@ -414,7 +422,7 @@ function show(data: ViewData): () => void {
   }
 
   function saved(a: SaveAnswer): void {
-    const names = a.saved!.join(" and ");
+    const names = a.saved!.join(", ");
     tell(`The user saved ${names} from the viewer.${a.also!.length > 0 ? ` Linked copies changed: ${a.also!.join(", ")}.` : ""}`);
     const words = el("p", {}, `Saved ${names}.`, a.also!.length > 0 && ` Linked copies changed too: ${a.also!.join(", ")}.`, el("span", { class: "v-muted" }, ` ${a.note ? `${a.note} ` : ""}If Myelin is open, open the project again there before saving.`));
     const undo = button("Undo", "", () => {

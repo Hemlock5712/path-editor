@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** What an id may be, as it becomes a file name. */
-const ID = /^(view|cycle)-[0-9a-f-]{36}$/;
+const ID = /^(view|cycle|route)-[0-9a-f-]{36}$/;
 /** Files kept, the newest first: a view is about 0.1 to 0.5 MB. */
 const MOST_KEPT = 200;
 

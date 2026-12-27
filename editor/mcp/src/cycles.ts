@@ -207,15 +207,18 @@ function planLeg(from: Spot, to: Spot, setup: Setup, planners: Planners): Leg | 
   return best && { from, to, ...best };
 }
 
-/** Every score and pickup pair, driven there and back. */
-export function findCycles(score: readonly Spot[], pickup: readonly Spot[], setup: Setup): Search {
-  const planners = new Planners();
-  const failed: string[] = [];
-  const cycles: Cycle[] = [];
-  try {
+/** One search: its planners, and every leg planned so far, so a leg driven twice is planned once. */
+class Planning {
+  readonly failed: string[] = [];
+  private readonly planners = new Planners();
+  private readonly legs = new Map<string, Leg | null>();
+  private readonly room = new Map<string, boolean>();
+  private readonly standing: RustPosePlanner;
+
+  constructor(private readonly setup: Setup) {
     const { robot, field } = setup;
     const [front, side] = [robot.bumperLengthMeters / 2, robot.bumperWidthMeters / 2];
-    const standing = planners.get(
+    this.standing = this.planners.get(
       plannerNumbers({
         robot: robot.config,
         marginMeters: CHECKS.bumperMarginMeters,
@@ -227,25 +230,107 @@ export function findCycles(score: readonly Spot[], pickup: readonly Spot[], setu
         obstacles: field.obstacles.map((o) => o.polygon),
       }),
     );
-    const fits = (s: Spot) => {
-      const gap = standing.clearanceMeters(s.x, s.y, s.heading);
-      if (gap >= CHECKS.bumperMarginMeters) return true;
-      failed.push(gap <= 0 ? `"${s.name}": the robot would be inside something there` : `"${s.name}": only ${(gap * 100).toFixed(0)} cm of room there`);
-      return false;
-    };
-    const [scores, pickups] = [score.filter(fits), pickup.filter(fits)];
+  }
+
+  /** Whether the robot has room to stop there. */
+  readonly fits = (s: Spot): boolean => {
+    const key = poseOf(s);
+    let ok = this.room.get(key);
+    if (ok === undefined) {
+      const gap = this.standing.clearanceMeters(s.x, s.y, s.heading);
+      this.room.set(key, (ok = gap >= CHECKS.bumperMarginMeters));
+      if (!ok) this.failed.push(gap <= 0 ? `"${s.name}": the robot would be inside something there` : `"${s.name}": only ${(gap * 100).toFixed(0)} cm of room there`);
+    }
+    return ok;
+  };
+
+  leg(from: Spot, to: Spot): Leg | null {
+    const key = `${poseOf(from)} ${poseOf(to)}`;
+    let leg = this.legs.get(key);
+    if (leg === undefined) this.legs.set(key, (leg = planLeg(from, to, this.setup, this.planners)));
+    return leg;
+  }
+
+  close(): void {
+    this.planners.close();
+  }
+}
+
+/** Where a spot is, whatever it is called. */
+const poseOf = (s: Spot) => `${s.x},${s.y},${s.heading}`;
+
+/** Every score and pickup pair, driven there and back. */
+export function findCycles(score: readonly Spot[], pickup: readonly Spot[], setup: Setup): Search {
+  const plan = new Planning(setup);
+  const cycles: Cycle[] = [];
+  try {
+    const [scores, pickups] = [score.filter(plan.fits), pickup.filter(plan.fits)];
     for (const s of scores) {
       for (const p of pickups) {
-        const out = planLeg(s, p, setup, planners);
-        const back = out && planLeg(p, s, setup, planners);
-        if (!out || !back) failed.push(`"${s.name}" and "${p.name}": no clear path found`);
+        const out = plan.leg(s, p);
+        const back = out && plan.leg(p, s);
+        if (!out || !back) plan.failed.push(`"${s.name}" and "${p.name}": no clear path found`);
         else cycles.push({ score: s, pickup: p, out, back, driveSeconds: out.run.arriveSeconds + back.run.arriveSeconds });
       }
     }
   } finally {
-    planners.close();
+    plan.close();
   }
-  return { cycles: cycles.sort((a, b) => a.driveSeconds - b.driveSeconds), failed };
+  return { cycles: cycles.sort((a, b) => a.driveSeconds - b.driveSeconds), failed: plan.failed };
+}
+
+/** A stop on a route: any one of these spots, whichever makes the route quickest, and how long it stops at each. */
+export type RouteStop = readonly { readonly spot: Spot; readonly seconds: number }[];
+
+export interface Route {
+  /** In order, the start first. */
+  readonly stops: readonly { readonly spot: Spot; readonly seconds: number }[];
+  /** Between them: one fewer. A leg driven twice is the same object. */
+  readonly legs: readonly Leg[];
+  readonly driveSeconds: number;
+  /** Driving and stopped. */
+  readonly seconds: number;
+}
+
+/**
+ * The quickest route through the stops in order, one from each place it can start, quickest first. Every leg starts and ends
+ * at rest, so legs add up and the best way to a stop is all that later ones need. `once`: no pickup or point twice.
+ */
+export function findRoutes(stops: readonly RouteStop[], setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
+  const plan = new Planning(setup);
+  const routes: Route[] = [];
+  try {
+    const open = stops.map((s) => s.filter((c) => plan.fits(c.spot)));
+    const counts = (s: Spot) => once && s.kind !== "score";
+    for (const start of open[0] ?? []) {
+      // the best route so far to each place, and with `once`, for each set of places been to
+      let ways = new Map<string, Route & { readonly been: readonly string[] }>([
+        ["", { stops: [start], legs: [], driveSeconds: 0, seconds: start.seconds, been: counts(start.spot) ? [poseOf(start.spot)] : [] }],
+      ]);
+      for (const choices of open.slice(1)) {
+        const next: typeof ways = new Map();
+        for (const way of ways.values()) {
+          for (const c of choices) {
+            const [from, here] = [way.stops.at(-1)!.spot, poseOf(c.spot)];
+            if (poseOf(from) === here || way.been.includes(here)) continue;
+            const leg = plan.leg(from, c.spot);
+            if (!leg) continue;
+            const been = counts(c.spot) ? [...way.been, here].sort() : way.been;
+            const seconds = way.seconds + leg.run.arriveSeconds + c.seconds;
+            const key = `${here} ${been.join(" ")}`;
+            if (seconds < (next.get(key)?.seconds ?? Infinity)) next.set(key, { stops: [...way.stops, c], legs: [...way.legs, leg], driveSeconds: way.driveSeconds + leg.run.arriveSeconds, seconds, been });
+          }
+        }
+        ways = next;
+      }
+      const best = [...ways.values()].sort((a, b) => a.seconds - b.seconds)[0];
+      if (best) routes.push(best);
+      else plan.failed.push(`from "${start.spot.name}": no clear way through every stop`);
+    }
+  } finally {
+    plan.close();
+  }
+  return { routes: routes.sort((a, b) => a.seconds - b.seconds), failed: plan.failed };
 }
 
 /** The quickest cycle for each pickup, quickest first: the ones worth looking at side by side. */

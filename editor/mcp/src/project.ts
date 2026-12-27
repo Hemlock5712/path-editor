@@ -126,7 +126,7 @@ export async function savePaths(folder: string, wanted: readonly NewPath[], seen
   const paths = wanted.map((w) => ({ ...w, name: project.paths.find((p) => same(p.name, w.name))?.name ?? w.name }));
   for (const [i, p] of paths.entries()) {
     if (!isValidPathName(p.name)) throw new Error(`Nothing was saved: "${p.name}" can't be a path name. Use letters, digits, _ and -, starting with a letter.`);
-    if (paths.some((q, j) => j < i && same(q.name, p.name))) throw new Error(`Nothing was saved: both paths are called "${p.name}".`);
+    if (paths.some((q, j) => j < i && same(q.name, p.name))) throw new Error(`Nothing was saved: two paths are called "${p.name}".`);
   }
 
   const after = withPaths(project, paths);

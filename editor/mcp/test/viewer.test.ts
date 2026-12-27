@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type FrameLocator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FIELD_SPOTS } from "../src/spots.ts";
 import { startClaude } from "./claude.ts";
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
@@ -82,7 +83,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["describe_robot", "find_cycles", "open_project", "save_cycle", "show_path"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["describe_robot", "find_cycles", "find_route", "open_project", "save_paths", "show_path"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
@@ -147,6 +148,34 @@ describe("the viewer", () => {
     }
     await card.getByRole("radio", { name: "2D" }).click();
     expect(await card.locator(".run-canvas").isVisible()).toBe(false);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("plays a whole route, and saves its drives", async () => {
+    const shot = { at: "any score" };
+    const { page, card, told, errors } = await open("find_route", { stops: [shot, { at: "any pickup" }, shot, { at: "any pickup" }, shot], no_repeats: true });
+    expect(await card.locator(".v-item").count()).toBe(3);
+    await card.getByRole("button", { name: "Pause" }).click();
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + 3, strip.y + strip.height / 2);
+    expect(await card.locator(".v-doing").innerText()).toBe("Scoring");
+    await page.mouse.click(strip.x + strip.width * 0.4, strip.y + strip.height / 2);
+    await page.screenshot({ path: "test-results/route.png", fullPage: true });
+    await card.getByRole("button", { name: "Save as paths" }).click();
+    const names = card.locator(".v-save input");
+    expect(await names.count()).toBe(4);
+    const suggested = await names.nth(2).inputValue();
+    for (const i of [0, 1, 3]) await names.nth(i).fill("");
+    await names.nth(2).fill("SecondLap");
+    await page.screenshot({ path: "test-results/route-save.png", fullPage: true });
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await card.getByText("Saved SecondLap.").waitFor();
+    expect(told.at(-1)).toMatch(/The user saved SecondLap/);
+    // the third drive, not the first: it starts where the second one ends
+    const { waypoints } = JSON.parse(await file("SecondLap")) as { waypoints: { x: number; y: number }[] };
+    const [from, to] = suggested.split("To").map((name) => FIELD_SPOTS.find((s) => s.name.replace(" ", "") === name.toLowerCase())!);
+    for (const [w, spot] of [[waypoints[0]!, from!], [waypoints.at(-1)!, to!]] as const) expect(Math.hypot(w.x - spot.x, w.y - spot.y)).toBeLessThan(0.001);
     expect(errors).toEqual([]);
     await page.close();
   });

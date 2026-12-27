@@ -21,9 +21,10 @@ one you tell Claude to open. With no project it asks for the robot's size, weigh
 | --- | --- |
 | `open_project` | Reads a project's robot, field, paths and named points |
 | `describe_robot` | Sets the robot from a few answers, for this conversation only |
+| `find_route` | Finds the fastest route through several stops, such as an auto, picking the quickest spot at each |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `show_path` | Shows paths the project already has |
-| `save_cycle` | Saves a cycle as two paths, one each way |
+| `save_paths` | Saves a cycle or route as paths, one for each drive |
 
 `viewer_data`, `viewer_save` and `viewer_undo` are the viewer's own. An app that shows viewers doesn't offer them to
 Claude, and the server refuses them from any other.

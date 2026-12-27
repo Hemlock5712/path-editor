@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { analyse } from "../../app/src/compute/analysis.ts";
 import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, FIELD_2026_OBSTACLES } from "../../app/src/model/project.ts";
 import { readPath, writePath } from "../../core/src/index.ts";
-import { bestPerPickup, drive, findCycles, inputFor, MOST_STRAY_METERS } from "../src/cycles.ts";
+import { bestPerPickup, drive, findCycles, findRoutes, inputFor, type Route, MOST_STRAY_METERS } from "../src/cycles.ts";
 import { robotFrom } from "../src/robot.ts";
 import { allSpots, FIELD_SPOTS, pickSpots } from "../src/spots.ts";
 
@@ -101,5 +101,44 @@ describe("the robot from a few answers", () => {
     expect(r.config.massKg).toBeCloseTo(45.36, 2);
     expect(r.config.maxWheelMetersPerSecond).toBeGreaterThan(DEFAULT_ROBOT_SETTINGS.config.maxWheelMetersPerSecond);
     expect(r.config.wheelRadiusMeters).toBe(DEFAULT_ROBOT_SETTINGS.config.wheelRadiusMeters);
+  });
+});
+
+describe("routes", () => {
+  const stop = (spots: typeof score, seconds: number) => spots.map((spot) => ({ spot, seconds }));
+  const [shoot, grab] = [stop(score, 1.5), stop(pickup, 1)];
+  const names = (r: Route) => r.stops.map((s) => s.spot.name);
+
+  // every way through, from the same legs the search used
+  function byHand(once: boolean): number {
+    const cycles = findCycles(score, pickup, setup).cycles;
+    const leg = (a: string, b: string) => {
+      const out = cycles.find((c) => c.score.name === a && c.pickup.name === b);
+      return out ? out.out.run.arriveSeconds : cycles.find((c) => c.pickup.name === a && c.score.name === b)!.back.run.arriveSeconds;
+    };
+    const s = score.map((q) => q.name);
+    const p = pickup.map((q) => q.name);
+    let best = Infinity;
+    for (const a of s) for (const b of p) for (const c of s) for (const d of p) for (const e of s) if (!once || b !== d) best = Math.min(best, leg(a, b) + leg(b, c) + leg(c, d) + leg(d, e));
+    return best;
+  }
+
+  it("are the quickest of every way through the stops, with and without going back to a pickup", () => {
+    for (const once of [false, true]) {
+      const { routes, failed } = findRoutes([shoot, grab, shoot, grab, shoot], setup, once);
+      expect(failed).toEqual([]);
+      expect(routes).toHaveLength(score.length);
+      expect(routes[0]!.driveSeconds).toBeCloseTo(byHand(once), 6);
+      expect(routes[0]!.seconds).toBeCloseTo(routes[0]!.driveSeconds + 3 * 1.5 + 2, 9);
+      if (once) for (const r of routes) expect(names(r)[1]).not.toBe(names(r)[3]);
+      for (const r of routes) r.legs.forEach((l, i) => expect([l.from, l.to]).toEqual([r.stops[i]!.spot, r.stops[i + 1]!.spot]));
+    }
+  });
+
+  it("say when there is no way: two stops at the same place, or one with no room", () => {
+    const one = stop([pickup[0]!], 0);
+    expect(findRoutes([one, one], setup)).toMatchObject({ routes: [], failed: [expect.stringMatching(/no clear way/)] });
+    const inHub = stop([{ name: "hub", kind: "point", x: 3.645, y: 0, heading: 0 }], 0);
+    expect(findRoutes([one, inHub], setup).failed[0]).toMatch(/"hub": the robot would be inside/);
   });
 });

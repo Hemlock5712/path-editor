@@ -7,6 +7,13 @@ import type { ViewState } from "../../app/src/state/editor.ts";
 
 export type ViewRun = Pick<SimPreview, "t" | "x" | "y" | "heading" | "s" | "bump">;
 
+/** A stop: what the robot does there ("Picking up", and "Pick up" for short), and for how long. */
+export interface Stop {
+  readonly what: string;
+  readonly short: string;
+  readonly seconds: number;
+}
+
 export interface ViewLeg {
   readonly path: EditorPath;
   /** The curve's numbers, as Rust gave them (core's PathGeometry reads them). */
@@ -18,7 +25,7 @@ export interface ViewLeg {
   /** What to know about the leg, such as how fast it takes the bump. */
   readonly note: string | null;
   /** What the robot does after it, and for how long. */
-  readonly then: { readonly what: string; readonly short: string; readonly seconds: number } | null;
+  readonly then: Stop | null;
   /** What the save form calls it, and the name it suggests; null when there is nothing to save. */
   readonly save: { readonly label: string; readonly name: string } | null;
 }
@@ -28,6 +35,8 @@ export interface ViewItem {
   readonly id: string;
   readonly title: string;
   readonly note: string;
+  /** What a route does at its start, before the first leg; none for a cycle. */
+  readonly before?: Stop;
   readonly legs: readonly ViewLeg[];
 }
 

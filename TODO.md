@@ -53,25 +53,37 @@ The library is on it. Still to do:
 
 ## Planning cycles with Claude (editor/mcp)
 
-The first version finds the fastest cycle, plays it in Claude and saves it. Next, in this order:
+It finds the fastest cycle, and the fastest route through several points of interest, plays them in Claude and saves them.
+Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points. Next, in this order:
 
-- [ ] A team's own robot model in Claude's 3D view: today it is our 2026 robot, or a plain chassis of the right size.
-- [ ] The Plan page in the editor, using the same planning code.
-- [ ] Best autos: the order of pickups and shots that fits in the time.
-- [ ] Measure the bounce on a robot (`SAG_METERS` and `DAMPING` in `editor/app/src/sim/bump.ts`): the bump speeds Claude's
-      planning picks rest on them.
-- [ ] Gearing: the same cycle at several ratios, on a full and a tired battery.
-- [ ] Robots and defense: choke points, a blocked bump, and where two robots' routes meet.
-- [ ] One-click install (a `.mcpb` file for the Claude app).
+- [ ] **The Plan page, live with Claude** (Joe asked for it again, 2026-12-26). A page in Myelin that Claude works on while the
+      user watches: Claude's routes appear on it, and what the user changes there (spots, times, robot) is what Claude plans
+      with next. `editor/mcp` runs on the user's computer, so the page connects to it as it does to a robot
+      (`app/src/nt4/localAccess.ts` has the browser's permission). The Claude app runs two copies of the server and only one
+      can hold the port, so the other reaches the page through the files in `~/.myelin/plans`. The page must also work alone.
+- [ ] **Gearing, from the modules a team can buy** (feedback, 2026-12-26). The team says "SDS MK4i" or "WCP X2" and Claude
+      tries only that module's ratios, from the makers' own tables. For each: route time, top speed reached, how long it
+      cruises, and acceleration, on a full and a tired battery.
+- [ ] **The 2027 field, before kickoff (2027-01-09).** The spots (`bench/fields/match_2026.json`), the bumps, the trench
+      (`cycles.ts`) and the 3D floor are 2026's. A quick way to put a new field in, and a practice run of it.
+- [ ] Robots and defense: choke points, a blocked bump, and where two robots' routes meet. Compare routes between the same
+      points by time and by how easily they are blocked. Later: timing a whole alliance's routes together.
+- [ ] For other teams: one-click install (a `.mcpb` file for the Claude app), then the web.
 - [ ] **Claude on the web** (Joe, 2026-12-26: a goal, not an extra). It needs Myelin hosted online, as a remote MCP server a
       team adds by link. Each team's plans kept apart (today `~/.myelin/plans` is one person's), and a way to save with no
       folder to write to: download the paths, or GitHub. The viewer and the planner should carry over as they are.
-- [ ] In the Claude app's regular chat every conversation shares one server, so the project opened and the robot described
-      in one carry into the next. Give `find_cycles` and `show_path` the folder and the robot themselves.
-- [ ] The editor doesn't notice a path Claude saves while it has the project open: saving from the editor then puts its
-      own copy back over a replaced one. Watch the folder, and ask.
 - [ ] **Match logs** (Joe, 2026-12-26, for after the above): read a match's log, split it into cycles, show where the
       time went (driving, picking up, scoring, waiting) against the planned cycle, and say what to improve first.
+
+Smaller things, any time:
+
+- [ ] Measure the bounce on a robot (`SAG_METERS` and `DAMPING` in `editor/app/src/sim/bump.ts`): the bump speeds Claude's
+      planning picks rest on them.
+- [ ] A team's own robot model in Claude's 3D view: today it is our 2026 robot, or a plain chassis of the right size.
+- [ ] In the Claude app's regular chat every conversation shares one server, so the project opened and the robot described
+      in one carry into the next. Give the planning tools the folder and the robot themselves.
+- [ ] The editor doesn't notice a path Claude saves while it has the project open: saving from the editor then puts its
+      own copy back over a replaced one. Watch the folder, and ask.
 
 ## For Joe to decide
 
