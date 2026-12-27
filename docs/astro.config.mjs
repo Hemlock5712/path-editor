@@ -145,6 +145,7 @@ export default defineConfig({
             'start/project-files',
             'start/drivetrain',
             'start/first-path',
+            'guides/commands-v2',
           ],
         },
         group('Set up a robot', 'setup', true),

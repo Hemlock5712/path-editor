@@ -8,6 +8,12 @@ sidebar:
 Most problems show up as an exception in robot init, with a message that names the file or the name at fault.
 The rest show up as a robot that drives, but wrongly.
 
+## Errors when the code compiles
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `cannot access Mechanism` | The project has Commands v2, and the code uses `Myelin`, which is for Commands v3. | Use `MyelinV2`. See [Commands v2](/guides/commands-v2/). |
+
 ## Errors at boot
 
 Thrown by `Myelin.load(...)` or by the lines right after it.

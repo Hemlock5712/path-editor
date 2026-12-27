@@ -19,12 +19,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -42,7 +40,6 @@ import org.wpilib.system.Filesystem;
  *   <li>robot.json's {@link Footprint}s (the bumpers with a mechanism out): a planner each. A path whose
  *       event names a footprint robot.json doesn't have fails here.
  *   <li>The editor's named points ({@code .pathproject.json}).
- *   <li>The events' commands ({@link Myelin#on}).
  *   <li>The names check: if the project's generated {@code PathEditorNames} class is on the classpath (the
  *       package named in {@code .pathproject.json}), every constant is checked against deploy, and a stale
  *       class fails at boot, naming what's missing.
@@ -75,7 +72,6 @@ final class PathLibrary {
   private String namesPackage;
   /** The class of generated names the editor writes. */
   public static final String NAMES_CLASS = "PathEditorNames";
-  private final Map<String, org.wpilib.command3.Command> eventCommands = new HashMap<>();
 
   private PathLibrary(Map<String, Path> paths, RobotConfig robot, double buildMillis) {
     this.paths = Collections.unmodifiableMap(paths);
@@ -376,22 +372,6 @@ final class PathLibrary {
     return robot;
   }
 
-  /** Runs {@code command} whenever a path fires {@code eventName}. */
-  public PathLibrary bindEvent(String eventName, org.wpilib.command3.Command command) {
-    eventCommands.put(eventName, command);
-    return this;
-  }
-
-  /** {@link #bindEvent(String, org.wpilib.command3.Command)} by the event's generated name ({@code Events.X}). */
-  public PathLibrary bindEvent(EventId event, org.wpilib.command3.Command command) {
-    return bindEvent(event.eventName(), command);
-  }
-
-  /** The command bound to an event name, if any. */
-  public Optional<org.wpilib.command3.Command> eventCommand(String eventName) {
-    return Optional.ofNullable(eventCommands.get(eventName));
-  }
-
   /** Every event name the loaded path files use, sorted. */
   public Set<String> eventNames() {
     Set<String> names = new TreeSet<>();
@@ -401,26 +381,6 @@ final class PathLibrary {
       }
     }
     return names;
-  }
-
-  /** Event names in the path files with no command bound, sorted. */
-  public Set<String> unboundEventNames() {
-    Set<String> names = eventNames();
-    names.removeAll(eventCommands.keySet());
-    return names;
-  }
-
-  /**
-   * Fails unless every event the path files use has a command bound (in either framework): call it after
-   * the {@code bindEvent}s, in robot init, so a forgotten event is a boot error rather than a silent no-op.
-   */
-  public PathLibrary requireAllEventsBound() {
-    Set<String> unbound = unboundEventNames();
-    if (!unbound.isEmpty()) {
-      throw new IllegalStateException("events with no command bound: " + String.join(", ", unbound)
-          + " (bind each with myelin.on(Events.X, command))");
-    }
-    return this;
   }
 
   /** How long loading and building took, milliseconds. */

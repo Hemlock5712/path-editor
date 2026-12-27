@@ -7,7 +7,7 @@ sidebar:
 
 `PathCommand` drives the robot along a path: one drawn in the editor, one planned around the field's obstacles when the command starts, or the second then the first.
 
-You do not construct one: `follow`, `driveTo`, `driveToMeasured` and `driveToThenFollow` on [`Myelin`](/reference/myelin/myelin/) each return one. The guides are [Follow a path](/guides/follow-a-path/) and [Pathfinding](/guides/pathfinding/).
+You do not construct one: `follow`, `driveTo`, `driveToMeasured` and `driveToThenFollow` on [`Myelin`](/reference/myelin/myelin/) each return one. The guides are [Follow a path](/guides/follow-a-path/) and [Pathfinding](/guides/pathfinding/). On Commands v2 it is `PathCommandV2`, with the same options: see [Commands v2](/guides/commands-v2/).
 
 ## Example
 

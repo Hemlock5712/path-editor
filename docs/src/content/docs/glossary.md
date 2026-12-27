@@ -82,7 +82,8 @@ Each entry links to the page that explains it in full.
 | Word | Meaning |
 | --- | --- |
 | **Vendordep** | A library a robot project installs by putting one JSON file in its `vendordeps` folder. [Install](/start/install/) |
-| **Commands v3** | WPILib 2027's command framework. Every command in the library is one. |
+| **Commands v3** | WPILib 2027's new command framework, which these pages use. |
+| **Commands v2** | The command framework from earlier seasons, still in WPILib 2027. The library has commands for it too: [Commands v2](/guides/commands-v2/). |
 | **Mechanism** | Commands v3's name for a piece of the robot that one command at a time may control. The drivetrain is one. |
 | **Fork** | Starting a command as a child of the running one. Event commands are forked. |
 | **Op mode** | A class that runs for one mode of a match, such as an autonomous routine. |

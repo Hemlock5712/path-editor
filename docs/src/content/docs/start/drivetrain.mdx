@@ -17,7 +17,7 @@ The library never touches a motor. It asks your drivetrain for three things each
 | The field velocity | `Supplier<ChassisVelocities>` | How fast the robot is moving, **field-relative**: `vx` and `vy` along the field's axes, `omega` in rad/s. |
 | A way to drive | `Consumer<ChassisVelocities>` | Takes a field-relative velocity and makes the robot drive at it. |
 
-The drivetrain must also be a Commands v3 `Mechanism`, so the library's commands can require it.
+The drivetrain must also be a Commands v3 `Mechanism`, so the library's commands can require it. On Commands v2 it is a `Subsystem`: see [Commands v2](/guides/commands-v2/).
 
 ```java
 // Once, in the drivetrain's constructor. Every command myelin makes uses these.
