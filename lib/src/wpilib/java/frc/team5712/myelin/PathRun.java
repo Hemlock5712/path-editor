@@ -31,6 +31,7 @@ final class PathRun {
   private FollowerConfig config;
   private Supplier<Optional<Pose2d>> movingGoal;
   private BooleanSupplier finishGate;
+  private boolean stopAtEnd;
   /** Told each event as it fires, for the run in progress. */
   private Consumer<String> onEvent;
 
@@ -119,6 +120,11 @@ final class PathRun {
     if (path != null) {
       buildFollower();
     }
+  }
+
+  /** No path comes next to take the speed of one that ends moving: it is told to stop there. */
+  void setStopAtEnd() {
+    this.stopAtEnd = true;
   }
 
   void setFootprint(Supplier<String> footprintName) {
@@ -220,7 +226,7 @@ final class PathRun {
     if (!follower.isFinished()) {
       return false;
     }
-    if (follower.rollingEnd()) {
+    if (follower.rollingEnd() && !stopAtEnd) {
       myelin.leaveHandOver(follower.endCommand(), myelin.clock.getAsDouble());
     } else {
       myelin.output.stop();

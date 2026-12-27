@@ -42,6 +42,9 @@ Command auto = Commands.sequence(
     myelin.driveTo(Points.DEPOT, Rotation2d.k180deg));
 ```
 
+An [auto](/guides/autos/) made in the editor runs the same way, with `myelin.auto(Autos.TWO_SHOTS)`. It can run a
+command that is bound to an event more than once, which a v2 group you write yourself cannot.
+
 ## Read the other pages
 
 | Where a page says | Use |

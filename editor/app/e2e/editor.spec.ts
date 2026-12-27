@@ -6,79 +6,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { makePathSpec, makeWaypoint, writePath } from "../../core/src/index.ts";
-import { closeCard, clickIn, inMenu, openList, openMore } from "./ui.ts";
+import { closeCard, clickIn, folderFile, inMenu, installMockFolder, openList, openMore } from "./ui.ts";
 
 const PATH_FILE = "src/main/deploy/paths/Path1.path.json";
-
-/** Runs in the page before the app: window.showDirectoryPicker returns a folder kept in localStorage. */
-function installMockFolder(): void {
-  const KEY = "mockFolder";
-  const load = (): Record<string, string> => JSON.parse(localStorage.getItem(KEY) ?? "{}");
-  const store = (files: Record<string, string>) => localStorage.setItem(KEY, JSON.stringify(files));
-  const notFound = () => new DOMException("not found", "NotFoundError");
-
-  const fileHandle = (path: string, name: string) => ({
-    kind: "file" as const,
-    name,
-    async getFile() {
-      const text = load()[path];
-      if (text === undefined) throw notFound();
-      return new File([text], name);
-    },
-    async createWritable() {
-      let text = "";
-      return {
-        async write(data: string) {
-          text += data;
-        },
-        async close() {
-          const files = load();
-          files[path] = text;
-          store(files);
-        },
-      };
-    },
-  });
-
-  const dirHandle = (prefix: string, name: string): unknown => ({
-    kind: "directory" as const,
-    name,
-    async getDirectoryHandle(child: string, options?: { create?: boolean }) {
-      const p = `${prefix}${child}/`;
-      const exists = Object.keys(load()).some((k) => k.startsWith(p));
-      if (!exists && !options?.create) throw notFound();
-      return dirHandle(p, child);
-    },
-    async getFileHandle(child: string, options?: { create?: boolean }) {
-      const p = `${prefix}${child}`;
-      if (load()[p] === undefined && !options?.create) throw notFound();
-      return fileHandle(p, child);
-    },
-    async removeEntry(child: string) {
-      const files = load();
-      if (files[`${prefix}${child}`] === undefined) throw notFound();
-      delete files[`${prefix}${child}`];
-      store(files);
-    },
-    async *entries() {
-      const seen = new Set<string>();
-      for (const k of Object.keys(load())) {
-        if (!k.startsWith(prefix)) continue;
-        const rest = k.slice(prefix.length);
-        const part = rest.split("/")[0]!;
-        if (seen.has(part)) continue;
-        seen.add(part);
-        yield [part, rest.includes("/") ? dirHandle(`${prefix}${part}/`, part) : fileHandle(k, part)];
-      }
-    },
-  });
-
-  (window as unknown as { showDirectoryPicker: () => Promise<unknown> }).showDirectoryPicker = async () => dirHandle("", "robot-project");
-}
-
-async function folderFile(page: Page, path: string): Promise<string | undefined> {
-  return page.evaluate((p) => (JSON.parse(localStorage.getItem("mockFolder") ?? "{}") as Record<string, string>)[p], path);
-}
 
 /** Canvas pixels for a field point on the blue view at the default zoom (the FieldView maths). */
 async function fieldPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {

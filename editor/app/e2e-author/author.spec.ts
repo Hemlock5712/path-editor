@@ -191,6 +191,9 @@ const chosen = process.env.E2E_ONLY ? SUITE.filter((p) => process.env.E2E_ONLY!.
 /** RollA ends moving and hands its speed to RollB. */
 const CHAINS = [["RollA", "RollB"]];
 
+/** An auto of that chain, with a stop at each end that takes this long. */
+const AUTO = { name: "StowRollScore", steps: ["stow", "RollA", "RollB", "score"], seconds: { stow: 0.5, score: 1.25 } };
+
 // ------------------------------------------------------------------------------ a folder on disk
 
 /** The page side: window.showDirectoryPicker returns a handle whose reads and writes go to disk. */
@@ -468,6 +471,31 @@ async function author(page: Page, plan: PathPlan, first: boolean): Promise<void>
   await expect(page.getByTestId("status")).not.toHaveClass(/error/);
 }
 
+/** The auto, from the menu: the open path is its first step. */
+async function authorAuto(page: Page): Promise<void> {
+  await clickIn(page, "path-menu", "tab-RollA");
+  await inMenu(page, "path-menu", async () => {
+    await page.getByTestId("new-auto").click();
+    await page.getByTestId("rename-auto").click();
+    await page.getByTestId("auto-name").fill(AUTO.name);
+    await page.getByTestId("auto-name").press("Enter");
+  });
+  await page.getByTestId("auto-add").click();
+  await page.getByTestId("auto-add-RollB").click();
+  for (const [name, seconds] of Object.entries(AUTO.seconds)) {
+    await page.getByTestId("auto-add").click();
+    await page.getByTestId("auto-new-command").fill(name);
+    await page.getByTestId("auto-new-command").press("Enter");
+    await setNumber(page.getByTestId("auto-seconds"), seconds);
+    if (name === "stow") for (let i = 0; i < 2; i++) await page.getByTestId("auto-earlier").click();
+    else continue;
+    // what is added next goes at the end
+    await page.getByTestId("auto-step-2").click();
+  }
+  await expect(page.getByTestId("auto-total")).not.toContainText("…");
+  await expect(page.getByTestId("auto-problems")).toHaveCount(0);
+}
+
 // ------------------------------------------------------------------------------ the run
 
 test("author the end-to-end suite in the editor and save it", async ({ page }) => {
@@ -498,6 +526,10 @@ test("author the end-to-end suite in the editor and save it", async ({ page }) =
 
   for (const [i, plan] of chosen.entries()) await author(page, plan, i === 0);
 
+  const withAuto = CHAINS[0]!.every((name) => chosen.some((p) => p.name === name));
+  if (withAuto) await authorAuto(page);
+  const autoSeconds = withAuto ? Number.parseFloat((await page.getByTestId("auto-total").textContent())!) : 0;
+
   await page.keyboard.press("Control+s");
   await expect(page.getByTestId("status")).toContainText("Saved to robot-project");
 
@@ -507,7 +539,7 @@ test("author the end-to-end suite in the editor and save it", async ({ page }) =
     await clickIn(page, "path-menu", `tab-${plan.name}`);
     previews.push(await page.evaluate(() => (window as unknown as { pathEditorTest: { preview(): Promise<unknown> } }).pathEditorTest.preview()));
   }
-  writeFileSync(join(OUT, "preview.json"), JSON.stringify({ chains: CHAINS, paths: previews }, null, 2) + "\n");
+  writeFileSync(join(OUT, "preview.json"), JSON.stringify({ chains: CHAINS, autos: withAuto ? [{ ...AUTO, total: autoSeconds }] : [], paths: previews }, null, 2) + "\n");
 
   const pathsDir = join(PROJECT, "src", "main", "deploy", "paths");
   const files = readdirSync(pathsDir).filter((f) => f.endsWith(".path.json"));
@@ -516,6 +548,10 @@ test("author the end-to-end suite in the editor and save it", async ({ page }) =
   for (const plan of chosen) {
     const text = readFileSync(join(pathsDir, `${plan.name}.path.json`), "utf8");
     for (const e of plan.events) expect(text, plan.name).toContain(`"name": "${e.name}"`);
+  }
+  if (withAuto) {
+    const steps = AUTO.steps.map((s) => (s in AUTO.seconds ? { command: s } : { path: s }));
+    expect(JSON.parse(readFileSync(join(pathsDir, `${AUTO.name}.auto.json`), "utf8")).steps).toEqual(steps);
   }
   // the generated names, which the Java suite compiles and uses (lib/src/e2eNames)
   const names = readFileSync(join(PROJECT, "src", "main", "java", "frc", "robot", "PathEditorNames.java"), "utf8");

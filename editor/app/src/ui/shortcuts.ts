@@ -11,6 +11,9 @@ import { copySelection, cycleWaypoint, paste, rotateSelection } from "../state/h
 
 const DEG = Math.PI / 180;
 
+/** Plays or pauses the open auto (AutoPage.tsx sets it while it is there). */
+export const autoKeys: { toggle: (() => void) | null } = { toggle: null };
+
 export const SHORTCUTS: [string, string][] = [
   ["Ctrl+K", "Command palette: every command, by name"],
   ["Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)", "Undo / redo"],
@@ -115,12 +118,12 @@ export function onKeyDown(e: KeyboardEvent): void {
     undo();
     return;
   }
-  if (ctrl && key === "c" && ui.get().page === "editor" && !ui.get().view3d && !window.getSelection()?.toString()) {
+  if (ctrl && key === "c" && ui.get().page === "editor" && !editor.get().activeAutoId && !ui.get().view3d && !window.getSelection()?.toString()) {
     e.preventDefault();
     copySelection();
     return;
   }
-  if (ctrl && key === "v" && ui.get().page === "editor" && !ui.get().view3d) {
+  if (ctrl && key === "v" && ui.get().page === "editor" && !editor.get().activeAutoId && !ui.get().view3d) {
     e.preventDefault();
     void paste();
     return;
@@ -128,6 +131,14 @@ export function onKeyDown(e: KeyboardEvent): void {
   if (ctrl || e.altKey) return;
   if ((e.key === " " || e.key === "Enter") && pressable(e.target)) return;
   if (ui.get().page !== "editor") return;
+  if (editor.get().activeAutoId) {
+    // the path's keys aren't for an auto
+    if (e.key === " ") {
+      e.preventDefault();
+      autoKeys.toggle?.();
+    } else if (key === "a") toggleAlliance();
+    return;
+  }
   if (playbackKey(e)) return;
   if (key === "a") {
     toggleAlliance();

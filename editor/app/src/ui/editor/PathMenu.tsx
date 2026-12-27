@@ -1,13 +1,14 @@
-// The path menu, under the path's name in the top bar: the project's paths with a small preview of each (click to
+// The path menu, under the open path's or auto's name in the top bar: the project's autos, and its paths with a small preview of each (click to
 // open one; double-click, F2 or Rename to rename it; right-click for more), and the open path's own settings.
 
 import { ChevronDown, Copy, CornerDownRight, FlipHorizontal2, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { isValidPathName, type EditorPath, type Project } from "../../model/project.ts";
-import { duplicatePath, newPath, removeActivePath, unlinkActivePath } from "../../state/actions.ts";
+import { duplicateAuto, duplicatePath, newAuto, newPath, removeActiveAuto, removeActivePath, unlinkActivePath } from "../../state/actions.ts";
 import { analysis, geometryOf } from "../../state/analysis.ts";
 import { useStore } from "../../state/store.ts";
-import { editPath, notify, setActivePath } from "../../state/editor.ts";
+import type { Auto } from "../../model/autos.ts";
+import { activeAuto, editPath, editProject, notify, openAuto, setActivePath } from "../../state/editor.ts";
 import { openContextMenu, ui } from "../../state/ui.ts";
 import { withSpec } from "../../model/edits.ts";
 import { BUMPERS, tractionMetersPerSecondSquared, wheelSpeedCapMetersPerSecond } from "../../../../core/src/index.ts";
@@ -66,28 +67,30 @@ function Preview({ path, field }: { path: EditorPath; field: Project["field"] })
   return <canvas ref={ref} aria-hidden="true" />;
 }
 
-function validName(paths: readonly EditorPath[], id: string, name: string): string | null {
-  if (!isValidPathName(name)) return "A path name is letters, digits, _ and -, starting with a letter";
-  if (paths.some((p) => p.id !== id && p.name === name)) return "Another path has that name";
+type Named = Pick<EditorPath, "id" | "name">;
+
+function validName(others: readonly Named[], id: string, name: string, what: "path" | "auto"): string | null {
+  if (!isValidPathName(name)) return `${what === "path" ? "A path" : "An auto"} name is letters, digits, _ and -, starting with a letter`;
+  if (others.some((p) => p.id !== id && p.name === name)) return `Another ${what} has that name`;
   return null;
 }
 
-function RenameInput({ path, paths, done }: { path: EditorPath; paths: readonly EditorPath[]; done: () => void }) {
-  const [text, setText] = useState(path.name);
+function RenameInput({ named, others, what, rename, done }: { named: Named; others: readonly Named[]; what: "path" | "auto"; rename: (name: string) => void; done: () => void }) {
+  const [text, setText] = useState(named.name);
   const finish = (keep: boolean) => {
     const t = text.trim();
-    if (keep && t !== path.name) {
-      const problem = validName(paths, path.id, t);
+    if (keep && t !== named.name) {
+      const problem = validName(others, named.id, t, what);
       if (problem) notify(problem, "error");
-      else editPath("Rename path", (p) => ({ ...p, name: t }));
+      else rename(t);
     }
     done();
   };
   return (
     <input
       className="rename-input"
-      aria-label="Path name"
-      data-testid="path-name"
+      aria-label={what === "path" ? "Path name" : "Auto name"}
+      data-testid={`${what}-name`}
       autoFocus
       value={text}
       onFocus={(e) => e.target.select()}
@@ -143,7 +146,7 @@ function useActiveLevel(): "error" | "warning" | "ok" | null {
 function PathList() {
   const paths = useEditor((s) => s.project.paths);
   const field = useEditor((s) => s.project.field);
-  const activeId = useEditor((s) => s.activePathId);
+  const activeId = useEditor((s) => (s.activeAutoId ? null : s.activePathId));
   const [renaming, setRenaming] = useState<string | null>(null);
   const level = useActiveLevel();
 
@@ -178,7 +181,7 @@ function PathList() {
             <li key={p.id} role="presentation">
               <div
                 role="tab"
-                tabIndex={p.id === activeId ? 0 : -1}
+                tabIndex={p.id === (activeId ?? paths[0]!.id) ? 0 : -1}
                 aria-selected={p.id === activeId}
                 aria-label={p.name}
                 className="path-card"
@@ -204,7 +207,7 @@ function PathList() {
                 <Preview path={p} field={field} />
                 <span>
                   {renaming === p.id ? (
-                    <RenameInput path={p} paths={paths} done={() => setRenaming(null)} />
+                    <RenameInput named={p} others={paths} what="path" rename={(name) => editPath("Rename path", (q) => ({ ...q, name }))} done={() => setRenaming(null)} />
                   ) : (
                     <span className="name">
                       <span className="colour" style={{ background: p.colour }} />
@@ -229,20 +232,74 @@ function PathList() {
         <Plus size={16} />
         New path
       </Button>
-      <div className="path-actions">
-        <Button onClick={() => setRenaming(activeId)} title="Rename this path|F2" testId="rename-path">
-          Rename
-        </Button>
-        <Button onClick={duplicatePath} title="Duplicate this path" testId="duplicate-path">
-          Copy
-        </Button>
-        <Button onClick={() => ui.set({ transformOpen: true })} title="Flip or mirror this path" testId="transform-path">
-          Mirror
-        </Button>
-        <Button variant="danger" onClick={removeActivePath} disabled={paths.length <= 1} title="Delete this path" testId="delete-path">
-          Delete
-        </Button>
-      </div>
+      {activeId && (
+        <div className="path-actions">
+          <Button onClick={() => setRenaming(activeId)} title="Rename this path|F2" testId="rename-path">
+            Rename
+          </Button>
+          <Button onClick={duplicatePath} title="Duplicate this path" testId="duplicate-path">
+            Copy
+          </Button>
+          <Button onClick={() => ui.set({ transformOpen: true })} title="Flip or mirror this path" testId="transform-path">
+            Mirror
+          </Button>
+          <Button variant="danger" onClick={removeActivePath} disabled={paths.length <= 1} title="Delete this path" testId="delete-path">
+            Delete
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AutoList() {
+  const autos = useEditor((s) => s.project.autos);
+  const paths = useEditor((s) => s.project.paths);
+  const openId = useEditor((s) => s.activeAutoId);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const steps = (a: Auto) => a.steps.map((s) => (s.kind === "command" ? s.name : paths.find((p) => p.id === s.id)!.name)).join(" → ");
+  return (
+    <section className="path-list auto-list" aria-label="Autos">
+      <h2>Autos</h2>
+      {autos.length > 0 && (
+        <ul className="path-cards">
+          {autos.map((a) => (
+            <li key={a.id}>
+              {renaming === a.id ? (
+                <div className="path-card">
+                  <RenameInput named={a} others={autos} what="auto" rename={(name) => editProject("Rename auto", (p) => ({ ...p, autos: p.autos.map((q) => (q.id === a.id ? { ...q, name } : q)) }))} done={() => setRenaming(null)} />
+                </div>
+              ) : (
+                <button type="button" className="path-card" aria-pressed={a.id === openId} onClick={() => openAuto(a.id)} onDoubleClick={() => setRenaming(a.id)} onKeyDown={(e) => e.key === "F2" && setRenaming(a.id)} data-testid={`auto-${a.name}`}>
+                  <span>
+                    <span className="name">
+                      <span>{a.name}</span>
+                    </span>
+                    <span className="meta">{steps(a) || "no steps yet"}</span>
+                  </span>
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button onClick={newAuto} title="Paths and stops, one after another" testId="new-auto">
+        <Plus size={16} />
+        New auto
+      </Button>
+      {openId && (
+        <div className="path-actions">
+          <Button onClick={() => setRenaming(openId)} title="Rename this auto|F2" testId="rename-auto">
+            Rename
+          </Button>
+          <Button onClick={duplicateAuto} title="Duplicate this auto" testId="duplicate-auto">
+            Copy
+          </Button>
+          <Button variant="danger" onClick={removeActiveAuto} title="Delete this auto (its paths stay)" testId="delete-auto">
+            Delete
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
@@ -319,15 +376,19 @@ export function PathPicker() {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const path = useActivePath();
+  const auto = useEditor(activeAuto);
   return (
     <>
-      <button ref={button} type="button" className="path-picker" aria-haspopup="dialog" aria-expanded={open} data-tip="Paths, and this path's settings" onClick={() => setOpen(!open)} data-testid="path-menu">
-        <span data-testid="path-title">{path.name}</span>
+      <button ref={button} type="button" className="path-picker" aria-haspopup="dialog" aria-expanded={open} data-tip="Paths, autos and this path's settings" onClick={() => setOpen(!open)} data-testid="path-menu">
+        <span data-testid="path-title">{auto?.name ?? path.name}</span>
         <ChevronDown size={16} />
       </button>
-      <Popover anchor={button} open={open} close={() => setOpen(false)} width={640} label="Paths" className="path-menu">
+      <Popover anchor={button} open={open} close={() => setOpen(false)} width={640} label="Paths and autos" className="path-menu">
         <PathList />
-        <PathSettings />
+        <div className="path-menu-side">
+          <AutoList />
+          {!auto && <PathSettings />}
+        </div>
       </Popover>
     </>
   );

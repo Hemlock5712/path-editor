@@ -1,10 +1,12 @@
 // A project on disk, in a robot project folder:
 //
 //   src/main/deploy/paths/<name>.path.json   one per path, written by the core's writePath
+//   src/main/deploy/paths/<name>.auto.json   one per auto (autoFile.ts)
 //   src/main/deploy/paths/field.json         obstacles, in the format the Java FieldMap reads
 //   src/main/deploy/paths/robot.json         RobotConfig (RobotFile) plus the bumper size
-//   src/main/deploy/paths/.pathproject.json  editor-only: tab order, colours, named points, links, pins, view
-//   src/main/java/<package>/PathEditorNames.java    the generated names (paths, events, named points)
+//   src/main/deploy/paths/.pathproject.json  editor-only: tab order, colours, named points, links, pins, view,
+//                                            and how long each command takes in an auto's preview
+//   src/main/java/<package>/PathEditorNames.java    the generated names (paths, autos, events, named points)
 //
 // toFiles/fromFiles are pure (text in, text out); loadFrom/saveTo move them through ProjectFiles.
 
@@ -21,15 +23,18 @@ import {
   DEFAULT_FIELD,
   DEFAULT_ROBOT_SETTINGS,
   DEFAULT_SETTINGS,
+  eventNames,
   isDrawn,
   makeEditorPath,
   type NamedPoint,
   type Project,
   type ProjectSettings,
 } from "../model/project.ts";
+import { makeAuto, type Auto, type AutoStep } from "../model/autos.ts";
 import type { Transform } from "../model/mirror.ts";
 import { DEFAULT_VIEW, type ViewState } from "../state/editor.ts";
 import type { ProjectFiles } from "./files.ts";
+import { readAuto, writeAuto, type FileStep } from "./autoFile.ts";
 import { isValidPackage, javaPath, LEGACY_ENUM, namesFile } from "./javaEnum.ts";
 import { parseField, parseRobot, writeField, writeRobot } from "./robotField.ts";
 
@@ -37,6 +42,7 @@ export { parseField, parseRobot, writeField, writeRobot };
 
 export const PATHS_DIR = "src/main/deploy/paths";
 export const PATH_SUFFIX = ".path.json";
+export const AUTO_SUFFIX = ".auto.json";
 export const FIELD_FILE = `${PATHS_DIR}/field.json`;
 export const ROBOT_FILE = `${PATHS_DIR}/robot.json`;
 export const SIDECAR_FILE = `${PATHS_DIR}/.pathproject.json`;
@@ -79,6 +85,10 @@ function simPreviewOf(stored: unknown): ProjectSettings["simPreview"] {
     lagMs: num(saved?.lagMs, d.lagMs),
     gripMu: typeof saved?.gripMu === "number" && saved.gripMu > 0 ? saved.gripMu : null,
   };
+}
+
+function commandSecondsOf(stored: unknown): ProjectSettings["commandSeconds"] {
+  return Object.fromEntries(Object.entries((stored ?? {}) as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === "number" && e[1] >= 0));
 }
 
 // ------------------------------------------------------------------------------ sidecar
@@ -125,6 +135,8 @@ export function writeSidecar(project: Project, view: ViewState): string {
         maxMetersPerSecondSquared: finiteOrNull(project.settings.pathDefaults.maxMetersPerSecondSquared),
       },
       simPreview: { latencyMs: project.settings.simPreview.latencyMs, lagMs: project.settings.simPreview.lagMs, gripMu: project.settings.simPreview.gripMu },
+      // left out with none, as in a project from before autos
+      ...(Object.keys(project.settings.commandSeconds).length > 0 ? { commandSeconds: { ...project.settings.commandSeconds } } : {}),
     },
     view: {
       alliance: view.alliance,
@@ -178,6 +190,10 @@ export function toFiles(
   // a path still being drawn (no end yet) isn't a path file until it has one
   const paths = project.paths.filter((p) => isDrawn(p.spec));
   for (const p of paths) out.set(`${PATHS_DIR}/${p.name}${PATH_SUFFIX}`, writePath(p.spec));
+  for (const a of project.autos) {
+    const steps = a.steps.flatMap((s): FileStep[] => (s.kind === "command" ? [{ command: s.name }] : paths.filter((p) => p.id === s.id).map((p) => ({ path: p.name }))));
+    out.set(`${PATHS_DIR}/${a.name}${AUTO_SUFFIX}`, writeAuto(steps));
+  }
   // always: the robot's FieldMap must load the obstacles the editor planned around (the 2026 field's by
   // default; a project's own field.json stays as it is)
   out.set(FIELD_FILE, writeField(project.field));
@@ -189,7 +205,8 @@ export function toFiles(
       javaPath(pkg),
       namesFile(pkg, {
         paths: paths.map((p) => p.name),
-        events: paths.flatMap((p) => p.spec.events.map((e) => e.name)),
+        autos: project.autos.map((a) => a.name),
+        events: eventNames({ paths, autos: project.autos }),
         points: project.namedPoints.map((p) => p.name),
       }),
     );
@@ -262,7 +279,25 @@ export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | n
     const id = m ? idOf.get(m.name) : undefined;
     return m && id && id !== idOf.get(name) ? { id, transform: m.transform } : null;
   };
+  // an auto that can't be read, or drives a path that isn't here, is left as it is on disk
+  const autos: Auto[] = [];
+  for (const [file, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!file.startsWith(`${PATHS_DIR}/`) || !file.endsWith(AUTO_SUFFIX)) continue;
+    const name = file.slice(PATHS_DIR.length + 1, -AUTO_SUFFIX.length);
+    try {
+      const steps = readAuto(text).map((s): AutoStep => {
+        if ("command" in s) return { kind: "command", name: s.command };
+        const id = idOf.get(s.path);
+        if (!id) throw new RangeError(`no path ${s.path}`);
+        return { kind: "path", id };
+      });
+      autos.push(makeAuto(name, steps));
+    } catch (e) {
+      problems.push(`${name}${AUTO_SUFFIX}: ${(e as Error).message}`);
+    }
+  }
   const project: Project = {
+    autos,
     paths: paths.map((p) => ({ ...p, links: p.links.map((l) => (l !== null && pointIds.has(l) ? l : null)), mirrorOf: mirrorOf(p.name) })),
     namedPoints: (sidecar?.namedPoints ?? []).map((p) => ({
       ...p,
@@ -276,6 +311,7 @@ export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | n
       ...(sidecar?.settings ?? {}),
       pathDefaults: pathDefaultsOf(sidecar?.settings?.pathDefaults),
       simPreview: simPreviewOf(sidecar?.settings?.simPreview),
+      commandSeconds: commandSecondsOf(sidecar?.settings?.commandSeconds),
     },
   };
   return {
@@ -303,7 +339,7 @@ export interface SaveResult {
 }
 
 /**
- * Writes the project. Path files that this session loaded or saved but the project no longer has
+ * Writes the project. Path and auto files that this session loaded or saved but the project no longer has
  * (deleted or renamed tabs) are removed; nothing else in the folder is touched.
  */
 export async function saveTo(
@@ -321,7 +357,7 @@ export async function saveTo(
   }
   const removed: string[] = [];
   for (const path of options.knownPathFiles ?? []) {
-    if (!out.has(path) && path.endsWith(PATH_SUFFIX)) {
+    if (!out.has(path) && (path.endsWith(PATH_SUFFIX) || path.endsWith(AUTO_SUFFIX))) {
       await files.remove(path);
       removed.push(path);
     }

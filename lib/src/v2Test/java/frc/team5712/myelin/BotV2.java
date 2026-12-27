@@ -67,11 +67,22 @@ final class BotV2 {
     return carryOn(c, maxSeconds);
   }
 
+  /** {@link #run(Command, double)}, with {@code everyLoop} between the robot moving and its commands. */
+  double run(Command c, double maxSeconds, Runnable everyLoop) {
+    scheduler.schedule(c);
+    return carryOn(c, maxSeconds, everyLoop);
+  }
+
   /** Carries on with {@code c}, already running, until it ends or {@code maxSeconds} pass. */
   double carryOn(Command c, double maxSeconds) {
+    return carryOn(c, maxSeconds, () -> {});
+  }
+
+  private double carryOn(Command c, double maxSeconds, Runnable everyLoop) {
     double t0 = t;
     do {
       move();
+      everyLoop.run();
       scheduler.run();
     } while (t - t0 < maxSeconds && scheduler.isScheduled(c));
     return t - t0;

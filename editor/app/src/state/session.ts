@@ -4,7 +4,7 @@
 import { lastNativeFolder } from "../io/native.ts";
 import { askConfirm } from "./confirm.ts";
 import { canOpenFolders, filesFromUpload, pickFolder, type ProjectFiles } from "../io/files.ts";
-import { loadFrom, PATH_SUFFIX, PATHS_DIR, saveTo, toFiles } from "../io/projectIo.ts";
+import { AUTO_SUFFIX, loadFrom, PATH_SUFFIX, PATHS_DIR, saveTo, toFiles } from "../io/projectIo.ts";
 import { download, zip } from "../io/zip.ts";
 import { emptyProject } from "../model/project.ts";
 import { hasOldDefaultMu, SPIKE_GRIP_MU } from "../model/traction.ts";
@@ -18,7 +18,7 @@ export interface SessionState {
   readonly writable: boolean;
   readonly hadField: boolean;
   readonly hadRobot: boolean;
-  /** Path files this session has loaded or saved: a tab deleted or renamed removes its file on save. */
+  /** Path and auto files this session has loaded or saved: a tab deleted or renamed removes its file on save. */
   readonly knownPathFiles: ReadonlySet<string>;
   readonly busy: boolean;
 }
@@ -33,7 +33,8 @@ export const session = createStore<SessionState>({
 });
 
 function pathFilesOf(): Set<string> {
-  return new Set(editor.get().project.paths.map((p) => `${PATHS_DIR}/${p.name}${PATH_SUFFIX}`));
+  const { paths, autos } = editor.get().project;
+  return new Set([...paths.map((p) => `${PATHS_DIR}/${p.name}${PATH_SUFFIX}`), ...autos.map((a) => `${PATHS_DIR}/${a.name}${AUTO_SUFFIX}`)]);
 }
 
 /** What a new project starts with; plan.ts adds the spots kept on this computer. */
@@ -52,11 +53,13 @@ async function openFiles(files: ProjectFiles, writable: boolean): Promise<void> 
     if (loaded) {
       loadProject(loaded.project, loaded.view);
       session.set({ files, writable, hadField: loaded.hadField, hadRobot: loaded.hadRobot, knownPathFiles: pathFilesOf() });
-      const n = loaded.project.paths.length;
+      const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+      const { paths, autos } = loaded.project;
+      const held = count(paths.length, "path") + (autos.length > 0 ? `, ${count(autos.length, "auto")}` : "");
       notify(
         loaded.problems.length > 0
-          ? `Opened ${files.label} (${n} ${n === 1 ? "path" : "paths"}). Skipped: ${loaded.problems.join("; ")}`
-          : `Opened ${files.label}: ${n} ${n === 1 ? "path" : "paths"}.`,
+          ? `Opened ${files.label} (${held}). Skipped: ${loaded.problems.join("; ")}`
+          : `Opened ${files.label}: ${held}.`,
         loaded.problems.length > 0 ? "error" : "info",
       );
       if (loaded.hadRobot && hasOldDefaultMu(loaded.project.robot.config)) offerTreadMu();

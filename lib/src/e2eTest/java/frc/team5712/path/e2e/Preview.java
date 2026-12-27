@@ -6,15 +6,19 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
 /**
  * e2e/out/preview.json: what the editor's preview said about each path (written by the authoring
- * step, editor/app/e2e-author), and which paths are chained by a rolling end.
+ * step, editor/app/e2e-author), and which paths are chained by a rolling end, and the autos.
  */
-record Preview(List<List<String>> chains, List<PathPreview> paths) {
+record Preview(List<List<String>> chains, List<AutoPreview> autos, List<PathPreview> paths) {
+  /** An auto: its steps in order, how long each command was said to take, and the total the editor showed. */
+  record AutoPreview(String name, List<String> steps, Map<String, Double> seconds, double total) {}
+
   record EventPreview(String name, double s, double t) {}
 
   record PathPreview(String name, double lengthMeters, double totalTimeSeconds, double peakMetersPerSecond,
@@ -31,6 +35,15 @@ record Preview(List<List<String>> chains, List<PathPreview> paths) {
     for (Object c : (List<?>) root.get("chains")) {
       chains.add(((List<?>) c).stream().map(Object::toString).toList());
     }
+    List<AutoPreview> autos = new ArrayList<>();
+    for (Object o : (List<?>) root.get("autos")) {
+      Map<String, Object> m = PathFile.asMap(o, "auto preview");
+      Map<String, Object> times = PathFile.asMap(m.get("seconds"), "auto times");
+      Map<String, Double> seconds = new HashMap<>();
+      times.keySet().forEach(k -> seconds.put(k, num(times, k)));
+      autos.add(new AutoPreview((String) m.get("name"), ((List<?>) m.get("steps")).stream().map(Object::toString).toList(),
+          seconds, num(m, "total")));
+    }
     List<PathPreview> paths = new ArrayList<>();
     for (Object o : (List<?>) root.get("paths")) {
       Map<String, Object> m = PathFile.asMap(o, "path preview");
@@ -42,7 +55,7 @@ record Preview(List<List<String>> chains, List<PathPreview> paths) {
       paths.add(new PathPreview((String) m.get("name"), num(m, "lengthMeters"), num(m, "totalTimeSeconds"),
           num(m, "peakMetersPerSecond"), events));
     }
-    return new Preview(chains, paths);
+    return new Preview(chains, autos, paths);
   }
 
   private static double num(Map<String, Object> m, String key) {

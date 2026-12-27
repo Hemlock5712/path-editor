@@ -34,6 +34,7 @@ import org.wpilib.system.Filesystem;
  *
  * <ul>
  *   <li>Every {@code *.path.json}, built with {@code robot.json}'s numbers. A bad file fails here, at boot.
+ *   <li>Every {@code *.auto.json}: a path one of them drives must be there.
  *   <li>{@code field.json} (the field's size and obstacles, as the editor writes it): the {@link PosePlanner},
  *       built once, for on-the-fly paths, and warmed up so the first real plan isn't slowed by the JIT. Without one the
  *       field is an open floor.
@@ -47,6 +48,7 @@ import org.wpilib.system.Filesystem;
  */
 final class PathLibrary {
   public static final String SUFFIX = ".path.json";
+  public static final String AUTO_SUFFIX = ".auto.json";
 
   public static final String FIELD_FILE = "field.json";
   public static final String PROJECT_FILE = ".pathproject.json";
@@ -68,13 +70,15 @@ final class PathLibrary {
   private Map<String, Planner> planners = Map.of();
   private boolean fieldFromFile;
   private Map<String, double[]> namedPoints = Map.of();
+  private final Map<String, AutoFile> autos;
   /** The Java package the editor generates its names in ({@code settings.javaPackage}), or null. */
   private String namesPackage;
   /** The class of generated names the editor writes. */
   public static final String NAMES_CLASS = "PathEditorNames";
 
-  private PathLibrary(Map<String, Path> paths, RobotConfig robot, double buildMillis) {
+  private PathLibrary(Map<String, Path> paths, Map<String, AutoFile> autos, RobotConfig robot, double buildMillis) {
     this.paths = Collections.unmodifiableMap(paths);
+    this.autos = Collections.unmodifiableMap(autos);
     this.robot = robot;
     this.followerSettings = FollowerConfig.defaults(robot);
     this.buildMillis = buildMillis;
@@ -139,8 +143,9 @@ final class PathLibrary {
 
   /**
    * Checks the editor's generated names ({@code PathEditorNames}, or any class whose nested enums implement
-   * {@link PathId}, {@link EventId} or {@link PointId}) against what this library loaded: every path constant
-   * must be a path file, every event constant an event in some path, every point constant a named point.
+   * {@link PathId}, {@link AutoId}, {@link EventId} or {@link PointId}) against what this library loaded: every
+   * path constant must be a path file, every auto constant an auto file, every event constant an event in some path
+   * or a command in some auto, every point constant a named point.
    * {@link #loadAll()} does this itself when it finds the class; a stale one throws here, naming the
    * missing constants.
    */
@@ -155,6 +160,8 @@ final class PathLibrary {
         String constant = c.getSimpleName() + "." + ((Enum<?>) k).name();
         if (k instanceof PathId p && !paths.containsKey(p.fileName())) {
           missing.add(constant + " (no path file " + p.fileName() + SUFFIX + ")");
+        } else if (k instanceof AutoId a && !autos.containsKey(a.autoName())) {
+          missing.add(constant + " (no auto file " + a.autoName() + AUTO_SUFFIX + ")");
         } else if (k instanceof EventId e && !events.contains(e.eventName())) {
           missing.add(constant + " (no path uses the event \"" + e.eventName() + "\")");
         } else if (k instanceof PointId q && !namedPoints.containsKey(q.pointName())) {
@@ -324,7 +331,7 @@ final class PathLibrary {
     return fieldMillis;
   }
 
-  /** Loads and builds every {@code *.path.json} in {@code dir}. A bad file fails loudly, at boot. */
+  /** Loads every {@code *.path.json} (and builds it) and {@code *.auto.json} in {@code dir}. A bad file fails loudly, at boot. */
   public static PathLibrary loadAll(File dir, RobotConfig robot) {
     long t0 = System.nanoTime();
     Map<String, Path> built = new TreeMap<>();
@@ -339,7 +346,29 @@ final class PathLibrary {
         }
       }
     }
-    return new PathLibrary(built, robot, (System.nanoTime() - t0) / 1e6);
+    return new PathLibrary(built, readAutos(dir, built.keySet()), robot, (System.nanoTime() - t0) / 1e6);
+  }
+
+  /** Every {@code *.auto.json} in {@code dir}. */
+  private static Map<String, AutoFile> readAutos(File dir, Set<String> pathNames) {
+    Map<String, AutoFile> autos = new TreeMap<>();
+    File[] files = dir.listFiles((d, name) -> name.endsWith(AUTO_SUFFIX));
+    if (files != null) {
+      for (File f : files) {
+        try {
+          AutoFile auto = AutoFile.read(read(f));
+          for (AutoFile.Step step : auto.steps()) {
+            if (step.path() != null && !pathNames.contains(step.path())) {
+              throw new IllegalArgumentException("no path file " + step.path() + SUFFIX + " (have " + pathNames + ")");
+            }
+          }
+          autos.put(f.getName().substring(0, f.getName().length() - AUTO_SUFFIX.length()), auto);
+        } catch (RuntimeException e) {
+          throw new IllegalStateException("auto " + f + ": " + e.getMessage(), e);
+        }
+      }
+    }
+    return autos;
   }
 
   private static String read(File f) {
@@ -372,13 +401,30 @@ final class PathLibrary {
     return robot;
   }
 
-  /** Every event name the loaded path files use, sorted. */
+  /** The auto read from {@code <name>.auto.json}. */
+  public AutoFile auto(String name) {
+    AutoFile a = autos.get(name);
+    if (a == null) {
+      throw new NoSuchElementException("no auto named " + name + " (have " + autos.keySet() + ")");
+    }
+    return a;
+  }
+
+  /** Every auto by name, sorted. */
+  public Map<String, AutoFile> autos() {
+    return autos;
+  }
+
+  /** Every event name the loaded path files use and command the autos run, sorted. */
   public Set<String> eventNames() {
     Set<String> names = new TreeSet<>();
     for (Path p : paths.values()) {
       for (PathEvent e : p.spec().events()) {
         names.add(e.name());
       }
+    }
+    for (AutoFile a : autos.values()) {
+      a.steps().stream().filter(s -> s.command() != null).forEach(s -> names.add(s.command()));
     }
     return names;
   }

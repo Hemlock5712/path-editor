@@ -2,7 +2,7 @@
 // take their labels and shortcuts from it.
 
 import { canOpenFolders } from "../io/files.ts";
-import { cyclePath, duplicatePath, fitView, newPath, removeActivePath, stepPlayback, toggleAlliance, togglePlay, zoomBy } from "../state/actions.ts";
+import { cyclePath, duplicatePath, fitView, newAuto, newPath, removeActivePath, stepPlayback, toggleAlliance, togglePlay, zoomBy } from "../state/actions.ts";
 import { editor, redo, setTool, setView, undo, type Tool } from "../state/editor.ts";
 import { startOptimise } from "../state/optimiser.ts";
 import { preload } from "../run3d/preload.ts";
@@ -35,7 +35,11 @@ export const FLOWS: readonly { readonly flow: FlowKind; readonly label: string; 
   { flow: "point", label: "Named point", key: "N", hint: "Click the spot, then name it" },
 ];
 
-export const COMMANDS: readonly Command[] = [
+/** What works on the open path, or on Draw's own view of it: left out while an auto is open in its place. */
+const PATH_ONLY = new Set(["duplicate-path", "delete-path", "prev-path", "next-path", "optimise", "transform", "view-3d", "play", "fit", "zoom-in", "zoom-out", "grid", "lists", "step-back", "step-forward", "charts"]);
+const pathOnly = (c: Command) => PATH_ONLY.has(c.id) || c.group === "Tools" || c.group === "Add";
+
+const ALL: readonly Command[] = [
   { id: "save", label: "Save", group: "File", shortcut: "Ctrl+S", run: () => void save() },
   { id: "open", label: "Open a robot project folder…", group: "File", shortcut: "Ctrl+O", enabled: canOpenFolders, run: () => void openFolder() },
   { id: "zip", label: "Download the project as a zip", group: "File", run: downloadZip },
@@ -46,6 +50,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "new-path", label: "New path (from this one's end)", group: "Path", run: () => newPath() },
   { id: "duplicate-path", label: "Duplicate this path", group: "Path", run: duplicatePath },
   { id: "delete-path", label: "Delete this path", group: "Path", run: removeActivePath },
+  { id: "new-auto", label: "New auto", group: "Path", run: newAuto },
   { id: "prev-path", label: "Previous path", group: "Path", shortcut: "[", run: () => cyclePath(-1) },
   { id: "next-path", label: "Next path", group: "Path", shortcut: "]", run: () => cyclePath(1) },
   { id: "optimise", label: "Optimise path", group: "Path", run: () => startOptimise() },
@@ -76,6 +81,8 @@ export const COMMANDS: readonly Command[] = [
   { id: "help", label: "Quick start and keyboard shortcuts", group: "Help", shortcut: "?", run: () => ui.set({ helpOpen: true }) },
   { id: "docs", label: "Library documentation (opens in a new tab)", group: "Help", run: openDocs },
 ];
+
+export const COMMANDS: readonly Command[] = ALL.map((c) => (pathOnly(c) ? { ...c, enabled: () => editor.get().activeAutoId === null && (c.enabled?.() ?? true) } : c));
 
 /**
  * Where something the site serves beside the editor is (see tools/vercel-build.sh). On a deployed site (production or a

@@ -72,11 +72,11 @@ The options may be set in any order, before or after you build commands. A goal 
 | --- | --- | --- |
 | `on(EventId event, Command command)` | this `Myelin` | Runs `command` whenever a path fires this event, on every path that uses it. Binding the same name again replaces the earlier command. |
 | `on(String eventName, Command command)` | this `Myelin` | The same, by the event's name as the editor shows it. |
-| `requireAllEventsBound()` | this `Myelin` | Throws `IllegalStateException` listing the events with no command, if there are any. Call it after the last `on`. |
+| `requireAllEventsBound()` | this `Myelin` | Throws `IllegalStateException` listing the events, and the autos' commands, with no command, if there are any. Call it after the last `on`. |
 
 ## Commands
 
-Each call builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build them at boot where you can.
+Each call except `auto` builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build them at boot where you can.
 
 | Method | The goal is | What it does |
 | --- | --- | --- |
@@ -88,6 +88,8 @@ Each call builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build th
 | `driveToMeasured(Supplier<Pose2d> goal)` | A pose as the robot measures it, in the frame of the robot's own pose. Never turned for red. | Plans to a pose that was measured, for example by a camera. The supplier is read when the command starts and again at each re-plan, and must return a pose every time. |
 | `driveToThenFollow(PathId path)` | The drawn path's start, written for blue and turned for red. | Plans to the start of the path, arriving along its first direction at its start speed, then follows the path. |
 | `driveToThenFollow(String pathName)` | The same. | The same, by the path file's name. An unknown name throws `NoSuchElementException` when you call it. |
+| `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for blue and turned for red. | Returns a `Command` that runs the auto's paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
+| `auto(String autoName)` | The same. | The same, by the auto file's name. An unknown name throws `NoSuchElementException` when you call it. |
 
 ## Driving by hand
 
@@ -114,7 +116,8 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 | `robot()` | [`RobotConfig`](/reference/core/robotconfig/) | The robot's numbers from `robot.json`, or `RobotConfig.DEFAULT` if the file is absent. |
 | `settings()` | [`FollowerConfig`](/reference/follow/followerconfig/) | The follower's settings in use now. |
 | `pathNames()` | `Set<String>` | Every path loaded, by file name, sorted. |
-| `eventNames()` | `Set<String>` | Every event name the loaded paths use, sorted. |
+| `autoNames()` | `Set<String>` | Every auto loaded, by file name, sorted. |
+| `eventNames()` | `Set<String>` | Every event name the loaded paths use and command the autos run, sorted. |
 | `unboundEventNames()` | `Set<String>` | The event names with no command yet, sorted. |
 | `pointNames()` | `Set<String>` | Every named point loaded. Empty when there is no project file. |
 | `point(PointId point)` | `Translation2d` | A named point, in meters, for blue, from the field center. Not turned for red. |
@@ -129,7 +132,7 @@ The steps run in this order, and the first one that fails stops the load.
 | Step | File | What happens | If the file is absent |
 | --- | --- | --- | --- |
 | 1 | `robot.json` | Read as the robot model, a [`RobotConfig`](/reference/core/robotconfig/). | `RobotConfig.DEFAULT` is used. |
-| 2 | every `*.path.json` | Each is read and built into a [`Path`](/reference/core/path/). The path's name is the file name without `.path.json`. | The library has no paths. |
+| 2 | every `*.path.json` | Each is read and built into a [`Path`](/reference/core/path/). The path's name is the file name without `.path.json`. Then every `*.auto.json` is read: the paths it drives must be there. | The library has no paths, or no autos. |
 | 3 | `robot.json` again | The bumper size, the on-the-fly speed limits and the [footprints](/concepts/footprints/) are read. | 0.85 m square bumpers, 4 m/s and 6 m/s², bumpers only. |
 | 4 | the paths | Every footprint a path starts with, or an event switches to, must be one that `robot.json` names. | |
 | 5 | `field.json` | The obstacles are read and the [pathfinders](/concepts/pathfinder/) are built. The bumpers' one is warmed up with 40 throwaway plans. | An open floor, 1000 m across, with no walls and no obstacles. |
@@ -143,10 +146,11 @@ The steps run in this order, and the first one that fails stops the load.
 | Exception | Message starts with | Meaning |
 | --- | --- | --- |
 | `IllegalStateException` | `path <file>:` | That path file could not be read or built. The rest of the message is the reason. |
+| `IllegalStateException` | `auto <file>:` | That auto file could not be read, or it drives a path that is not in the folder. |
 | `IllegalStateException` | `robot.json has no such footprint:` | A path starts with a footprint, or an event switches to one, that `robot.json` does not list. The message names each path and event, and lists the footprints that exist. |
 | `IllegalStateException` | `field <file>:` | `field.json` is not valid. The reason follows. |
 | `IllegalStateException` | `named points in <file>:` | `.pathproject.json` could not be read. |
-| `IllegalStateException` | `<class> doesn't match deploy/paths:` | The [generated names](/files/generated-names/) are stale. Each missing constant is listed with what it wanted: a path file, an event, or a named point. Save the project in the editor, then build and deploy again. |
+| `IllegalStateException` | `<class> doesn't match deploy/paths:` | The [generated names](/files/generated-names/) are stale. Each missing constant is listed with what it wanted: a path file, an auto file, an event, or a named point. Save the project in the editor, then build and deploy again. |
 | `IllegalArgumentException` | varies | `robot.json` has a bad footprint or a bumper size that is not positive. |
 | `UncheckedIOException` | | A file exists but could not be read from disk. |
 | the robot file reader's error | | `robot.json` is invalid. It fails at step 1. See [The robot file](/files/robot-file/). |

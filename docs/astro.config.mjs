@@ -151,7 +151,7 @@ export default defineConfig({
         group('Set up a robot', 'setup', true),
         {
           label: 'Autonomous paths',
-          items: ['guides/follow-a-path', 'guides/events', 'guides/chaining-paths', 'guides/alliances'],
+          items: ['guides/follow-a-path', 'guides/events', 'guides/autos', 'guides/chaining-paths', 'guides/alliances'],
         },
         {
           label: 'Driving to a spot',

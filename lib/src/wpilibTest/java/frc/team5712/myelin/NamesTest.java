@@ -80,4 +80,17 @@ class NamesTest {
     PathLibrary lib = PathLibrary.loadAll(dir);
     assertThrows(IllegalStateException.class, () -> lib.requireNames(PathEditorNames.class));
   }
+
+  @Test
+  void anAutosNameIsCheckedAtLoadAndBuildsIt(@TempDir File dir) throws IOException {
+    deploy(dir, "frc.team5712.myelin.autonames", "shoot");
+    IllegalStateException e = assertThrows(IllegalStateException.class, () -> PathLibrary.loadAll(dir));
+    assertTrue(e.getMessage().contains("Autos.TWO_SHOTS (no auto file TwoShots.auto.json)"), e.getMessage());
+
+    Files.writeString(dir.toPath().resolve("TwoShots.auto.json"),
+        "{ \"schema\": 1, \"steps\": [{ \"command\": \"shoot\" }, { \"path\": \"SCurve\" }] }");
+    Myelin myelin = new Bot(new Pose2d(0.0, 0.0, new Rotation2d(0.0))).myelinWithField(dir);
+    myelin.on("shoot", Command.noRequirements(co -> {}).named("shoot"));
+    assertEquals("TwoShots", myelin.auto(frc.team5712.myelin.autonames.PathEditorNames.Autos.TWO_SHOTS).name());
+  }
 }

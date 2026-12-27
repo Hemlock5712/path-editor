@@ -1,11 +1,11 @@
 ---
 title: Generated names
-description: PathEditorNames.java, the class of path, event and point names the editor writes on every save.
+description: PathEditorNames.java, the class of path, auto, event and point names the editor writes on every save.
 sidebar:
   order: 5
 ---
 
-`PathEditorNames.java` is a class the editor writes on every save, with a constant for every path, event name and named point. A misspelled or renamed name is then a compile error, not a crash on the field.
+`PathEditorNames.java` is a class the editor writes on every save, with a constant for every path, auto, event name and named point. A misspelled or renamed name is then a compile error, not a crash on the field.
 
 ## An example
 
@@ -77,7 +77,8 @@ public final class PathEditorNames {
 | Enum | One constant for | Implements | Its method |
 | --- | --- | --- | --- |
 | `Paths` | every path file, `<name>.path.json` | `PathId` | `fileName()` |
-| `Events` | every event name any path uses | `EventId` | `eventName()` |
+| `Autos` | every auto file, `<name>.auto.json`. Left out when there are none. | `AutoId` | `autoName()` |
+| `Events` | every event name any path uses, and every command an auto runs | `EventId` | `eventName()` |
 | `Points` | every named point | `PointId` | `pointName()` |
 
 ## Where it goes
@@ -91,7 +92,7 @@ The package is `frc.robot` unless you change it in the editor under Settings, Pr
 ## Use the names
 
 ```java
-import static frc.robot.PathEditorNames.*;   // all three enums
+import static frc.robot.PathEditorNames.*;   // all the enums
 
 Myelin myelin = Myelin.load(drive, () -> drive.getPose(), () -> drive.getFieldVelocity(),
     v -> drive.driveFieldVelocity(v));
@@ -135,7 +136,8 @@ Within each enum the names are sorted and duplicates are removed. If two differe
 | Constant type | Must match |
 | --- | --- |
 | a `PathId` | a loaded path file with that name |
-| an `EventId` | an event name used by at least one loaded path |
+| an `AutoId` | a loaded auto file with that name |
+| an `EventId` | an event name used by at least one loaded path, or a command in an auto |
 | a `PointId` | a named point in `.pathproject.json` |
 
 A constant with nothing behind it throws `IllegalStateException` in robot init. The fix is the one the message gives.

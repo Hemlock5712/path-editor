@@ -14,6 +14,7 @@ import {
   type RobotConfig,
   type Waypoint,
 } from "../../../core/src/index.ts";
+import type { Auto } from "./autos.ts";
 import type { Twin } from "./mirror.ts";
 
 /** A field point shared across paths. Moving it moves every waypoint linked to it. */
@@ -109,10 +110,13 @@ export interface ProjectSettings {
   readonly javaPackage: string;
   readonly pathDefaults: PathDefaults;
   readonly simPreview: SimPreviewSettings;
+  /** How long each of the robot's commands takes in an auto's preview, seconds, by name. */
+  readonly commandSeconds: Readonly<Record<string, number>>;
 }
 
 export interface Project {
   readonly paths: readonly EditorPath[];
+  readonly autos: readonly Auto[];
   readonly namedPoints: readonly NamedPoint[];
   readonly field: FieldDoc;
   readonly robot: RobotSettings;
@@ -226,6 +230,7 @@ export const DEFAULT_SETTINGS: ProjectSettings = {
   javaPackage: "frc.robot",
   pathDefaults: DEFAULT_PATH_DEFAULTS,
   simPreview: DEFAULT_SIM_PREVIEW,
+  commandSeconds: {},
 };
 
 export const PATH_COLOURS = ["#38bdf8", "#f97316", "#a3e635", "#e879f9", "#facc15", "#2dd4bf", "#fb7185"];
@@ -320,6 +325,7 @@ export function starterSpec(x = 6.5, y = 1.5, headingRadians = Math.PI, defaults
 export function emptyProject(): Project {
   return {
     paths: [makeEditorPath("Path1", startSpec(null), 0)],
+    autos: [],
     namedPoints: [],
     field: DEFAULT_FIELD,
     robot: DEFAULT_ROBOT_SETTINGS,
@@ -327,9 +333,10 @@ export function emptyProject(): Project {
   };
 }
 
-/** Every event name used anywhere in the project, sorted, for the name picker. */
-export function eventNames(project: Pick<Project, "paths">): string[] {
+/** Every name the robot's commands go by in the project, for events and autos alike, sorted, for the name picker. */
+export function eventNames(project: Pick<Project, "paths" | "autos">): string[] {
   const names = new Set<string>();
   for (const p of project.paths) for (const e of p.spec.events) names.add(e.name);
+  for (const a of project.autos) for (const s of a.steps) if (s.kind === "command") names.add(s.name);
   return [...names].sort((a, b) => a.localeCompare(b));
 }

@@ -1,0 +1,154 @@
+// Autos, in a real browser: made from the menu, built up from paths and stops, timed, played, saved and opened again.
+
+import { expect, test, type Page } from "@playwright/test";
+import { makePathEvent, makePathSpec, makeWaypoint, writePath } from "../../core/src/index.ts";
+import { clickIn, closeMenu, folderFile, inMenu, installMockFolder } from "./ui.ts";
+
+const DIR = "src/main/deploy/paths";
+const PI = Math.PI;
+const path = (points: [number, number, number?][], events: [string, number][] = []) =>
+  writePath(makePathSpec({ waypoints: points.map(([x, y, h]) => makeWaypoint(x, y, Number.NaN, 1, h ?? Number.NaN)), events: events.map(([n, m]) => makePathEvent(n, Number.NaN, m)) }));
+
+/** From in front of the blue hub, under the trench to the middle, and back. */
+const FILES = {
+  [`${DIR}/ToMiddle.path.json`]: path([[5.8, 2.2, PI], [4.6, 3.4], [2.7, 3.4], [0.8, 2.2, PI]], [["intakeDown", 3.6]]),
+  [`${DIR}/MiddleToScore.path.json`]: path([[0.8, 2.2, PI], [2.7, 3.4], [4.6, 3.4], [5.8, 2.2, PI]], [["spinUp", 2.5]]),
+  [`${DIR}/ToDepot.path.json`]: path([[5.8, 2.2, PI], [7.2, 1.9, PI]]),
+};
+
+const seconds = async (page: Page) => Number.parseFloat((await page.getByTestId("auto-total").textContent())!);
+
+async function start(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
+  await page.addInitScript((files) => {
+    if (!localStorage.getItem("mockFolder")) localStorage.setItem("mockFolder", files);
+  }, JSON.stringify(FILES));
+  await page.addInitScript(installMockFolder);
+  await page.goto("/");
+  await clickIn(page, "project-menu", "open-folder").catch(() => undefined);
+  await expect(page.getByTestId("project-name")).toHaveText("robot-project");
+}
+
+async function add(page: Page, name: string): Promise<void> {
+  await page.getByTestId("auto-add").click();
+  await page.getByTestId(`auto-add-${name}`).click();
+}
+
+async function newCommand(page: Page, name: string): Promise<void> {
+  await page.getByTestId("auto-add").click();
+  await page.getByTestId("auto-new-command").fill(name);
+  await page.keyboard.press("Enter");
+}
+
+const steps = (page: Page) => page.getByTestId("auto-steps").getByRole("button").evaluateAll((all) => all.map((b) => b.childNodes[1]!.textContent));
+
+test("an auto is built from paths and stops, timed, played, saved and opened again", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await start(page);
+  await page.getByTestId("path-menu").click();
+  await page.getByTestId("tab-ToMiddle").click();
+  await page.getByTestId("new-auto").click();
+  await closeMenu(page, "path-menu");
+  await expect(page.getByTestId("path-title")).toHaveText("Auto1");
+  expect(await steps(page)).toEqual(["ToMiddle"]);
+
+  // a stop for a new command, moved to the start; its time is typed
+  await newCommand(page, "shoot");
+  expect(await steps(page)).toEqual(["ToMiddle", "shoot"]);
+  await page.getByTestId("auto-earlier").click();
+  expect(await steps(page)).toEqual(["shoot", "ToMiddle"]);
+  await expect(page.getByTestId("auto-total")).not.toContainText("…");
+  const before = await seconds(page);
+  await page.getByTestId("auto-seconds").fill("1.5");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => seconds(page)).toBeCloseTo(before + 0.5, 2);
+
+  // what is added goes after the picked step, or at the end
+  await page.getByTestId("auto-step-1").click();
+  await add(page, "MiddleToScore");
+  await add(page, "shoot");
+  expect(await steps(page)).toEqual(["shoot", "ToMiddle", "MiddleToScore", "shoot"]);
+  await expect(page.getByTestId("auto-problems")).toHaveCount(0);
+  await expect(page.getByTestId("auto-total")).not.toContainText("…");
+  if (process.env.AUTO_SHOTS) {
+    await page.waitForTimeout(5000); // the "Opened" message goes
+    await page.screenshot({ path: `${process.env.AUTO_SHOTS}/auto.png` });
+  }
+
+  // both paths' events are on its timeline
+  await expect(page.locator(".auto-field .mark-event")).toHaveCount(2);
+
+  // it plays through to its total
+  const total = await seconds(page);
+  // the steps fill the window, and Space plays once no field has the keys
+  expect((await page.getByTestId("auto-page").boundingBox())!.width).toBe(1280);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Space");
+  await expect(page.locator(".auto-step.running")).toHaveCount(1);
+  await expect(page.locator(".auto-field .time")).toHaveText(`${total.toFixed(2)} s`, { timeout: 30_000 });
+
+  if (process.env.AUTO_SHOTS) {
+    await page.getByRole("button", { name: "3D" }).or(page.getByRole("radio", { name: "3D" })).first().click();
+    await page.waitForTimeout(4000);
+    await page.screenshot({ path: `${process.env.AUTO_SHOTS}/auto3d.png` });
+    await page.setViewportSize({ width: 820, height: 700 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.AUTO_SHOTS}/narrow.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => folderFile(page, `${DIR}/Auto1.auto.json`)).toBeTruthy();
+  expect(JSON.parse((await folderFile(page, `${DIR}/Auto1.auto.json`))!).steps).toEqual([{ command: "shoot" }, { path: "ToMiddle" }, { path: "MiddleToScore" }, { command: "shoot" }]);
+
+  await page.reload();
+  await clickIn(page, "project-menu", "open-folder").catch(() => undefined);
+  await clickIn(page, "path-menu", "auto-Auto1");
+  await expect.poll(() => seconds(page)).toBeCloseTo(total, 2);
+  expect(errors).toEqual([]);
+});
+
+test("it says when a path starts somewhere else, or the auto is too long", async ({ page }) => {
+  await start(page);
+  await inMenu(page, "path-menu", async () => {
+    await page.getByTestId("tab-ToMiddle").click();
+    await page.getByTestId("new-auto").click();
+  });
+  await add(page, "ToDepot");
+  await expect(page.getByTestId("auto-problems")).toContainText("ToDepot starts 5.0 m from where ToMiddle ends.");
+  await newCommand(page, "climb");
+  await page.getByTestId("auto-seconds").fill("30");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("auto-problems")).toContainText("over the 20 s an auto has");
+  if (process.env.AUTO_SHOTS) await page.screenshot({ path: `${process.env.AUTO_SHOTS}/problems.png` });
+  // one undo each
+  await page.getByTestId("undo").click();
+  await expect(page.getByTestId("auto-problems")).not.toContainText("over the 20 s");
+});
+
+test("a path opens from the auto to be drawn, and deleting it takes it out until undone", async ({ page }) => {
+  await start(page);
+  await inMenu(page, "path-menu", async () => {
+    await page.getByTestId("tab-ToMiddle").click();
+    await page.getByTestId("new-auto").click();
+    if (process.env.AUTO_SHOTS) await page.screenshot({ path: `${process.env.AUTO_SHOTS}/menu.png` });
+  });
+  // the commands that change a path aren't offered while it is out of sight
+  const offered = async () => {
+    await page.getByTestId("open-palette").click();
+    const text = await page.getByRole("dialog").innerText();
+    await page.keyboard.press("Escape");
+    return text;
+  };
+  expect(await offered()).not.toContain("Delete this path");
+  await page.getByTestId("auto-step-0").click();
+  await page.getByTestId("auto-edit-path").click();
+  expect(await offered()).toContain("Delete this path");
+  await expect(page.getByTestId("path-title")).toHaveText("ToMiddle");
+  await expect(page.getByTestId("field")).toBeVisible();
+  await clickIn(page, "path-menu", "delete-path");
+  await clickIn(page, "path-menu", "auto-Auto1");
+  await expect(page.getByTestId("auto-step-0")).toHaveCount(0);
+  await page.getByTestId("undo").click();
+  await expect(page.getByTestId("auto-step-0")).toContainText("ToMiddle");
+});

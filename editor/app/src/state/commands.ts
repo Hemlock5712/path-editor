@@ -31,7 +31,7 @@ export function deletePath(label: string, path: EditorPath, index: number): Proj
   return { label, apply: insert.revert, revert: insert.apply };
 }
 
-function replacePart<K extends "field" | "robot" | "namedPoints" | "settings">(
+function replacePart<K extends "autos" | "field" | "robot" | "namedPoints" | "settings">(
   key: K,
   label: string,
   before: Project[K],
@@ -68,6 +68,7 @@ export function diff(label: string, before: Project, after: Project): ProjectCom
   } else {
     commands.push(replacePaths(label, before.paths, after.paths));
   }
+  if (before.autos !== after.autos) commands.push(replacePart("autos", label, before.autos, after.autos));
   if (before.field !== after.field) commands.push(replaceField(label, before.field, after.field));
   if (before.robot !== after.robot) commands.push(replaceRobot(label, before.robot, after.robot));
   if (before.namedPoints !== after.namedPoints) {

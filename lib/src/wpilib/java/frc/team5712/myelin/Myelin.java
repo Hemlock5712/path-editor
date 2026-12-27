@@ -1,6 +1,7 @@
 package frc.team5712.myelin;
 
 import java.io.File;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.wpilib.command3.Command;
@@ -17,19 +18,20 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  *
  * It loads everything in {@code deploy/paths} (the paths drawn in the editor, robot.json, field.json and the
  * named points) and builds it all there and then, so starting a command later does no path work. A bad file
- * fails here, at boot. Then there are four things to learn:
+ * fails here, at boot. Then there are five things to learn:
  *
  * <pre>
  * myelin.follow(Paths.TO_REEF)                        // a drawn path
  * myelin.driveTo(new Pose2d(2, 1, Rotation2d.ZERO))  // to a pose, round the field's obstacles
  * myelin.driveToThenFollow(Paths.TO_REEF)             // to a path's start, then the path
  * myelin.on(Events.INTAKE_DOWN, intake.lower())       // an event drawn in the editor runs a command
+ * myelin.auto(Autos.TWO_CYCLES)                       // an auto built in the editor, paths and commands
  * </pre>
  *
  * The first three give a {@link PathCommand}. Poses, named points and paths are written for the blue alliance
  * and turned for red when the command starts; {@link #driveToMeasured} takes a pose as it is.
  *
- * <p>{@code Paths}, {@code Events} and {@code Points} are the editor's generated {@code PathEditorNames}: a
+ * <p>{@code Paths}, {@code Autos}, {@code Events} and {@code Points} are the editor's generated {@code PathEditorNames}: a
  * misspelt or renamed name is a compile error. Every method that takes one also takes the plain name.
  *
  * <p>Options, all set once after {@code load}: {@link #withWheelForces} (send the feed-forward), {@link
@@ -74,5 +76,10 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   @Override
   PathCommand command(PathRun run) {
     return new PathCommand(this, run);
+  }
+
+  @Override
+  Command sequence(String name, List<Command> steps) {
+    return Command.sequence(steps.toArray(Command[]::new)).named(name);
   }
 }

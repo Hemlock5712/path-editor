@@ -1,0 +1,167 @@
+/* An open auto (AutoPage.tsx): the player, and the steps in a row under it. */
+
+.auto-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+.auto-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.auto-field .v-stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.auto-field .bottom-bar {
+  height: 128px;
+}
+
+.auto-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.auto-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.auto-row > ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  max-height: 124px;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.auto-arrow {
+  display: flex;
+  color: var(--faint);
+}
+
+.auto-step {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 36px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r2);
+  background: var(--raised);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.auto-step:hover {
+  background: var(--raised-2);
+}
+
+.auto-step.command {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.auto-step.command svg {
+  color: var(--warning);
+}
+
+.auto-step.problem {
+  border-color: var(--warning);
+  border-style: dashed;
+}
+
+.auto-step.running {
+  background: var(--raised-2);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.auto-step[aria-pressed="true"] {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--accent-soft);
+}
+
+.auto-step small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-add {
+  flex: none;
+}
+
+.auto-total {
+  flex: none;
+  margin-left: auto;
+  text-align: right;
+}
+
+.auto-total.over strong {
+  color: var(--danger);
+}
+
+.auto-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--border);
+}
+
+.auto-card > .field {
+  width: 200px;
+}
+
+.auto-card-end {
+  display: flex;
+  gap: var(--s1);
+}
+
+.auto-problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  color: var(--warning);
+  list-style: none;
+}
+
+.auto-problems li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.auto-menu h2 {
+  margin: var(--s2) var(--s2) var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.auto-colour {
+  width: 12px;
+  height: 12px;
+  margin: 0 2px;
+  border-radius: 50%;
+}

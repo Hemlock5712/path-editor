@@ -1,13 +1,13 @@
 ---
-title: PathId, EventId, PointId
-description: The three small interfaces that the editor's generated name enums implement.
+title: PathId, AutoId, EventId, PointId
+description: The small interfaces that the editor's generated name enums implement.
 sidebar:
   order: 8
 ---
 
-`PathId`, `EventId` and `PointId` let robot code name a path, an event or a named point with a constant instead of a string.
+`PathId`, `AutoId`, `EventId` and `PointId` let robot code name a path, an auto, an event or a named point with a constant instead of a string.
 
-You do not implement them: the editor writes `PathEditorNames` into your robot project on every save, and its three enums do. [Generated names](/files/generated-names/) describes that file.
+You do not implement them: the editor writes `PathEditorNames` into your robot project on every save, and its enums do. [Generated names](/files/generated-names/) describes that file.
 
 ## Example
 
@@ -24,11 +24,12 @@ PathCommand same = myelin.follow("ToReef");
 
 ## The interfaces
 
-All three are in `frc.team5712.myelin`.
+All are in `frc.team5712.myelin`.
 
 | Interface | Method | Returns | Generated enum |
 | --- | --- | --- | --- |
 | `PathId` | `String fileName()` | The path file's name without `.path.json`. | `PathEditorNames.Paths` |
+| `AutoId` | `String autoName()` | The auto file's name without `.auto.json`. | `PathEditorNames.Autos` |
 | `EventId` | `String eventName()` | The event's name as the path files spell it. | `PathEditorNames.Events` |
 | `PointId` | `String pointName()` | The named point's name as the editor shows it. | `PathEditorNames.Points` |
 
@@ -39,6 +40,7 @@ Every method that takes one also takes the plain name as a `String`.
 | Type | Methods on [`Myelin`](/reference/myelin/myelin/) |
 | --- | --- |
 | `PathId` | `follow`, `driveToThenFollow`, `path` |
+| `AutoId` | `auto` |
 | `EventId` | `on` |
 | `PointId` | `driveTo`, `point` |
 

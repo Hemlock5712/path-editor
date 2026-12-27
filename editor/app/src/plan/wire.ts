@@ -13,6 +13,8 @@ export interface Stop {
   readonly what: string;
   readonly short: string;
   readonly seconds: number;
+  /** The things done there one after another, each marked by itself; `seconds` is their sum. Left out: it is one thing. */
+  readonly parts?: readonly Stop[];
 }
 
 export interface ViewLeg {
@@ -29,6 +31,10 @@ export interface ViewLeg {
   readonly then: Stop | null;
   /** What the save form calls it, and the name it suggests; null when there is nothing to save. */
   readonly save: { readonly label: string; readonly name: string } | null;
+  /** An auto's path, by name on the timeline. */
+  readonly name?: string;
+  /** The events it fires, and when, seconds into the leg. */
+  readonly events?: readonly { readonly name: string; readonly t: number }[];
 }
 
 export interface ViewItem {
