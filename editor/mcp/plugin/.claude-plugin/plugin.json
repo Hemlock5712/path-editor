@@ -1,0 +1,10 @@
+{
+  "name": "myelin",
+  "displayName": "Myelin",
+  "version": "",
+  "description": "Plan the fastest cycles and autos for an FRC swerve robot, and watch them on the field.",
+  "author": { "name": "FRC Team 5712", "url": "https://paths.frc5712.com" },
+  "homepage": "https://paths.frc5712.com",
+  "repository": "https://github.com/Hemlock5712/path-editor",
+  "keywords": ["frc", "first-robotics", "swerve", "path-planning"]
+}

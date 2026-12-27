@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import mcp from "../../mcp/package.json" with { type: "json" };
 import { writeRobot } from "../src/io/robotField.ts";
 import { DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
 import { PROTOCOL } from "../src/plan/board.ts";
@@ -78,6 +79,33 @@ for (const [older, theirs, says] of [
       await page.getByTestId("plan-claude").click();
       await expect(page.getByTestId("plan-claude-message")).toHaveText(says);
       await expect(page.getByRole("link", { name: "Add Myelin to Claude" })).toBeVisible();
+    } finally {
+      other.closeAllConnections();
+      other.close();
+    }
+  });
+}
+
+for (const [copy, version, old] of [
+  ["an older one", "0.0.9", true],
+  ["one from before it said its version", null, true],
+  ["this one", mcp.version, false],
+  ["a newer one", "99.0.0", false],
+] as const) {
+  test(`connected to ${copy}, it ${old ? "links to" : "doesn't mention"} a newer Myelin for Claude`, async ({ page }) => {
+    const other = createServer((q, a) => {
+      a.writeHead(q.url === "/events" ? 200 : 204, { "content-type": "text/event-stream", "access-control-allow-origin": "*", "access-control-allow-headers": "*" });
+      if (q.url !== "/events") return void a.end();
+      if (version) a.write(`event: version\ndata: ${JSON.stringify(version)}\n\n`);
+      a.write(`event: hello\ndata: ${PROTOCOL}\n\n`);
+    });
+    await new Promise<void>((up) => other.listen(0, "127.0.0.1", up));
+    try {
+      await openPlan(page, (other.address() as AddressInfo).port);
+      await page.getByTestId("plan-claude").click();
+      await expect(page.getByTestId("plan-claude")).toHaveText("Claude connected");
+      if (old) await expect(page.getByTestId("plan-claude-old").getByRole("link", { name: "Download it" })).toHaveAttribute("href", "https://paths.frc5712.com/myelin.mcpb");
+      else await expect(page.getByTestId("plan-claude-old")).toHaveCount(0);
     } finally {
       other.closeAllConnections();
       other.close();

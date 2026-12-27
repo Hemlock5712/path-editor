@@ -41,7 +41,7 @@ const server = await build({
   entryPoints: [file("src/main.ts")],
   outfile: file("dist/myelin-mcp.mjs"),
   bundle: true,
-  minify: true,
+  minify: false, // whoever checks it for Anthropic's directory has to be able to read it
   platform: "node",
   format: "esm",
   target: "node22",

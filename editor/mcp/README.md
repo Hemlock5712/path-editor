@@ -15,8 +15,8 @@ In the Claude app, on Windows or a Mac:
 There is nothing else to install: the app has its own Node. With no project, Claude asks for the robot's size, weight and
 gearing, and it can open a project later.
 
-**Updating.** The app doesn't update a file installed this way. When the Plan page says Myelin in Claude is out of date,
-download it again and install it the same way, over the old one. When it says the page is out of date, reload the page.
+**Updating.** The app doesn't update a file installed this way. When the Plan page says a newer Myelin for Claude is
+out, or that yours is out of date, download it again and install it the same way, over the old one. When it says the page is out of date, reload the page.
 
 In Claude Code, or to run it from this repository:
 
@@ -32,12 +32,26 @@ one you tell Claude to open.
 
 ## The file for the Claude app
 
-`npm run mcpb` builds the server and packs `dist/myelin.mcpb` (1.7 MB): a zip of `manifest.json`, the icon and the server,
+`npm run mcpb` builds the server and packs `dist/myelin.mcpb` (1.8 MB): a zip of `manifest.json`, the icon and the server,
 in Anthropic's [MCPB format](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md). The site's own build
 (`tools/vercel-build.sh`) packs it too, so the file and the Plan page always come from the same commit.
 
 The version is `package.json`'s, and its middle number is `PROTOCOL`: raise both together, and the last number for any other
-change teams should install. A new tool goes in `manifest.json`'s list. `test/mcpb.test.ts` checks both.
+change teams should install: the Plan page tells anyone connected with an older one. A new tool goes in `manifest.json`'s list. `test/mcpb.test.ts` checks both.
+
+## Anthropic's directory
+
+Not submitted. The directory stopped taking `.mcpb` files; it takes a plugin, from a public GitHub repository. `npm run mcpb`
+also makes that, in `dist/plugin`, from `plugin/`. A plugin works in Claude Code (the Code tab too, by Anthropic's docs) and Cowork, not in Chat, and needs Node installed. So
+Chat still needs the `.mcpb`. Tried 2026-12-27 with the `claude` command: it connects with Node, and fails without it.
+
+Before submitting at https://claude.ai/directory/manage, on a paid plan:
+
+1. Pick a license for the repository. `claude plugin validate dist/plugin --profile directory` finds nothing else missing.
+2. Put `dist/plugin` on a branch of its own for the directory to follow. Each new version there is checked, then goes out.
+3. Its questions: personal data, none; sent to other services, nothing; kept, the newest 200 plans, on the user's computer; for
+   people under 18, students use it, so Joe answers that one.
+4. Expect a person at Anthropic to read it: the server is one 4.5 MB file with the path maths (WebAssembly) and viewer in it.
 
 ## What Claude can do with it
 

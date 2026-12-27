@@ -92,15 +92,28 @@ function Comparing({ shown, item }: { shown: ViewData; item: ViewItem | null }) 
 
 // ------------------------------------------------------------------------------ Claude
 
+const Download = ({ children }: { children: string }) => (
+  <a className="plan-link" href={onSite("/myelin.mcpb")} download>
+    {children}
+  </a>
+);
+
 function ClaudeLink() {
-  const { state, message } = useStore(claude, (s) => s);
+  const { state, message, old } = useStore(claude, (s) => s);
   const on = state === "on" || state === "lost";
   return (
     <section className="plan-connect">
       {on ? (
-        <button type="button" className={`plan-claude ${state}`} onClick={turnOff} data-tip="Click to disconnect" data-testid="plan-claude">
-          <i /> {state === "on" ? "Claude connected" : "Reconnecting"}
-        </button>
+        <>
+          <button type="button" className={`plan-claude ${state}`} onClick={turnOff} data-tip="Click to disconnect" data-testid="plan-claude">
+            <i /> {state === "on" ? "Claude connected" : "Reconnecting"}
+          </button>
+          {old && (
+            <p className="hint" role="status" data-testid="plan-claude-old">
+              A newer Myelin for Claude is out. <Download>Download it</Download> and install it over the old one.
+            </p>
+          )}
+        </>
       ) : (
         <>
           <h2>Plan with Claude</h2>
@@ -108,9 +121,7 @@ function ClaudeLink() {
           <Button variant="primary" className="big" onClick={() => void connect()} disabled={state === "connecting"} testId="plan-claude">
             <Plug size={16} /> {state === "connecting" ? "Connecting…" : "Connect to Claude"}
           </Button>
-          <a className="plan-link" href={onSite("/myelin.mcpb")} download>
-            Add Myelin to Claude
-          </a>
+          <Download>Add Myelin to Claude</Download>
           <ol className="hint">
             <li>In the Claude app, open Settings, then Extensions.</li>
             <li>Drag the file in and click Install.</li>
