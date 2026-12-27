@@ -1,5 +1,6 @@
 // A robot from a few answers, for a team with no robot project yet. What isn't answered stays the editor's default.
 
+import { motorKey, motorNamed, MOTORS, type MotorName } from "../model/motors.ts";
 import { DEFAULT_ROBOT_SETTINGS, withTopSpeed, type RobotSettings } from "../model/project.ts";
 
 export interface RobotAnswers {
@@ -9,6 +10,7 @@ export interface RobotAnswers {
   readonly driveGearRatio?: number | undefined;
   readonly wheelDiameterInches?: number | undefined;
   readonly statorCurrentAmps?: number | undefined;
+  readonly motor?: MotorName | undefined;
   /** Not in robot.json: only whether it fits the trench hangs on it. */
   readonly heightInches?: number | undefined;
 }
@@ -35,10 +37,11 @@ export function robotFrom(answers: RobotAnswers, base: RobotSettings = DEFAULT_R
       driveGearRatio: answers.driveGearRatio ?? c.driveGearRatio,
       wheelRadiusMeters: answers.wheelDiameterInches === undefined ? c.wheelRadiusMeters : (answers.wheelDiameterInches * IN) / 2,
       statorCurrentLimitAmps: answers.statorCurrentAmps ?? c.statorCurrentLimitAmps,
+      driveMotor: (answers.motor && motorNamed(answers.motor)) ?? c.driveMotor,
     },
   };
-  // a measured top speed was for the old gearing and wheels
-  const regeared = answers.driveGearRatio !== undefined || answers.wheelDiameterInches !== undefined;
+  // a measured top speed was for the old motor, gearing and wheels
+  const regeared = answers.motor !== undefined || answers.driveGearRatio !== undefined || answers.wheelDiameterInches !== undefined;
   return withTopSpeed(regeared ? { ...changed, speedAt12VoltsMetersPerSecond: Number.NaN } : changed);
 }
 
@@ -46,5 +49,6 @@ export function robotFrom(answers: RobotAnswers, base: RobotSettings = DEFAULT_R
 export function robotInWords(r: RobotSettings): string {
   const size = `${(r.bumperLengthMeters / IN).toFixed(1)} x ${(r.bumperWidthMeters / IN).toFixed(1)} in with bumpers`;
   const c = r.config;
-  return `${size}, ${(c.massKg / LB).toFixed(0)} lb, ${c.driveGearRatio.toFixed(2)}:1 on ${((2 * c.wheelRadiusMeters) / IN).toFixed(2)} in wheels, ${c.statorCurrentLimitAmps.toFixed(0)} A stator, top speed ${c.maxWheelMetersPerSecond.toFixed(1)} m/s`;
+  const motor = MOTORS.find((m) => m.value === motorKey(c.driveMotor))?.label ?? "its own motors";
+  return `${size}, ${(c.massKg / LB).toFixed(0)} lb, ${motor}, ${c.driveGearRatio.toFixed(2)}:1 on ${((2 * c.wheelRadiusMeters) / IN).toFixed(2)} in wheels, ${c.statorCurrentLimitAmps.toFixed(0)} A stator, top speed ${c.maxWheelMetersPerSecond.toFixed(1)} m/s`;
 }

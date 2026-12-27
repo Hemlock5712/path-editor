@@ -22,6 +22,25 @@ const idIn = (text: string) => /\[(cycle-[\w-]+)\]/.exec(text)![1]!;
 const middle = { pickup: ["upper middle"], score: ["upper shot"] };
 
 describe("the server", () => {
+  it("compares a module's ratios, or ones given", async () => {
+    const empty = join(root, "gears");
+    await mkdir(empty);
+    const claude = await startClaude({ home: join(root, "gears-home"), cwd: empty });
+    try {
+      const rows = (t: string) => t.split("\n").filter((l) => /^\d+\. /.test(l));
+      const on = { pickup: ["outpost"], score: ["lower shot"] };
+      const mk5n = await claude.call("compare_gearing", { module: "mk5n", ...on });
+      expect(rows(mk5n.text).map((r) => /R\d/.exec(r)![0])).toEqual(["R3", "R2", "R1"]);
+      expect(mk5n.text).toMatch(/Tired: .*reaches .*at top speed/);
+      await claude.call("describe_robot", { wheel_diameter_inches: 3, drive_motor: "neo" });
+      const own = await claude.call("compare_gearing", { ratios: [5.08, 4.71], ...on });
+      expect(rows(own.text)).toHaveLength(2);
+      expect(own.text).toMatch(/3 in wheels.*Robot .*NEO, /s);
+    } finally {
+      await claude.close();
+    }
+  });
+
   it("plans with no project, from a few answers, and has nowhere to save", async () => {
     const empty = join(root, "empty");
     await mkdir(empty);

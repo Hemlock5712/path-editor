@@ -91,6 +91,60 @@ test("fits an auto in the time, and a dragged spot moves", async ({ page }) => {
   expect(before).not.toBe("");
 });
 
+test("compares the ratios of a module, and plans with the one picked", async ({ page }) => {
+  await openPlan(page);
+  await page.getByRole("radio", { name: "Gearing" }).click();
+  await only(page, "lower shot", "outpost");
+  await page.getByTestId("plan-module").click();
+  await page.getByRole("option", { name: "SDS MK5n" }).click();
+  await page.getByTestId("plan-find").click();
+  await expect(items(page)).toHaveCount(3, SLOW);
+  await expect(page.getByTestId("plan-verdict")).toContainText("is quickest");
+  await expect(page.getByTestId("plan-gear-numbers")).toContainText("Top speed reached");
+  await expect(page.getByTestId("plan-add")).toHaveCount(0);
+
+  // taking one doesn't put the comparison out of date; another module does
+  await items(page).filter({ hasText: "R2, 6.03:1" }).click();
+  await page.getByTestId("plan-use-gear").click();
+  await expect(page.getByTestId("plan-gear")).toHaveValue("6.03");
+  await expect(items(page).filter({ hasText: "R2" })).toContainText("In your robot");
+  await expect(page.getByTestId("plan-old")).toHaveCount(0);
+  await page.getByTestId("plan-module").click();
+  await page.getByRole("option", { name: "Other: type the ratios" }).click();
+  await expect(page.getByTestId("plan-old")).toBeVisible();
+  await page.getByTestId("plan-find").click();
+  await expect(page.locator(".plan-problem")).toContainText("Type at least one gear ratio");
+  await page.getByTestId("plan-ratios").fill("7, 5.5");
+  await page.getByTestId("plan-ratios").press("Enter");
+  await page.getByTestId("plan-find").click();
+  await expect(items(page)).toHaveCount(2, SLOW);
+  await expect(items(page).first()).toContainText("5.50:1");
+});
+
+test("a comparison of Claude's shows on the page, with its module", async ({ page }, info) => {
+  await withClaude(info.workerIndex, async (claude, port) => {
+    await openPlan(page, port);
+    await only(page, "lower shot", "outpost");
+    await page.getByTestId("plan-claude").click();
+    await expect(page.getByTestId("plan-claude")).toContainText("Claude connected", SLOW);
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/Picks up at: "outpost"\./)).toPass(SLOW);
+    const told = await claude.call("compare_gearing", { module: "x2" });
+    expect(told.text).toMatch(/is quickest/);
+    await expect(items(page)).toHaveCount(12, SLOW);
+    await expect(page.getByRole("radio", { name: "Gearing" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("plan-module")).toContainText("WCP Swerve X2");
+    await expect(page.locator(".plan-answer")).toContainText("Found by Claude");
+    await expect(page.getByTestId("plan-old")).toHaveCount(0);
+  });
+});
+
+test("in a narrow window nothing covers the questions", async ({ page }) => {
+  await page.setViewportSize({ width: 1010, height: 760 });
+  await openPlan(page);
+  const [gearing, claude] = [await page.getByRole("radio", { name: "Gearing" }).boundingBox(), await page.getByTestId("plan-claude").boundingBox()];
+  expect(gearing!.x + gearing!.width <= claude!.x || gearing!.y + gearing!.height <= claude!.y).toBe(true);
+});
+
 test("without Claude on this computer it says so, and still plans", async ({ page }) => {
   await openPlan(page, 9);
   await page.getByTestId("plan-claude").click();
@@ -171,7 +225,7 @@ test("with no project open here, the page plans with the robot of the one Claude
     expect(await seconds(page)).toBe(claudes);
     await page.getByTestId("plan-weight").fill("100");
     await page.getByTestId("plan-weight").press("Enter");
-    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/Practice.*100 lb, 7\.25:1/)).toPass(SLOW);
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/Practice.*100 lb, .*7\.25:1/)).toPass(SLOW);
 
     // still out of date after a reload
     await claude.call("find_route", { limit_seconds: 7 });

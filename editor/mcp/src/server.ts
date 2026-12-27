@@ -16,9 +16,12 @@ import { overBump } from "../../app/src/plan/words.ts";
 import { bestPerPickup, drive, findAuto, findCycles, findRoutes, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
 import { looksLikeProject, openFolder, savePaths, undoSave, type NewPath, type OpenProject, type Undo } from "./project.ts";
 import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/robot.ts";
+import { findGearing, GEARING_ASSUMES, gearName, gearsOf, verdict } from "../../app/src/plan/gearing.ts";
+import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
+import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
 import { pickSpots, type Spot } from "../../app/src/plan/spots.ts";
-import { curveOf, cycleItem, pointsOf, routeItem, runOf, title } from "../../app/src/plan/items.ts";
-import { spotsOn, tickedSpots, DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
+import { curveOf, cycleItem, gearItem, pointsOf, tripsOf, routeItem, runOf, title } from "../../app/src/plan/items.ts";
+import { MOST_RATIOS, spotsOn, tickedSpots, DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
 import { Link } from "./link.ts";
 import { Store } from "./store.ts";
 import { pack, unpack, type Lent, type SaveAnswer, type Taken, type ViewData, type ViewItem } from "../../app/src/plan/wire.ts";
@@ -42,7 +45,8 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - The user may have Myelin's Plan page open beside you: what you plan shows there, and what they set there (robot, spots, times) is what the tools plan with. see_plan_page says what they have.
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. Myelin plans paths between places; it doesn't count game pieces.
-- Both show the user the field with the paths on it, playing. Don't describe the drawing; give the answer and what it assumes.
+- Which gear ratio or swerve module gearing is best, top speed, cruise speed and acceleration are compare_gearing. Ask which module they have, or are choosing between, and their drive motors.
+- All of these show the user the field with the paths on it, playing. Don't describe the drawing; give the answer and what it assumes.
 - Save only when the user asks. save_paths never replaces a path: if a name is taken the user is asked, so don't work round it with file edits.`;
 
 const text = (t: string, isError = false): CallToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError } : {}) });
@@ -202,6 +206,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         drive_gear_ratio: z.number().min(2).max(20).optional().describe("Motor turns per wheel turn, such as 6.75"),
         wheel_diameter_inches: z.number().min(2).max(8).optional(),
         stator_current_amps: z.number().min(20).max(400).optional().describe("The drive motors' stator current limit"),
+        drive_motor: z.enum(MOTOR_NAMES).optional().describe("Four of these drive it"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -218,6 +223,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             driveGearRatio: a.drive_gear_ratio,
             wheelDiameterInches: a.wheel_diameter_inches,
             statorCurrentAmps: a.stator_current_amps,
+            motor: a.drive_motor,
           }).filter(([, v]) => v !== undefined),
         ),
       };
@@ -391,6 +397,63 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             robotLine(project),
             `Assumes these stops: ${[...new Set(best.flatMap((r) => r.stops.map((s) => `${s.seconds} s at ${s.spot.name}`)))].join(", ")}. Every drive starts and ends at rest, and nobody is in the way.`,
             ...crossingNotes(best.flatMap((r) => r.legs)),
+          ].join("\n"),
+        );
+      } catch (e) {
+        await link.busy(null);
+        return text(why(e), true);
+      }
+    },
+  );
+
+  registerAppTool(
+    server,
+    "compare_gearing",
+    {
+      title: "Compare gearing",
+      description:
+        "Answers \"what gearing should we run?\" and \"which MK4i ratio is best for us?\". Finds the fastest route that goes to every pickup once (or the best auto), then drives it in simulation with every drive ratio the team's swerve module is sold with, or with ratios given, on a full and a tired battery. For each: the time, the top speed reached, how long it cruises there, and the acceleration. The ratios are the sellers' own tables. Call it once per module to compare modules. Takes up to half a minute.",
+      inputSchema: z.object({
+        module: z.enum(MODULE_IDS).optional().describe("The swerve module. Left out, with no ratios: the Plan page's, or the MK4i: ask rather than guess. For a module that isn't here, ask for its ratios"),
+        ratios: z.array(z.number().min(2).max(20)).min(1).max(MOST_RATIOS).optional().describe("Drive ratios to compare instead of a module's, on the robot's own wheels"),
+        on: z.enum(["pickups", "auto"]).optional().describe("What to drive with each: one trip to every pickup, or the best auto. Left out: the Plan page's, or every pickup"),
+        pickup: spotList("Where to pick up: only the ones the team will use, since a short run hides what gearing does. Left out: as in find_cycles."),
+        score: spotList("Where it may score from. Left out: as in find_cycles."),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: VIEWER } },
+    },
+    async (a) => {
+      try {
+        const project = await current();
+        const known = spots(project);
+        const b = board();
+        const on = a.on ?? b.gearOn;
+        const choice = a.module ?? (a.ratios ? "own" : b.module);
+        const ratios = a.ratios ?? b.ratios;
+        const theirs = pagesProject ? (page!.project!.label ? page!.project!.robot : null) : open?.loaded.hadRobot ? open.loaded.project.robot : null;
+        const gears = gearsOf(choice, ratios, project.robot, theirs);
+        if (page) await link.change(() => ({ question: "gearing", module: choice, ratios, gearOn: on }));
+        await link.busy("Comparing the gearing");
+        const ticked = tickedSpots(b, project.namedPoints);
+        const seconds = { score: b.scoreSeconds, pickup: b.pickupSeconds };
+        const found = findGearing({ gears, on, score: a.score ? pickSpots(a.score, known) : ticked.score, pickup: a.pickup ? pickSpots(a.pickup, known) : ticked.pickup, seconds, limit: b.limitSeconds, once: b.once }, setupFor(project));
+        const [best] = found.gears;
+        if (!best) throw new Error(`Nothing to compare them on. ${found.failed.join(". ")}.`);
+        const run = (r: typeof best.full) => `${s2(r.seconds)} s (${s2(r.driveSeconds)} s driving), reaches ${r.topSpeed.toFixed(1)} m/s, ${s2(r.cruiseSeconds)} s at top speed, ${r.acceleration.most.toFixed(1)} m/s2 up to ${r.acceleration.upTo.toFixed(1)} m/s`;
+        const module = moduleById(choice);
+        const items = found.gears.map((g, i) => gearItem(`gear-${i}`, g, on));
+        return await shown(
+          viewData(project, "Fastest gearing", items, pointsOf(best.route.stops.map((s) => s.spot))),
+          [
+            verdict(found.gears, tripsOf(items[0]!)),
+            `Each drives ${best.route.stops.map((s) => s.spot.name).join(" > ")}, quickest on a full battery first:`,
+            ...found.gears.map((g, i) => `${i + 1}. ${gearName(g)} on ${Number(g.wheelInches.toFixed(2))} in wheels, planned to at most ${g.allowed.toFixed(1)} m/s. Full: ${run(g.full)}. Tired: ${run(g.tired)}.`),
+            ...(found.failed.length > 0 ? [`Left out: ${found.failed.join("; ")}.`] : []),
+            ...(module ? [`${module.name}'s ratios are from ${module.source}.`] : []),
+            robotLine(project),
+            `The robot's own ratio isn't used: each of these is put in its place. Assumes ${seconds.pickup} s stopped to pick up and ${seconds.score} s to score, and nobody in the way. "At top speed" is within 5 % of the most the gearing allows. Below the speed after "up to" the tyres are the limit, past it the motors. ${GEARING_ASSUMES}`,
+            ...crossingNotes(found.gears.flatMap((g) => g.route.legs)),
           ].join("\n"),
         );
       } catch (e) {
