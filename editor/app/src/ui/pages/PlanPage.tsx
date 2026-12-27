@@ -12,8 +12,7 @@ import type { RobotAnswers } from "../../plan/robot.ts";
 import type { Spot } from "../../plan/spots.ts";
 import type { ViewItem } from "../../plan/wire.ts";
 import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
-import { addPaths, changeBoard, find, inputs, moveSpot, plan, planRobot, putSpotBack, stopFinding } from "../../state/plan.ts";
-import { session } from "../../state/session.ts";
+import { addPaths, changeBoard, find, inputs, moveSpot, plan, planRobot, putSpotBack, stopFinding, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button, NumberField, Segmented, Switch } from "../controls.tsx";
 import { useEditor } from "../panels/common.tsx";
@@ -27,9 +26,8 @@ const LB = 0.45359237;
 // ------------------------------------------------------------------------------ what it plans with
 
 function RobotFields({ board }: { board: Board }) {
-  const own = useEditor((s) => s.project.robot);
-  const project = useStore(session, (s) => s.files !== null);
-  const robot = planRobot(board, own);
+  const { project, label, lent } = usePlanProject();
+  const robot = planRobot(board, project.robot);
   const { answers } = board;
   const set = (part: Partial<Record<keyof RobotAnswers, number>>) =>
     changeBoard({ answers: Object.fromEntries(Object.entries({ ...answers, ...part }).filter(([, v]) => v !== undefined && !Number.isNaN(v))) });
@@ -48,11 +46,11 @@ function RobotFields({ board }: { board: Board }) {
         <p className="hint">
           For planning only.{" "}
           <button type="button" className="plan-link" onClick={() => changeBoard({ answers: {} })} data-testid="plan-robot-back">
-            {project ? "Use the project's robot" : "Back to how they were"}
+            {label ? `Use ${label}'s robot` : "Back to how they were"}
           </button>
         </p>
       ) : (
-        <p className="hint">{project ? "From the open project. Change a number to try it here." : "Not sure? Leave these as they are: a common 2026 robot."}</p>
+        <p className="hint">{label ? `From ${label}${lent ? ", open in Claude" : ""}. Change a number to try it here.` : "Not sure? Leave these as they are: a common 2026 robot."}</p>
       )}
     </section>
   );
@@ -89,7 +87,7 @@ function SpotRow({ spot, board, picked }: { spot: Spot; board: Board; picked: bo
 }
 
 function Spots({ board }: { board: Board }) {
-  const points = useEditor((s) => s.project.namedPoints);
+  const points = usePlanProject().project.namedPoints;
   const picked = useStore(plan, (s) => s.picked);
   const spots = spotsOn(board, points);
   const list = (title: string, kind: Spot["kind"]) => {
@@ -140,7 +138,7 @@ function Settings({ board }: { board: Board }) {
 
 function Field({ board }: { board: Board }) {
   const { shown, item, picked } = useStore(plan, (s) => s);
-  const project = useEditor((s) => s.project);
+  const { project } = usePlanProject();
   const alliance = useEditor((s) => s.view.alliance);
   const box = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
@@ -224,7 +222,7 @@ function TimeSplit({ item }: { item: ViewItem }) {
 function Answer({ board }: { board: Board }) {
   const { shown, item, planning, problem, added } = useStore(plan, (s) => s);
   const busy = useStore(claude, (s) => s.busy);
-  useEditor((s) => s.project); // what it was planned with may have changed
+  usePlanProject(); // what it was planned with may have changed
   const old = shown !== null && shown.from !== inputs();
   const auto = board.question === "auto";
   const findButton = (
@@ -250,7 +248,7 @@ function Answer({ board }: { board: Board }) {
             <h2>{shown.heading}</h2>
             {(shown.by === "claude" || old) && (
               <p className="hint">
-                {shown.by === "claude" && "Found by Claude."} {old && <strong data-testid="plan-old">You changed something since: find it again.</strong>}
+                {shown.by === "claude" && "Found by Claude."} {old && <strong data-testid="plan-old">{shown.from === null ? "Not planned with what is on this page" : "You changed something since"}: find it again.</strong>}
               </p>
             )}
             <ul className="plan-items">

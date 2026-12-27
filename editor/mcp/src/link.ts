@@ -153,12 +153,17 @@ export class Link {
   /** Sends the pages whatever has changed in the files since the last look. */
   private async look(): Promise<void> {
     if (this.pages.size === 0) return;
-    const at = (name: "page" | "showing") => stat(this.file(name)).then((s) => s.mtimeMs, () => 0);
-    const [page, showing] = await Promise.all([at("page"), at("showing")]);
     const was = this.seen;
-    this.seen = { page, showing };
+    const { page, showing } = (this.seen = await this.written());
     if (page !== was.page) await this.sendBoard(this.pages);
     if (showing !== was.showing) await this.sendShowing(this.pages);
+  }
+
+  /** When the files were written. */
+  private async written(): Promise<{ page: number; showing: number }> {
+    const at = (name: "page" | "showing") => stat(this.file(name)).then((s) => s.mtimeMs, () => 0);
+    const [page, showing] = await Promise.all([at("page"), at("showing")]);
+    return { page, showing };
   }
 
   private async sendBoard(to: Iterable<ServerResponse>): Promise<void> {
@@ -189,6 +194,8 @@ export class Link {
     if (what === "GET /events") {
       a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       this.send([a], "hello", JSON.stringify(PROTOCOL));
+      // the first page gets everything here, so the next look has nothing to send again
+      if (this.pages.size === 0) this.seen = await this.written();
       await this.sendBoard([a]);
       await this.sendShowing([a]);
       q.on("close", () => this.pages.delete(a));

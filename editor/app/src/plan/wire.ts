@@ -52,7 +52,13 @@ export interface ViewData {
   readonly ourRobot: boolean;
   /** The open project folder's name and its paths' names; null with none open. */
   readonly folder: { readonly name: string; readonly paths: readonly string[] } | null;
+  /** The project Claude has open, as its files have it, for a Plan page with none. */
+  readonly lent?: Lent;
+  /** Planned with the Plan page's spots and times. */
+  readonly withPage?: boolean;
 }
+
+export type Lent = Pick<Project, "field" | "robot" | "settings" | "namedPoints"> & { readonly label: string };
 
 /** What a save came to: `saved`, or `taken` with nothing written. */
 export interface SaveAnswer {

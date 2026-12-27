@@ -5,7 +5,7 @@ import { localAccess } from "../nt4/localAccess.ts";
 import { CLAUDE_PORT, PROTOCOL, type PageState } from "../plan/board.ts";
 import { pack, unpack, type ViewData } from "../plan/wire.ts";
 import { editor } from "./editor.ts";
-import { inputs, plan, show, stopFinding, takeBoard } from "./plan.ts";
+import { inputs, plan, planProject, showClaudes, takeBoard } from "./plan.ts";
 import { session } from "./session.ts";
 import { createStore } from "./store.ts";
 
@@ -46,14 +46,14 @@ let events: EventSource | null = null;
 let timer = 0;
 
 function pageState(): PageState {
-  const { project, view } = editor.get();
+  const { view } = editor.get();
   const { board, item, shown } = plan.get();
-  const { robot, field, namedPoints, settings } = project;
+  const { robot, field, namedPoints, settings } = planProject();
   return {
     protocol: PROTOCOL,
     board,
     project: { robot, field, namedPoints, settings, label: session.get().files?.label ?? null, alliance: view.alliance },
-    looking: item && shown ? `${item.title}, ${item.note}, ${shown.by === "claude" ? "found by Claude" : "found on the page"}${shown.from === inputs() ? "" : ", before the user's latest changes"}` : null,
+    looking: item && shown ? `${item.title}, ${item.note}, ${shown.by === "claude" ? "found by Claude" : "found on the page"}${shown.from === inputs() ? "" : shown.from === null ? ", not planned with what is on the page" : ", before the user's latest changes"}` : null,
   };
 }
 
@@ -110,9 +110,8 @@ export async function connect(): Promise<void> {
   on("board", (json) => takeBoard(JSON.parse(json)));
   on("busy", (json) => claude.set({ busy: JSON.parse(json) as string | null }));
   on("view", (json) => {
-    const { data } = unpack<{ id: string; data: ViewData }>(json);
-    stopFinding();
-    show({ by: "claude", heading: data.heading, items: data.items, project: data.project, failed: [], notes: [], from: inputs() });
+    const { id, data } = unpack<{ id: string; data: ViewData }>(json);
+    showClaudes(id, data);
   });
   stream.onerror = () => {
     if (reached) {

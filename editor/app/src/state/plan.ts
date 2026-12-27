@@ -4,10 +4,11 @@
 import { DEFAULT_BOARD, readBoard, spotsOn, tickedSpots, type Board } from "../plan/board.ts";
 import type { PlanAnswer, PlanRequest } from "../plan/planWorker.ts";
 import { robotFrom } from "../plan/robot.ts";
-import type { ViewData, ViewItem } from "../plan/wire.ts";
+import type { Lent, ViewData, ViewItem } from "../plan/wire.ts";
 import { makeEditorPath, uniquePathName, type EditorPath, type RobotSettings } from "../model/project.ts";
 import { editor, editProject, notify, setActivePath } from "./editor.ts";
-import { createStore } from "./store.ts";
+import { session } from "./session.ts";
+import { createStore, useStore } from "./store.ts";
 import { setPage, toast } from "./ui.ts";
 
 export interface Shown {
@@ -18,8 +19,8 @@ export interface Shown {
   /** What couldn't be used, with why. */
   readonly failed: readonly string[];
   readonly notes: readonly string[];
-  /** What it was planned with (`inputs`): when that changes, it is out of date. */
-  readonly from: string;
+  /** What it was planned with (`inputs`): when that changes, it is out of date. Null: not with what is on the page. */
+  readonly from: string | null;
 }
 
 export interface PlanState {
@@ -32,6 +33,8 @@ export interface PlanState {
   readonly problem: string | null;
   /** The items whose paths are in the project now. */
   readonly added: ReadonlySet<ViewItem>;
+  /** The project Claude has open: planned with while none is open here. */
+  readonly lent: Lent | null;
 }
 
 const KEY = "pathEditor.plan";
@@ -44,7 +47,7 @@ function remembered(): Board {
   }
 }
 
-export const plan = createStore<PlanState>({ board: remembered(), picked: null, shown: null, item: null, planning: false, problem: null, added: new Set() });
+export const plan = createStore<PlanState>({ board: remembered(), picked: null, shown: null, item: null, planning: false, problem: null, added: new Set(), lent: null });
 
 function setBoard(board: Board): void {
   plan.set({ board });
@@ -70,10 +73,21 @@ export function takeBoard(v: unknown): void {
 /** The robot planned with: the project's, with the page's answers over it. */
 export const planRobot = (board: Board, robot: RobotSettings) => robotFrom(board.answers, robot);
 
+/** The project planned with: the one open here, or with none open, the one Claude has. */
+export function planProject(): Omit<Lent, "label"> {
+  return (session.get().files === null && plan.get().lent) || editor.get().project;
+}
+export function usePlanProject(): { readonly project: Omit<Lent, "label">; readonly label: string | null; readonly lent: boolean } {
+  const files = useStore(session, (s) => s.files);
+  const lent = useStore(plan, (s) => s.lent);
+  const project = useStore(editor, (s) => s.project);
+  return files === null && lent ? { project: lent, label: lent.label, lent: true } : { project, label: files?.label ?? null, lent: false };
+}
+
 /** Everything a plan rests on, as text. */
 export function inputs(): string {
   const { board } = plan.get();
-  const { robot, field, namedPoints, settings } = editor.get().project;
+  const { robot, field, namedPoints, settings } = planProject();
   const { score, pickup } = tickedSpots(board, namedPoints);
   const auto = board.question === "auto" ? [board.limitSeconds, board.once] : [];
   return JSON.stringify([board.question, score, pickup, board.pickupSeconds, board.scoreSeconds, auto, board.answers, robot, field, settings.pathDefaults, settings.simPreview]);
@@ -81,6 +95,38 @@ export function inputs(): string {
 
 export function show(shown: Shown): void {
   plan.set({ shown, item: shown.items[0] ?? null, problem: null });
+}
+
+const LAST = "pathEditor.planShown";
+let showing: string | null = null;
+
+/** A plan of Claude's. It is sent again when the page connects again: after a reload, what it was planned with is remembered. */
+export function showClaudes(id: string, data: ViewData): void {
+  if (id === showing) return; // seen already: what is on show now, or being found, stays
+  showing = id;
+  stopFinding();
+  const { board } = plan.get();
+  const [first] = data.items;
+  const files = session.get().files;
+  if (data.lent) plan.set({ lent: data.lent });
+  const question = first?.id.startsWith("route-") ? "auto" : first?.id.startsWith("cycle-") ? "cycle" : board.question;
+  if (question !== board.question) changeBoard({ question });
+  let last: { id?: string; from?: string | null } = {};
+  try {
+    last = JSON.parse(localStorage.getItem(LAST) ?? "{}") as typeof last;
+  } catch {
+    // as if new
+  }
+  // planned before the page was connected, it had the usual spots and times: those may be the page's too
+  const untouched = [board.ticks, board.moved].every((o) => Object.keys(o).length === 0) && board.pickupSeconds === DEFAULT_BOARD.pickupSeconds && board.scoreSeconds === DEFAULT_BOARD.scoreSeconds;
+  const otherProject = files !== null && data.lent !== undefined && data.lent.label !== files.label;
+  const from = last.id === id ? (last.from ?? null) : (data.withPage || untouched) && !otherProject ? inputs() : null;
+  try {
+    localStorage.setItem(LAST, JSON.stringify({ id, from }));
+  } catch {
+    // not remembered
+  }
+  show({ by: "claude", heading: data.heading, items: data.items, project: data.project, failed: [], notes: otherProject ? [`Planned with ${data.lent!.label}, which Claude has open, not the project open here.`] : [], from });
 }
 
 let worker: Worker | null = null;
@@ -95,7 +141,7 @@ export function stopFinding(): void {
 export function find(): void {
   stopFinding();
   const { board } = plan.get();
-  const { project } = editor.get();
+  const project = planProject();
   const { score, pickup } = tickedSpots(board, project.namedPoints);
   if (score.length === 0 || pickup.length === 0) {
     plan.set({ problem: `Tick at least one place to ${score.length === 0 ? "score from" : "pick up at"}.` });
@@ -125,7 +171,7 @@ export function find(): void {
 /** Moves a spot for this plan, metres and degrees; what is left out stays. */
 export function moveSpot(name: string, to: { x?: number; y?: number; headingDegrees?: number }): void {
   const { board } = plan.get();
-  const spot = spotsOn(board, editor.get().project.namedPoints).find((s) => s.name === name);
+  const spot = spotsOn(board, planProject().namedPoints).find((s) => s.name === name);
   if (!spot) return;
   const round = (v: number, places: number) => Number(v.toFixed(places));
   const now = { x: spot.x, y: spot.y, headingDegrees: (spot.heading * 180) / Math.PI, ...to };

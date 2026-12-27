@@ -21,7 +21,7 @@ import { curveOf, cycleItem, pointsOf, routeItem, runOf, title } from "../../app
 import { spotsOn, tickedSpots, DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
 import { Link } from "./link.ts";
 import { Store } from "./store.ts";
-import { pack, unpack, type SaveAnswer, type Taken, type ViewData, type ViewItem } from "../../app/src/plan/wire.ts";
+import { pack, unpack, type Lent, type SaveAnswer, type Taken, type ViewData, type ViewItem } from "../../app/src/plan/wire.ts";
 
 const VIEWER = "ui://myelin/viewer.html";
 /** The 3D view's robot: read by the viewer when it first shows 3D. */
@@ -120,7 +120,10 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     ourRobot: Math.max(Math.abs(project.robot.bumperLengthMeters - ROBOT_MODEL_METERS), Math.abs(project.robot.bumperWidthMeters - ROBOT_MODEL_METERS)) < 0.03,
     view: { ...DEFAULT_VIEW, alliance: (pagesProject ? page!.project!.alliance : open?.loaded.view.alliance) ?? "blue" },
     folder: open && { name: open.files.label, paths: open.loaded.project.paths.map((p) => p.name) },
+    withPage: page !== null,
+    ...(open && !pagesProject ? { lent: lend(open) } : {}),
   });
+  const lend = ({ files, loaded: { project: p } }: OpenProject): Lent => ({ label: files.label, field: p.field, robot: p.robot, settings: p.settings, namedPoints: p.namedPoints });
 
   const setupFor = (p: Project) => ({
     robot: p.robot,
