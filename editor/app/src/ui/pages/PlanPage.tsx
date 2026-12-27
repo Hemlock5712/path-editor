@@ -1,8 +1,13 @@
 // Plan: what Claude plans, on the field. The user asks Claude (editor/mcp) in plain words; this page connects to it, says
 // what to ask, and shows the answer: each route playing, what-ifs side by side, and why they differ.
 
-import { Check, Copy, Plug, Plus } from "lucide-react";
+import { Check, Copy, Plug, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { addNamedPoint, moveNamedPoint, removeNamedPoint, renameNamedPoint, setPointHeading, setPointKind, uniquePointName } from "../../model/namedPoints.ts";
+import { round5, round5Radians } from "../../model/positions.ts";
+import type { NamedPoint } from "../../model/project.ts";
+import { editor, editProject } from "../../state/editor.ts";
 import { models, startModels } from "../../run3d/models.ts";
 import { startPreload } from "../../run3d/preload.ts";
 import { pointsOf } from "../../plan/items.ts";
@@ -11,11 +16,11 @@ import { allSpots } from "../../plan/spots.ts";
 import { comparisonTable, type Table } from "../../plan/table.ts";
 import type { ViewData, ViewItem } from "../../plan/wire.ts";
 import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
-import { addPaths, inputs, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
+import { addPaths, inputs, moved, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
-import { Button } from "../controls.tsx";
+import { Button, IconButton, NumberField, Segmented, TextField } from "../controls.tsx";
 import { onSite } from "../commands.ts";
-import { useEditor } from "../panels/common.tsx";
+import { DEGREES, toDegrees, useEditor, usePlaces } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
 import "./plan.css";
@@ -29,12 +34,53 @@ const QUESTIONS = [
 
 // ------------------------------------------------------------------------------ the field
 
+/** The picked spot's settings, beside it on the field. */
+function SpotCard({ spot, close }: { spot: NamedPoint; close: () => void }) {
+  const places = usePlaces(spot.id);
+  const taken = (name: string) => editor.get().project.namedPoints.some((q) => q.id !== spot.id && q.name.toLowerCase() === name.toLowerCase());
+  return (
+    <div className="spot-card" role="group" aria-label={`Spot ${spot.name}`} data-testid="spot-card" onKeyDown={(e) => e.key === "Escape" && close()}>
+      <div className="spot-name">
+        <TextField label="Name" value={spot.name} validate={(v) => (taken(v) ? "Another spot has that name" : null)} onCommit={(name) => editProject("Rename spot", (p) => renameNamedPoint(p, spot.id, name))} testId="spot-name" />
+        <IconButton label={`Delete ${spot.name}`} onClick={() => (close(), editProject("Delete spot", (p) => removeNamedPoint(p, spot.id)))} testId="spot-delete">
+          <Trash2 size={16} />
+        </IconButton>
+      </div>
+      <Segmented
+        label="What for"
+        value={spot.kind ?? "none"}
+        options={[
+          { value: "pickup", label: "Pickup" },
+          { value: "score", label: "Scoring" },
+        ]}
+        onChange={(kind) => kind !== "none" && editProject("What a spot is for", (p) => setPointKind(p, spot.id, kind))}
+      />
+      <div className="spot-place">
+        <NumberField label="X" unit="m" value={spot.x} from={places.x} onCommit={(v) => editProject("Move spot", (p) => moveNamedPoint(p, spot.id, round5(v), spot.y))} />
+        <NumberField label="Y" unit="m" value={spot.y} from={places.y} onCommit={(v) => editProject("Move spot", (p) => moveNamedPoint(p, spot.id, spot.x, round5(v)))} />
+        <NumberField label="Rotation" unit="°" step={15} blank="none" value={toDegrees(spot.heading ?? Number.NaN)} from={places.heading} onCommit={(v) => editProject("Turn spot", (p) => setPointHeading(p, spot.id, round5Radians(v * DEGREES)))} />
+      </div>
+    </div>
+  );
+}
+
 function Field() {
   const { board, shown, item } = useStore(plan, (s) => s);
   const { project } = usePlanProject();
   const alliance = useEditor((s) => s.view.alliance);
   const box = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
+  const [card] = useState(() => Object.assign(document.createElement("div"), { className: "v-card", hidden: true }));
+  const [picked, setPicked] = useState<string | null>(null);
+  /** One just added: its name is to be typed. */
+  const fresh = useRef<string | null>(null);
+  const own = useEditor((s) => s.project.namedPoints);
+  const spot = own.find((p) => p.id === picked);
+  const fixed = useMemo(() => {
+    const mine = new Set(own.map((p) => p.name));
+    return pointsOf(allSpots(project.namedPoints).filter((s) => !mine.has(s.name)));
+  }, [own, project]);
+  const spots = useRef({ own, fixed });
 
   const scene = useMemo(
     (): Scene => ({ alliance, project: shown?.project ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: pointsOf(allSpots(project.namedPoints)) } }),
@@ -46,6 +92,23 @@ function Field() {
     const p = createPlayer({
       scene: latest.current,
       height: () => null,
+      spots: {
+        card,
+        own: () => spots.current.own,
+        fixed: () => spots.current.fixed,
+        pick: setPicked,
+        move: (id, x, y) => void editProject("Move spot", (q) => moveNamedPoint(q, id, x, y)),
+        turn: (id, heading) => void editProject("Turn spot", (q) => setPointHeading(q, id, heading)),
+        add(x, y) {
+          let id = "";
+          editProject("Add spot", (q) => {
+            const [next, point] = addNamedPoint(q, uniquePointName(q, "Spot"), x, y, Math.PI);
+            return setPointKind(next, (id = point.id), "pickup");
+          });
+          fresh.current = id;
+          player.current!.pick(id);
+        },
+      },
       async three(host) {
         const { Stage3D } = await import("../../plan/stage3d.ts");
         return new Stage3D(host, latest.current, {
@@ -73,10 +136,22 @@ function Field() {
     player.current?.set(scene);
   }, [scene]);
   useEffect(() => {
+    spots.current = { own, fixed };
+    player.current?.draw();
+    if (!spot || spot.id !== fresh.current) return;
+    fresh.current = null;
+    card.querySelector("input")?.select();
+  }, [own, fixed, spot]);
+  useEffect(() => {
     player.current?.choose(item);
     if (item && !matchMedia("(prefers-reduced-motion: reduce)").matches) player.current?.play();
   }, [item, alliance]);
-  return <div className={item ? "plan-field" : "plan-field empty"} ref={box} data-testid="plan-field" />;
+  return (
+    <>
+      <div className={item ? "plan-field" : "plan-field empty"} ref={box} data-testid="plan-field" />
+      {spot && createPortal(<SpotCard key={spot.id} spot={spot} close={() => player.current?.pick(null)} />, card)}
+    </>
+  );
 }
 
 function Comparing({ shown, item }: { shown: ViewData; item: ViewItem | null }) {
@@ -224,8 +299,12 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
     <>
       <section className="plan-findings" data-testid="plan-findings" aria-live="polite">
         <h2>{comparison?.best ?? shown.heading}</h2>
-        {from !== inputs() && (
+        {from === inputs() && moved(shown) && (
           <p className="plan-old" data-testid="plan-old">
+            {moved(shown)} has moved since. Ask again.
+          </p>
+        )}
+        {from !== inputs() && (          <p className="plan-old" data-testid="plan-old">
             {otherProject(shown) ? `Planned with ${shown.lent!.label}, not the project open here.` : "Your robot or field is different now. Ask again."}
           </p>
         )}

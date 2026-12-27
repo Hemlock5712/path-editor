@@ -32,7 +32,8 @@ export interface Leg {
   readonly to: Spot;
   readonly spec: PathSpec;
   readonly analysis: Analysis;
-  readonly crosses: "bump" | "trench" | null;
+  /** Each hub line it crosses, in order: over the bump or through the trench. */
+  readonly crosses: readonly ("bump" | "trench")[];
   /** The simulated run: the leg's time is when it arrives. */
   readonly run: SimPreview;
   /** The most it does over the bump, m/s, when that had to be held down. */
@@ -100,10 +101,11 @@ const BUMP_EDGE = 2.6;
 
 export function crossing(a: Analysis): Leg["crosses"] {
   const { x, y } = a.stations;
+  const out: ("bump" | "trench")[] = [];
   for (let i = 1; i < x.length; i++) {
-    for (const line of [HUB_LINE, -HUB_LINE]) if (x[i - 1]! < line !== x[i]! < line) return Math.abs(y[i]!) < BUMP_EDGE ? "bump" : "trench";
+    for (const line of [HUB_LINE, -HUB_LINE]) if (x[i - 1]! < line !== x[i]! < line) out.push(Math.abs(y[i]!) < BUMP_EDGE ? "bump" : "trench");
   }
-  return null;
+  return out;
 }
 
 /** The trench's room under its arm: 22.25 in. */
@@ -197,16 +199,23 @@ export const squareBetween = (from: number, to: number) => Math.round((from + Ma
 
 /** The paths worth driving from one place to another: also by way of each of `ways`, where they are given. */
 export function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners, ways?: readonly Spot[]): Shape[] {
-  if (ways) return [[], ...ways.map((w) => [w])].flatMap((via) => shapedPaths(from, to, via, TRENCH_EVALUATIONS, setup, planners));
+  const endToEnd = Math.abs(from.x) > HUB_LINE && Math.abs(to.x) > HUB_LINE && from.x * to.x < 0;
+  if (ways && !endToEnd) return [[], ...ways.map((w) => [w])].flatMap((via) => shapedPaths(from, to, via, TRENCH_EVALUATIONS, setup, planners));
   const paths = shapedPaths(from, to, [], EVALUATIONS, setup, planners);
   const fitsTrench = setup.heightMeters === undefined || setup.heightMeters < TRENCH_HEIGHT_METERS;
-  // Optimise takes the bump as flat, so it never goes round by the trench unless that is on the way
-  if (fitsTrench && bumpsOf(setup.field).length > 0 && paths.some((p) => crossing(p.analysis) === "bump")) {
+  const heading = squareBetween(from.heading, to.heading);
+  if (endToEnd) {
+    // from one end to the other the search settles on whichever way it meets first: try every pair of ways through
+    const end = Math.sign(from.x) * HUB_LINE;
+    const at = (x: number) => [...bumpsOf(setup.field).filter((b) => b.x * x > 0).map((b) => b.y), ...(fitsTrench ? [TRENCH_LANE, -TRENCH_LANE] : [])].map((y): Spot => ({ name: "way", kind: "point", x, y, heading }));
+    for (const near of at(end)) for (const far of at(-end)) paths.push(...shapedPaths(from, to, [near, far], TRENCH_EVALUATIONS, setup, planners));
+  } else if (fitsTrench && bumpsOf(setup.field).length > 0 && paths.some((p) => crossing(p.analysis).includes("bump"))) {
+    // Optimise takes the bump as flat, so it never goes round by the trench unless that is on the way
     const x = Math.sign(from.x + to.x || 1) * HUB_LINE;
     const side = Math.sign(from.y + to.y || 1);
-    paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * TRENCH_LANE, heading: squareBetween(from.heading, to.heading) }], TRENCH_EVALUATIONS, setup, planners));
+    paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * TRENCH_LANE, heading }], TRENCH_EVALUATIONS, setup, planners));
   }
-  return paths.filter((p) => fitsTrench || crossing(p.analysis) !== "trench");
+  return paths.filter((p) => fitsTrench || !crossing(p.analysis).includes("trench"));
 }
 
 export function quickestOf(paths: readonly Shape[], setup: Setup): { shape: Shape; driven: Driven } | null {

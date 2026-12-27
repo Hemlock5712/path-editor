@@ -83,7 +83,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "find_cycles", "find_route", "look_at_field", "open_project", "save_paths", "see_plan_page", "show_path"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "save_paths", "see_plan_page", "show_path"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {

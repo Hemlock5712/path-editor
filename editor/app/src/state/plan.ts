@@ -1,12 +1,18 @@
 // The Plan page's state: the plan of Claude's on show, and what Claude plans with (plan/board.ts, the same on both sides
 // while connected). Claude does the planning (editor/mcp); nothing is planned here.
+//
+// The spots are the project's named points. With no robot project open they are kept on this computer too, in the board, so
+// they are here again next time.
 
-import { DEFAULT_BOARD, readBoard, type Board } from "../plan/board.ts";
+import { useMemo } from "react";
+import { DEFAULT_BOARD, readBoard, sameSpots, type Board } from "../plan/board.ts";
 import { robotFrom } from "../plan/robot.ts";
+import { everySpot } from "../plan/spots.ts";
 import type { Lent, ViewData, ViewItem } from "../plan/wire.ts";
-import { makeEditorPath, uniquePathName, type EditorPath, type RobotSettings } from "../model/project.ts";
-import { editor, editProject, notify, setActivePath } from "./editor.ts";
-import { session } from "./session.ts";
+import { withNamedPoints } from "../model/namedPoints.ts";
+import { emptyProject, makeEditorPath, uniquePathName, type EditorPath, type Project, type RobotSettings } from "../model/project.ts";
+import { editor, editProject, loadProject, notify, setActivePath } from "./editor.ts";
+import { fresh, session } from "./session.ts";
 import { createStore, useStore } from "./store.ts";
 import { setPage, toast } from "./ui.ts";
 
@@ -49,31 +55,85 @@ export function putRobotBack(): void {
   setBoard({ ...board, answers: {}, rev: Math.max(Date.now(), board.rev + 1) });
 }
 
-/** Claude's settings, if they are newer than the ones here. */
+/** Claude's settings and spots, if they are newer than the ones here. */
 export function takeBoard(v: unknown): void {
   const board = readBoard(v);
-  if (board.rev > plan.get().board.rev) setBoard(board);
+  if (board.rev <= plan.get().board.rev) return;
+  const { files } = session.get();
+  const points = files === null ? board.spots : board.points?.of === files.label ? board.points.list : null;
+  // Claude is told they were taken, as the project then has them
+  setBoard(board.points ? { ...board, points: null, rev: board.rev + 1 } : board);
+  if (points && !sameSpots(points, editor.get().project.namedPoints)) editProject("Claude's change to the spots", (p) => withNamedPoints(p, points));
 }
+
+/** Keeps the spots on this computer while no robot project is open. */
+function keepSpots(): void {
+  if (session.get().files !== null) return;
+  const { project, savedProject: saved } = editor.get();
+  const { namedPoints } = project;
+  // with nothing else changed there is nothing to lose
+  if (project !== saved && (["paths", "field", "robot", "settings"] as const).every((k) => project[k] === saved[k])) editor.set({ savedProject: project });
+  const { board } = plan.get();
+  if (namedPoints === board.spots || sameSpots(namedPoints, board.spots)) return;
+  setBoard({ ...board, spots: namedPoints, rev: Math.max(Date.now(), board.rev + 1) });
+}
+fresh.project = () => ({ ...emptyProject(), namedPoints: plan.get().board.spots });
+if (plan.get().board.spots.length > 0) loadProject(fresh.project());
+editor.subscribe(keepSpots);
+
+/** A project just opened: offers it the spots kept here that it hasn't got. */
+let opened: unknown = null;
+session.subscribe(() => {
+  const { files, busy } = session.get();
+  if (busy || files === opened) return;
+  opened = files;
+  if (files === null) return;
+  const { project } = editor.get();
+  const has = new Set(project.namedPoints.flatMap((p) => [p.id, p.name.toLowerCase()]));
+  const missing = plan.get().board.spots.filter((p) => !has.has(p.id) && !has.has(p.name.toLowerCase()));
+  if (missing.length === 0) return;
+  toast(`You have ${missing.length === 1 ? "a spot" : `${missing.length} spots`} that ${files.label} doesn't.`, "info", 12000, {
+    label: "Add",
+    run: () => void editProject("Add your spots", (p) => ({ ...p, namedPoints: [...p.namedPoints, ...missing] })),
+  });
+});
 
 /** The robot planned with: the project's, with what Claude was told over it. */
 export const planRobot = (board: Board, robot: RobotSettings) => robotFrom(board.answers, robot);
 
 /** The project planned with: the one open here, or with none open, the one Claude has. */
 export function planProject(): Omit<Lent, "label"> {
-  return (session.get().files === null && plan.get().lent) || editor.get().project;
+  const { project } = editor.get();
+  const { lent } = plan.get();
+  return session.get().files === null && lent ? withLent(lent, project) : project;
+}
+/** Claude's project, with the spots kept here over its own. */
+function withLent(lent: Lent, { namedPoints: own }: Project): Lent {
+  const taken = new Set(own.map((p) => p.name.toLowerCase()));
+  return { ...lent, namedPoints: [...lent.namedPoints.filter((p) => !taken.has(p.name.toLowerCase())), ...own] };
 }
 export function usePlanProject(): { readonly project: Omit<Lent, "label">; readonly label: string | null } {
   const files = useStore(session, (s) => s.files);
   const lent = useStore(plan, (s) => s.lent);
   const project = useStore(editor, (s) => s.project);
-  return files === null && lent ? { project: lent, label: lent.label } : { project, label: files?.label ?? null };
+  return useMemo(() => (files === null && lent ? { project: withLent(lent, project), label: lent.label } : { project, label: files?.label ?? null }), [files, lent, project]);
 }
 
-/** The robot and field a plan rests on, as text. */
+/** The robot and field a plan rests on, as text. The spots it goes to are `moved`'s. */
 export function inputs(): string {
   const { answers } = plan.get().board;
-  const { robot, field, namedPoints, settings } = planProject();
-  return JSON.stringify([answers, robot, field, namedPoints, settings.pathDefaults, settings.simPreview]);
+  const { robot, field, settings } = planProject();
+  return JSON.stringify([answers, robot, field, settings.pathDefaults, settings.simPreview]);
+}
+
+/** A spot this plan goes to that has moved since. */
+export function moved({ project }: ViewData): string | null {
+  const now = new Map(everySpot(planProject().namedPoints).map((s) => [s.name, s]));
+  const other = project.namedPoints.find((p) => {
+    const s = now.get(p.name);
+    return s && (s.x !== p.x || s.y !== p.y || Math.abs(Math.sin((s.heading - p.heading!) / 2)) > 1e-6);
+  });
+  return other?.name ?? null;
 }
 
 const LAST = "pathEditor.planShown";

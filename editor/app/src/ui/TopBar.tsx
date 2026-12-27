@@ -5,6 +5,7 @@ import { BarChart3, BookOpen, CircleHelp, Download, FilePlus2, FolderOpen, Redo2
 import { useRef, useState, type ReactNode } from "react";
 import { canOpenFolders } from "../io/files.ts";
 import { isDirty, redo, undo } from "../state/editor.ts";
+import { loadUpdate, update } from "../state/update.ts";
 import { downloadZip, newProject, openFolder, openUpload, save, session } from "../state/session.ts";
 import { useStore } from "../state/store.ts";
 import { setPage, ui, type Page } from "../state/ui.ts";
@@ -78,6 +79,7 @@ function ProjectMenu() {
 
 export function TopBar() {
   const dirty = useEditor(isDirty);
+  const newer = useStore(update, (s) => s.ready);
   const writable = useStore(session, (s) => s.writable);
   const page = useStore(ui, (s) => s.page);
   const status = useEditor((s) => s.status);
@@ -108,6 +110,11 @@ export function TopBar() {
         <IconButton label="Search commands" shortcut="Ctrl+K" onClick={() => ui.set({ paletteOpen: true })} testId="open-palette">
           <Search size={18} />
         </IconButton>
+        {newer && (
+          <button type="button" className="btn update" data-tip="A newer Myelin is out: load it" onClick={loadUpdate} data-testid="update">
+            Update
+          </button>
+        )}
         <button
           type="button"
           className={dirty ? "btn primary save" : "btn save"}

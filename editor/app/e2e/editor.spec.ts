@@ -955,3 +955,20 @@ test("an old robot.json's μ 0.7: the editor offers Spike Grip's 1.5, Settings s
   expect(saved).not.toHaveProperty("tractionRule");
   expect(saved).not.toHaveProperty("tipDistanceMeters");
 });
+
+test("spots made on Plan with no project open go into the one opened, when asked, and Save writes them", async ({ page }) => {
+  await page.addInitScript(installMockFolder);
+  await page.goto("/");
+  await page.getByTestId("page-plan").click();
+  const box = (await page.locator(".plan-field canvas").first().boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
+  await page.getByTestId("spot-name").fill("Steal 1");
+  await page.keyboard.press("Enter");
+  // kept here already, so nothing is asked about losing it
+  await clickIn(page, "project-menu", "open-folder");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByTestId("save").click();
+  await expect(page.getByTestId("status")).toContainText("Saved to robot-project");
+  const saved = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("mockFolder")!)["src/main/deploy/paths/.pathproject.json"]));
+  expect(saved.namedPoints).toMatchObject([{ name: "Steal 1", kind: "pickup" }]);
+});

@@ -3,7 +3,7 @@
 // choices, section cards and icon buttons with tooltips. Edits commit on Enter, blur, a step or the
 // end of a scrub (one undo step each), and Escape reverts. Every control has an accessible name.
 
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Equal } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
@@ -38,9 +38,11 @@ interface NumberFieldProps {
   readonly className?: string;
   /** The robot-code constant this mirrors, shown under the field (e.g. "MU"). */
   readonly code?: string;
+  /** Values it can take from elsewhere, by name: a button in the field lists them. Taken once, not linked. */
+  readonly from?: readonly { readonly name: string; readonly value: number }[];
 }
 
-export function NumberField({ label, value, onCommit, unit, blank, blankValue, decimals = 5, min, max, step, title, testId, className, code }: NumberFieldProps) {
+export function NumberField({ label, value, onCommit, unit, blank, blankValue, decimals = 5, min, max, step, title, testId, className, code, from }: NumberFieldProps) {
   const id = useId();
   // shown short (2.657 m); left as shown, the value keeps every decimal it has
   const shown = formatNumber(value, Math.min(decimals, SHOWN_DECIMALS[unit ?? ""] ?? decimals));
@@ -151,6 +153,7 @@ export function NumberField({ label, value, onCommit, unit, blank, blankValue, d
             {unit}
           </span>
         )}
+        {from && from.length > 0 && <TakeFrom label={label} from={from} show={(v) => `${formatNumber(v, SHOWN_DECIMALS[unit ?? ""] ?? decimals)}${unit === "°" ? "°" : ""}`} onPick={onCommit} />}
         {/* for the pointer; the keyboard's arrows step the field itself */}
         <span className="steppers" aria-hidden="true">
           <button type="button" tabIndex={-1} onPointerDown={(e) => e.preventDefault()} onClick={(e) => stepBy(e.shiftKey ? 10 : 1)}>
@@ -228,6 +231,60 @@ export function useDismiss(open: boolean, close: () => void, ...refs: RefObject<
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+}
+
+/** The button in a number field that takes the value of another point. */
+function TakeFrom({ label, from, show, onPick }: { label: string; from: readonly { readonly name: string; readonly value: number }[]; show: (v: number) => string; onPick: (v: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const style = usePopoverPosition(button, open, 190);
+  const close = () => setOpen(false);
+  useDismiss(open, close, button, list);
+  useEffect(() => {
+    if (open) list.current?.querySelector("button")?.focus();
+  }, [open]);
+  return (
+    <>
+      <button ref={button} type="button" className="take-from" aria-haspopup="menu" aria-expanded={open} aria-label={`${label} from another point`} data-tip={`Same ${label} as another point`} onClick={() => setOpen(!open)}>
+        <Equal size={13} />
+      </button>
+      {open && (
+        <Portal>
+          <div
+            ref={list}
+            className="popover"
+            style={style}
+            role="menu"
+            aria-label={`Same ${label} as`}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+              e.preventDefault();
+              const all = [...list.current!.querySelectorAll("button")];
+              all[(all.indexOf(document.activeElement as HTMLButtonElement) + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+            }}
+          >
+            {from.map((f) => (
+              <button
+                key={f.name}
+                type="button"
+                role="menuitem"
+                className="menu-item take-from-item"
+                onClick={() => {
+                  close();
+                  button.current?.focus();
+                  onPick(f.value);
+                }}
+              >
+                <span>{f.name}</span>
+                <span className="unit">{show(f.value)}</span>
+              </button>
+            ))}
+          </div>
+        </Portal>
+      )}
+    </>
+  );
 }
 
 /** A panel of controls under (or over) the button that opens it. */

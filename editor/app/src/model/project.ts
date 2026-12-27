@@ -24,6 +24,8 @@ export interface NamedPoint {
   readonly y: number;
   /** The heading a robot has there, radians (absent or NaN: none). */
   readonly heading?: number;
+  /** What a planned robot stops there for (the Plan page); absent: nothing said. */
+  readonly kind?: "pickup" | "score";
   /** Its flipped or mirrored twin, kept in step with it (see mirror.ts). */
   readonly twin?: Twin | null;
 }

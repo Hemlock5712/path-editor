@@ -200,3 +200,29 @@
   color: var(--text);
   font-weight: 600;
 }
+
+/* the user's spots (spotEdit.ts) */
+.run-top .view-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.v-spots {
+  height: 38px;
+  background: var(--raised);
+}
+
+.v-spots[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.v-spots-hint {
+  pointer-events: none;
+}
+
+.v-card {
+  position: absolute;
+  z-index: 2;
+}

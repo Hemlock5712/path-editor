@@ -1,7 +1,9 @@
 // Hooks and the position editor the panels share.
 
+import { useMemo } from "react";
 import type { PathGeometry } from "../../../../core/src/index.ts";
 import type { EditorPath } from "../../model/project.ts";
+import { FAR_SPOTS, fieldSpots } from "../../plan/spots.ts";
 import { round5, waypointAtS } from "../../model/positions.ts";
 import { analysis, geometryOf } from "../../state/analysis.ts";
 import { activePath, editor, type EditorState } from "../../state/editor.ts";
@@ -78,4 +80,16 @@ export const DEGREES = Math.PI / 180;
 /** Radians to degrees for display (the file's unit). */
 export function toDegrees(radians: number): number {
   return radians / DEGREES;
+}
+
+/** Every place with a name, for a field to take its x, y or heading from: the project's points first, then the field's own. */
+export function usePlaces(but?: string) {
+  const points = useEditor((s) => s.project.namedPoints);
+  return useMemo(() => {
+    const own = points.filter((p) => p.id !== but).map((p) => ({ name: p.name, x: p.x, y: p.y, heading: p.heading ?? Number.NaN }));
+    const field = [...fieldSpots(points), ...FAR_SPOTS];
+    const all = [...own, ...field];
+    const from = (value: (p: (typeof all)[number]) => number) => all.map((p) => ({ name: p.name, value: value(p) })).filter((p) => !Number.isNaN(p.value));
+    return { x: from((p) => p.x), y: from((p) => p.y), heading: from((p) => toDegrees(p.heading)) };
+  }, [points, but]);
 }

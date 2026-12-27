@@ -5,7 +5,7 @@ import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_S
 import { readPath, writePath } from "../../core/src/index.ts";
 import { bestPerPickup, drive, findCycles, findRoutes, inputFor, type Route, MOST_STRAY_METERS } from "../../app/src/plan/cycles.ts";
 import { robotFrom } from "../../app/src/plan/robot.ts";
-import { allSpots, FIELD_SPOTS, pickSpots } from "../../app/src/plan/spots.ts";
+import { allSpots, everySpot, FAR_SPOTS, FIELD_SPOTS, pickSpots } from "../../app/src/plan/spots.ts";
 
 const setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_PATH_DEFAULTS, sim: DEFAULT_SETTINGS.simPreview };
 const score = FIELD_SPOTS.filter((s) => s.kind === "score");
@@ -63,7 +63,7 @@ describe("cycles", () => {
       expect(again.maxCrossTrackMeters).toBeLessThanOrEqual(MOST_STRAY_METERS + 1e-3);
       expect(again.arriveSeconds).toBeCloseTo(leg.run.arriveSeconds, 1);
       expect(leg.spec.constraintZones.map((z) => z.maxMetersPerSecond)).toEqual(leg.bumpLimit === null ? [] : [leg.bumpLimit]);
-      if (leg.crosses !== "bump") expect(leg.bumpLimit).toBeNull();
+      if (!leg.crosses.includes("bump")) expect(leg.bumpLimit).toBeNull();
     }
     // from in front of the hub, flat out throws it half a metre wide
     const hard = found.cycles.find((c) => c.score.name === "front shot" && c.pickup.name === "middle")!;
@@ -72,17 +72,27 @@ describe("cycles", () => {
     expect(flatOut.ok && flatOut.maxCrossTrackMeters).toBeGreaterThan(MOST_STRAY_METERS);
   });
 
+  it("tries every way across both ends to the other alliance's side", () => {
+    const steal = findCycles(score, pickSpots(["red depot"], everySpot([])), setup).cycles[0]!;
+    expect(FAR_SPOTS).toContain(steal.pickup);
+    expect([steal.out.crosses.length, steal.back.crosses.length]).toEqual([2, 2]);
+    // 7.62 s with only the ways the search finds first
+    expect(steal.driveSeconds).toBeLessThan(7.5);
+    const tall = findCycles(score.slice(0, 1), [steal.pickup], { ...setup, heightMeters: 0.7 }).cycles[0]!;
+    expect([...tall.out.crosses, ...tall.back.crosses]).toEqual(["bump", "bump", "bump", "bump"]);
+  });
+
   it("goes by the trench only when the robot fits under it", () => {
     const lane = [{ name: "in", kind: "point" as const, x: 5.2, y: 3.4, heading: 0 }];
     const out = [{ name: "out", kind: "point" as const, x: 2, y: 3.4, heading: 0 }];
-    expect(findCycles(lane, out, { ...setup, heightMeters: 0.5 }).cycles[0]!.out.crosses).toBe("trench");
-    expect(findCycles(lane, out, { ...setup, heightMeters: 0.7 }).cycles.every((c) => c.out.crosses !== "trench" && c.back.crosses !== "trench")).toBe(true);
+    expect(findCycles(lane, out, { ...setup, heightMeters: 0.5 }).cycles[0]!.out.crosses).toEqual(["trench"]);
+    expect(findCycles(lane, out, { ...setup, heightMeters: 0.7 }).cycles.every((c) => ![...c.out.crosses, ...c.back.crosses].includes("trench"))).toBe(true);
   });
 
   it("knows when a leg goes over the bump", () => {
     const middle = found.cycles.find((c) => c.pickup.name === "upper middle")!;
-    expect([middle.out.crosses, middle.back.crosses]).toEqual(["bump", "bump"]);
-    expect(found.cycles.find((c) => c.pickup.name === "depot")!.out.crosses).toBeNull();
+    expect([middle.out.crosses, middle.back.crosses]).toEqual([["bump"], ["bump"]]);
+    expect(found.cycles.find((c) => c.pickup.name === "depot")!.out.crosses).toEqual([]);
   });
 
   it("says why a spot can't be used", () => {

@@ -6,7 +6,7 @@ import { localAccess } from "../nt4/localAccess.ts";
 import { CLAUDE_PORT, PROTOCOL, type PageState } from "../plan/board.ts";
 import { pack, unpack, type ViewData } from "../plan/wire.ts";
 import { editor } from "./editor.ts";
-import { inputs, plan, planProject, showClaudes, takeBoard } from "./plan.ts";
+import { inputs, moved, plan, planProject, showClaudes, takeBoard } from "./plan.ts";
 import { session } from "./session.ts";
 import { createStore } from "./store.ts";
 
@@ -64,7 +64,7 @@ function pageState(): PageState {
     protocol: PROTOCOL,
     board,
     project: { robot, field, namedPoints, settings, label: session.get().files?.label ?? null, alliance: view.alliance },
-    looking: item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}` : null,
+    looking: item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}${moved(shown) ? `, before "${moved(shown)}" moved` : ""}` : null,
   };
 }
 

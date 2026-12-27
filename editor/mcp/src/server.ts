@@ -19,7 +19,7 @@ import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/r
 import { BATTERY_ASSUMES, SAME_SECONDS } from "../../app/src/plan/gearing.ts";
 import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
 import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
-import { allSpots, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
+import { allSpots, changeSpots, everySpot, FAR_SPOTS, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
 import { curveOf, cycleItem, pointsOf, routeItem, whatIfItems, runOf, title } from "../../app/src/plan/items.ts";
 import { casesOf, compare, type Column, type Job } from "../../app/src/plan/compare.ts";
 import { gapsOf, ridgeClearance } from "../../app/src/plan/field.ts";
@@ -45,12 +45,13 @@ const MOST_KEPT = 40;
 const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any team. Use it for any question about how fast a robot can cycle, drive between places on the field, or which cycle or path is best ("what's our fastest cycle from the middle?"). It works these out: don't search the robot code or logs for them, or estimate them by hand.
 - Every time comes from the planner on this field and robot. Quote those numbers; don't make up others.
 - With a robot project, call open_project first. Without one, ask the user for the robot's size with bumpers, weight and drive gear ratio (they can skip any) and call describe_robot.
-- The user may have Myelin's Plan page open beside you: what you plan plays there, and the robot and field of the project open there are what the tools plan with. The page only shows: you do all the setting up. see_plan_page says what they are looking at.
+- The user may have Myelin's Plan page open beside you: what you plan plays there, and the robot and field of the project open there are what the tools plan with. There they can only change their spots: you do the rest of the setting up. see_plan_page says what they are looking at.
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. Myelin plans paths between places; it doesn't count game pieces.
 - Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is a taller robot. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
 - Myelin can't do moving defenders, pushing or collisions, or game pieces: say so rather than guess.
 - Gearing is compare_what_ifs too: give it their swerve module and it tries every ratio that is sold. Ask which module and drive motors they have. Run it again with tired_battery before recommending one.
+- The user's own spots: edit_spots adds, moves and removes them, and the user does the same on the Plan page, so look_at_field for where they are now. The other alliance's are there by name ("red depot"), for stealing: use them only when asked.
 - Leave out the pickups the team won't use: short trips hide what a faster robot does.
 - All of these show the user the field with the paths on it, playing. Don't describe the drawing; give the answer and what it assumes.
 - Save only when the user asks. save_paths never replaces a path: if a name is taken the user is asked, so don't work round it with file edits.`;
@@ -115,6 +116,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   let page: PageState | null = null;
   /** The robot and field are the page's: always, but for when Claude has another project open. */
   let pagesProject = false;
+  /** The spots kept on this computer, for when no robot project is open. */
+  let kept: readonly NamedPoint[] = [];
   const undos = new Map<string, Undo>();
   /** What the user was shown when asked about replacing, so a yes is only for that. */
   const asked = new Map<string, string>();
@@ -126,7 +129,9 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
 
   const board = () => page?.board ?? DEFAULT_BOARD;
   const spots = (p: Project) => allSpots(p.namedPoints);
-  /** Those used when Claude names none: the field's own. */
+  /** What a name may be: also the other alliance's spots. */
+  const named = (p: Project) => everySpot(p.namedPoints);
+  /** Those used when Claude names none: the field's own on this side, and the user's by what they are for. */
   const usual = (p: Project) => ({ score: spots(p).filter((s) => s.kind === "score"), pickup: spots(p).filter((s) => s.kind === "pickup") });
 
   /** The project as the Plan page has it, or as it is on disk now, with the user's answers over its robot. */
@@ -134,14 +139,18 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     if (open) open = await openFolder(open.files.root);
     else if (folder && looksLikeProject(folder)) open = await openFolder(folder);
     page = await link.page();
+    kept = (await link.board()).spots;
     if (page) answers = page.board.answers;
     pagesProject = page !== null && (!open || open.files.label === page.project!.label);
     if (pagesProject) {
-      const { robot, field, namedPoints, settings } = page!.project!;
+      const { robot, field, settings, label } = page!.project!;
+      const { points } = page!.board;
+      const namedPoints = label === null ? kept : points?.of === label ? points.list : page!.project!.namedPoints;
       return { paths: open?.loaded.project.paths ?? [], field, namedPoints, settings, robot: robotFrom(answers, robot) };
     }
     const p = open?.loaded.project ?? { paths: [], namedPoints: [], field: DEFAULT_FIELD, robot: DEFAULT_ROBOT_SETTINGS, settings: DEFAULT_SETTINGS };
-    return { ...p, robot: robotFrom(answers, p.robot) };
+    const taken = new Set(kept.map((q) => q.name.toLowerCase()));
+    return { ...p, namedPoints: [...p.namedPoints.filter((q) => !taken.has(q.name.toLowerCase())), ...kept], robot: robotFrom(answers, p.robot) };
   }
 
   const robotLine = (p: Project) => {
@@ -172,8 +181,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
 
   /** What to know about times that cross the hub line. */
   const crossingNotes = (legs: readonly Leg[]) => [
-    ...(answers.heightInches === undefined && legs.some((l) => l.crosses === "trench") ? ["The trench needs a robot under 22.25 in tall: ask how tall theirs is."] : []),
-    ...(legs.some((l) => l.crosses === "bump")
+    ...(answers.heightInches === undefined && legs.some((l) => l.crosses.includes("trench")) ? ["The trench needs a robot under 22.25 in tall: ask how tall theirs is."] : []),
+    ...(legs.some((l) => l.crosses.includes("bump"))
       ? ["Times are the simulated robot's, over the bumps: each bump speed is the quickest that kept it within 5 cm of the path. How springy the robot is there is a guess, not measured on theirs."]
       : []),
   ];
@@ -223,7 +232,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   const spotsLine = (p: Project) => {
     const all = spots(p);
     const names = (kind: Spot["kind"]) => all.filter((s) => s.kind === kind).map((s) => `"${s.name}"`).join(", ");
-    return `Spots to score from: ${names("score")}. To pick up at: ${names("pickup")}.${names("point") ? ` The project's own points: ${names("point")}.` : ""}`;
+    return `Spots to score from: ${names("score")}. To pick up at: ${names("pickup")}.${names("point") ? ` Their own points: ${names("point")}.` : ""} On the other alliance's side, only when asked for: ${FAR_SPOTS.map((s) => `"${s.name}"`).join(", ")}.`;
   };
 
   server.registerTool(
@@ -270,6 +279,64 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     },
   );
 
+  const place = z.union([z.number(), z.string()]).optional();
+  server.registerTool(
+    "edit_spots",
+    {
+      title: "Add, move or remove spots",
+      description:
+        "Changes the user's own named spots: adds one, moves, turns or renames it, says what it is for, or removes it. They are on the Plan page at once, where the user can change them too, and are kept for next time; with a robot project open there they are its named points, which Save writes. All the changes are made, or none. Use it when the user asks for a spot; to only try a place, give the planning tools a pose instead.",
+      inputSchema: z.object({
+        changes: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(60).describe("The spot. A name that isn't there yet adds one. One of the field's own (\"depot\") makes theirs of that name, used in its place"),
+              remove: z.boolean().optional(),
+              new_name: z.string().min(1).max(60).optional(),
+              for: z.enum(["pickup", "score"]).optional().describe("What the robot does there. A pickup or scoring spot joins the ones used when none are named"),
+              x: place.describe("Metres from the field's centre, blue's wall at +x; or a spot's name, to take its x"),
+              y: place.describe("Metres from the field's centre, +y up the screen (a blue driver's right); or a spot's name, to take its y"),
+              heading_degrees: place.describe("Which way the robot faces, 0 toward blue's wall, 90 up the screen; or a spot's name, to take its heading. New ones face 180 unless told"),
+              by_x: z.number().optional().describe("Metres to add to x, such as -0.3048 for a foot left on the screen"),
+              by_y: z.number().optional().describe("Metres to add to y"),
+              by_degrees: z.number().optional().describe("Degrees to add to the heading, counterclockwise"),
+            }),
+          )
+          .min(1)
+          .max(30),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    async ({ changes }) => {
+      try {
+        const project = await current();
+        const label = pagesProject ? page!.project!.label : null;
+        // a project open only here is as its files have it: what is changed of it is kept beside it
+        const own = label === null ? kept : project.namedPoints;
+        const ids = new Set(own.map((p) => p.id));
+        const others = everySpot(project.namedPoints.filter((p) => !ids.has(p.id)));
+        const list = changeSpots(
+          own,
+          changes.map((c) => ({ name: c.name, remove: c.remove, newName: c.new_name, kind: c.for, x: c.x, y: c.y, headingDegrees: c.heading_degrees, byX: c.by_x, byY: c.by_y, byDegrees: c.by_degrees })),
+          others,
+          project.field,
+        );
+        await link.change(() => (label === null ? { spots: list } : { points: { of: label, list } }));
+        const now = list.filter((p) => !own.includes(p));
+        const facing = (h = Number.NaN) => (Number.isNaN(h) ? "" : `, facing ${((h * 180) / Math.PI).toFixed(0)} degrees`);
+        return text(
+          [
+            now.length > 0 ? `Now: ${now.map((p) => `"${p.name}"${p.kind ? ` (${p.kind})` : ""} at ${s2(p.x)}, ${s2(p.y)}${facing(p.heading)}`).join("; ")}.` : "Removed.",
+            `Their spots: ${list.map((p) => `"${p.name}"`).join(", ") || "none"}.`,
+            label === null ? "Kept on this computer." : `In ${label} on the Plan page: the user presses Save there to write them to its files.`,
+          ].join("\n"),
+        );
+      } catch (e) {
+        return text(why(e), true);
+      }
+    },
+  );
+
   server.registerTool(
     "look_at_field",
     {
@@ -291,7 +358,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
       return text(
         [
           `Field: ${s2(p.field.lengthMeters)} x ${s2(p.field.widthMeters)} m, measured from its centre, blue's wall at +x. Paths are drawn for blue; red's side is the same turned round.`,
-          `Spots: ${spots(p).map((s) => `"${s.name}" (${s.kind === "point" ? "their own point" : s.kind}) at ${s2(s.x)}, ${s2(s.y)}, facing ${((s.heading * 180) / Math.PI).toFixed(0)} degrees`).join("; ")}.`,
+          `Spots: ${named(p).map((s) => `"${s.name}" (${s.kind === "point" ? "their own point" : s.kind}) at ${s2(s.x)}, ${s2(s.y)}, facing ${((s.heading * 180) / Math.PI).toFixed(0)} degrees`).join("; ")}.`,
           `In the way: ${p.field.obstacles.map((o) => o.name).join("; ") || "nothing"}.`,
           `Gaps on blue's side (${gapsOf(p.field, 3).length - gaps.length} more on red's):`,
           ...gaps,
@@ -339,7 +406,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     async (a) => {
       try {
         const project = await current();
-        const known = spots(project);
+        const known = named(project);
         const field = usual(project);
         const stops = { pickup: a.pickup_seconds ?? board().pickupSeconds, score: a.score_seconds ?? board().scoreSeconds };
         if (page) await link.change(() => ({ pickupSeconds: stops.pickup, scoreSeconds: stops.score }));
@@ -406,13 +473,13 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     async (a) => {
       try {
         const project = await current();
-        const known = spots(project);
+        const known = named(project);
         const b = board();
         const once = a.no_repeats ?? b.once;
         const limit = a.limit_seconds ?? (a.stops ? undefined : b.limitSeconds);
         const stopped = { score: b.scoreSeconds, pickup: b.pickupSeconds, point: 0 };
         const stops = a.stops?.map(({ at, seconds }): RouteStop => {
-          const places = at === "any score" || at === "any pickup" ? known.filter((s) => s.kind === (at === "any score" ? "score" : "pickup")) : pickSpots(Array.isArray(at) ? at : [at], known);
+          const places = at === "any score" || at === "any pickup" ? usual(project)[at === "any score" ? "score" : "pickup"] : pickSpots(Array.isArray(at) ? at : [at], known);
           return places.map((s) => ({ spot: s, seconds: seconds ?? stopped[s.kind] }));
         });
         if (page) await link.change(() => ({ once, ...(limit === undefined ? {} : { limitSeconds: limit }) }));
@@ -425,7 +492,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const ids = await Promise.all(best.map((r) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(r.legs)].map((l) => l.spec), root } satisfies Kept))));
         const rows = best.flatMap((r, i) => [
           `${i + 1}. ${r.stops.map((s) => s.spot.name).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
-          `   Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses ? ` (${l.crosses}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.${limit === undefined ? "" : ` ${within(r, limit)}`}`,
+          `   Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses.length > 0 ? ` (${l.crosses.join(", ")}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.${limit === undefined ? "" : ` ${within(r, limit)}`}`,
         ]);
         return await shown(
           viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r)), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
@@ -485,7 +552,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     async (a) => {
       try {
         const project = await current();
-        const known = spots(project);
+        const known = named(project);
         const b = board();
         const module = a.module && moduleById(a.module);
         const own = readWhatIfs(
@@ -504,7 +571,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const seconds = { score: b.scoreSeconds, pickup: b.pickupSeconds };
         const cases = casesOf(whatIfs, withCurrent, setupFor(project), { all: known, score: a.score ? pickSpots(a.score, known) : field.score, pickup: a.pickup ? pickSpots(a.pickup, known) : field.pickup }, seconds, a.tired_battery);
         const job: Job = a.stops
-          ? { kind: "stops", once: false, stops: a.stops.map((at): RouteStop => (at === "any score" || at === "any pickup" ? known.filter((s) => s.kind === (at === "any score" ? "score" : "pickup")) : pickSpots([at], known)).map((s) => ({ spot: s, seconds: { ...seconds, point: 0 }[s.kind] }))) }
+          ? { kind: "stops", once: false, stops: a.stops.map((at): RouteStop => (at === "any score" || at === "any pickup" ? usual(project)[at === "any score" ? "score" : "pickup"] : pickSpots([at], known)).map((s) => ({ spot: s, seconds: { ...seconds, point: 0 }[s.kind] }))) }
           : on === "auto" ? { kind: "auto", limit, once: b.once } : { kind: "pickups" };
         if (page) await link.change(() => ({ limitSeconds: limit }));
         await link.busy(`Comparing ${whatIfs.length} ${whatIfs.length === 1 ? "what-if" : "what-ifs"}`);
@@ -664,7 +731,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
 
 /** How a cycle crosses the hub line, for its row: ", over the bump (held to 3 m/s back)". */
 function crossed(c: Cycle): string {
-  const ways = [...new Set([c.out.crosses, c.back.crosses])].filter((x) => x !== null).map((x) => (x === "bump" ? "over the bump" : "through the trench"));
+  const ways = [...new Set([...c.out.crosses, ...c.back.crosses])].map((x) => (x === "bump" ? "over the bump" : "through the trench"));
   if (ways.length === 0) return "";
   const held = [["out", c.out.bumpLimit], ["back", c.back.bumpLimit]].flatMap(([way, v]) => (v === null ? [] : [`${v} m/s ${way}`]));
   return `, ${ways.join(" and ")}${held.length > 0 ? ` (held to ${held.join(", ")})` : ""}`;

@@ -75,3 +75,19 @@ export function uniquePointName(project: Project, base = "Point"): string {
   const taken = new Set(project.namedPoints.map((p) => p.name));
   for (let i = 1; ; i++) if (!taken.has(`${base} ${i}`)) return `${base} ${i}`;
 }
+
+/** Sets what a robot stops there for. */
+export function setPointKind(project: Project, id: string, kind: NamedPoint["kind"]): Project {
+  return { ...project, namedPoints: project.namedPoints.map(({ kind: was, ...p }) => (p.id !== id ? { ...p, ...(was ? { kind: was } : {}) } : { ...p, ...(kind ? { kind } : {}) })) };
+}
+
+/** The project with these named points: waypoints on one that moved go with it, and those on one that went are let go. */
+export function withNamedPoints(project: Project, points: readonly NamedPoint[]): Project {
+  let next = project;
+  for (const p of project.namedPoints) {
+    const now = points.find((q) => q.id === p.id);
+    if (!now) next = removeNamedPoint(next, p.id);
+    else if (now.x !== p.x || now.y !== p.y) next = moveOne(next, p.id, now.x, now.y);
+  }
+  return { ...next, namedPoints: points };
+}

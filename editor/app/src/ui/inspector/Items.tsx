@@ -28,12 +28,13 @@ import { Button, formatNumber, IconButton, NumberField, Segmented, SelectField, 
 import { useStore } from "../../state/store.ts";
 import { ui } from "../../state/ui.ts";
 import { waypointPose } from "../draw.ts";
-import { DEGREES, PositionField, toDegrees, useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
+import { DEGREES, PositionField, toDegrees, useActivePath, useAnalysis, useEditor, usePlaces } from "../panels/common.tsx";
 
 
 export function WaypointInspector({ index }: { index: number }) {
   const path = useActivePath();
   const points = useEditor((s) => s.project.namedPoints);
+  const places = usePlaces();
   const more = useStore(ui, (s) => s.cardMore);
   const analysisResult = useAnalysis();
   const w = path.spec.waypoints[index];
@@ -71,8 +72,8 @@ export function WaypointInspector({ index }: { index: number }) {
   return (
     <div className="inspector-body" role="group" aria-label={`Waypoint ${index}`}>
       <div className="grid3">
-        <NumberField label="Across" unit="m" value={w.xMeters} title="x: from the middle of the field towards the blue wall" onCommit={(v) => moveTo(round5(v), w.yMeters)} />
-        <NumberField label="Up" unit="m" value={w.yMeters} title="y: from the middle of the field, up the screen in the blue view" onCommit={(v) => moveTo(w.xMeters, round5(v))} />
+        <NumberField label="Across" unit="m" value={w.xMeters} from={places.x} title="x: from the middle of the field towards the blue wall" onCommit={(v) => moveTo(round5(v), w.yMeters)} />
+        <NumberField label="Up" unit="m" value={w.yMeters} from={places.y} title="y: from the middle of the field, up the screen in the blue view" onCommit={(v) => moveTo(w.xMeters, round5(v))} />
         <NumberField
           label="Facing"
           unit="°"
@@ -81,6 +82,7 @@ export function WaypointInspector({ index }: { index: number }) {
           blankValue={isEnd ? undefined : Number.NaN}
           step={15}
           testId="waypoint-heading"
+          from={places.heading}
           title="Where the robot faces here, whichever way it drives. Blank: it just drives through"
           onCommit={(v) => editPath("Set heading", (p) => setHeading(p, index, Number.isNaN(v) ? v : round5Radians(v * DEGREES)))}
         />
@@ -378,6 +380,7 @@ export function ObstacleInspector({ index }: { index: number }) {
 
 export function PointInspector({ id }: { id: string }) {
   const project = useEditor((s) => s.project);
+  const places = usePlaces(id);
   const p = project.namedPoints.find((q) => q.id === id);
   if (!p) return null;
   const n = linkCount(project, p.id);
@@ -391,8 +394,8 @@ export function PointInspector({ id }: { id: string }) {
         onCommit={(name) => editProject("Rename point", (pr) => renameNamedPoint(pr, p.id, name))}
       />
       <div className="grid2">
-        <NumberField label="x" unit="m" value={p.x} onCommit={(v) => editProject("Move point", (pr) => moveNamedPoint(pr, p.id, v, p.y))} />
-        <NumberField label="y" unit="m" value={p.y} onCommit={(v) => editProject("Move point", (pr) => moveNamedPoint(pr, p.id, p.x, v))} />
+        <NumberField label="x" unit="m" value={p.x} from={places.x} onCommit={(v) => editProject("Move point", (pr) => moveNamedPoint(pr, p.id, v, p.y))} />
+        <NumberField label="y" unit="m" value={p.y} from={places.y} onCommit={(v) => editProject("Move point", (pr) => moveNamedPoint(pr, p.id, p.x, v))} />
         <NumberField
           label="Heading"
           unit="°"
@@ -400,6 +403,7 @@ export function PointInspector({ id }: { id: string }) {
           blank="none"
           blankValue={Number.NaN}
           value={toDegrees(p.heading ?? Number.NaN)}
+          from={places.heading}
           title="The heading a robot has here (a path started here starts facing it). Blank: none"
           onCommit={(v) => editProject("Point heading", (pr) => setPointHeading(pr, p.id, Number.isNaN(v) ? v : round5Radians(v * DEGREES)))}
         />
