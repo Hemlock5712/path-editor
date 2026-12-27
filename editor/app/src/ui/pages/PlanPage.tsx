@@ -108,11 +108,7 @@ function ClaudeLink() {
           <button type="button" className={`plan-claude ${state}`} onClick={turnOff} data-tip="Click to disconnect" data-testid="plan-claude">
             <i /> {state === "on" ? "Claude connected" : "Reconnecting"}
           </button>
-          {old && (
-            <p className="hint" role="status" data-testid="plan-claude-old">
-              A newer Myelin for Claude is out. <Download>Download it</Download> and install it over the old one.
-            </p>
-          )}
+          {old && <Download>Update Myelin in Claude</Download>}
         </>
       ) : (
         <>

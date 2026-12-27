@@ -104,8 +104,9 @@ for (const [copy, version, old] of [
       await openPlan(page, (other.address() as AddressInfo).port);
       await page.getByTestId("plan-claude").click();
       await expect(page.getByTestId("plan-claude")).toHaveText("Claude connected");
-      if (old) await expect(page.getByTestId("plan-claude-old").getByRole("link", { name: "Download it" })).toHaveAttribute("href", "https://paths.frc5712.com/myelin.mcpb");
-      else await expect(page.getByTestId("plan-claude-old")).toHaveCount(0);
+      const update = page.getByRole("link", { name: "Update Myelin in Claude" });
+      if (old) await expect(update).toHaveAttribute("href", "https://paths.frc5712.com/myelin.mcpb");
+      else await expect(update).toHaveCount(0);
     } finally {
       other.closeAllConnections();
       other.close();

@@ -1,5 +1,0 @@
-{
-  "mcpServers": {
-    "myelin": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/server/myelin-mcp.mjs"] }
-  }
-}
