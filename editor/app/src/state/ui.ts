@@ -7,7 +7,7 @@ import { bench, loadSnapshot } from "./bench.ts";
 import { editor } from "./editor.ts";
 import { createStore } from "./store.ts";
 
-export type Page = "editor" | "telemetry" | "bench" | "settings";
+export type Page = "editor" | "plan" | "telemetry" | "bench" | "settings";
 /** The lists panel's tabs. */
 export type InspectorTab = "path" | "heading" | "events" | "zones" | "points" | "optimise";
 export const INSPECTOR_TABS: readonly InspectorTab[] = ["path", "heading", "events", "zones", "points", "optimise"];

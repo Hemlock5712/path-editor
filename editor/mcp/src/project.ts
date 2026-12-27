@@ -15,8 +15,8 @@ import { isValidPackage, javaPath } from "../../app/src/io/javaEnum.ts";
 import { FIELD_FILE, loadFrom, PATH_SUFFIX, PATHS_DIR, SIDECAR_FILE, toFiles, type LoadedProject } from "../../app/src/io/projectIo.ts";
 import { isValidPathName, makeEditorPath, starterSpec, type EditorPath, type Project } from "../../app/src/model/project.ts";
 import { writePath, type PathSpec } from "../../core/src/index.ts";
-import { inputFor } from "./cycles.ts";
-import type { Taken } from "./wire.ts";
+import { inputFor } from "../../app/src/plan/cycles.ts";
+import type { Taken } from "../../app/src/plan/wire.ts";
 
 /** The files under one folder. */
 export class DiskFiles implements ProjectFiles {

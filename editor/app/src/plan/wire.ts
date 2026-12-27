@@ -1,9 +1,9 @@
 // What the server sends the viewer, and how: JSON that keeps NaN, Infinity and arrays of numbers.
 
-import type { Analysis } from "../../app/src/compute/analysis.ts";
-import type { SimPreview } from "../../app/src/sim/preview.ts";
-import type { EditorPath, Project } from "../../app/src/model/project.ts";
-import type { ViewState } from "../../app/src/state/editor.ts";
+import type { Analysis } from "../compute/analysis.ts";
+import type { SimPreview } from "../sim/preview.ts";
+import type { EditorPath, Project } from "../model/project.ts";
+import type { ViewState } from "../state/editor.ts";
 
 export type ViewRun = Pick<SimPreview, "t" | "x" | "y" | "heading" | "s" | "bump">;
 
@@ -37,6 +37,8 @@ export interface ViewItem {
   readonly note: string;
   /** What a route does at its start, before the first leg; none for a cycle. */
   readonly before?: Stop;
+  /** A route's stops by name, the start first. */
+  readonly stops?: readonly string[];
   readonly legs: readonly ViewLeg[];
 }
 

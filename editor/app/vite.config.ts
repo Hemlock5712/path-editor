@@ -7,7 +7,7 @@ import { serviceWorker } from "./sw-plugin.ts";
 export default defineConfig({
   // the service worker for the installable app (see sw-plugin.ts)
   plugins: [react(), serviceWorker("public"), advantageScopeAssets()],
-  server: { fs: { allow: [".", "../core"] }, port: 5712, strictPort: false },
+  server: { fs: { allow: [".", "../core", "../../bench/fields"] }, port: 5712, strictPort: false },
   preview: { port: 5713 },
   worker: { format: "es" },
   test: { include: ["test/**/*.test.ts"], environment: "node", setupFiles: ["../core/src/rustInNode.ts"] },

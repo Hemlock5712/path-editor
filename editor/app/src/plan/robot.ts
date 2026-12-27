@@ -1,6 +1,6 @@
 // A robot from a few answers, for a team with no robot project yet. What isn't answered stays the editor's default.
 
-import { DEFAULT_ROBOT_SETTINGS, withTopSpeed, type RobotSettings } from "../../app/src/model/project.ts";
+import { DEFAULT_ROBOT_SETTINGS, withTopSpeed, type RobotSettings } from "../model/project.ts";
 
 export interface RobotAnswers {
   readonly lengthInches?: number | undefined;

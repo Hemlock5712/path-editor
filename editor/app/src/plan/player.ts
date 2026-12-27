@@ -1,0 +1,464 @@
+// Plays cycles and routes on the field, in 2D (the editor's own drawing) or 3D, over the editor's timeline. Plain DOM with no
+// framework, as the Plan page and the card Claude shows (editor/mcp) both use it. It works no path maths out: the plan's
+// numbers are read by the core.
+
+import { PathGeometry } from "../../../core/src/geometry.ts";
+import { draftSpec, makeEditorPath, type NamedPoint, type Project } from "../model/project.ts";
+import type { PathSpec } from "../../../core/src/index.ts";
+import { DEFAULT_VIEW, type ViewState } from "../state/editor.ts";
+import { drawField, type DrawModel } from "../ui/draw.ts";
+import { FieldView } from "../ui/fieldView.ts";
+import { runSpeeds } from "../run3d/run.ts";
+import type { CameraMode } from "../run3d/scene.ts";
+import type { Stop, ViewItem, ViewLeg } from "./wire.ts";
+
+export type Child = Node | string | null | false;
+
+/** An element with its attributes (functions are listeners) and children. */
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string | boolean | ((e: Event) => void)> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === "function") e.addEventListener(k, v);
+    else if (v !== false) e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...children.filter((c): c is Node | string => c !== null && c !== false));
+  return e;
+}
+
+export const icon = (path: string) => {
+  const box = el("span", { "aria-hidden": "true" });
+  box.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="display:block">${path}</svg>`;
+  return box;
+};
+const PLAY = '<path d="M7 4.5 19 12 7 19.5z"/>';
+const PAUSE = '<path d="M7 5h3v14H7zM14 5h3v14h-3z" stroke="none"/>';
+
+/** The editor's row of choices (ui/controls.tsx's Segmented). */
+function segmented<T extends string>(label: string, options: readonly (readonly [T, string])[], value: () => T, choose: (v: T) => void) {
+  const box = el("div", { class: "segmented", role: "radiogroup", "aria-label": label });
+  const refresh = () => box.replaceChildren(...options.map(([v, name]) => el("button", { type: "button", role: "radio", "aria-checked": String(v === value()), click: () => (choose(v), refresh()) }, name)));
+  refresh();
+  return box;
+}
+
+/** Kept clear round the picture, pixels: the 2D and 3D switch is along the top, and names hang off to the right. */
+const EDGES = { top: 58, right: 46, bottom: 12, left: 12 };
+/** Room round the path in the picture, metres, and the most it zooms in. */
+const ROOM = 1.1;
+const MOST_ZOOM = 2.2;
+
+/** Driving and stopped, seconds. */
+export const totalSeconds = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.seconds + (l.then?.seconds ?? 0), i.before?.seconds ?? 0);
+export const driveSeconds = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.seconds, 0);
+
+/** Drawn as the active path while there is none. */
+const NOTHING = makeEditorPath("Plan", draftSpec({ waypoints: [], maxMetersPerSecond: 1, maxMetersPerSecondSquared: 1 }), 0);
+
+/** A 3D view (stage3d.ts, or nothing until it is asked for). */
+export interface Stage {
+  show(leg: ViewLeg, into: number): void;
+  camera(mode: CameraMode): void;
+  draw(): void;
+  dispose(): void;
+}
+
+/** What it plays on. */
+export interface Scene {
+  readonly project: Pick<Project, "field" | "robot" | "settings" | "namedPoints">;
+  readonly alliance: ViewState["alliance"];
+}
+
+export interface PlayerOptions {
+  readonly scene: Scene;
+  /** The picture's height for a width, pixels; null leaves it to the page's own layout. */
+  readonly height: (width: number) => number | null;
+  /** Makes the 3D view, the first time it is asked for. */
+  readonly three: (host: HTMLElement) => Promise<Stage>;
+  /** Spots can be picked and dragged, in the frame paths are stored in. */
+  readonly onSpot?: { readonly pick: (name: string | null) => void; readonly move: (name: string, x: number, y: number) => void };
+}
+
+export interface Player {
+  /** The picture, with its 2D and 3D switch. */
+  readonly stage: HTMLElement;
+  /** The timeline. */
+  readonly bar: HTMLElement;
+  choose(item: ViewItem | null): void;
+  play(): void;
+  draw(): void;
+  is3d(): boolean;
+  set(scene: Scene): void;
+  /** Marks a spot. */
+  pick(name: string | null): void;
+  dispose(): void;
+}
+
+export function createPlayer(options: PlayerOptions): Player {
+  let scene = options.scene;
+  let item: ViewItem | null = null;
+  let t = 0;
+  let playing = false;
+  let last: number | null = null;
+  let frame = 0;
+  let gone = false;
+  let seen: FieldView | null = null;
+  let dragging: string | null = null;
+  let picked: string | null = null;
+  const curves = new Map<PathSpec, PathGeometry>();
+  const end = () => (item ? totalSeconds(item) : 0);
+
+  /** The leg at a time, how far into it (going on through the stop after it), and what the robot is doing. */
+  function at(item: ViewItem, time: number): { leg: ViewLeg; into: number; doing: string } {
+    let left = time - (item.before?.seconds ?? 0);
+    if (left < 0) return { leg: item.legs[0]!, into: 0, doing: item.before!.what };
+    for (const leg of item.legs) {
+      const stop = leg.then?.seconds ?? 0;
+      if (left < leg.seconds) return { leg, into: left, doing: "Driving" };
+      if (left < leg.seconds + stop) return { leg, into: left, doing: leg.then!.what };
+      left -= leg.seconds + stop;
+    }
+    const leg = item.legs.at(-1)!;
+    return { leg, into: leg.seconds + (leg.then?.seconds ?? 0), doing: "Done" };
+  }
+
+  /** When the plan has the robot where the run has it, so 2D shows it at the run's place on the path. */
+  function planTime(leg: ViewLeg, into: number): number {
+    const step = leg.run.t.length > 1 ? leg.run.t[1]! - leg.run.t[0]! : 1;
+    const f = Math.min(leg.run.s.length - 1, into / step);
+    const [i, j] = [Math.floor(f), Math.ceil(f)];
+    const s = leg.run.s[i]! + (f - i) * (leg.run.s[j]! - leg.run.s[i]!);
+    const plan = leg.analysis.byTime;
+    if (into >= leg.seconds) return leg.analysis.totalTimeSeconds;
+    let k = 1;
+    while (k < plan.s.length - 1 && plan.s[k]! < s) k++;
+    const span = plan.s[k]! - plan.s[k - 1]!;
+    return Math.min(leg.analysis.totalTimeSeconds, plan.dt * (k - 1 + (span > 0 ? Math.min(1, Math.max(0, (s - plan.s[k - 1]!) / span)) : 0)));
+  }
+
+  const canvas = el("canvas", { role: "img" });
+  const host = el("div", { class: "run-canvas", hidden: true });
+  const stage = el("div", { class: "v-stage" }, canvas, host);
+  const playButton = el("button", { type: "button", class: "play-btn", click: () => (playing ? pause() : play()) });
+  const strip = el("div", { class: "strip" });
+  const head = el("div", { class: "strip-head", role: "slider", tabindex: "0", "aria-label": "Time", "aria-valuemin": "0" });
+  const clock = el("span", { class: "time" });
+  const doingNow = el("span", { class: "hint v-doing" });
+  const note = el("span", { class: "hint end" });
+
+  // ---------------------------------------------------------------- 2D or 3D
+
+  let three: Stage | null = null;
+  let making = false;
+  let camera: CameraMode = "follow";
+  const cameras = el(
+    "div",
+    { class: "v-cameras", hidden: true },
+    segmented<CameraMode>("Camera", [["follow", "Follow"], ["field", "Field"], ["top", "Top"], ["driver", "Driver"]], () => camera, (c) => three?.camera((camera = c))),
+  );
+  const switcher = segmented<"2d" | "3d">("Field view", [["2d", "2D"], ["3d", "3D"]], () => (host.hidden ? "2d" : "3d"), (v) => {
+    host.hidden = v === "2d";
+    canvas.hidden = v === "3d";
+    cameras.hidden = v === "2d";
+    if (v === "3d" && !three && !making) {
+      making = true;
+      options.three(host).then(
+        (made) => {
+          if (gone) return made.dispose();
+          three = made;
+          three.camera(camera);
+          draw();
+          look();
+        },
+        () => host.replaceChildren(el("p", { class: "run-message" }, "This window can't draw 3D here.")),
+      );
+    }
+    draw();
+    if (three && v === "3d") look();
+  });
+  /** 3D draws while it is on show: its camera glides, and its models arrive when they arrive. */
+  let looking = 0;
+  function look(): void {
+    looking ||= requestAnimationFrame(function again() {
+      looking = 0;
+      if (host.hidden || !three) return;
+      three.draw();
+      looking = requestAnimationFrame(again);
+    });
+  }
+
+  // ---------------------------------------------------------------- the timeline, as the editor's
+
+  const percent = (time: number) => `${Math.min(100, Math.max(0, (time / (item ? totalSeconds(item) : 1)) * 100))}%`;
+  let speedAt: (time: number) => number = () => 0;
+
+  function timeline(): void {
+    if (!item) {
+      strip.replaceChildren(head);
+      speedAt = () => 0;
+      return;
+    }
+    const end = totalSeconds(item);
+    const [times, speeds]: [number[], number[]] = [[], []];
+    const marks: Node[] = [];
+    let from = 0;
+    const stopFor = (s: Stop | null | undefined) => {
+      if (!s || s.seconds <= 0) return;
+      // too narrow for its words on a long route: they are in its title
+      const stop = el("span", { class: "v-stop", title: `${s.what}, ${s.seconds} s` }, s.seconds / end > 0.1 && el("span", {}, s.short));
+      Object.assign(stop.style, { left: percent(from), width: percent(s.seconds) });
+      marks.push(stop);
+      times.push(from, from + s.seconds);
+      speeds.push(0, 0);
+      from += s.seconds;
+    };
+    stopFor(item.before);
+    for (const l of item.legs) {
+      const v = runSpeeds(l.run);
+      l.run.t.forEach((time, i) => {
+        if (time >= l.seconds) return;
+        times.push(from + time);
+        speeds.push(v[i]!);
+      });
+      times.push(from + l.seconds);
+      speeds.push(0);
+      for (const a of l.run.bump?.air ?? []) {
+        const mark = el("span", { class: "mark-air", title: `Off the ground for ${(a.to - a.from).toFixed(2)} s: nothing steers or brakes` });
+        Object.assign(mark.style, { left: percent(from + a.from), width: percent(a.to - a.from) });
+        marks.push(mark);
+      }
+      from += l.seconds;
+      stopFor(l.then);
+    }
+    const top = Math.max(0.5, ...speeds);
+    const line = times.map((time, i) => `${((time / end) * 1000).toFixed(1)},${(100 - (speeds[i]! / top) * 76).toFixed(1)}`).join(" ");
+    const chart = el("div", { "aria-hidden": "true" });
+    chart.innerHTML = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none"><polygon points="0,100 ${line} 1000,100"/><polyline points="${line}" vector-effect="non-scaling-stroke"/></svg>`;
+    strip.replaceChildren(chart, ...marks, head);
+    head.setAttribute("aria-valuemax", end.toFixed(2));
+    speedAt = (time) => speeds[Math.max(0, times.findIndex((x) => x >= time))] ?? 0;
+  }
+
+  const seekTo = (e: PointerEvent) => {
+    const r = strip.getBoundingClientRect();
+    playing = false;
+    seek(((e.clientX - r.left) / r.width) * end());
+  };
+  strip.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    strip.setPointerCapture(e.pointerId);
+    seekTo(e);
+  });
+  strip.addEventListener("pointermove", (e) => strip.hasPointerCapture(e.pointerId) && seekTo(e));
+  head.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    playing = false;
+    seek(t + (e.key === "ArrowLeft" ? -0.05 : 0.05));
+  });
+
+  function draw(): void {
+    const width = stage.clientWidth;
+    if (width === 0) return;
+    const height = options.height(width);
+    if (height !== null) stage.style.height = `${height}px`;
+    const now = item && at(item, t);
+    const doing = now?.doing ?? "";
+    head.style.left = percent(t);
+    head.setAttribute("aria-valuenow", t.toFixed(2));
+    const speed = speedAt(t);
+    head.setAttribute("aria-valuetext", now ? `${t.toFixed(2)} s, ${doing.toLowerCase()}, ${speed.toFixed(1)} m/s` : "nothing to play");
+    head.replaceChildren(...(t > 0 && t < end() && doing === "Driving" ? [el("span", { class: t > end() * 0.85 ? "before" : "" }, `${speed.toFixed(1)} m/s`)] : []));
+    clock.textContent = `${t.toFixed(2)} s`;
+    doingNow.textContent = doing;
+    note.textContent = now?.leg.note ?? "";
+    host.setAttribute("aria-label", item ? `${item.title}: ${doing.toLowerCase()}` : "The field");
+    if (!host.hidden) {
+      if (now) three?.show(now.leg, now.into);
+      return;
+    }
+    draw2d(width, height ?? stage.clientHeight, now);
+  }
+
+  function draw2d(width: number, height: number, now: ReturnType<typeof at> | null): void {
+    const { project: data, alliance } = scene;
+    const { field, robot, settings } = data;
+    const VIEW: ViewState = { ...DEFAULT_VIEW, alliance };
+    // the paths and spots and some room, as large as fits
+    const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.redFrame);
+    const points = spots();
+    const shown = [
+      ...(item?.legs ?? []).flatMap((l) => Array.from(l.analysis.stations.x, (x, i) => flip.toRaw(...flip.toCanvas(x, l.analysis.stations.y[i]!)))),
+      ...(options.onSpot ? points : []).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
+    ];
+    if (shown.length === 0) shown.push([0, 0]);
+    const [xs, ys] = [shown.map((p) => p[0]), shown.map((p) => p[1])];
+    const [x0, x1, y0, y1] = [Math.min(...xs) - ROOM, Math.max(...xs) + ROOM, Math.min(...ys) - ROOM, Math.max(...ys) + ROOM];
+    const fit = (zoom: number, x: number, y: number) =>
+      new FieldView(width, height, field.lengthMeters, field.widthMeters, { ...VIEW, zoom, centerX: x, centerY: y, footprintSpacing: 0 }, settings.redFrame, EDGES);
+    const [wide, high] = [width - EDGES.left - EDGES.right, height - EDGES.top - EDGES.bottom];
+    const whole = fit(1, 0, 0).scale;
+    const zoom = Math.max(1, Math.min(MOST_ZOOM, wide / (x1 - x0) / whole, high / (y1 - y0) / whole));
+    const scale = whole * zoom;
+    // the picture stays on the field where the field is bigger than it
+    const middle = (lo: number, hi: number, size: number, px: number) => {
+      const reach = Math.max(0, size / 2 - px / scale / 2);
+      return Math.max(-reach, Math.min(reach, (lo + hi) / 2));
+    };
+    // held still while a spot is dragged, or the field would move under it
+    if (!dragging || !seen) seen = fit(zoom, middle(x0, x1, field.lengthMeters, wide), middle(y0, y1, field.widthMeters, high));
+    const view = seen;
+
+    const dpr = window.devicePixelRatio || 1;
+    const [w, h] = [Math.round(width * dpr), Math.round(height * dpr)];
+    if (canvas.width !== w || canvas.height !== h) {
+      [canvas.width, canvas.height] = [w, h];
+      canvas.style.height = `${height}px`;
+    }
+    const ctx = canvas.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const active = now?.leg.path ?? NOTHING;
+    const project: Project = { paths: item ? item.legs.map((l) => l.path) : [active], namedPoints: points, field, robot, settings };
+    const chosen = points.find((p) => p.name === picked);
+    const model: DrawModel = {
+      view, project,
+      image: null,
+      active,
+      geometry: curves.get(active.spec) ?? null,
+      analysis: now?.leg.analysis ?? null,
+      selection: chosen ? { kind: "point", id: chosen.id } : null,
+      tool: "measure", // the editor's handles aren't for here
+      playbackT: now ? planTime(now.leg, now.into) : 0,
+      showPlaybackRobot: now !== null,
+      hoverS: Number.NaN,
+      draftObstacle: null,
+      live: null,
+      liveProgress: null,
+      geometryOf: (spec) => curves.get(spec) ?? null,
+      ghost: null,
+    };
+    drawField(ctx, model);
+    canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
+  }
+
+  /** Every spot where they can be moved; elsewhere only those the paths end on, as the others would be in the way. */
+  function spots(): readonly NamedPoint[] {
+    const all = scene.project.namedPoints;
+    if (options.onSpot || !item) return all;
+    const ends = item.legs.flatMap((l) => [l.path.spec.waypoints[0]!, l.path.spec.waypoints.at(-1)!]);
+    return all.filter((p) => ends.some((w) => Math.hypot(w.xMeters - p.x, w.yMeters - p.y) < 0.01));
+  }
+
+  if (options.onSpot) {
+    const { pick, move } = options.onSpot;
+    const under = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      const [px, py] = [e.clientX - r.left, e.clientY - r.top];
+      const near = scene.project.namedPoints.map((p) => ({ p, far: Math.hypot(...(seen!.toCanvas(p.x, p.y).map((c, i) => c - [px, py][i]!) as [number, number])) }));
+      const best = near.sort((a, b) => a.far - b.far)[0];
+      return { px, py, spot: best && best.far < 18 ? best.p : null };
+    };
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !seen) return;
+      const { spot } = under(e);
+      pick(spot?.name ?? null);
+      if (!spot) return;
+      dragging = spot.name;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!seen) return;
+      const { px, py, spot } = under(e);
+      canvas.style.cursor = dragging ? "grabbing" : spot ? "grab" : "";
+      if (dragging) move(dragging, ...seen.toField(px, py));
+    });
+    const drop = () => {
+      dragging = null;
+      draw();
+    };
+    canvas.addEventListener("pointerup", drop);
+    canvas.addEventListener("pointercancel", drop);
+  }
+
+  function seek(time: number): void {
+    t = Math.max(0, Math.min(end(), time));
+    refreshButton();
+    draw();
+  }
+  function tick(now: number): void {
+    frame = 0;
+    if (!playing) return;
+    if (last !== null) t += (now - last) / 1000;
+    last = now;
+    if (t >= end()) {
+      t = end();
+      pause();
+      return;
+    }
+    draw();
+    frame = requestAnimationFrame(tick);
+  }
+  function play(): void {
+    if (!item) return;
+    if (t >= end()) t = 0;
+    playing = true;
+    last = null;
+    refreshButton();
+    frame ||= requestAnimationFrame(tick);
+  }
+  function pause(): void {
+    playing = false;
+    refreshButton();
+    draw();
+  }
+  function refreshButton(): void {
+    playButton.disabled = !item;
+    playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+    playButton.replaceChildren(icon(playing ? PAUSE : PLAY));
+  }
+
+  function choose(next: ViewItem | null): void {
+    item = next;
+    t = 0;
+    curves.clear();
+    for (const l of item?.legs ?? []) curves.set(l.path.spec, new PathGeometry(l.curve));
+    if (!item) playing = false;
+    timeline();
+    refreshButton();
+    draw();
+  }
+
+  const bar = el(
+    "footer",
+    { class: "bottom-bar", "aria-label": "Timeline" },
+    el("div", { class: "strip-play" }, playButton, clock),
+    el("div", { class: "bottom-main" }, strip, el("div", { class: "bottom-foot" }, doingNow, note)),
+  );
+  stage.append(el("div", { class: "run-top" }, cameras, el("div", { class: "view-switch" }, switcher)));
+  choose(null);
+  const resized = new ResizeObserver(draw);
+  resized.observe(stage);
+  return {
+    stage,
+    bar,
+    choose,
+    play,
+    draw,
+    is3d: () => !host.hidden,
+    set(next) {
+      scene = next;
+      draw();
+    },
+    pick(name) {
+      picked = name;
+      draw();
+    },
+    dispose() {
+      gone = true;
+      playing = false;
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(looking);
+      three?.dispose();
+      resized.disconnect();
+    },
+  };
+}

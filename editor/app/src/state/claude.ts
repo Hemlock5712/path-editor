@@ -1,0 +1,152 @@
+// The Plan page's live link to Claude: Myelin's server for Claude (editor/mcp/src/link.ts) runs on this computer and answers
+// at 127.0.0.1. The page sends it what it has, and gets Claude's plans and settings as they come.
+
+import { localAccess } from "../nt4/localAccess.ts";
+import { CLAUDE_PORT, PROTOCOL, type PageState } from "../plan/board.ts";
+import { pack, unpack, type ViewData } from "../plan/wire.ts";
+import { editor } from "./editor.ts";
+import { inputs, plan, show, stopFinding, takeBoard } from "./plan.ts";
+import { session } from "./session.ts";
+import { createStore } from "./store.ts";
+
+export interface ClaudeState {
+  readonly state: "off" | "connecting" | "on" | "lost";
+  /** Why it isn't on, or what the browser will ask. */
+  readonly message: string | null;
+  /** What Claude is working out now. */
+  readonly busy: string | null;
+}
+
+export const claude = createStore<ClaudeState>({ state: "off", message: null, busy: null });
+
+const WANTED = "pathEditor.claude";
+/** Tests put the port elsewhere. */
+const PORT = "pathEditor.claudePort";
+const remember = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(WANTED, "1");
+    else localStorage.removeItem(WANTED);
+  } catch {
+    // not remembered
+  }
+};
+const stored = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const address = () => `http://127.0.0.1:${Number(stored(PORT)) || CLAUDE_PORT}`;
+
+const NOT_THERE = "Couldn't find Claude on this computer. Open Claude with Myelin added to it, then try again.";
+const OLD = "Myelin here and Myelin in Claude are different versions. Reload this page, and update the one in Claude.";
+
+let events: EventSource | null = null;
+let timer = 0;
+
+function pageState(): PageState {
+  const { project, view } = editor.get();
+  const { board, item, shown } = plan.get();
+  const { robot, field, namedPoints, settings } = project;
+  return {
+    protocol: PROTOCOL,
+    board,
+    project: { robot, field, namedPoints, settings, label: session.get().files?.label ?? null, alliance: view.alliance },
+    looking: item && shown ? `${item.title}, ${item.note}, ${shown.by === "claude" ? "found by Claude" : "found on the page"}${shown.from === inputs() ? "" : ", before the user's latest changes"}` : null,
+  };
+}
+
+let sent = "";
+function send(): void {
+  const state = pack(pageState());
+  if (state === sent) return;
+  sent = state;
+  fetch(`${address()}/page`, { method: "POST", headers: { "content-type": "application/json" }, body: state }).then(
+    (r) => {
+      if (r.status !== 400) return;
+      disconnect();
+      claude.set({ message: OLD });
+    },
+    () => {
+      sent = ""; // it went away: the stream says so too, and this goes again when it is back
+    },
+  );
+}
+const sendSoon = () => {
+  if (claude.get().state !== "on") return;
+  clearTimeout(timer);
+  timer = window.setTimeout(send, 120);
+};
+plan.subscribe(sendSoon);
+editor.subscribe(sendSoon);
+session.subscribe(sendSoon);
+
+export async function connect(): Promise<void> {
+  if (events) return;
+  claude.set({ state: "connecting", message: null, busy: null });
+  const access = await localAccess("localhost");
+  if (access.state === "denied" || access.state === "blocked") {
+    claude.set({ state: "off", message: access.state === "denied" ? "This site isn't allowed to reach apps on this computer. Allow it in the site settings (the icon left of the address bar), then connect again." : "This browser can't reach Claude from here. Use Chrome or Edge." });
+    return;
+  }
+  if (access.state === "ask") claude.set({ message: "Your browser asks to let Myelin reach apps on this computer: allow it." });
+  let reached = false;
+  const stream = new EventSource(`${address()}/events`);
+  events = stream;
+  const on = (name: string, fn: (json: string) => void) => stream.addEventListener(name, (e) => fn((e as MessageEvent<string>).data));
+  on("hello", (json) => {
+    if (JSON.parse(json) !== PROTOCOL) {
+      disconnect();
+      claude.set({ message: OLD });
+      return;
+    }
+    reached = true;
+    remember(true);
+    claude.set({ state: "on", message: null });
+    sent = "";
+    sendSoon();
+  });
+  on("board", (json) => takeBoard(JSON.parse(json)));
+  on("busy", (json) => claude.set({ busy: JSON.parse(json) as string | null }));
+  on("view", (json) => {
+    const { data } = unpack<{ id: string; data: ViewData }>(json);
+    stopFinding();
+    show({ by: "claude", heading: data.heading, items: data.items, project: data.project, failed: [], notes: [], from: inputs() });
+  });
+  stream.onerror = () => {
+    if (reached) {
+      // Claude closed or is starting again: the browser keeps trying
+      claude.set({ state: "lost", busy: null, message: "Lost Claude. Reconnecting when it is back." });
+      if (stream.readyState === EventSource.CLOSED) disconnect("Lost Claude.");
+      return;
+    }
+    disconnect(NOT_THERE);
+  };
+}
+
+function disconnect(message: string | null = null): void {
+  events?.close();
+  events = null;
+  clearTimeout(timer);
+  claude.set({ state: "off", message, busy: null });
+}
+
+/** The user's choice: it stays off until asked for again. */
+export function turnOff(): void {
+  remember(false);
+  disconnect();
+}
+
+/** Back to how it was last time, quietly: only when the browser won't ask anything. */
+export async function reconnect(): Promise<void> {
+  if (!stored(WANTED) || claude.get().state !== "off" || (await localAccess("localhost")).state !== "fine") return;
+  await connect();
+  // not there this time: no complaint, as nobody asked
+  const quiet = claude.subscribe(() => {
+    const { state, message } = claude.get();
+    if (state === "connecting") return;
+    quiet();
+    if (state === "off" && message === NOT_THERE) claude.set({ message: null });
+  });
+}

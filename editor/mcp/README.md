@@ -21,13 +21,29 @@ one you tell Claude to open. With no project it asks for the robot's size, weigh
 | --- | --- |
 | `open_project` | Reads a project's robot, field, paths and named points |
 | `describe_robot` | Sets the robot from a few answers, for this conversation only |
-| `find_route` | Finds the fastest route through several stops, such as an auto, picking the quickest spot at each |
+| `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `show_path` | Shows paths the project already has |
+| `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, spots, times, and the plan on show |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |
 
 `viewer_data`, `viewer_save` and `viewer_undo` are the viewer's own. An app that shows viewers doesn't offer them to
 Claude, and the server refuses them from any other.
+
+## The Plan page, live
+
+Myelin's Plan page (`app/src/ui/pages/PlanPage.tsx`) finds cycles and autos by itself. **Connect to Claude** there links it
+to this server, on the same computer:
+
+- What the page has (robot, spots, times, and the field of the project open in Myelin) is what Claude plans with. When
+  Claude has opened a project of another name, that one's robot and field are used.
+- What Claude finds shows on the page as well as in the conversation. Changes Claude makes to the robot or times show too.
+- Nothing is saved over the link. "Add to my paths" puts new paths in the open project, under names nothing has.
+
+`src/link.ts` answers at `127.0.0.1:15712` (`MYELIN_PORT` moves it, 0 turns it off), and only for Myelin's own pages. One
+copy of the server has the port. The others reach the page through `page.json` and `showing.json` beside the plans, and one
+takes over when that copy ends. When what they send each other changes, raise `PROTOCOL` in `app/src/plan/board.ts`: an old
+page or server then says to update.
 
 ## The rules it saves by
 
@@ -62,10 +78,10 @@ named points that have a heading.
 
 ## The viewer
 
-The editor's field drawing, 3D scene and timeline. 3D shows our 2026 robot for a robot its size (33.8 in square), and a
+The Plan page's player (`app/src/plan/player.ts`): the editor's field drawing, 3D scene and timeline. 3D shows our 2026 robot for a robot its size (33.8 in square), and a
 plain swerve chassis of the right size for any other. `src/viewer/field-2026.webp` is the editor's field picture, smaller.
 
 ## Checking it
 
-`npm test` builds it, then tests the search, the saving rules, the built server over stdio, and the viewer in Edge under
-the page rules the MCP Apps specification sets, with a second server answering it as in the Claude app. The viewer's pictures go in `test-results/`.
+`npm test` builds it, then tests the search, the saving rules, the built server over stdio, the link to the Plan page, and the viewer in Edge under
+the page rules the MCP Apps specification sets, with a second server answering it as in the Claude app. The viewer's pictures go in `test-results/`. `app/e2e/plan.spec.ts` tests the page itself with this server on the other end, once it is built.

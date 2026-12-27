@@ -3,15 +3,15 @@
 // the simulated drivetrain, over the bumps (app/src/sim). Optimise sees a flat floor, so how fast to take a bump, and
 // whether to go round by the trench, is settled here by driving each choice.
 
-import { BUMPERS, makeConstraintZone, makeWaypoint, PathGeometry, plannerNumbers, rust, RustPanic, RustPosePlanner, type PathSpec } from "../../core/src/index.ts";
-import { analyse, CHECKS, type Analysis, type AnalysisInput } from "../../app/src/compute/analysis.ts";
-import { findPath } from "../../app/src/compute/findPath.ts";
-import { DEFAULT_OPTIONS } from "../../app/src/compute/optimiser.ts";
-import { round5, waypointAtS } from "../../app/src/model/positions.ts";
-import { draftSpec, makeEditorPath, type FieldDoc, type PathDefaults, type RobotSettings, type SimPreviewSettings } from "../../app/src/model/project.ts";
-import { bumpsOf, SAG_METERS } from "../../app/src/sim/bump.ts";
-import { driveOf } from "../../app/src/sim/drive.ts";
-import { simulate, type SimPreview, type SimResult } from "../../app/src/sim/preview.ts";
+import { BUMPERS, makeConstraintZone, makeWaypoint, PathGeometry, plannerNumbers, rust, RustPanic, RustPosePlanner, type PathSpec } from "../../../core/src/index.ts";
+import { analyse, CHECKS, type Analysis, type AnalysisInput } from "../compute/analysis.ts";
+import { findPath } from "../compute/findPath.ts";
+import { DEFAULT_OPTIONS } from "../compute/optimiser.ts";
+import { round5, waypointAtS } from "../model/positions.ts";
+import { draftSpec, makeEditorPath, type FieldDoc, type PathDefaults, type RobotSettings, type SimPreviewSettings } from "../model/project.ts";
+import { bumpsOf, SAG_METERS } from "../sim/bump.ts";
+import { driveOf } from "../sim/drive.ts";
+import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
 import type { Spot } from "./spots.ts";
 
 export interface Setup {
@@ -292,45 +292,74 @@ export interface Route {
   readonly seconds: number;
 }
 
+function routesThrough(plan: Planning, stops: readonly RouteStop[], once: boolean): Route[] {
+  const routes: Route[] = [];
+  const open = stops.map((s) => s.filter((c) => plan.fits(c.spot)));
+  const counts = (s: Spot) => once && s.kind !== "score";
+  for (const start of open[0] ?? []) {
+    // the best route so far to each place, and with `once`, for each set of places been to
+    let ways = new Map<string, Route & { readonly been: readonly string[] }>([
+      ["", { stops: [start], legs: [], driveSeconds: 0, seconds: start.seconds, been: counts(start.spot) ? [poseOf(start.spot)] : [] }],
+    ]);
+    for (const choices of open.slice(1)) {
+      const next: typeof ways = new Map();
+      for (const way of ways.values()) {
+        for (const c of choices) {
+          const [from, here] = [way.stops.at(-1)!.spot, poseOf(c.spot)];
+          if (poseOf(from) === here || way.been.includes(here)) continue;
+          const leg = plan.leg(from, c.spot);
+          if (!leg) continue;
+          const been = counts(c.spot) ? [...way.been, here].sort() : way.been;
+          const seconds = way.seconds + leg.run.arriveSeconds + c.seconds;
+          const key = `${here} ${been.join(" ")}`;
+          if (seconds < (next.get(key)?.seconds ?? Infinity)) next.set(key, { stops: [...way.stops, c], legs: [...way.legs, leg], driveSeconds: way.driveSeconds + leg.run.arriveSeconds, seconds, been });
+        }
+      }
+      ways = next;
+    }
+    const best = [...ways.values()].sort((a, b) => a.seconds - b.seconds)[0];
+    if (best) routes.push(best);
+    else plan.failed.push(`from "${start.spot.name}": no clear way through every stop`);
+  }
+  return routes.sort((a, b) => a.seconds - b.seconds);
+}
+
 /**
  * The quickest route through the stops in order, one from each place it can start, quickest first. Every leg starts and ends
  * at rest, so legs add up and the best way to a stop is all that later ones need. `once`: no pickup or point twice.
  */
 export function findRoutes(stops: readonly RouteStop[], setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
   const plan = new Planning(setup);
-  const routes: Route[] = [];
   try {
-    const open = stops.map((s) => s.filter((c) => plan.fits(c.spot)));
-    const counts = (s: Spot) => once && s.kind !== "score";
-    for (const start of open[0] ?? []) {
-      // the best route so far to each place, and with `once`, for each set of places been to
-      let ways = new Map<string, Route & { readonly been: readonly string[] }>([
-        ["", { stops: [start], legs: [], driveSeconds: 0, seconds: start.seconds, been: counts(start.spot) ? [poseOf(start.spot)] : [] }],
-      ]);
-      for (const choices of open.slice(1)) {
-        const next: typeof ways = new Map();
-        for (const way of ways.values()) {
-          for (const c of choices) {
-            const [from, here] = [way.stops.at(-1)!.spot, poseOf(c.spot)];
-            if (poseOf(from) === here || way.been.includes(here)) continue;
-            const leg = plan.leg(from, c.spot);
-            if (!leg) continue;
-            const been = counts(c.spot) ? [...way.been, here].sort() : way.been;
-            const seconds = way.seconds + leg.run.arriveSeconds + c.seconds;
-            const key = `${here} ${been.join(" ")}`;
-            if (seconds < (next.get(key)?.seconds ?? Infinity)) next.set(key, { stops: [...way.stops, c], legs: [...way.legs, leg], driveSeconds: way.driveSeconds + leg.run.arriveSeconds, seconds, been });
-          }
-        }
-        ways = next;
-      }
-      const best = [...ways.values()].sort((a, b) => a.seconds - b.seconds)[0];
-      if (best) routes.push(best);
-      else plan.failed.push(`from "${start.spot.name}": no clear way through every stop`);
-    }
+    return { routes: routesThrough(plan, stops, once), failed: plan.failed };
   } finally {
     plan.close();
   }
-  return { routes: routes.sort((a, b) => a.seconds - b.seconds), failed: plan.failed };
+}
+
+/** Trips tried for an auto. */
+const MOST_TRIPS = 10;
+
+/**
+ * The auto with the most pickups that fits in the time: scores, then goes for a pickup and back, again and again. The
+ * quickest from each start, quickest first; when not even one trip fits, that one trip.
+ */
+export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
+  const plan = new Planning(setup);
+  try {
+    const [shoot, grab] = [score.map((spot) => ({ spot, seconds: seconds.score })), pickup.map((spot) => ({ spot, seconds: seconds.pickup }))];
+    let best: Route[] = [];
+    let failed: readonly string[] = [];
+    for (let trips = 1; trips <= MOST_TRIPS; trips++) {
+      const routes = routesThrough(plan, [shoot, ...Array.from({ length: trips }, () => [grab, shoot]).flat()], once);
+      if (trips === 1) failed = [...plan.failed];
+      if (trips > 1 && !(routes[0] && routes[0].seconds <= limit)) break;
+      best = trips === 1 ? routes : routes.filter((r) => r.seconds <= limit);
+    }
+    return { routes: best, failed };
+  } finally {
+    plan.close();
+  }
 }
 
 /** The quickest cycle for each pickup, quickest first: the ones worth looking at side by side. */

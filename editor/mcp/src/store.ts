@@ -11,7 +11,7 @@ const ID = /^(view|cycle|route)-[0-9a-f-]{36}$/;
 const MOST_KEPT = 200;
 
 export class Store {
-  constructor(private readonly folder = join(process.env.MYELIN_HOME ?? join(homedir(), ".myelin"), "plans")) {}
+  constructor(readonly folder = join(process.env.MYELIN_HOME ?? join(homedir(), ".myelin"), "plans")) {}
 
   async put(id: string, json: string): Promise<string> {
     if (!ID.test(id)) throw new Error(`"${id}" can't be kept`);

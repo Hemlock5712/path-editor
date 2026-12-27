@@ -76,7 +76,7 @@ The editor is built as an app in a window: no page scroll, its own controls, men
 every path is on screen; the rest is one click away, in a menu or on the selected item's card.
 
 - **Top bar.** The project (its menu opens, uploads and downloads it, and has help and the docs), the active path
-  (its menu has the other paths and this one's settings), the pages (**Draw**, **Review**, **Robot**), undo,
+  (its menu has the other paths and this one's settings), the pages (**Draw**, **Plan**, **Review**, **Robot**), undo,
   redo, the command palette (**Ctrl+K**: every command by name, with its shortcut) and **Save**.
 - **Draw page.**
   - **Path menu.** One card per path with a small preview: New (from the active path's end, ready to draw), Copy,
@@ -97,6 +97,10 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
     does. To its right: the time, the top speed and **Optimise path**.
   - **Lists** (View, off until asked for): every point, heading, event, zone and named point as rows, the
     optimiser's settings and the sim preview's card.
+- **Plan page.** The fastest cycle, or the auto with the most pickups that fits in the time, between spots on the field
+  (`plan/`, `ui/pages/PlanPage.tsx`). Tick the spots to use, drag one to move it, and set the robot and the time each stop
+  takes. It plans in a worker and plays the answer in 2D or 3D. **Add to my paths** makes new paths and never replaces one.
+  **Connect to Claude** lets Claude plan on it live ([mcp/README.md](mcp/README.md)).
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).

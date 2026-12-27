@@ -15,6 +15,7 @@ import { useEditor } from "./panels/common.tsx";
 
 const PAGES: readonly { page: Page; label: string; tip: string; testId: string }[] = [
   { page: "editor", label: "Draw", tip: "Draw the paths and watch the robot drive them", testId: "page-editor" },
+  { page: "plan", label: "Plan", tip: "Find the fastest cycles and autos, by yourself or with Claude", testId: "page-plan" },
   { page: "telemetry", label: "Review", tip: "The live robot, and its runs against the plan", testId: "page-telemetry" },
   { page: "settings", label: "Robot", tip: "The robot, the field and the settings|Ctrl+,", testId: "settings" },
 ];
