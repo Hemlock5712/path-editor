@@ -34,6 +34,10 @@ export interface SimInput {
   readonly bumps?: readonly Bump[];
   /** How the robot sits on its wheels, to try other guesses. */
   readonly bumpOptions?: BumpOptions;
+  /** False: leave out the same run on a flat floor, for a search with no use for it (bump.costSeconds and flatCrossTrackMeters are then NaN). */
+  readonly compareFlat?: boolean;
+  /** How near the goal counts as there for arriveSeconds, metres. Left out: the follower's own finish tolerance. */
+  readonly arriveWithinMeters?: number | undefined;
 }
 
 /** What a bump did to the run. */
@@ -128,7 +132,7 @@ export function simulate(input: SimInput): SimResult {
   const planSeconds = path.totalTimeSeconds;
   const ground = input.bumps?.length ? new BumpGround(input.bumps, input.robot, drive.gripMetersPerSecondSquared, input.bumpOptions) : null;
   const trace = runFollowerSim(path, config, drive, "BLUE", input.shove, AFTER_SECONDS, planSeconds + OVERRUN_SECONDS, ground);
-  const flat = ground?.touched ? simulate({ ...input, bumps: [] }) : null;
+  const flat = ground?.touched && input.compareFlat !== false ? simulate({ ...input, bumps: [] }) : null;
 
   const n = trace.t.length;
   const finishSeconds = trace.finishLoop >= 0 ? trace.finishLoop * LOOP_SECONDS : Number.NaN;
@@ -150,7 +154,7 @@ export function simulate(input: SimInput): SimResult {
   // back from the finish to the first loop from which it never left the tolerances
   let arrived = trace.finishLoop;
   const there = (i: number) =>
-    Math.hypot(trace.x[i]! - goal.xMeters, trace.y[i]! - goal.yMeters) < config.positionToleranceMeters &&
+    Math.hypot(trace.x[i]! - goal.xMeters, trace.y[i]! - goal.yMeters) < (input.arriveWithinMeters ?? config.positionToleranceMeters) &&
     Math.abs(wrap(trace.heading[i]! - goal.headingRadians)) < config.headingToleranceRadians;
   if (terminalLoop >= 0) while (arrived > 0 && there(arrived - 1)) arrived--;
 
@@ -203,7 +207,7 @@ export function simulate(input: SimInput): SimResult {
     endHeadingErrorRadians: wrap(trace.heading[last]! - goal.headingRadians),
     events,
     shove: input.shove,
-    bump: ground && flat?.ok ? { stances: ground.stances, air: airTimes(trace.t, ground.stances), costSeconds: finishSeconds - flat.finishSeconds, flatCrossTrackMeters: flat.maxCrossTrackMeters } : null,
+    bump: ground?.touched && flat?.ok !== false ? { stances: ground.stances, air: airTimes(trace.t, ground.stances), costSeconds: finishSeconds - (flat?.finishSeconds ?? Number.NaN), flatCrossTrackMeters: flat?.maxCrossTrackMeters ?? Number.NaN } : null,
     millis: performance.now() - t0,
   };
 }

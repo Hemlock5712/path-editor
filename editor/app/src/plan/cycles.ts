@@ -22,6 +22,8 @@ export interface Setup {
   readonly sim: SimPreviewSettings;
   /** The robot's height, if the user gave it: too tall for the trench means over the bump. */
   readonly heightMeters?: number | undefined;
+  /** How near a stop counts as there, metres. Left out: the follower's own finish tolerance. */
+  readonly arriveWithinMeters?: number | undefined;
 }
 
 export interface Leg {
@@ -115,8 +117,8 @@ export const MOST_STRAY_METERS = CHECKS.bumperMarginMeters;
 const OTHER_SAGS = [SAG_METERS / 2, SAG_METERS * 4];
 
 /** The path driven by the robot's follower on the simulated drivetrain, bumps and all. */
-export function drive(spec: PathSpec, { robot, field, sim }: Pick<Setup, "robot" | "field" | "sim">, sagMeters = SAG_METERS): SimResult {
-  return simulate({ spec, robot: robot.config, drive: driveOf(sim, robot.config), shove: null, follower: robot.follower, bumps: bumpsOf(field), bumpOptions: { sagMeters } });
+export function drive(spec: PathSpec, { robot, field, sim, arriveWithinMeters }: Pick<Setup, "robot" | "field" | "sim" | "arriveWithinMeters">, sagMeters = SAG_METERS): SimResult {
+  return simulate({ spec, robot: robot.config, drive: driveOf(sim, robot.config), shove: null, follower: robot.follower, bumps: bumpsOf(field), bumpOptions: { sagMeters }, compareFlat: false, arriveWithinMeters });
 }
 
 /** The most a run finishes ahead of its plan, with room. */
@@ -137,8 +139,8 @@ function heldOverBump(spec: PathSpec, analysis: Analysis, setup: Setup, metersPe
 
 type Driven = Pick<Leg, "spec" | "analysis" | "crosses" | "run" | "bumpLimit">;
 
-/** The quickest way to drive a path that keeps to it, or null. */
-function quickestRun(spec: PathSpec, analysis: Analysis, setup: Setup): Driven | null {
+/** The quickest way to drive a path that keeps to it, or null. Looks no further than what could arrive before `beat`. */
+function quickestRun(spec: PathSpec, analysis: Analysis, setup: Setup, beat = Infinity): Driven | null {
   const crosses = crossing(analysis);
   const flatOut = drive(spec, setup);
   if (!flatOut.ok) return null;
@@ -151,10 +153,10 @@ function quickestRun(spec: PathSpec, analysis: Analysis, setup: Setup): Driven |
       if (!run.ok) continue;
       tries.push({ spec: held, analysis, crosses, run, bumpLimit: limit });
       // slower ones only plan longer
-      if (tries.some((t) => holds(t.run) && t.run.arriveSeconds + AHEAD_SECONDS < run.planSeconds)) break;
+      if (beat + AHEAD_SECONDS < run.planSeconds || tries.some((t) => holds(t.run) && t.run.arriveSeconds + AHEAD_SECONDS < run.planSeconds)) break;
     }
   }
-  for (const t of tries.filter((q) => holds(q.run)).sort((a, b) => a.run.arriveSeconds - b.run.arriveSeconds)) {
+  for (const t of tries.filter((q) => holds(q.run) && q.run.arriveSeconds < beat).sort((a, b) => a.run.arriveSeconds - b.run.arriveSeconds)) {
     if (t.run.bump && !OTHER_SAGS.every((sag) => holds(drive(t.spec, setup, sag)))) continue;
     if (t.bumpLimit === null) return t;
     const now = analyse(inputFor(t.spec, setup));
@@ -187,7 +189,10 @@ function shapedPaths(from: Spot, to: Spot, via: readonly Spot[], evaluations: re
 
 const QUARTER = Math.PI / 2;
 
-function planLeg(from: Spot, to: Spot, setup: Setup, planners: Planners): Leg | null {
+type Shape = { readonly spec: PathSpec; readonly analysis: Analysis };
+
+/** The paths worth driving from one place to another. */
+function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners): Shape[] {
   const paths = shapedPaths(from, to, [], EVALUATIONS, setup, planners);
   const fitsTrench = setup.heightMeters === undefined || setup.heightMeters < TRENCH_HEIGHT_METERS;
   // Optimise takes the bump as flat, so it never goes round by the trench unless that is on the way
@@ -197,14 +202,23 @@ function planLeg(from: Spot, to: Spot, setup: Setup, planners: Planners): Leg | 
     const square = Math.round((from.heading + Math.atan2(Math.sin(to.heading - from.heading), Math.cos(to.heading - from.heading)) / 2) / QUARTER) * QUARTER;
     paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * TRENCH_LANE, heading: square }], TRENCH_EVALUATIONS, setup, planners));
   }
-  let best: Driven | null = null;
-  for (const p of paths) {
-    if (!fitsTrench && crossing(p.analysis) === "trench") continue;
-    if (best && best.run.arriveSeconds + AHEAD_SECONDS < p.analysis.totalTimeSeconds) continue;
-    const run = quickestRun(p.spec, p.analysis, setup);
-    if (run && (!best || run.run.arriveSeconds < best.run.arriveSeconds)) best = run;
+  return paths.filter((p) => fitsTrench || crossing(p.analysis) !== "trench");
+}
+
+function quickestOf(paths: readonly Shape[], setup: Setup): { shape: Shape; driven: Driven } | null {
+  let best: { shape: Shape; driven: Driven } | null = null;
+  for (const shape of paths) {
+    const beat = best?.driven.run.arriveSeconds ?? Infinity;
+    if (beat + AHEAD_SECONDS < shape.analysis.totalTimeSeconds) continue;
+    const driven = quickestRun(shape.spec, shape.analysis, setup, beat);
+    if (driven) best = { shape, driven };
   }
-  return best && { from, to, ...best };
+  return best;
+}
+
+function planLeg(from: Spot, to: Spot, setup: Setup, planners: Planners): Leg | null {
+  const best = quickestOf(legShapes(from, to, setup, planners), setup);
+  return best && { from, to, ...best.driven };
 }
 
 /** One search: its planners, and every leg planned so far, so a leg driven twice is planned once. */
@@ -357,6 +371,70 @@ export function findAuto(score: readonly Spot[], pickup: readonly Spot[], second
       best = trips === 1 ? routes : routes.filter((r) => r.seconds <= limit);
     }
     return { routes: best, failed };
+  } finally {
+    plan.close();
+  }
+}
+
+/**
+ * The same stops driven by each of `robots`, on a full and then a `tired` battery. They all choose from the same paths,
+ * shaped for each of `scouts` (some of the robots): shaping each its own let a slower robot win by finding a luckier path.
+ * The scouts drive every path; the rest only the ones that were quickest for a scout.
+ */
+export function driveWith(robots: readonly RobotSettings[], scouts: readonly RobotSettings[], tired: (r: RobotSettings) => RobotSettings, stops: Route["stops"], setup: Setup): { full: Route | null; tired: Route | null }[] {
+  const planners = new Planners();
+  try {
+    const kinds = robots.flatMap((r) => [r, tired(r)]);
+    const isScout = (i: number) => scouts.includes(robots[i >> 1]!);
+    const order = kinds.map((_, i) => i).sort((a, b) => Number(isScout(b)) - Number(isScout(a)));
+    /** By leg, then by kind. */
+    const driven = new Map<string, (Leg | null)[]>();
+    const legs = stops.slice(1).map(({ spot: to }, n) => {
+      const from = stops[n]!.spot;
+      const key = `${poseOf(from)} ${poseOf(to)}`;
+      let mine = driven.get(key);
+      if (!mine) {
+        driven.set(key, (mine = []));
+        const pool = scouts.flatMap((robot) => legShapes(from, to, { ...setup, robot }, planners));
+        const won = new Set<PathSpec>();
+        for (const i of order) {
+          const own = { ...setup, robot: kinds[i]! };
+          const timed = (isScout(i) ? pool : pool.filter((p) => won.has(p.spec))).flatMap(({ spec }) => {
+            const analysis = analyse(inputFor(spec, own));
+            return analysis.ok ? [{ spec, analysis }] : [];
+          });
+          const best = quickestOf(timed.sort((a, b) => a.analysis.totalTimeSeconds - b.analysis.totalTimeSeconds), own);
+          mine[i] = best && { from, to, ...best.driven };
+          if (best) won.add(best.shape.spec);
+        }
+      }
+      return mine;
+    });
+    const route = (i: number): Route | null => {
+      const all = legs.flatMap((l) => l[i] ?? []);
+      const driveSeconds = all.reduce((sum, l) => sum + l.run.arriveSeconds, 0);
+      return all.length < legs.length ? null : { stops, legs: all, driveSeconds, seconds: driveSeconds + stops.reduce((sum, s) => sum + s.seconds, 0) };
+    };
+    return robots.map((_, i) => ({ full: route(2 * i), tired: route(2 * i + 1) }));
+  } finally {
+    planners.close();
+  }
+}
+
+/** One trip to each pickup from a place to score and back to one, in the quickest order; without those there is no way to. */
+export function findTour(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, setup: Setup): { route: Route | null; failed: readonly string[] } {
+  const plan = new Planning(setup);
+  try {
+    const at = (spots: readonly Spot[], s: number) => spots.map((spot) => ({ spot, seconds: s }));
+    for (let trips = pickup.filter(plan.fits).length; trips > 0; trips--) {
+      const stops = [at(score, 0), ...Array.from({ length: trips }, () => [at(pickup, seconds.pickup), at(score, seconds.score)]).flat()];
+      const [route] = routesThrough(plan, stops, true);
+      if (route) {
+        const left = pickup.filter((p) => plan.fits(p) && !route.stops.some((s) => s.spot === p));
+        return { route, failed: [...plan.failed.filter((f) => !f.startsWith("from ")), ...left.map((p) => `"${p.name}": no clear path found`)] };
+      }
+    }
+    return { route: null, failed: plan.failed };
   } finally {
     plan.close();
   }

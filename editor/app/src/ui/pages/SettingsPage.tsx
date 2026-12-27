@@ -9,12 +9,10 @@ import {
   checkRobot,
   followerConfig,
   gripMetersPerSecondSquared,
-  KRAKEN_X60_FOC,
   tipDistanceInUseMeters,
   tipMetersPerSecondSquared,
   wheelSpeedCapMetersPerSecond,
   type FollowerOptions,
-  type Motor,
   type RobotConfig,
 } from "../../../../core/src/index.ts";
 import { isValidPackage } from "../../io/javaEnum.ts";
@@ -22,6 +20,7 @@ import { PATHS_DIR } from "../../io/projectIo.ts";
 import { withRobotLimits } from "../../model/edits.ts";
 import { addFootprint, deleteFootprint, footprintNameProblem, footprintUses, renameFootprint, updateFootprint } from "../../model/footprints.ts";
 import { parseRobotCode, type RobotCodeImport } from "../../io/robotCode.ts";
+import { MOTORS, motorKey } from "../../model/motors.ts";
 import { importSummary, slipCurrentWarning, withRobotCode } from "../../model/robotImport.ts";
 import {
   DEFAULT_ROBOT_SETTINGS,
@@ -58,33 +57,6 @@ const TABS: readonly { tab: SettingsTab; label: string; icon: typeof Bot }[] = [
   { tab: "sim", label: "Sim preview", icon: Cpu },
   { tab: "editor", label: "Editor", icon: SlidersHorizontal },
 ];
-
-const MOTORS: { readonly value: string; readonly label: string; readonly motor: Motor }[] = [
-  { value: "krakenX60Foc", label: "Kraken X60 (FOC)", motor: KRAKEN_X60_FOC },
-  {
-    value: "krakenX60",
-    label: "Kraken X60",
-    motor: { nominalVolts: 12, stallTorqueNewtonMeters: 7.09, stallCurrentAmps: 366, freeSpeedRadPerSec: (6000 * 2 * Math.PI) / 60 },
-  },
-  {
-    value: "falcon500Foc",
-    label: "Falcon 500 (FOC)",
-    motor: { nominalVolts: 12, stallTorqueNewtonMeters: 5.84, stallCurrentAmps: 304, freeSpeedRadPerSec: (6080 * 2 * Math.PI) / 60 },
-  },
-  {
-    value: "neoVortex",
-    label: "NEO Vortex",
-    motor: { nominalVolts: 12, stallTorqueNewtonMeters: 3.6, stallCurrentAmps: 211, freeSpeedRadPerSec: (6784 * 2 * Math.PI) / 60 },
-  },
-];
-
-function motorKey(m: Motor): string {
-  const close = (a: number, b: number) => Math.abs(a - b) < 1e-3 * Math.max(1, Math.abs(b));
-  const found = MOTORS.find(
-    (x) => close(x.motor.stallTorqueNewtonMeters, m.stallTorqueNewtonMeters) && close(x.motor.stallCurrentAmps, m.stallCurrentAmps) && close(x.motor.freeSpeedRadPerSec, m.freeSpeedRadPerSec),
-  );
-  return found?.value ?? "custom";
-}
 
 /** The same checks the core's robot reader does, so a bad number is refused before it's planned. */
 function checkedRobot(r: RobotConfig): RobotConfig {

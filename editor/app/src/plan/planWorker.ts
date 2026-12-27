@@ -4,7 +4,9 @@ import { loadRust } from "../compute/loadRust.ts";
 import type { NamedPoint } from "../model/project.ts";
 import type { Question } from "./board.ts";
 import { bestPerPickup, findAuto, findCycles, type Leg, type Setup } from "./cycles.ts";
-import { cycleItem, pointsOf, routeItem } from "./items.ts";
+import { findGearing, type GearOn } from "./gearing.ts";
+import { cycleItem, gearItem, pointsOf, routeItem } from "./items.ts";
+import type { Gear } from "./modules.ts";
 import type { Spot } from "./spots.ts";
 import type { ViewItem } from "./wire.ts";
 
@@ -16,6 +18,9 @@ export interface PlanRequest {
   readonly scoreSeconds: number;
   readonly limitSeconds: number;
   readonly once: boolean;
+  /** Compared when the question is gearing, on this. */
+  readonly gears: readonly Gear[];
+  readonly gearOn: GearOn;
   readonly setup: Setup;
 }
 
@@ -33,6 +38,10 @@ const notes = (legs: readonly Leg[], q: PlanRequest) => [
 
 function plan(q: PlanRequest): PlanAnswer {
   const seconds = { pickup: q.pickupSeconds, score: q.scoreSeconds };
+  if (q.question === "gearing") {
+    const { gears, failed } = findGearing({ gears: q.gears, on: q.gearOn, score: q.score, pickup: q.pickup, seconds, limit: q.limitSeconds, once: q.once }, q.setup);
+    return { ok: true, items: gears.map((g, i) => gearItem(`gear-${i}`, g, q.gearOn)), points: pointsOf(gears.flatMap((g) => g.route.stops.map((s) => s.spot))), failed, notes: notes(gears.flatMap((g) => g.route.legs), q) };
+  }
   if (q.question === "auto") {
     const { routes, failed } = findAuto(q.score, q.pickup, seconds, q.limitSeconds, q.setup, q.once);
     const best = routes.slice(0, MOST_SHOWN);

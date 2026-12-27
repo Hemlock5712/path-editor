@@ -56,9 +56,6 @@ The library is on it. Still to do:
 It finds the fastest cycle, and the fastest route through several points of interest, plays them on the Plan page and in Claude, and saves them.
 Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points. Next, in this order:
 
-- [ ] **Gearing, from the modules a team can buy** (feedback, 2026-12-26). The team says "SDS MK4i" or "WCP X2" and Claude
-      tries only that module's ratios, from the makers' own tables. For each: route time, top speed reached, how long it
-      cruises, and acceleration, on a full and a tired battery.
 - [ ] **The 2027 field, before kickoff (2027-01-09).** The spots (`bench/fields/match_2026.json`), the bumps, the trench
       (`cycles.ts`) and the 3D floor are 2026's. A quick way to put a new field in, and a practice run of it.
 - [ ] Robots and defense: choke points, a blocked bump, and where two robots' routes meet. Compare routes between the same
@@ -72,6 +69,8 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
 
 Smaller things, any time:
 
+- [ ] Gearing: check the tired battery (`TIRED_OHMS` in `editor/app/src/plan/gearing.ts`, WPILib's 0.02 ohm) against a
+      match log. It leaves out brownouts and supply current limits. Thrifty Swerve's ratios aren't in `modules.ts`.
 - [ ] Measure the bounce on a robot (`SAG_METERS` and `DAMPING` in `editor/app/src/sim/bump.ts`): the bump speeds Claude's
       planning picks rest on them.
 - [ ] A team's own robot model in Claude's 3D view: today it is our 2026 robot, or a plain chassis of the right size.

@@ -23,6 +23,7 @@ one you tell Claude to open. With no project it asks for the robot's size, weigh
 | `describe_robot` | Sets the robot from a few answers, for this conversation only |
 | `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
+| `compare_gearing` | Drives one trip to each pickup, or the best auto, with every ratio a swerve module is sold with, on a full and a tired battery: time, top speed, time at it, and acceleration |
 | `show_path` | Shows paths the project already has |
 | `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, spots, times, and the plan on show |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |

@@ -110,14 +110,16 @@
 .plan-top {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--s3);
+  gap: var(--s2) var(--s3);
   padding: var(--s2) var(--s4);
   border-bottom: 1px solid var(--border);
 }
 
 .plan-link-row {
   display: flex;
+  margin-left: auto;
   align-items: center;
   justify-content: flex-end;
   gap: var(--s3);
@@ -256,6 +258,45 @@
   font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.plan-item small {
+  display: block;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+
+.plan-item b small {
+  color: var(--muted);
+  font-weight: 400;
+  text-align: right;
+}
+
+.plan-gear {
+  width: 100%;
+  margin: var(--s2) 0;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-gear th,
+.plan-gear td {
+  padding: 3px 0 3px var(--s2);
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.plan-gear th[scope="row"] {
+  padding-left: 0;
+  white-space: normal;
+  color: var(--muted);
+  text-align: left;
+}
+
+.plan-gear thead th {
+  font-weight: 600;
 }
 
 .plan-split {
