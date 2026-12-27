@@ -271,7 +271,7 @@ function Answer({ board }: { board: Board }) {
             )}
             <TimeSplit item={item} />
             {shown.failed.length > 0 && <p className="hint">Left out: {shown.failed.join("; ")}.</p>}
-            <p className="hint">Simulated, stopping at every spot, with nobody in the way.{shown.notes.map((n) => ` ${n}`)}</p>
+            <p className="hint">Simulated, stopping at every spot, with nobody in the way.{item.legs.some((l) => l.note) && " This goes over the bump, and how much a robot bounces there is a guess."}{shown.notes.map((n) => ` ${n}`)}</p>
           </>
         )}
       </div>

@@ -126,6 +126,7 @@ test("Claude plans with what is on the page, and it shows up live", async ({ pag
     expect((await claude.call("find_cycles", { score_seconds: 2 })).text).toMatch(/on their Plan page/);
     await expect(items(page)).toHaveCount(1, SLOW);
     await expect(page.locator(".plan-answer")).toContainText("Found by Claude");
+    await expect(page.locator(".plan-answer")).toContainText("bounces there is a guess");
     await expect(page.getByTestId("plan-old")).toHaveCount(0);
     await expect(page.getByTestId("plan-score-seconds")).toHaveValue("2");
     await claude.call("describe_robot", { height_inches: 21 });

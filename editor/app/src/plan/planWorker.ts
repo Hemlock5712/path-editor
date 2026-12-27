@@ -29,7 +29,6 @@ const scope = self as unknown as { onmessage: ((e: MessageEvent<PlanRequest>) =>
 /** What the times rest on that the user should know. */
 const notes = (legs: readonly Leg[], q: PlanRequest) => [
   ...(q.setup.heightMeters === undefined && legs.some((l) => l.crosses === "trench") ? ["Some of these go through the trench, which needs a robot under 22.25 in tall. Set your height to be sure."] : []),
-  ...(legs.some((l) => l.crosses === "bump") ? ["Some go over the bump. How much a robot bounces there is a guess."] : []),
 ];
 
 function plan(q: PlanRequest): PlanAnswer {
