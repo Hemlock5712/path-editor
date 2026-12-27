@@ -1,58 +1,39 @@
 ---
-title: Autos
-description: Put paths and commands in order in the editor, see how long the whole auto takes, and run it by name.
-sidebar:
-  order: 4
+title: Build an auto
+description: Put paths and commands in order in the editor, see the total time, and run it by name.
 ---
 import { Image } from 'astro:assets';
 import auto from '../../../assets/editor-auto.png';
 
 An **auto** is a list of steps, run one after another. Each step drives a path, or stops and runs a command.
 
-:::caution
-Autos need version 2027.0.0-beta-3 or later. See [Install](/start/install/).
-:::
-
 <Image src={auto} alt="An auto open in the editor: the field, one timeline, and the steps in a row." />
 
-## Make one
+## Make it in the editor
 
-1. In the editor, open the path menu at the top left and choose **New auto**.
-2. Press **Add** and pick a path, or a command. A new command's name can be typed there.
-3. Press play. The robot drives the whole auto, and the total is shown out of 20 s.
+1. Open the path menu at the top left and choose **New auto**.
+2. Press **Add** and pick a path, or a command. You can type a new command's name.
+3. Press play to see the whole auto, with its total out of 20 s.
 4. Save.
 
-Click a step to change it or remove it. Drag it to put it somewhere else, or use the arrows. **Add** puts a step after
-the one that is picked. To add one anywhere else, point between two steps, or before the first, and press the **+**.
-
-A command is known by its name, so the editor keeps names matching. If the project has `intake`, typing `Intake` or
-`intake ` uses `intake`, and typing `intkae` asks if you meant it. An event's name on a path works the same way.
-
-## Say how long a command takes
-
-Each command has a time, **Takes about**. It is for the preview only. On the robot, the next step starts when the
-command finishes. The time belongs to the command's name, so it is the same in every auto.
+Set how long each command **Takes about**. It is only for the preview. On the robot, the next step starts when the
+command finishes.
 
 ## Run it on the robot
 
 ```java
 import static frc.robot.PathEditorNames.*;
 
-// The same binding as an event on a path
-myelin.on(Events.SHOOT, shooter.shoot())
+myelin.on(Events.SHOOT, shooter.shoot())       // the same names as events on a path
     .on(Events.INTAKE_DOWN, intake.lower())
-    .requireAllEventsBound();                  // covers the autos' commands too
+    .requireAllEventsBound();
 
 Command auto = myelin.auto(Autos.TWO_SHOTS);   // bind first, then build
 ```
 
-## Do something while driving
+To run something while driving, put an [event](/guides/events/) on the path.
 
-Put an event on the path. The auto's timeline marks where each one fires. See [Events](/guides/events/).
-
-## Do anything else
-
-There is no wait, no branch and no parallel step. Write it as a command in robot code, and the auto runs it by name.
+An auto has no waits, branches or parallel steps. Write those as a command, and the auto runs it by name:
 
 ```java
 // Commands v3: shoot only if there is a piece
@@ -63,25 +44,11 @@ myelin.on(Events.SHOOT, Command.noRequirements(co -> {
 }).named("Shoot if loaded"));
 ```
 
-## What the editor warns about
+## If it goes wrong
 
-| Warning | Why it matters |
+| What happens | Likely cause |
 | --- | --- |
-| A path starts away from where the last one ended | The robot drives across the gap with no plan around obstacles. |
-| A path starts turned from how the last one ended | The robot turns while it drives. |
-| A path ends moving and the next step is not a path that starts at that speed | The robot brakes past the end, or changes speed suddenly. |
-| The auto is over 20 s | It is cut off. |
-
-## Good to know
-
-- **A stop is a stop.** The robot holds still while a command runs. A path that ends moving hands its speed only to a
-  path right after it.
-- **The editor's total is close to the robot's.** One auto built in the editor is run by the robot code in simulation
-  on both alliances, and its total has to be within 0.13 s.
-- **The command must not require the drivetrain while a path runs.** At a stop it may.
-- **Deleting a path takes it out of the autos.** Undo puts it back.
-
-## More
-
-- [Auto file](/files/auto-file/): what is saved.
-- [Chaining paths](/guides/chaining-paths/): the same thing written in robot code.
+| `myelin.auto` does not compile | Autos need 2027.0.0-beta-3 or later. See [Versions](/versions/). |
+| The editor warns about a gap | A path starts away from where the last one ended. The robot drives across with no plan around obstacles. |
+| The editor warns that a path ends moving | Only a path that starts at that speed can come next. |
+| The auto is cut off | It is over 20 s. |

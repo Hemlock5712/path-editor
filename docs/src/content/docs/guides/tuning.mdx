@@ -1,113 +1,67 @@
 ---
-title: Tuning
-description: The numbers to measure on your robot, the eight follower settings, and the order to change them.
-sidebar:
-  order: 14
+title: Tune it
+description: Measure your robot, then change the follower's settings in this order.
 ---
-import TractionBars from '../../../components/TractionBars.astro';
-
 import Scene from '../../../components/Scene.astro';
 
-Tuning starts with measuring. The library plans from `robot.json`, and no follower setting fixes a plan made
-for a different robot.
+Measure first. The library plans from `robot.json`, and no setting fixes a plan made for a different robot.
 
-<Scene name="limits" caption="One path at three acceleration limits. A higher limit is a faster plan that asks more of the tires, and the driven time gains less than the planned time. Real follower, simulated drivetrain." />
+<Scene name="limits" caption="One path at three acceleration limits. A higher limit asks more of the tires, and the driven time gains less than the planned time. Real follower, simulated drivetrain." />
 
-:::caution
-The library has not run on a real robot. Every default below came from simulation and the team's bench. Run the
-first paths slowly, with room around the robot.
-:::
+## 1. Measure the robot
 
-## Measure the robot file first
+Enter these on the editor's **Robot** page.
 
-[Robot file](/files/robot-file/) lists every key.
-
-| Key | How to get it |
+| Number | How to get it |
 | --- | --- |
-| `massKg` | Weigh the robot with battery and bumpers. |
-| `frictionCoefficient` | Brake the wheels. Pull the robot slowly across field carpet with a luggage scale held level near the floor. Grip is the peak pull divided by the weight. |
-| `centerOfMassHeightMeters` | Lift the front until the robot balances on its back wheels. The height is the wheels' distance from the center divided by the tangent of the tilt angle. |
-| `bumperLengthMeters`, `bumperWidthMeters` | A tape measure, outside edge to outside edge. |
-| `moduleRadiusMeters`, `wheelRadiusMeters`, `driveGearRatio` | The drivetrain's constants. |
+| Mass | Weigh the robot with battery and bumpers. |
+| Bumper size | Tape measure, outside edge to outside edge. |
+| Module radius, wheel radius, gear ratio | Your drivetrain's constants. |
+| Friction | Brake the wheels and pull the robot slowly across carpet with a luggage scale, held level near the floor. Divide the peak pull by the weight. |
+| Center of mass height | Lift the front until the robot balances on its back wheels. Divide the wheels' distance from the center by the tangent of the tilt angle. |
 
-Grip and the center of mass height decide the traction limit. [Traction](/concepts/traction/) has the rule.
+## 2. Drive and adjust
 
-<TractionBars />
+Change one thing, drive the same path, and compare the [log](/guides/telemetry/). The settings are on the editor's
+**Robot, Follower** page.
 
-## Change the follower's settings
+1. **Drive a straight path with low limits**, on both alliances.
+2. **Set `latencySeconds`.** If `Speed` trails `PlannedSpeed` by a steady time, that time is the latency.
+3. **Raise the path's limits.** If `CrossTrack` grows in every fast turn, lower the friction.
+4. **Fix the finish**, with the table below.
 
-`FollowerConfig` holds the settings a team may change. These are the ones to start with; [the reference](/reference/follow/followerconfig/) lists all nineteen.
+| At the end, the robot | Try |
+| --- | --- |
+| Rolls past and creeps back | Lower `brakeMetersPerSecondSquared` |
+| Twitches after arriving | Lower `easeInPerSecond` |
+| Takes long to settle | Raise `easeInPerSecond` |
+| Keeps nudging, its modules turning | Raise `holdMeters` and `holdRadians` |
+| Never finishes | Loosen the tolerance |
 
-| Setting | Default | Unit | What it is |
-| --- | --- | --- | --- |
-| `latencySeconds` | 0.05 | s | How late the drivetrain answers a command. The plan is read this far ahead. |
-| `crossTrackKp` | 5 | m/s per m | How hard the robot is pushed back toward the path |
-| `headingKp` | 5 | rad/s per rad | How hard the heading is corrected |
-| `brakeMetersPerSecondSquared` | NaN | m/s² | The stopping law's braking. NaN means the robot's traction limit. |
-| `easeInPerSecond` | 12 | m/s per m | The slope of the final ease-in to the goal |
-| `headingEaseInPerSecond` | 5 | rad/s per rad | The same for the heading |
-| `positionToleranceMeters` | 0.02 | m | How close counts as finished |
-| `headingToleranceRadians` | 1° | rad | How well turned counts as finished |
+[FollowerConfig](/reference/follow/followerconfig/) has every setting and its default.
 
-Set them in the `"follower"` section of `deploy/paths/robot.json`. The robot reads it at boot, and the editor's
-simulated preview reads the same section, so the editor shows the robot you tuned.
+## 3. Send wheel forces
 
-```json
-"follower": { "latencySeconds": 0.06, "easeInPerSecond": 8 }
-```
-
-The editor edits this section on its **Robot, Follower** page: a blank field there is the default and is left
-out of the file. If you edit the file by hand instead, a key that is not a setting stops the robot code at boot,
-so a typing mistake is found at once.
+Optional. The library can also send how hard each wheel should push, so the motors do not wait for an error. On CTRE
+swerve:
 
 ```java
-// Code can still change a setting on top of the file. The editor cannot see a change made here,
-// so its preview will not match. It applies to every command built after this line.
-myelin.withSettings(s -> s.latencySeconds(0.06));
+// In the drivetrain. Forces are in newtons, along the field's x and y.
+public void driveFieldVelocity(ChassisVelocities velocity, double[] forcesX, double[] forcesY) {
+  drivetrain.setControl(fieldVelocityRequest.withVelocity(velocity)
+      .withWheelForceFeedforwardsX(forcesX)
+      .withWheelForceFeedforwardsY(forcesY));
+}
 
-myelin.settings();   // the settings in use, as a FollowerConfig
-myelin.robot();      // the robot file's numbers, as a RobotConfig
+// Once, after Myelin.load
+myelin.withWheelForces(
+    getModuleLocations(),   // each module from the robot's center, in force order
+    (velocity, forcesX, forcesY) -> driveFieldVelocity(velocity, forcesX, forcesY));
 ```
 
-## Work in this order
+In simulation this took a quarter to a third off the wheel slip.
 
-Change one thing, run the same path, and compare the plots in [Telemetry](/guides/telemetry/).
-
-1. **Run a straight path at low limits.** Set the path's maximum speed and acceleration low in the editor, and
-   check that it goes the right way on both alliances.
-2. **Set `latencySeconds`.** If `Speed` trails `PlannedSpeed` by a steady time on a straight path, that time is
-   the latency.
-3. **Raise the path's limits to the robot's.** If `CrossTrack` grows in every fast turn, lower
-   `frictionCoefficient`.
-4. **Fix the finish.** See the table below.
-5. **Leave the P gains for last.** The bench sweeps settled on 5 for both and never needed a derivative term.
-
-## Fix the finish
-
-| What you see | Try |
-| --- | --- |
-| The robot rolls past the goal and creeps back | Lower `brakeMetersPerSecondSquared`, or lower the path's acceleration |
-| It twitches at the goal after arriving | Lower `easeInPerSecond`. 12 twitched in the CTRE simulator with example drive gains, where 8 twitched half as much. |
-| It arrives slowly and takes long to settle | Raise `easeInPerSecond` |
-| It stands on the goal but keeps nudging, its modules turning | Raise `holdMeters` / `holdRadians` to about 5× the pose's noise (the defaults, 1.5 cm and 0.75°, suit 2–3 mm). They never go past 0.75 × the tolerance, so a tight tolerance limits them. |
-| It never reports finished | Loosen the tolerances. A robot that cannot hold 2 cm will not finish at 2 cm. |
-| A drive-to-pose overshoots | Lower `onTheFlyMaxMetersPerSecondSquared` in the robot file |
-
-## Good to know
-
-- **The spin limits are in the robot file:** `maxAngularRadPerSec` and `maxAngularRadPerSecSquared`, or 540°/s
-  and 720°/s² when the file leaves them out.
-- **The follower has no slip detection.** If the robot slips on its paths, lower `frictionCoefficient` to the
-  floor's real value, or lower `tractionShare`.
-- **Grip matters this much, on the bench:** on a floor with a grip of 0.91 under a plan made for 1.5, wheel
-  odometry alone ended 31 cm off. Told the floor's real grip, 10.6 cm.
-- **The finish is tunable too:** the 30 cm finish hand-over (`finishRadiusMeters`), the 5 cm/s settle speed
-  (`settledMetersPerSecond`) and its 0.1 s hold (`settleSeconds`).
-- **What is left as a named constant is not for tuning:** the 0.5 m search window and deadbands of a few
-  millimeters.
-
-## More
-
-- [FollowerConfig](/reference/follow/followerconfig/): each setting.
-- [The stopping law](/concepts/stopping-law/): braking and the ease-in.
-- [The follower](/concepts/the-follower/): the named constants.
+:::caution
+It has not run on a real robot. Check the signs and the module order [on blocks](/reference/myelin/wheelforcedrive/#check-it-on-the-robot)
+first.
+:::

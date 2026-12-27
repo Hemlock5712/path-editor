@@ -43,7 +43,7 @@ robot.drive.setPose(robot.myelin.forAlliance(START));
 
 ## More
 
-- [Drive to a pose](/guides/drive-to-pose/): the options.
-- [The stopping law](/concepts/stopping-law/): the full version of the sum.
+- [Drive to a spot](/guides/drive-to-pose/): the options.
+- [The stopping law](/concepts/following/#the-stop): the full version of the sum.
 
 **Next:** [Add vision](/setup/vision/)

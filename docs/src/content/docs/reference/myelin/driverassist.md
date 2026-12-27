@@ -7,7 +7,7 @@ sidebar:
 
 `DriverAssist` takes the velocity the driver's sticks ask for, limits it to what the robot can reach this loop without spinning its wheels or tipping, and sends it to the drivetrain.
 
-You meet it when you write a teleop drive command. The guide is [The teleop limiter](/guides/teleop-limiter/).
+You meet it when you write a teleop drive command. The guide is [Limit the sticks](/guides/teleop-limiter/).
 
 It is the limiter and nothing else. Help that changes what the driver asked for, such as [holding a line](/robot/rails/) or [steering onto a game piece](/robot/intake-assist/), is a matter of feel that a team tunes over a season, so it is written in the robot's own code on top of the same limiter.
 
@@ -55,11 +55,11 @@ assist.drive(fromTheSticks);
 - **Everything is in the robot's own field frame**: the sticks and the velocity returned.
 - **The robot's limits are picked up at `reset()`.** A `myelin.withSettings` call made after the assist was created applies from its next reset.
 - **A first call without `reset()` resets first.**
-- **It does not detect slip.** On a floor with less grip than the robot file says, lower the grip in the robot file. See [Traction](/concepts/traction/).
+- **It does not detect slip.** On a floor with less grip than the robot file says, lower the grip in the robot file. See [Traction](/concepts/planning/#the-traction-limit).
 
 ## More
 
-- [The output limiter](/concepts/output-limiter/): the rule behind the call.
-- [`OutputLimiter`](/reference/follow/outputlimiter/), [`StoppingLaw`](/reference/follow/stoppinglaw/) and [`WheelForces`](/reference/follow/wheelforces/): the public pieces to build your own assist from.
+- [The output limiter](/concepts/following/#the-limiter): the rule behind the call.
+- [The other classes](/reference/myelin/myelin/#the-other-classes): `OutputLimiter`, `StoppingLaw` and `WheelForces`, to build your own assist from.
 - [Rails](/robot/rails/) and [Intake assist](/robot/intake-assist/): two assists built that way, in robot code.
-- [The drivetrain](/start/drivetrain/): `getPose`, `getFieldVelocity` and `driveFieldVelocity` belong to your own drivetrain.
+- [The drivetrain](/start/#2-connect-your-drivetrain): `getPose`, `getFieldVelocity` and `driveFieldVelocity` belong to your own drivetrain.

@@ -1,23 +1,23 @@
 ---
-title: Telemetry
-description: What the library logs each loop, and how to read a path run in AdvantageScope or the editor.
-sidebar:
-  order: 13
+title: Log entries
+description: Every value a path command logs, and where to see it.
 ---
-import Scene from '../../../components/Scene.astro';
-
-
 import { Image } from 'astro:assets';
 import telemetry from '../../../assets/editor-telemetry.png';
 
-Every path command logs what the follower is doing, with no code from you. The entries publish under
-`/Telemetry` in NetworkTables.
+Every path command logs what it is doing, with no code from you. [Fix a problem](/guides/troubleshooting/#it-follows-the-path-badly)
+says which entries to plot.
 
-<Scene name="speed" caption="The Speed and PlannedSpeed entries for one run, as the chart under the field. The driven speed trails the plan by the drivetrain's response time. Real follower, simulated drivetrain." />
+## Watch it
+
+The editor's **Review** page connects to the robot and draws it live, with the plan. AdvantageScope shows the same
+entries. Set its field origin to the center of the field.
+
+<Image src={telemetry} alt="The editor's Review page showing a connection panel and the live values of a path run." />
 
 ## Find the entries
 
-For a path named `ToReef`, everything is under `/Telemetry/Path/ToReef/`. An on-the-fly command is named
+For a path named `ToReef`, everything is under `/Telemetry/Path/ToReef/` once it first starts. An on-the-fly command is named
 `Pathfind`, `Pathfind <point>` or `Pathfind to <path>`.
 
 ### Every loop
@@ -66,16 +66,6 @@ Under `/Telemetry/PathFollower/`:
 | `LastEvent` | The most recent event fired |
 | `EventsFired` | The events fired by the active path |
 
-## Read a run
-
-Three plots answer most questions.
-
-| Plot | A good run | What a bad one means |
-| --- | --- | --- |
-| `Speed` against `PlannedSpeed` | The two lines lie on each other | Speed lagging everywhere: raise `latencySeconds`. Speed short of the plan on the straights: the plan is faster than the robot. |
-| `CrossTrack` | Within a few centimeters, widest in the tight turns | Growing through a turn: the plan corners harder than the tires hold. Check `frictionCoefficient`. |
-| `AlongTrack` | Near zero | Steadily negative: the robot cannot keep the plan's schedule. |
-
 ## Log it your own way
 
 The library publishes with WPILib's `Telemetry`. To log the same numbers through your own logger, for example as
@@ -94,22 +84,3 @@ since the start, and the reference and goal poses. The poses are in the frame yo
 
 The library keeps publishing under `/Telemetry/Path/` as well. The editor's live view reads it there.
 
-## Watch it in the editor
-
-The editor's **Review** page connects to the robot over NetworkTables and draws the live robot, the reference
-and the plan on the field.
-
-<Image src={telemetry} alt="The editor's Review page showing a connection panel and the live values of a path run." />
-
-## Good to know
-
-- **Record NetworkTables to a log** and the entries are in the log too.
-- **`Plan` is a plain list of numbers.** AdvantageScope does not draw it as a path.
-- **A switch shows the live robot on the editor page too**, over the path you are editing.
-- **Connect to** lists a simulation (localhost), a team number, SystemCore over USB, `robot.local`, or another address.
-- **On the deployed site**, the browser asks for permission before it connects to a robot on the local network.
-
-## More
-
-- [PathCommand](/reference/myelin/pathcommand/): the commands that log these.
-- [Tuning](/guides/tuning/): uses these plots.

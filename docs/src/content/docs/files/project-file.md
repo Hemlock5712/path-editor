@@ -52,7 +52,7 @@ myelin.pointNames();          // every point's name
 
 ## Good to know
 
-- **`"schema": 2`** means the [field frame](/concepts/field-frame/) with +X toward the blue alliance wall. An older file's points are turned half a turn as they load, so `(x, y)` becomes `(-x, -y)`.
+- **`"schema": 2`** means the [field frame](/concepts/planning/#the-field-frame) with +X toward the blue alliance wall. An older file's points are turned half a turn as they load, so `(x, y)` becomes `(-x, -y)`.
 - **`settings.javaPackage`** is `frc.robot` unless you change it in the editor under Settings, Project. See [Generated names](/files/generated-names/).
 - **How long each command takes in an [auto](/guides/autos/)'s preview** is `settings.commandSeconds`. Only the editor uses it.
 - **Everything else belongs to the editor** and can change between editor versions. Robot code should not depend on it.
@@ -76,4 +76,4 @@ The file name starts with a dot, and some file browsers hide such files. It stil
 ## More
 
 - [Myelin](/reference/myelin/myelin/): reads it, and has `driveTo` and `point`.
-- [Alliances](/guides/alliances/): the flip on red.
+- [Red and blue](/guides/follow-a-path/#red-and-blue): the flip on red.

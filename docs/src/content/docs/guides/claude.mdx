@@ -1,0 +1,66 @@
+---
+title: Plan with Claude
+description: Add Myelin to the Claude app, then ask it for your fastest cycle, best auto or best gearing.
+---
+
+import { Image } from 'astro:assets';
+import { Steps } from '@astrojs/starlight/components';
+import cycles from '../../../assets/claude-cycles.png';
+
+Ask Claude a question about your robot, and Myelin plans the real paths and plays them on the field. You need no
+robot code and no drawn paths.
+
+<Image src={cycles} alt="Three cycles compared by time, with the fastest one drawn on the field and its speed below." />
+
+## Add it to Claude
+
+<Steps>
+
+1. Download [myelin.mcpb](https://paths.frc5712.com/myelin.mcpb).
+
+2. In the Claude app, open **Settings**, then **Extensions**. In some versions it is under **Desktop app**, where
+   you click **Manage** beside Extensions.
+
+3. Drag the file in and click **Install**. The robot project it asks for is optional.
+
+</Steps>
+
+This is an **MCP server**, a program that gives Claude new tools. It runs on your computer, and there is nothing else to
+install.
+
+## Ask it something
+
+| To find | Ask |
+| --- | --- |
+| Your fastest cycle | "What's our fastest cycle from the middle?" |
+| An auto | "What's our best 20 second auto?" |
+| A gear ratio | "Which MK4i gearing is best for us?" |
+| Where defense hurts | "Where are we easiest to block?" |
+
+With no robot project, Claude asks for your robot's size, weight and gearing. With one, it reads them from
+[`robot.json`](/files/robot-file/). Tell it how long your robot takes to pick up and to score.
+
+## Watch it on the Plan page
+
+Open **Plan** at [paths.frc5712.com](https://paths.frc5712.com) and click **Connect to Claude**. Each answer plays there
+too, and Claude plans with the robot and field you have open.
+
+## Save the paths
+
+Ask Claude to save, or click **Save as paths**. They go into your robot project as ordinary paths, ready to
+[follow](/guides/follow-a-path/) or edit.
+
+A path you already have is never replaced without asking you.
+
+## Good to know
+
+- **Times are simulated.** They assume an empty field and a stop at both ends of each path.
+- **It does not plan for moving defenders, pushing or game pieces.** A parked robot is as close as it gets.
+- **It does not update itself.** When the Plan page says **Update Myelin in Claude**, download the file again and
+  install it over the old one.
+- **It has not been tried on a Mac yet.**
+
+## More
+
+- [Myelin in Claude](https://github.com/Hemlock5712/path-editor/blob/master/editor/mcp/README.md): every tool, how the
+  times are worked out, and setting it up in Claude Code.

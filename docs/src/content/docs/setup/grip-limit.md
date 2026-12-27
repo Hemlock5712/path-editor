@@ -29,6 +29,6 @@ public static double limit(double grip, double centerToWheels, double balanceHei
 
 - **This is practice.** Nothing calls it. Myelin does the same sum for all four wheels in the
   [next step](/setup/stick-limiter/).
-- [Traction](/concepts/traction/) has the full version.
+- [Traction](/concepts/planning/#the-traction-limit) has the full version.
 
 **Next:** [Limit the sticks](/setup/stick-limiter/)

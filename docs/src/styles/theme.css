@@ -326,13 +326,13 @@ site-search kbd {
   color: var(--accent);
   font-weight: 600;
 }
+/* A page at the top level (Get started, the course's way back) is still a link, not a group name. */
 .sidebar-content a.large {
-  font-family: var(--__sl-font-mono);
-  font-size: 0.66rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--tx3);
+  font-weight: 600;
+  color: var(--tx);
+}
+.sidebar-content a.large[aria-current='page'] {
+  color: var(--accent);
 }
 .sidebar-content ul ul li {
   border-inline-start-color: var(--rule-soft);

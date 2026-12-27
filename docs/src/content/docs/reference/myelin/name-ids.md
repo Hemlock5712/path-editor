@@ -67,4 +67,4 @@ Every method that takes one also takes the plain name as a `String`.
 ## More
 
 - [`Myelin`](/reference/myelin/myelin/): the methods that take these types, and the boot check.
-- [Events](/guides/events/): binding commands to events.
+- [Do something along the way](/guides/events/): binding commands to events.

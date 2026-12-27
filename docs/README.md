@@ -36,19 +36,22 @@ somewhere else, set `DOCS_BASE` (for example `/`) and `DOCS_SITE` when building.
 
 | Folder (in `src/content/docs/`) | What | Reader |
 | --- | --- | --- |
-| `start/` | Install it, the files, the first path | A student on day one |
-| `guides/` | One robot-code task per page | A student writing robot code |
-| `concepts/` | How each piece works, in order: plan, follow, on the fly | A student who wants to know why |
+| `start/` | One page: install, connect the drivetrain, draw a path, drive it | A student on day one |
+| `guides/` | One task per page, and planning with Claude | A student writing robot code |
+| `concepts/` | How it works, in three pages: planning, following, planning on the field | A student who wants to know why |
 | `files/` | Every key of every file the library reads | Anyone editing a file by hand |
-| `reference/<package>/` | One page per public class | Anyone looking up a method |
+| `reference/` | The classes robot code names, and the follower's settings. Every other class is read in its source | Anyone looking up a method |
+| `versions.md` | Which version goes with which WPILib, and what changed | Anyone updating. The only page that names the newest version |
+| `setup/`, `robot/` | A course: robot code from the AdvantageKit template, and code to copy | A team starting from nothing |
 
-The home page (`index.mdx`) is the overview: what the library does, which group of pages to read, and what to
-know before relying on it. There is no separate overview page in `start/` or `concepts/`; do not add one.
+The sidebar is not these folders. It is written out in `astro.config.mjs` in four groups: Get started, How do I, Look it
+up, How it works. "How do I" has one page for each question on the home page (`index.mdx`), in the same order: change
+both together. A new option or feature goes on the page for what it helps do, not on a page of its own. A new page must be added to the sidebar. Regrouping never changes a page's address.
 
-The sidebar is not these folders. It is grouped by what the reader is doing (autonomous paths, driving to a spot,
-teleop, on the robot; then how it works, by stage) and is written out in `astro.config.mjs`. A new guide or
-concept page must be added there. Regrouping never changes a page's address. `start/`, `files/` and `reference/`
-are still listed from their folders, ordered by `sidebar.order` in each page's frontmatter.
+"Build a robot" is a fifth group with a sidebar of its own. `src/route-data.ts` shows it only on its own pages, with a
+link back, and leaves it out everywhere else.
+
+There is one Get started page. Do not split it, and do not add an overview page: the home page is the overview.
 
 The look (colours, type, spacing) is `src/styles/theme.css`. It borrows the workshop site's tokens
 (frc5712.com): dark navy, warm paper in light mode, one orange accent, Newsreader for reading, Instrument Sans for
@@ -130,8 +133,10 @@ The pattern is PathPlanner's docs: a sentence or two, then a commented code exam
 
 **Shape**
 
-- Frontmatter: `title` (a noun phrase, five words at most; a reference page's title is the class name),
-  `description` (one sentence, 18 words at most), `sidebar: { order: N }`.
+- Frontmatter: `title` (five words at most: what the reader wants to do on a guide, such as "Drive to a spot", and a
+  noun phrase or the class name elsewhere), `description` (one sentence, 18 words at most). The sidebar shows the title.
+- A guide has this shape: one or two sentences, the picture, the code, one table of options, then "If it goes wrong", a
+  table of what happens and the likely cause. `guides/troubleshooting.md` links to those tables and does not repeat them.
 - Do not repeat the title as an `#` heading. Sections are `##`, sub-sections `###`.
 - Code blocks are fenced with a language (`java`, `json`, `text`, `bash`). Java examples are Commands v3 on
   WPILib 2027: `Mechanism`, `Command`, `ChassisVelocities`, `Pose2d`. Commands v2 only on its own page,

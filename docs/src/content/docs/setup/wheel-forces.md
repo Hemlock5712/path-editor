@@ -34,6 +34,6 @@ velocityVoltageRequest
 ## Good to know
 
 - **The order of the modules matters.** The currents come back in the order of the locations you gave.
-- [Wheel forces](/guides/wheel-forces/) lists what to check on a real robot.
+- [Wheel forces](/guides/tuning/#3-send-wheel-forces) lists what to check on a real robot.
 
 **Next:** [Ramp each wheel](/setup/wheel-ramp/)

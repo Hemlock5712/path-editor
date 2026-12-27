@@ -9,7 +9,7 @@ A robot project has Commands v2 or Commands v3, never both. The other pages use 
 of a `Myelin`, and every method on it has the same name.
 
 :::caution
-`MyelinV2` needs version 2027.0.0-beta-2 or later. See [Install](/start/install/).
+`MyelinV2` needs version 2027.0.0-beta-2 or later. See [Versions](/versions/).
 :::
 
 ## Load the library
@@ -80,5 +80,5 @@ If the path is in a group that also uses the intake, this cancels the group.
 ## More
 
 - [Follow a path](/guides/follow-a-path/): the command's options.
-- [Events](/guides/events/): when an event fires.
+- [Do something along the way](/guides/events/): when an event fires.
 - [Myelin](/reference/myelin/myelin/) and [PathCommand](/reference/myelin/pathcommand/): every method.

@@ -1,85 +1,45 @@
 ---
-title: On-the-fly paths
-description: How a path is planned when a command starts, followed, and planned again when needed.
-sidebar:
-  order: 14
+title: Planning on the field
+description: How the library finds a way round the obstacles from wherever the robot is.
 ---
 import Scene from '../../../components/Scene.astro';
 
+[Driving to a spot](/guides/drive-to-pose/) has no drawn path, so the library plans one when the command starts.
 
-An **on-the-fly path** does not exist until the command starts. The library plans it from where the robot is,
-around the field's obstacles, and plans again if the robot is knocked off it or the goal moves.
+<Scene name="driveToPose" caption="myelin.driveTo from three starting places on an open floor. Each plan is made when the command starts. Real follower, simulated drivetrain." />
 
-<Scene name="pathfind" caption="Plan, then follow. Each route was planned from the start pose when the scene began. Real follower, simulated drivetrain." />
+## Finding a route
 
-## What it does
+1. **Map the field**, once, when the robot code starts: which ways the robot can face at every spot.
+2. **Search** for short routes round the obstacles' corners and through the gaps.
+3. **Choose the headings**, turning the robot as little as it can to fit.
+4. **Round the corners** into a smooth curve, and check the robot's outline all the way along.
+5. **Plan the speed**, as for a drawn path. The fastest route that fits wins.
 
-1. **Plan.** `OnTheFly.start` takes the measured pose and velocity and asks the
-   [pathfinder](/concepts/pathfinder/) for a path to the goal. With no route it returns false, and the command
-   sends a stop.
-2. **Leave room.** The planner keeps 15 cm from obstacles where that costs little, and 5 cm where it has to.
-3. **Check it is clear.** When no path keeps the margin, the best one is driven anyway and `PlanResult.clear()`
-   reports it.
-4. **Follow.** A new `PathFollower` starts on the path. Every loop, `OnTheFly.step` runs one
-   [follower](/concepts/the-follower/) step and returns the field speeds to drive.
-5. **Re-plan.** When a trigger fires, it plans a whole new path from the robot's current pose and velocity and
-   starts a new follower on it.
+A plan took 0.6 ms on a desktop PC, and under 3 ms for 99 in 100. It has not been timed on a robot controller.
 
-| Trigger | Condition | At most once per |
-| --- | --- | --- |
-| Off the path | more than 0.20 m to the side of the path | 0.5 s |
-| The goal moved | more than 0.10 m from the goal the path was planned to | 0.2 s |
-| Asked | `requestReplan()` was called | no limit |
+## Keeping clear
 
-Smaller goal movements are handled by the follower itself. See [Moving goals](/concepts/moving-goals/).
+| Room | When |
+| --- | --- |
+| 15 cm | Where the route is no more than 15 % longer for it |
+| 5 cm | Where it has to |
 
-`myelin.driveToThenFollow(Paths.TO_REEF)` plans to the start of a drawn path, then follows it. The on-the-fly path
-arrives traveling along the drawn path's start direction, at its start speed.
+If nothing fits, the robot still drives the best route it found. The log's `PlanClear` is then false, and
+`MinClearance` says how close it comes.
 
-## Which frame a goal is in
+A **footprint** is the bumpers plus how far a mechanism sticks out. It is read when the command starts, so start with the
+largest outline the robot will have on the way.
 
-`OnTheFly` works in the real field frame. The commands convert a goal first, with the alliance read at start.
+## Planning again
 
-| Goal | Given in | On the red alliance |
-| --- | --- | --- |
-| `myelin.driveTo(pose)` | the blue frame, as authored | flipped |
-| `myelin.driveTo(Points.X, heading)` | the blue frame, as authored | flipped |
-| `myelin.driveToThenFollow(Paths.X)` | the drawn path's start | flipped |
-| `myelin.driveToMeasured(supplier)` | the real field frame | used as given |
-| `withMovingGoal(supplier)` | the real field frame | used as given |
-
-:::caution
-A pose from a camera is already in the real frame. Give it to `driveToMeasured` or `withMovingGoal`, because `driveTo` flips
-it on red and sends the robot to the wrong end of the field.
-:::
-
-## The numbers
-
-| Name | Value | Unit | What it is |
-| --- | --- | --- | --- |
-| Preferred room | 0.15 | m | Kept where the route is at most 1.15 times as long |
-| Margin | 0.05 | m | The least it plans for |
-| `replanMeters` | 0.20 | m | Off-path threshold, a [follower setting](/reference/follow/followerconfig/) |
-| `goalReplanMeters` | 0.10 | m | Goal-moved threshold: plans the whole path again. A follower setting |
-| `onTheFlyMaxMetersPerSecond` | 4 | m/s | Speed cap, a key in `robot.json` |
-| `onTheFlyMaxMetersPerSecondSquared` | 6 | m/s² | Cap for speeding up and slowing down, a key in `robot.json` |
-| Approach length | 0.5 | m | Plus the braking distance from the end speed |
-| Plan time | about 0.6, under 3 at the 99th percentile | ms | On a desktop PC, not a roboRIO or a Systemcore |
-
-:::note
-None of this has run on a real robot. The end-to-end suite ran 119 of 119 simulated runs, on blue and red,
-without contact.
-:::
+| When | At most once every |
+| --- | --- |
+| The robot is more than 0.2 m off its path | 0.5 s |
+| The goal moves more than 10 cm | 0.2 s |
 
 ## What it does not do
 
-- **It does not see other robots**, or anything else that is not in `field.json`.
-- **It needs a field file.** Without one, every plan is a straight drive to the goal. See the
-  [field file](/files/field-file/).
-
-## More
-
-- [Pathfinding](/guides/pathfinding/), [Drive to a pose](/guides/drive-to-pose/) and
-  [Chaining paths](/guides/chaining-paths/): the robot code.
-- [OnTheFly](/reference/plan/onthefly/) and [PlanResult](/reference/plan/planresult/)
-- [Myelin](/reference/myelin/myelin/) and [PathCommand](/reference/myelin/pathcommand/)
+- **It does not see other robots**, or anything else not in `field.json`.
+- **It does not use hollows.** An obstacle that bends inward is filled in, as if a rubber band went round it.
+- **Drawn paths do not use footprints on the robot.** The editor checks them as you draw.

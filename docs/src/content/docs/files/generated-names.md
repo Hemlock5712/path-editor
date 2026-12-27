@@ -163,4 +163,4 @@ The check is skipped, with no message, when there is no `.pathproject.json`, whe
 
 - [Myelin](/reference/myelin/myelin/): `load`, and every method that takes a name.
 - [Name IDs](/reference/myelin/name-ids/): `PathId`, `EventId` and `PointId`.
-- [Troubleshooting](/guides/troubleshooting/)
+- [Fix a problem](/guides/troubleshooting/)

@@ -1,0 +1,70 @@
+---
+title: Planning a path
+description: How waypoints become a curve, a heading and a speed for every point on it.
+---
+import FieldFrames from '../../../components/FieldFrames.astro';
+import SpeedPlan from '../../../components/SpeedPlan.astro';
+import TractionBars from '../../../components/TractionBars.astro';
+
+A path file is a short list of waypoints. When the robot code starts, the library turns each one into a full plan: where
+to be, which way to face and how fast to go, for every point along it.
+
+## The curve
+
+A smooth curve is drawn through the waypoints. The pieces meet with the same direction and the same bend, because a sudden
+change of bend would make the wheels slip. Where a path doubles back, called a **cusp**, the robot stops.
+
+## The heading
+
+A swerve robot can face one way and travel another. You set the heading at waypoints, or at places between them, and it
+turns the short way from one to the next. With none set, it holds one direction or faces the way it travels. In a
+**face-point zone** it faces a spot on the field.
+
+A big turn in a short distance makes the robot slow down.
+
+## The traction limit
+
+Push on the floor too hard and the wheels slip, or the robot tips. The **traction limit** is the smaller of the two, less
+a margin.
+
+```text
+A = tractionShare × min(μ × g, g × x / h)
+```
+
+`μ` is the friction, `g` is gravity, `h` is the center of mass height, and `x` is the distance from the center to the edge
+it would tip over. With the default robot `A` is 12.8 m/s², and tipping sets it. That default height is a guess, so
+[measure yours](/guides/tuning/#1-measure-the-robot).
+
+<TractionBars />
+
+## The speed
+
+The **speed plan** is the fastest speed at every point that breaks no limit.
+
+<SpeedPlan />
+
+1. **Set a ceiling** at each point, from the path's top speed, its slow zones and how hard it bends.
+2. **Go forward** from the start, speeding up as hard as the limits allow.
+3. **Go backward** from the end, so there is always room to brake.
+4. **Take the lower** of the two at every point.
+
+Speeding up, braking, cornering and spinning all share the traction limit. The motors limit speeding up too.
+
+## The field frame
+
+<FieldFrames />
+
+| Thing | Where it is |
+| --- | --- |
+| Origin | The center of the field |
+| +X | Toward the blue alliance wall |
+| +Y | To the left when you face the blue wall |
+| Headings | Counterclockwise from +X |
+
+This is WPILib 2027's own frame, so poses need no converting. Paths are stored for blue. On red the library turns the
+robot's pose into the blue frame, follows the blue path, and turns the answer back, so red drives the plan you saw.
+
+## What it does not do
+
+- **It does not measure the floor.** If the carpet grips less than `robot.json` says, the plan asks for too much.
+- **It does not change during a run.** [The follower](/concepts/following/) deals with what really happens.

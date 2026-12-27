@@ -1,90 +1,72 @@
 ---
 title: Follow a path
-description: Build a command that follows a path drawn in the editor.
-sidebar:
-  order: 1
+description: Drive a path drawn in the editor, one after another, on either alliance.
 ---
 import Scene from '../../../components/Scene.astro';
 
-`myelin.follow` makes a command that follows a path you drew in the editor.
+`myelin.follow` makes a command that drives a path you drew. It runs the path's events and stops at the end.
 
 <Scene name="follow" caption="The line is the plan, colored by planned speed. The thin trail is where the robot went. Real follower, simulated drivetrain." />
-
-## Follow a path
 
 ```java
 import static frc.robot.PathEditorNames.*;
 
-// myelin is the Myelin object you built in the drivetrain's constructor
+// Build it once, in the auto's constructor. Never when autonomous starts.
 Command toReef = myelin.follow(Paths.TO_REEF);
 ```
 
-That is the whole thing. The command requires the drivetrain, runs the path's events, flips for red, and stops
-the robot at the end.
-
-:::note
-You need `myelin` first. [The first path](/start/first-path/) builds it.
-:::
-
-## Use it in an autonomous
-
-```java
-@Autonomous(name = "To Reef")
-public class ToReefAuto extends PeriodicOpMode {
-  private final Command routine;
-
-  public ToReefAuto(Robot robot) {
-    // Build the command once, here. Never when autonomous starts.
-    routine = robot.drive.myelin.follow(Paths.TO_REEF);
-  }
-
-  @Override
-  public void start() {
-    Scheduler.getDefault().schedule(routine);
-  }
-
-  @Override
-  public void end() {
-    Scheduler.getDefault().cancel(routine);
-  }
-}
-```
+[Get started](/start/#4-drive-it) shows it in an autonomous.
 
 ## Options
 
-Each returns the command, so they chain.
-
 ```java
-// A looser finish for a path that only has to get close. The default is 2 cm and 1°.
-Command go = myelin.follow(Paths.TO_REEF)
+Command toReef = myelin.follow(Paths.TO_REEF)
     .withTolerance(0.05, Rotation2d.fromDegrees(3));
 ```
 
 | Method | What it does |
 | --- | --- |
-| `withTolerance(meters, heading)` | Sets how close and how well turned counts as finished. |
-| `withMovingGoal(supplier)` | The end follows a goal from a camera. See [Moving goals](/guides/moving-goals/). |
-| `finishWhen(condition)` | Holds the end until the condition is true. |
+| `withTolerance(meters, heading)` | How close counts as finished. The default is 2 cm and 1°. |
+| `finishWhen(condition)` | Holds the end until the condition is true. Give the command a timeout. |
+| `withMovingGoal(supplier)` | Moves the end to what a camera sees. See [Line up on a tag](/guides/moving-goals/). |
 
-Settings for every path are set once on `myelin`: [events](/guides/events/),
-[wheel forces](/guides/wheel-forces/), [the alliance](/guides/alliances/), and the follower's
-[tuning numbers](/guides/tuning/) with `myelin.withSettings(s -> s.easeInPerSecond(8))`.
+## Run one after another
+
+```java
+Command auto = myelin.follow(Paths.TO_REEF)
+    .andThen(myelin.follow(Paths.TO_SOURCE))
+    .named("Reef Then Source");
+```
+
+The robot stops between them. To keep rolling, set the first path's **End speed** in the editor above zero, and start
+the second at the same place, speed and heading. The code stays the same.
 
 :::caution
-Keep what a `with...` method returns. WPILib's compiler check refuses a command that is returned and thrown
-away.
+A path that ends moving does not stop the robot. End every chain with a path that stops.
 :::
 
-## Good to know
+To do this in the editor instead, [build an auto](/guides/autos/).
 
-- **It finishes** within 2 cm and 1° of the end, slower than 5 cm/s, held for 0.1 s.
-- **The robot can start off the path.** The follower steers onto it. From far away, use `myelin.driveToThenFollow`,
-  which plans a route to the start first. See [Pathfinding](/guides/pathfinding/).
-- **A wrong name fails in robot init**, with a message that lists the paths that exist.
-- **Reuse the command.** Each start resets it.
-- **A path that ends still moving** hands over to the next one. See [Chaining paths](/guides/chaining-paths/).
+## Red and blue
 
-## More
+Draw every path once, for blue. On red the library turns it half a turn about the middle of the field.
 
-- [The follower](/concepts/the-follower/): what happens each loop.
-- [PathCommand](/reference/myelin/pathcommand/): every method.
+<Scene name="alliances" caption="One path, drawn once for blue, on each alliance. The dashed line is the path as drawn. Real follower, simulated drivetrain." />
+
+```java
+// Only for a field that is mirrored instead. Call it once, after Myelin.load.
+myelin.withMirroredField();
+```
+
+Set the same choice in the editor, under Settings, Project.
+
+## If it goes wrong
+
+| What happens | Likely cause |
+| --- | --- |
+| Right on blue, wrong on red | Your drive method turns the velocity round for red a second time. |
+| It starts far from the path | Use `myelin.driveToThenFollow`. See [Drive to a spot](/guides/drive-to-pose/). |
+| It never finishes | The robot cannot hold the tolerance. Loosen it. |
+
+[Fix a problem](/guides/troubleshooting/) has the rest, and [PathCommand](/reference/myelin/pathcommand/) has every
+method.
