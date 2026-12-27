@@ -1,11 +1,13 @@
 // Plan: finding cycles and autos on the page alone, and with Claude's server (editor/mcp, built) on the other end.
 
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { writeRobot } from "../src/io/robotField.ts";
+import { DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
 
 const SLOW = { timeout: 45_000 };
 
@@ -98,7 +100,7 @@ test("without Claude on this computer it says so, and still plans", async ({ pag
 
 const SERVER = fileURLToPath(new URL("../../mcp/dist/myelin-mcp.mjs", import.meta.url));
 /** Runs with Claude's server up, and no Claude app. */
-async function withClaude(index: number, run: (claude: any, port: number) => Promise<void>) {
+async function withClaude(index: number, run: (claude: any, port: number, home: string) => Promise<void>) {
   test.skip(!existsSync(SERVER), "build editor/mcp first: npm --prefix editor/mcp run build");
   // by a name TypeScript doesn't follow: the editor builds without editor/mcp's packages
   const helper = "../../mcp/test/claude.ts";
@@ -107,7 +109,7 @@ async function withClaude(index: number, run: (claude: any, port: number) => Pro
   const port = 20_000 + ((process.pid + index) % 20_000);
   const claude = await startClaude({ home, cwd: home, port });
   try {
-    await run(claude, port);
+    await run(claude, port, home);
   } finally {
     await claude.close();
     await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -138,6 +140,48 @@ test("Claude plans with what is on the page, and it shows up live", async ({ pag
     await expect(items(page)).toHaveCount(1, SLOW);
     await claude.close();
     await expect(page.getByTestId("plan-claude")).toContainText(/Reconnecting|Connect to Claude/, SLOW);
+  });
+});
+
+test("with no project open here, the page plans with the robot of the one Claude has", async ({ page }, info) => {
+  await withClaude(info.workerIndex, async (claude, port, home) => {
+    const project = join(home, "Practice");
+    const paths = join(project, "src/main/deploy/paths");
+    await mkdir(paths, { recursive: true });
+    await writeFile(join(project, "build.gradle"), "");
+    await writeFile(join(paths, "robot.json"), writeRobot({ ...DEFAULT_ROBOT_SETTINGS, config: { ...DEFAULT_ROBOT_SETTINGS.config, driveGearRatio: 7.25 } }));
+    await claude.call("open_project", { folder: project });
+    // found before the page is there, as in Joe's first try
+    const found = (await claude.call("find_route", { limit_seconds: 7 })).text;
+    expect(found).toMatch(/7\.25:1/);
+    await openPlan(page, port);
+    await expect(page.getByTestId("plan-gear")).toHaveValue("6.75");
+    await page.getByTestId("plan-claude").click();
+    await expect(page.getByTestId("plan-gear")).toHaveValue("7.25", SLOW);
+    await expect(page.locator(".plan-settings")).toContainText("From Practice, open in Claude");
+    await expect(page.getByRole("radio", { name: "Fastest auto" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("plan-old")).toHaveCount(0);
+
+    // found here it is the same answer; changed here, Claude has the change over its project's robot
+    await page.getByTestId("plan-limit").fill("7");
+    await page.getByTestId("plan-limit").press("Enter");
+    const claudes = await seconds(page);
+    await page.getByTestId("plan-find").click();
+    await expect(page.locator(".plan-answer")).not.toContainText("Found by Claude", SLOW);
+    expect(await seconds(page)).toBe(claudes);
+    await page.getByTestId("plan-weight").fill("100");
+    await page.getByTestId("plan-weight").press("Enter");
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/Practice.*100 lb, 7\.25:1/)).toPass(SLOW);
+
+    // still out of date after a reload
+    await claude.call("find_route", { limit_seconds: 7 });
+    await expect(page.locator(".plan-answer")).toContainText("Found by Claude", SLOW);
+    await page.getByTestId("plan-pickup-seconds").fill("2");
+    await page.getByTestId("plan-pickup-seconds").press("Enter");
+    await expect(page.getByTestId("plan-old")).toBeVisible();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByTestId("page-plan").click();
+    await expect(page.getByTestId("plan-old")).toBeVisible(SLOW);
   });
 });
 

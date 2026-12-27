@@ -92,6 +92,13 @@ describe("the link to the Plan page", () => {
       expect(page.got.some((g) => g.event === "busy" && typeof g.data === "string")).toBe(true);
       expect(page.last("busy")).toBeNull();
 
+      // a page that connects later gets the plan once, or a second copy would stop what the user does with it
+      const late = await openPage(port);
+      await soon(() => expect(late.last("view")?.id).toBe(view.id));
+      await new Promise((done) => setTimeout(done, 800));
+      expect(late.got.filter((g) => g.event === "view")).toHaveLength(1);
+      late.close();
+
       // what Claude changes reaches the page, and an older page state doesn't undo it
       await second.call("describe_robot", { height_inches: 21 });
       await soon(() => expect(page.last("board").answers).toEqual({ driveGearRatio: 5.5, heightInches: 21 }));
@@ -107,7 +114,9 @@ describe("the link to the Plan page", () => {
       await first.close();
       await soon(async () => expect((await fetch(`http://127.0.0.1:${port}/status`)).ok).toBe(true));
       const again = await openPage(port);
-      await soon(() => expect(again.last("view").id).toBe(view.id));
+      await soon(() => expect(again.last("view")?.id).toBe(view.id));
+      await new Promise((done) => setTimeout(done, 800));
+      expect(again.got.filter((g) => g.event === "view")).toHaveLength(1);
       again.close();
       await soon(async () => expect((await second.call("see_plan_page")).text).toMatch(/No Plan page is connected/));
     } finally {

@@ -35,8 +35,9 @@ Claude, and the server refuses them from any other.
 Myelin's Plan page (`app/src/ui/pages/PlanPage.tsx`) finds cycles and autos by itself. **Connect to Claude** there links it
 to this server, on the same computer:
 
-- What the page has (robot, spots, times, and the field of the project open in Myelin) is what Claude plans with. When
-  Claude has opened a project of another name, that one's robot and field are used.
+- What the page has (robot, spots, times, and the field of the project open in Myelin) is what Claude plans with. With no
+  project open in Myelin, the page uses the one Claude has open. With two different ones open, Claude plans with its own
+  and the page says so.
 - What Claude finds shows on the page as well as in the conversation. Changes Claude makes to the robot or times show too.
 - Nothing is saved over the link. "Add to my paths" puts new paths in the open project, under names nothing has.
 
