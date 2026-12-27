@@ -105,12 +105,19 @@ def swept_clearance(xs, ys, ths, field):
     number of samples in contact."""
     L, W = field["robot"]["bumper_length_m"], field["robot"]["bumper_width_m"]
     hx, hy = field["field"]["length_m"] / 2, field["field"]["width_m"] / 2
-    polys = [[tuple(p) for p in o["polygon"]] for o in field["obstacles"]]
+    polys = []  # each with a circle round it: one whose circle is further off than the best so far is skipped
+    for o in field["obstacles"]:
+        q = [tuple(p) for p in o["polygon"]]
+        cx, cy = sum(p[0] for p in q) / len(q), sum(p[1] for p in q) / len(q)
+        polys.append((cx, cy, max(math.dist((cx, cy), p) for p in q) + math.hypot(L, W) / 2, q))
     best, hits = math.inf, 0
     for x, y, th in zip(xs, ys, ths):
         fp = footprint(x, y, th, L, W)
-        d = min(poly_distance(fp, q) for q in polys)
-        d = min(d, min(min(hx - abs(px), hy - abs(py)) for px, py in fp))
+        d = min(min(hx - abs(px), hy - abs(py)) for px, py in fp)
+        for cx, cy, reach, q in polys:
+            apart = math.hypot(x - cx, y - cy) - reach
+            if apart <= 0.0 or apart < best:
+                d = min(d, poly_distance(fp, q))
         d = max(d, 0.0)
         best = min(best, d)
         hits += d <= 0.0

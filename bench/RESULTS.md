@@ -1,6 +1,6 @@
 # Bench results
 
-The current numbers, 2026-10-23, after the library was simplified for Swerve School lesson 4. Older reports are in git
+The newest comparison is 2026-12-27, just below. The rest is from 2026-10-23 on, after the library was simplified for Swerve School lesson 4. Older reports are in git
 history (this file was 3,000 lines before).
 
 ## What is measured
@@ -11,7 +11,7 @@ history (this file was 3,000 lines before).
   shoved halfway and on a slippery floor (μ 0.91); 10 seeds; perfect pose and wheel odometry. Ours runs the library's
   defaults with nothing set.
 - **On the fly** (`bench/h2h.py`): ours (`OnTheFly`, as the robot's `Pathfinding` commands build it) against
-  PathPlanner's AD* pathfinding + hold and BLine fed our route, on six fields (the 2026 field, open, narrow gaps, a U
+  PathPlannerLib's own pathfinder (its older AD* and BLine fed our route before 2026-12-27), on six fields (the 2026 field, open, narrow gaps, a U
   trap, dense clutter, a dog-leg corridor), 40 start/goal pairs each.
 - A run **finishes** within 2 cm and 1° of the target, under 5 cm/s, held 0.25 s.
 
@@ -21,13 +21,118 @@ Reproduce (from the repo root; `lib/gradlew -p lib jar` first):
 python bench/matched.py plans
 python bench/matched.py run --procs 12 --seeds 10 --poses truth,odom --courses both
 python bench/matched.py export
-python bench/h2h.py run --procs 12
 ```
 
 `bench/matched.py run --out FILE` and `PATHCORE_JAR=other.jar` measure another build of the library (how each cut of
 the simplification was judged).
 
-## The page: 10 courses, perfect pose
+## Against the newest Choreo and PathPlanner (2026-12-27)
+
+Ours at 2027.0.0-beta-2, Choreo v2027.0.0-alpha-3 (its newest release; `main` at 58c11b35a plans the same times to
+1 ms) and PathPlannerLib from `new-path` at 85cf6930 (no 2027 release yet). PathPlanner now has a robot library, so
+the bench runs it: `bench/pathplanner/PPServer.java` calls its own `Motion.tick()`, nothing is ported. Simulation only.
+
+```
+python bench/pathplanner/build.py <pathplanner checkout>
+python bench/matched.py make --cli choreo-cli.exe --share 0.8 --choreo-dir bench/choreo/matched80
+python bench/matched.py optimise --procs 5
+python bench/matched.py plans
+python bench/matched.py run --procs 14 --poses truth,odom --courses both --methods ours_opt,ours_opt_ff,ours,ours_ff,ours_def,choreo_best,choreo_hold,choreo,pp_lib,pp_shipped,pp_path2
+python bench/h2h.py run --limits robot --procs 12 --out bench/out/otf_robot.jsonl
+```
+
+**What was made equal.** One robot, 11.84 m/s² and 4.5 m/s. The rivals' gains and planning share were tuned on these
+courses (2 seeds; best total with every run finished and every waypoint passed within 10 cm) and both got a final
+hold; ours runs the library's defaults. Choreo does best planned at 80 % of the limit in place of 95 % (at 95 % it
+slips 31 cm wide on the figure eight), PathPlanner at 90 %. Ours' spin acceleration cap is lifted, as Choreo has none.
+Choreo and PathPlanner send wheel forces; ours is given with and without.
+
+**Planned time**, ten courses, all at 95 %: Choreo 21.41 s, ours optimised 21.70 s, ours as drawn 22.20 s. Ours
+optimised is within 0.2 % on six courses. Choreo's lead is turning: 7 % on the spin while driving and 3 % on the long
+auto, where it picks the heading between waypoints and ours follows a fixed blend. With the turns taken out, ours
+plans the long auto in 3.13 s against Choreo's 3.19 s.
+
+**Driven**, 10 courses x 10 seeds, perfect pose:
+
+| Method | Finished (of 100) | Settled, total s | Within 5 cm, total s | End error, cm: mean (worst) | Worst waypoint miss, cm | Wheel slip, wheel-s | Odometry only: end error, cm |
+|---|---|---|---|---|---|---|---|
+| Ours, optimised | 100 | 23.61 | **21.05** | 0.17 (1.49) | 6.2 | 35.0 | 6.9 |
+| Ours, optimised + wheel forces | 100 | **23.55** | 21.64 | **0.09 (0.18)** | 6.2 | **33.0** | 5.9 |
+| Ours, as drawn | 100 | 24.05 | 21.58 | 0.22 (1.21) | 6.3 | 34.9 | 6.1 |
+| Ours, optimised, robot file's defaults (90 %, spin cap) | 100 | 23.90 | 21.57 | 0.18 (1.20) | 5.7 | 33.5 | 6.4 |
+| Choreo, tuned (80 %, kP 14 / 10, hold) | 100 | 24.27 | 21.26 | 0.23 (0.40) | 6.3 | 44.9 | 7.4 |
+| Choreo, documented gains + hold (95 %) | 100 | 25.83 | 21.07 | 0.27 (0.89) | 31.8 | 58.4 | 12.4 |
+| Choreo as shipped (95 %) | 0 | never | | 19.4 | 31.8 | 50.4 | 13.6 |
+| PathPlannerLib, tuned (90 %, kP 13, hold) | 100 | 26.42 | 22.55 | 0.37 (0.96) | 9.0 | 51.2 | 8.4 |
+| PathPlannerLib as shipped | 0 | never | | 3.93 (10.1) | 33.9 | 49.2 | 9.5 |
+
+"As shipped" both end their command with the robot still moving, so they never meet the finish rule.
+
+| Settled, s | Ours, optimised | Choreo, tuned | PathPlannerLib, tuned |
+|---|---|---|---|
+| Straight 3 m | 1.27 | **1.24** | 1.32 |
+| S-curve | 1.84 | **1.81** | 2.14 |
+| Hairpin | **2.39** | 2.47 | 2.64 |
+| Slalom | **2.32** | 2.39 | 2.77 |
+| Long auto | **3.49** | 3.60 | 3.88 |
+| Figure eight | **3.35** | 3.66 | 3.91 |
+| Wall hug | **2.61** | 2.63 | 2.76 |
+| Spin while driving | **2.07** | 2.25 | 2.32 |
+| Fast long | 2.40 | **2.38** | 2.51 |
+| Heavy robot | 1.86 | **1.84** | 2.16 |
+| S-curve, shoved | 2.99 | 3.06 | **2.39** |
+| S-curve, slippery floor | **3.18** | 4.43 | 3.44 |
+
+**On the fly**, 6 fields x 40 pairs at the robot's limits. Choreo has no planner on the robot. PathPlanner ran on two
+navgrids: 0.60 m from obstacles in 10 cm cells (finishes the most), and 0.70 m in 20 cm cells (the careful one).
+Success: finished, touched nothing, and within 2 cm (perfect pose) or 10 cm (odometry). Each cell: success / touched something / no route.
+
+| Case | Ours | Ours + wheel forces | PathPlannerLib, 0.60 m | PathPlannerLib, 0.70 m |
+|---|---|---|---|---|
+| At rest, perfect pose (240) | **240 / 0 / 0** | **240 / 0 / 0** | 195 / 45 / 0 | 200 / 6 / 34 |
+| At rest, wheel odometry (240) | **185 / 9 / 0** | **185 / 4 / 0** | 143 / 43 / 0 | 133 / 5 / 34 |
+| Already moving, odometry (72) | 55 / 9 / 0 | **60 / 5 / 0** | 42 / 21 / 0 | 41 / 13 / 9 |
+| Goal jumps, perfect pose (72) | **72 / 0 / 0** | **72 / 0 / 0** | 62 / 10 / 0 | 58 / 5 / 9 |
+| Goal jumps, odometry (72) | **62 / 3 / 0** | 60 / 2 / 0 | 44 / 13 / 0 | 46 / 1 / 9 |
+
+- **Time**, on pairs both did cleanly, perfect pose: ours is 5.5 % quicker than the 0.60 m grid (195 pairs) and 11 %
+  than the 0.70 m one (200). With odometry they are level (0.3 % slower, 3.8 % quicker).
+- **Planning**: ours 0.8 ms, PathPlanner's 0.1 ms, medians on this PC. Both are far under a 20 ms loop.
+- **PathPlanner's touches** come from leaving its route, not from the route, which keeps the distance asked for. Its
+  setpoint limiter works in the robot's frame, so a turning robot spends grip just to keep going straight and swings
+  wide. Slower turns didn't help. It has no acceleration setting: held to the old 6 m/s² by giving it less grip, it
+  touched something in 19 of 48 runs, against 5 of 48 at the robot's limits, so that comparison was dropped.
+- **This found a stall in ours, now fixed** (the wheel-force rows are with the fix): see the next section.
+
+Until this run `matched.py optimise` planned for a robot 10 % slower than the race's: the robot file it wrote had no
+wheel-speed cap, and the editor gives such a file 90 % of top speed. Ours optimised in the older table below has that.
+
+## Braking feed-forward for the speed the robot has (2026-12-27)
+
+With wheel forces on and the goal moved mid-drive, 5 of 72 runs stood about 8 cm short for 2 to 6 s. The follower reads
+the plan by position, `U(s)`, so what it should feed forward is `dU/dt = U'·ds/dt`. It sent `U'·U`, which is that only
+for a robot at the plan's speed. A robot that had stopped still got the full braking, and stood where its velocity
+loops' pull `K·u` equalled `m·a`: at a command of 0.235 m/s for the bench robot, and the stalled runs sat at 0.234 to
+0.236. The follower now sends the share `(ds/dt) / U` of the braking and of `v²κ`, at most all of it, and the same for
+spin. At rest that is nothing, so there is nowhere to stand still. The finish law had the same fault on soft velocity
+loops: it braked for the speed commanded, not the robot's.
+
+Same seeds, wheel forces on, before and after. Without wheel forces every number is unchanged.
+
+| | Before | After |
+|---|---|---|
+| Goal jumps, perfect pose (72): total time, s / slowest against no wheel forces | 210.4 / +6.0 s | 190.0 / +0.5 s |
+| At rest, perfect pose (240): total time, s | 629.5 | 624.4 |
+| Ten courses, optimised: settled, s / wheel slip, wheel-s | 23.74 / 33.6 | 23.55 / 33.0 |
+| Ten courses as drawn, drive kP 3 (3 seeds) | 24.25 | 24.07 |
+| the same, kP 1 | 24.56 | 24.09 |
+| the same, kP 0 | 25.09 | 24.15 |
+| the same, speed readings off by 0.15 m/s and 0.15 rad/s (1 sigma) | 24.25 | 23.94 |
+
+`PathFollowerTest.theFeedForwardNeverHoldsAStoppedRobotStill` starts a stopped robot every 2 cm along four paths on
+three drive loops; before the fix 359 of the first three paths' 3,057 never arrived.
+
+## The page: 10 courses, perfect pose (2026-10-23)
 
 | Method | Finished (of 100) | First on | Total time, s | End error, cm | Wheel slip, wheel-s | Odometry only: end error, cm | Shoved / slippery floor: time, s (end error, cm) |
 |---|---|---|---|---|---|---|---|
@@ -381,7 +486,7 @@ Lost, ms, on robots the planner has wrong (planned at 9 m/s², 4 seeds), and dis
 Not measured: a real robot, wheel odometry, a camera's jumps, or a torque-current drive loop. Nothing in the library
 was changed: all of it is `withWheelForces` and two keys in `robot.json`'s `"follower"` section.
 
-## On the fly
+## On the fly at 6 m/s², against the older AD* (before 2026-12-27)
 
 Six fields × 40 pairs, every planner at 4 m/s and 6 m/s². Success = finished, no bumper contact, within 2 cm
 (perfect pose) or 10 cm (odometry). Time is the median to settle (perfect pose) or to finish (odometry).
@@ -409,6 +514,7 @@ margins still lets a few runs touch.
 | BLine-Web corner seeding | same BLine-Web commit | `core/constraints/autoVelocityConstraints.ts` (`createAutoVelocitySolveSetup`, `buildCorners`, `seedCapsFromCorners`, `segmentCapsFromSolvedCaps`, `roundConstraintValue`), `core/bend/cornerBend.ts` (read for the fillet geometry) |
 | Choreo, ChoreoLib | github.com/SleipnirGroup/Choreo, tag `v2027.0.0-alpha-3`, 3a9e15f022f081c93420c3ccc712fd1809e49d9e (2026-09-11); release binary `Choreo-v2027.0.0-alpha-3-Windows-x86_64-standalone.zip` | `choreo-cli.exe` (run to generate); `choreolib/.../trajectory/Trajectory.java`, `SwerveSample.java`, `auto/AutoTrajectory.java`; `docs/choreolib/getting-started.md` (follower gains); `src-core/src/spec/*.rs` (file formats) |
 | PathPlanner pathfinding | same PathPlanner commit | `pathfinding/LocalADStar`, `commands/PathfindingCommand`, `path/PathPlannerPath.waypointsFromPoses`, `path/Waypoint.autoControlPoints`; navgrid rule from `Writerside/topics/gui-Navigation-Grid-Editor.md` |
+| PathPlannerLib, run as it is | github.com/mjansen4857/pathplanner, `new-path`, 85cf6930c58b1dade83a60078a79c68d77fe523c (2026-12-27) | none ported: `pathplannerlib/core` built by `bench/pathplanner/build.py` |
 | PathPlanner path2 (pre-release) | github.com/mjansen4857/pathplanner, `new-path`, af86ef2b55b502c7929884f08ff2b7214035b9fb (2026-09-09); no PathPlannerLib release ships it yet | `lib/path2/simulation/path2_path_follower.dart` (FollowDynamicPath's controller), `path2_simulator.dart` (the GUI's time), `swerve_setpoint_generator.dart`, `swerve_math.dart`, `lib/path2/waypoint.dart`, `graph.dart` (handoff and end-tolerance defaults); PathPlannerLib `util/swerve/SwerveSetpointGenerator.java` at the 2027 commit above (the robot side, with PathConstraints). Read as data only |
 | DriveToPose, AccelerationLimiter | this repo, `bench/reference/DriveToPose.java`, `AccelerationLimiter.java` | `execute`, `isFinished`, `limit` |
 | Plant | this repo, `bench/alignsim` (plant, odometry, params, geom) | |

@@ -37,10 +37,13 @@ from followers.base import AccelerationLimiter, Follower
 CHOREO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "choreo")
 
 
-def load_traj(course_name):
+def load_traj(course_name, folder=None):
+    """The course's trajectory; `folder` in place of `matched` for the same course planned to another limit."""
     from courses import CHOREO_TRAJ
 
     name = CHOREO_TRAJ[course_name]
+    if folder:
+        name = name.replace("matched/", folder + "/", 1)
     with open(os.path.join(CHOREO_DIR, name + ".traj")) as fh:
         data = json.load(fh)
     samples = data["trajectory"]["samples"]
