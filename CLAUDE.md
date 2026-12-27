@@ -13,7 +13,7 @@ is the design as built, `TODO.md` is the open work, `RESEARCH.md` is what to try
 | `editor/mcp/` | Myelin in Claude: an MCP server that finds cycles with the editor's own code (`editor/app/src/plan/`, shared with the Plan page), a live link to that page, a viewer, and saving that asks before replacing | `cd editor/mcp && npm test` (drives Edge) |
 | `rust/` | The only path maths and the only planner: the robot (`lib/`'s `Path.build` and `PosePlanner`) and the editor both call it. Must reproduce `fixtures/`. `node tools/build-wasm.mjs` builds it for the browser | `cd rust && cargo test --release`; `node tools/compare_planners.mjs` (browser build = native) |
 | `fixtures/` | Test vectors Rust, Java and TS must reproduce, first made by the Java maths Rust replaced. `lib/gradlew -p lib fixtures` writes them again, now from Rust: a changed number is a change in how robots drive | all three suites |
-| `bench/` | Python sim that races the follower against PathPlanner, Choreo, BLine | `python bench/matched.py ...`, see `bench/RESULTS.md` |
+| `bench/` | Python sim that races the follower against PathPlanner, Choreo, BLine | `python bench/matched.py ...`, see `bench/RESULTS.md`; `python bench/compare.py` fetches the newest Choreo and PathPlanner and races again (`bench/COMPARISON.md`) |
 | `docs/` | The vendordep's docs site (Astro Starlight) | `cd docs && npm run build` |
 | everything | Editor authors paths, Java follower drives them in sim | `node tools/e2e.mjs` |
 

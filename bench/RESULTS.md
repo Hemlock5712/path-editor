@@ -3,6 +3,17 @@
 The newest comparison is 2026-12-27, just below. The rest is from 2026-10-23 on, after the library was simplified for Swerve School lesson 4. Older reports are in git
 history (this file was 3,000 lines before).
 
+## When Choreo or PathPlanner changes
+
+```
+python bench/compare.py --check    # is anything new?
+python bench/compare.py            # fetch, build, tune both, race, and say what changed
+```
+
+It writes [COMPARISON.md](COMPARISON.md), and keeps every run in `comparison_history.json`. If a rival no longer builds
+or finishes it stops and saves nothing: mend the wrapper first (`bench/pathplanner/PPServer.java`,
+`followers/pathplanner_lib.py`, `followers/choreo.py`).
+
 ## What is measured
 
 - **The Bench page** (`bench/matched.py`, snapshot in `editor/app/public/bench/matched.json`): ours, Choreo, PathPlanner
