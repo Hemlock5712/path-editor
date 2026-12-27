@@ -1,0 +1,191 @@
+// The viewer in a real browser (Microsoft Edge, as the editor's tests), in a frame with the page rules the MCP Apps
+// specification gives by default, on the built server. Pictures go in test-results/.
+import { build } from "esbuild";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, type Browser, type FrameLocator, type Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FIELD_SPOTS } from "../src/spots.ts";
+import { startClaude } from "./claude.ts";
+
+const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
+const HOST = `
+  import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
+  window.start = async (html, input, result) => {
+    const frame = document.querySelector("iframe");
+    const bridge = new AppBridge(null, { name: "test", version: "1" }, { serverTools: {}, serverResources: {}, updateModelContext: { text: {} } }, { hostContext: { availableDisplayModes: ["inline"] } });
+    bridge.oncalltool = (p) => window.callTool(p.name, p.arguments);
+    bridge.onreadresource = (p) => window.readResource(p.uri);
+    bridge.onupdatemodelcontext = async (p) => (window.told(p.content[0].text), {});
+    bridge.onsizechange = (p) => { if (p.height) frame.style.height = p.height + "px"; };
+    const ready = new Promise((done) => (bridge.oninitialized = done));
+    await bridge.connect(new PostMessageTransport(frame.contentWindow, frame.contentWindow));
+    frame.srcdoc = html;
+    await ready;
+    await bridge.sendToolInput({ arguments: input });
+    await bridge.sendToolResult(result);
+  };`;
+
+const PATHS = "src/main/deploy/paths";
+let temporary = "";
+let root = "";
+let browser: Browser;
+let claude: Awaited<ReturnType<typeof startClaude>>;
+/** The Claude app runs two servers: this one gets only the viewer's calls, and was never told of the project. */
+let viewers: typeof claude;
+let host = "";
+
+beforeAll(async () => {
+  const top = (temporary = await mkdtemp(join(tmpdir(), "myelin-viewer-")));
+  root = join(top, "robot");
+  await mkdir(root);
+  await writeFile(join(root, "build.gradle"), "");
+  await mkdir("test-results", { recursive: true });
+  const bundle = await build({ stdin: { contents: HOST, resolveDir: import.meta.dirname }, bundle: true, write: false, format: "iife" });
+  host = bundle.outputFiles[0]!.text;
+  [claude, viewers] = await Promise.all([1, 2].map(() => startClaude({ cwd: top, home: join(top, "home"), viewers: true })) as [Promise<typeof claude>, Promise<typeof claude>]);
+  await claude.call("open_project", { folder: root });
+  browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? "msedge" });
+}, 60_000);
+afterAll(async () => {
+  await browser?.close();
+  await Promise.all([claude?.close(), viewers?.close()]);
+  await rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+async function open(tool: string, args: Record<string, unknown>, width = 760): Promise<{ page: Page; card: FrameLocator; told: string[]; errors: string[] }> {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  const [told, errors]: [string[], string[]] = [[], []];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.exposeFunction("callTool", async (name: string, a: Record<string, unknown>) => (await viewers.call(name, a)).raw);
+  await page.exposeFunction("readResource", (uri: string) => viewers.client.readResource({ uri }));
+  await page.exposeFunction("told", (t: string) => told.push(t));
+  // a page with an address: Edge crashes on a sandboxed frame in a blank one
+  const body = `<!doctype html><body style="margin:12px;background:#faf9f5"><iframe sandbox="allow-scripts" style="border:0;width:100%;height:200px"></iframe></body>`;
+  await page.route("http://claude.test/", (r) => r.fulfill({ contentType: "text/html", body }));
+  await page.goto("http://claude.test/");
+  await page.addScriptTag({ content: host });
+  const { client } = claude;
+  const uri = (await client.listTools()).tools.find((t) => t.name === tool)!._meta!.ui as { resourceUri: string };
+  const html = ((await viewers.client.readResource({ uri: uri.resourceUri })).contents[0] as { text: string }).text;
+  const result = (await claude.call(tool, args)).raw;
+  await page.evaluate(([h, i, r]) => (window as unknown as { start: (...a: unknown[]) => Promise<void> }).start(h, i, r), [html.replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${CSP}">`), args, result] as const);
+  const card = page.frameLocator("iframe");
+  await card.locator("canvas").waitFor();
+  return { page, card, told, errors };
+}
+
+const file = (name: string) => readFile(join(root, PATHS, `${name}.path.json`), "utf8");
+
+describe("the viewer", () => {
+  it("keeps its own tools from Claude", async () => {
+    const tools = (await claude.client.listTools()).tools;
+    const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
+    expect(visible.map((t) => t.name).sort()).toEqual(["describe_robot", "find_cycles", "find_route", "open_project", "save_paths", "show_path"]);
+  });
+
+  it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
+    const { page, card, told, errors } = await open("find_cycles", { pickup: ["upper middle", "lower middle", "middle"] });
+    expect(await card.locator(".v-item").count()).toBe(3);
+    const clock = card.locator(".time");
+    const first = await clock.innerText();
+    await expect.poll(() => clock.innerText(), { timeout: 5000 }).not.toBe(first);
+    await card.getByRole("button", { name: "Pause" }).click();
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + strip.width * 0.15, strip.y + strip.height / 2);
+    expect(await card.getByRole("slider").getAttribute("aria-valuetext")).toMatch(/^0\.\d+ s, driving, [1-9.]+ m\/s$/);
+    await expect.poll(() => card.locator(".bottom-foot").innerText()).toMatch(/over the bump/);
+    await page.screenshot({ path: "test-results/cycles.png", fullPage: true });
+    // the field is drawn: many colours, not one flat fill
+    const colours = await card.locator("canvas").evaluate((c: HTMLCanvasElement) => new Set(new Uint32Array(c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.buffer)).size);
+    expect(colours).toBeGreaterThan(100);
+    expect(await card.locator("body").evaluate(() => document.fonts.check('14px "Figtree Variable"') && document.fonts.size)).toBe(1);
+
+    await card.locator(".v-item").nth(1).click();
+    await expect.poll(() => told.at(-1)).toMatch(/looking at/);
+
+    await card.getByRole("button", { name: "Save as paths" }).click();
+    await card.getByLabel("To the pickup").fill("CenterCycle");
+    await card.getByLabel("Back to score").fill("");
+    await page.screenshot({ path: "test-results/save.png", fullPage: true });
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await card.getByText("Saved CenterCycle.").waitFor();
+    expect(told.at(-1)).toMatch(/The user saved CenterCycle/);
+    const before = await file("CenterCycle");
+
+    await card.locator(".v-item").nth(0).click();
+    await card.getByRole("button", { name: "Save as paths" }).click();
+    await card.getByLabel("To the pickup").fill("centercycle");
+    await card.getByLabel("Back to score").fill("");
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await card.getByText("Replace CenterCycle?").waitFor();
+    await page.screenshot({ path: "test-results/replace.png", fullPage: true });
+    expect(await file("CenterCycle")).toBe(before);
+    await card.getByRole("button", { name: "Replace it" }).click();
+    await card.getByText("Saved CenterCycle.").waitFor();
+    expect(await file("CenterCycle")).not.toBe(before);
+    await card.getByRole("button", { name: "Undo" }).click();
+    await card.getByText("Undone").waitFor();
+    expect(await file("CenterCycle")).toBe(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("plays in 3D, with our robot on the field and up on the bump", async () => {
+    const { page, card, errors } = await open("find_cycles", { pickup: ["middle"], score: ["upper shot"] });
+    await card.getByRole("button", { name: "Pause" }).click();
+    await card.getByRole("radio", { name: "3D" }).click();
+    await card.locator(".run-canvas canvas").waitFor();
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + strip.width * 0.11, strip.y + strip.height / 2);
+    await page.waitForTimeout(3500);
+    for (const camera of ["Field", "Top", "Driver", "Follow"]) {
+      await card.getByRole("radio", { name: camera }).click();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `test-results/3d-${camera.toLowerCase()}.png`, fullPage: true });
+    }
+    await card.getByRole("radio", { name: "2D" }).click();
+    expect(await card.locator(".run-canvas").isVisible()).toBe(false);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("plays a whole route, and saves its drives", async () => {
+    const shot = { at: "any score" };
+    const { page, card, told, errors } = await open("find_route", { stops: [shot, { at: "any pickup" }, shot, { at: "any pickup" }, shot], no_repeats: true });
+    expect(await card.locator(".v-item").count()).toBe(3);
+    await card.getByRole("button", { name: "Pause" }).click();
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + 3, strip.y + strip.height / 2);
+    expect(await card.locator(".v-doing").innerText()).toBe("Scoring");
+    await page.mouse.click(strip.x + strip.width * 0.4, strip.y + strip.height / 2);
+    await page.screenshot({ path: "test-results/route.png", fullPage: true });
+    await card.getByRole("button", { name: "Save as paths" }).click();
+    const names = card.locator(".v-save input");
+    expect(await names.count()).toBe(4);
+    const suggested = await names.nth(2).inputValue();
+    for (const i of [0, 1, 3]) await names.nth(i).fill("");
+    await names.nth(2).fill("SecondLap");
+    await page.screenshot({ path: "test-results/route-save.png", fullPage: true });
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await card.getByText("Saved SecondLap.").waitFor();
+    expect(told.at(-1)).toMatch(/The user saved SecondLap/);
+    // the third drive, not the first: it starts where the second one ends
+    const { waypoints } = JSON.parse(await file("SecondLap")) as { waypoints: { x: number; y: number }[] };
+    const [from, to] = suggested.split("To").map((name) => FIELD_SPOTS.find((s) => s.name.replace(" ", "") === name.toLowerCase())!);
+    for (const [w, spot] of [[waypoints[0]!, from!], [waypoints.at(-1)!, to!]] as const) expect(Math.hypot(w.x - spot.x, w.y - spot.y)).toBeLessThan(0.001);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("shows a saved path, and fits a narrow window", async () => {
+    const { page, card, errors } = await open("show_path", { names: ["CenterCycle"] }, 390);
+    expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);
+    expect(await card.locator("body").evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+    await page.screenshot({ path: "test-results/narrow.png", fullPage: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+});

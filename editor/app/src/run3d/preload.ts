@@ -3,6 +3,7 @@
 
 import { createStore } from "../state/store.ts";
 import { models, startModels } from "./models.ts";
+import { FIELD_PICTURE, setFieldPicture } from "./picture.ts";
 
 export interface Preload {
   /** 0 to 1. */
@@ -12,10 +13,6 @@ export interface Preload {
 
 export const preload = createStore<Preload>({ done: 0, state: "loading" });
 
-const FIELD_PICTURE = "/field-2026.png";
-let picture = FIELD_PICTURE;
-/** The field's picture: the copy already downloaded, once there is one. */
-export const fieldPicture = () => picture;
 
 /** Shares of the bar, about what each takes. */
 const SHARE = { code: 0.2, robot: 0.4, field: 0.4 };
@@ -43,7 +40,7 @@ async function loadPicture(progress: (share: number) => void): Promise<void> {
     got += next.value.length;
     progress(Math.min(1, got / size));
   }
-  picture = URL.createObjectURL(new Blob(chunks, { type: "image/png" }));
+  setFieldPicture(URL.createObjectURL(new Blob(chunks, { type: "image/png" })));
 }
 
 let running = false;

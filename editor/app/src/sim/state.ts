@@ -3,13 +3,13 @@
 // project's (Settings > Sim preview, saved in the editor's sidecar file, not robot.json: it describes the
 // sim, not the robot); whether the preview is on and the shove are this browser's.
 
-import { DEFAULT_DRIVE, type DriveSettings, type PathSpec, type RobotConfig, type Shove } from "../../../core/src/index.ts";
-import { isDrawn, type Project, type SimPreviewSettings } from "../model/project.ts";
-import { simFloorCapMetersPerSecondSquared } from "../model/traction.ts";
+import type { PathSpec, Shove } from "../../../core/src/index.ts";
+import { isDrawn, type Project } from "../model/project.ts";
 import { activePath, editor } from "../state/editor.ts";
 import { createStore } from "../state/store.ts";
 import { ui } from "../state/ui.ts";
 import { bumpsOf } from "./bump.ts";
+import { driveOf } from "./drive.ts";
 import type { SimInput, SimPreview, SimResult } from "./preview.ts";
 import { SimRunner } from "./runner.ts";
 
@@ -74,18 +74,7 @@ export function currentRun(s: SimState = sim.get()): SimPreview | null {
   return s.result?.ok && s.input?.spec === activePath().spec ? s.result : null;
 }
 
-/**
- * The project's sim drivetrain as the core's DriveSettings. The floor's tread μ caps the chassis at
- * min(μ·g, g·tip/h) with the robot's centre of mass (simFloorCapMetersPerSecondSquared).
- */
-export function driveOf(d: SimPreviewSettings, robot: RobotConfig): DriveSettings {
-  return {
-    latencySeconds: d.latencyMs / 1000,
-    lagSeconds: Math.max(0.001, d.lagMs / 1000),
-    substepSeconds: DEFAULT_DRIVE.substepSeconds,
-    ...(d.gripMu !== null ? { gripMetersPerSecondSquared: simFloorCapMetersPerSecondSquared(d.gripMu, robot) } : {}),
-  };
-}
+export { driveOf };
 
 export function shoveOf(s: SimSettings): Shove | null {
   return s.shoveOn ? { atSeconds: s.shoveAtSeconds, dvx: s.shoveDvx, dvy: s.shoveDvy } : null;
