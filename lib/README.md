@@ -167,7 +167,11 @@ or v2 vendordep, and WPILib 2027.1-1.0-beta):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
-Version 2027.0.0-beta-1 is there since 2026-12-23. It is the first for the WPILib beta, whose poses start at the field's
+Version 2027.0.0-beta-2 is there since 2026-12-27. It adds `MyelinV2` for robots on Commands v2 (lib/MIGRATION.md, top).
+Clean projects from WPILib's Commands v2 and v3 templates build with it from the published address, and a test in each
+drives a drawn path and a planned one. It has not run on a Systemcore.
+
+beta-1 (2026-12-23) is the first for the WPILib beta, whose poses start at the field's
 centre (lib/MIGRATION.md, top). It has not run on a Systemcore.
 
 alpha-9 (2026-12-22) is the last for WPILib alpha-7. It is alpha-8 with the Rust planner for Macs and desktop Linux as well;
