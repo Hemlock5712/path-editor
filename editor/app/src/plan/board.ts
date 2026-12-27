@@ -1,20 +1,21 @@
 // What a plan is made from besides the project: the Plan page's settings. Claude (editor/mcp) and the page share one of
 // these while they are connected, and the newest change by either wins.
 
-import { MOTOR_NAMES, type MotorName } from "../model/motors.ts";
 import type { NamedPoint, Project } from "../model/project.ts";
 import type { ViewState } from "../state/editor.ts";
 import type { GearOn } from "./gearing.ts";
 import { MODULE_IDS, type ModuleId } from "./modules.ts";
 import type { RobotAnswers } from "./robot.ts";
+import { readAnswers, readWhatIfs, type WhatIf } from "./whatIf.ts";
 import { allSpots, type Spot } from "./spots.ts";
 
 /** Raise it when what the page and Claude send each other changes, so an old copy of either says so. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 /** Where the page finds Claude, on this computer. */
 export const CLAUDE_PORT = 15712;
 
-export type Question = "cycle" | "auto" | "gearing";
+export type Question = "cycle" | "auto" | "gearing" | "whatif";
+const QUESTIONS: readonly Question[] = ["cycle", "auto", "gearing", "whatif"];
 /** A module whose ratios are compared, or "own": the ones typed. */
 export type ModuleChoice = ModuleId | "own";
 
@@ -42,11 +43,15 @@ export interface Board {
   readonly module: ModuleChoice;
   readonly ratios: readonly number[];
   readonly gearOn: GearOn;
+  /** What is compared side by side, what each drives, and whether the robot as it is goes first. */
+  readonly whatIfs: readonly WhatIf[];
+  readonly compareOn: GearOn;
+  readonly withCurrent: boolean;
   /** The robot, where it isn't the project's. */
   readonly answers: RobotAnswers;
 }
 
-export const DEFAULT_BOARD: Board = { rev: 0, question: "cycle", ticks: {}, moved: {}, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, module: "mk4i", ratios: [], gearOn: "pickups", answers: {} };
+export const DEFAULT_BOARD: Board = { rev: 0, question: "cycle", ticks: {}, moved: {}, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, module: "mk4i", ratios: [], gearOn: "pickups", whatIfs: [], compareOn: "pickups", withCurrent: true, answers: {} };
 
 /** What the page tells Claude. */
 export interface PageState {
@@ -57,8 +62,6 @@ export interface PageState {
   /** What the user has on show, in words. */
   readonly looking: string | null;
 }
-
-const ANSWERS = ["lengthInches", "widthInches", "heightInches", "weightPounds", "driveGearRatio", "wheelDiameterInches", "statorCurrentAmps"] as const;
 
 /** The most ratios compared at once. */
 export const MOST_RATIOS = 12;
@@ -73,10 +76,9 @@ export function readBoard(v: unknown): Board {
   const d = DEFAULT_BOARD;
   const entries = (o: unknown) => (isObject(o) ? Object.entries(o).slice(0, 200) : []);
   const place = (p: unknown): p is Place => isObject(p) && [p.x, p.y, p.headingDegrees].every(Number.isFinite);
-  const answers = isObject(v.answers) ? v.answers : {};
   return {
     rev: within(v.rev, 0, Number.MAX_SAFE_INTEGER, 0),
-    question: v.question === "auto" || v.question === "gearing" ? v.question : "cycle",
+    question: QUESTIONS.includes(v.question as Question) ? (v.question as Question) : "cycle",
     ticks: Object.fromEntries(entries(v.ticks).filter((e): e is [string, boolean] => typeof e[1] === "boolean")),
     moved: Object.fromEntries(entries(v.moved).filter((e): e is [string, Place] => place(e[1])).map(([k, p]) => [k, { x: p.x, y: p.y, headingDegrees: p.headingDegrees }])),
     pickupSeconds: within(v.pickupSeconds, 0, 30, d.pickupSeconds),
@@ -86,15 +88,15 @@ export function readBoard(v: unknown): Board {
     module: v.module === "own" || MODULE_IDS.includes(v.module as ModuleId) ? (v.module as ModuleChoice) : d.module,
     ratios: Array.isArray(v.ratios) ? v.ratios.filter(isRatio).slice(0, MOST_RATIOS) : d.ratios,
     gearOn: v.gearOn === "auto" ? "auto" : "pickups",
-    answers: {
-      ...(MOTOR_NAMES.includes(answers.motor as MotorName) ? { motor: answers.motor as MotorName } : {}),
-      ...Object.fromEntries(ANSWERS.flatMap((k) => (typeof answers[k] === "number" && (answers[k] as number) > 0 ? [[k, answers[k]]] : []))),
-    },
+    whatIfs: readWhatIfs(v.whatIfs),
+    compareOn: v.compareOn === "auto" ? "auto" : "pickups",
+    withCurrent: v.withCurrent !== false,
+    answers: readAnswers(v.answers),
   };
 }
 
 /** Whether an auto is what is planned. */
-export const autoOn = (b: Board) => b.question === "auto" || (b.question === "gearing" && b.gearOn === "auto");
+export const autoOn = (b: Board) => b.question === "auto" || (b.question === "gearing" && b.gearOn === "auto") || (b.question === "whatif" && b.compareOn === "auto");
 
 /** Every spot, where the board has it. */
 export function spotsOn(board: Board, points: readonly NamedPoint[]): Spot[] {

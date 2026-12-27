@@ -24,6 +24,8 @@ one you tell Claude to open. With no project it asks for the robot's size, weigh
 | `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `compare_gearing` | Drives one trip to each pickup, or the best auto, with every ratio a swerve module is sold with, on a full and a tired battery: time, top speed, time at it, and acceleration |
+| `compare_what_ifs` | Runs up to six what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked. Says what each changes and why |
+| `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
 | `show_path` | Shows paths the project already has |
 | `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, spots, times, and the plan on show |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |
@@ -46,6 +48,22 @@ to this server, on the same computer:
 copy of the server has the port. The others reach the page through `page.json` and `showing.json` beside the plans, and one
 takes over when that copy ends. When what they send each other changes, raise `PROTOCOL` in `app/src/plan/board.ts`: an old
 page or server then says to update.
+
+## What-ifs
+
+`compare_what_ifs` is the general tool: most questions that aren't "what is fastest" are a few what-ifs. Robot types are what-ifs with
+different sizes, weights and gearing. A choke point, or a defender, is a robot parked in a gap. A height limit is a taller robot.
+
+- Each what-if is the user's robot with only what it names changed, and carries that robot itself, so several agents can
+  compare at once without changing each other's.
+- They share paths (`app/src/plan/compare.ts`): each drives the best the others found as well as its own, where that is
+  clear for it and at its own speeds. Planned apart, a slower robot could win by finding a luckier path.
+- The reasons are read off the two runs: the gaps it goes by, where it scores, how far it drives, the speed it reaches, and
+  what it is held to over the bump. 0.05 s a trip or less is called the same.
+- Gaps come from the field's own obstacles (`app/src/plan/field.ts`). The heights are the 2026 trench's, 22.25 in.
+- A parked robot doesn't move, and is the size of the user's. There is no pushing, chasing or colliding.
+
+Four ways blocked over the whole field take about 12 s, and three different robots about 25 s.
 
 ## The rules it saves by
 

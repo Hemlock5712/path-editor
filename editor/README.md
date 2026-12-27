@@ -103,6 +103,8 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   **Gearing** drives one trip to each ticked pickup, or the best auto, with every ratio a swerve module is sold with (`plan/modules.ts`, from the sellers'
   tables) on a full and a tired battery (`plan/gearing.ts` says what those are), and gives the time, the top speed reached,
   the time at it and the acceleration. All of them choose from the same paths, shaped for the slowest, middle and fastest.
+  **What if** compares up to six changes side by side: to the robot, its times, or where another robot is parked
+  (`plan/whatIf.ts`, `plan/compare.ts`). A table has each trip with each, and says what is different and why; a cell plays it.
   **Connect to Claude** lets Claude plan on it live ([mcp/README.md](mcp/README.md)).
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,

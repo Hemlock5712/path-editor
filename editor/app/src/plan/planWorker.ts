@@ -3,11 +3,13 @@
 import { loadRust } from "../compute/loadRust.ts";
 import type { NamedPoint } from "../model/project.ts";
 import type { Question } from "./board.ts";
+import { casesOf, compare, type Comparison } from "./compare.ts";
 import { bestPerPickup, findAuto, findCycles, type Leg, type Setup } from "./cycles.ts";
 import { findGearing, type GearOn } from "./gearing.ts";
-import { cycleItem, gearItem, pointsOf, routeItem } from "./items.ts";
+import { cycleItem, gearItem, pointsOf, routeItem, whatIfItems } from "./items.ts";
 import type { Gear } from "./modules.ts";
 import type { Spot } from "./spots.ts";
+import type { WhatIf } from "./whatIf.ts";
 import type { ViewItem } from "./wire.ts";
 
 export interface PlanRequest {
@@ -21,11 +23,16 @@ export interface PlanRequest {
   /** Compared when the question is gearing, on this. */
   readonly gears: readonly Gear[];
   readonly gearOn: GearOn;
+  /** Compared when the question is what-ifs, on this. `spots` is every spot, ticked or not: what-ifs name them. */
+  readonly whatIfs: readonly WhatIf[];
+  readonly withCurrent: boolean;
+  readonly compareOn: GearOn;
+  readonly spots: readonly Spot[];
   readonly setup: Setup;
 }
 
 export type PlanAnswer =
-  | { readonly ok: true; readonly items: readonly ViewItem[]; readonly points: readonly NamedPoint[]; readonly failed: readonly string[]; readonly notes: readonly string[] }
+  | { readonly ok: true; readonly items: readonly ViewItem[]; readonly comparison?: Comparison; readonly points: readonly NamedPoint[]; readonly failed: readonly string[]; readonly notes: readonly string[] }
   | { readonly ok: false; readonly error: string };
 
 const MOST_SHOWN = 5;
@@ -38,6 +45,11 @@ const notes = (legs: readonly Leg[], q: PlanRequest) => [
 
 function plan(q: PlanRequest): PlanAnswer {
   const seconds = { pickup: q.pickupSeconds, score: q.scoreSeconds };
+  if (q.question === "whatif") {
+    const made = compare(casesOf(q.whatIfs, q.withCurrent, q.setup, { all: q.spots, score: q.score, pickup: q.pickup }, seconds), q.compareOn === "auto" ? { kind: "auto", limit: q.limitSeconds, once: q.once } : { kind: "pickups" });
+    const routes = made.played.map((p) => p.route);
+    return { ok: true, items: whatIfItems(made), comparison: made.comparison, points: pointsOf(routes.flatMap((r) => r.stops.map((s) => s.spot))), failed: made.failed, notes: notes(routes.flatMap((r) => r.legs), q) };
+  }
   if (q.question === "gearing") {
     const { gears, failed } = findGearing({ gears: q.gears, on: q.gearOn, score: q.score, pickup: q.pickup, seconds, limit: q.limitSeconds, once: q.once }, q.setup);
     return { ok: true, items: gears.map((g, i) => gearItem(`gear-${i}`, g, q.gearOn)), points: pointsOf(gears.flatMap((g) => g.route.stops.map((s) => s.spot))), failed, notes: notes(gears.flatMap((g) => g.route.legs), q) };

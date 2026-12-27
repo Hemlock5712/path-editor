@@ -18,6 +18,7 @@ import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
 import { addPaths, changeBoard, find, inputs, moveSpot, plan, planRobot, putSpotBack, stopFinding, takeGear, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button, NumberField, Segmented, SelectField, Switch, TextField } from "../controls.tsx";
+import { Comparing, WhatIfs } from "./PlanWhatIf.tsx";
 import { useEditor } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
@@ -166,6 +167,7 @@ function Settings({ board }: { board: Board }) {
   return (
     <div className="plan-settings">
       {board.question === "gearing" && <Gears board={board} />}
+      {board.question === "whatif" && <WhatIfs board={board} />}
       <RobotFields board={board} />
       <section aria-label="Times">
         <h2>How long things take</h2>
@@ -299,7 +301,7 @@ function GearNumbers({ gear }: { gear: NonNullable<ViewItem["gear"]> }) {
   );
 }
 
-const FIND = { cycle: "Find the fastest cycle", auto: "Find the fastest auto", gearing: "Compare the gearing" } as const;
+const FIND = { cycle: "Find the fastest cycle", auto: "Find the fastest auto", gearing: "Compare the gearing", whatif: "Compare them" } as const;
 
 function Answer({ board }: { board: Board }) {
   const { shown, item, planning, problem, added } = useStore(plan, (s) => s);
@@ -324,7 +326,7 @@ function Answer({ board }: { board: Board }) {
         {problem && <p className="plan-problem">{problem}</p>}
         {!shown && !planning && !problem && busy === null && (
           <p className="hint">
-            {board.question === "gearing" ? `Drives ${auto ? "the best auto" : "one trip to each pickup you ticked"} with every ratio the module is sold with, on a full and a tired battery.` : auto ? `Finds the most pickups that fit in ${board.limitSeconds} s, and the quickest way to do them.` : "Finds the quickest way from a scoring spot to a pickup and back."} It takes {board.question === "gearing" ? "up to half a minute" : "a few seconds"}.
+            {board.question === "whatif" ? "Change anything about the robot, the times or what is in the way, and see side by side what it does to every trip and why." : board.question === "gearing" ? `Drives ${auto ? "the best auto" : "one trip to each pickup you ticked"} with every ratio the module is sold with, on a full and a tired battery.` : auto ? `Finds the most pickups that fit in ${board.limitSeconds} s, and the quickest way to do them.` : "Finds the quickest way from a scoring spot to a pickup and back."} It takes {board.question === "whatif" ? "a few seconds each" : board.question === "gearing" ? "up to half a minute" : "a few seconds"}.
           </p>
         )}
         {shown && item && (
@@ -337,31 +339,43 @@ function Answer({ board }: { board: Board }) {
             )}
             {gears.length > 0 && <p data-testid="plan-verdict">{verdict(gears, trips)}</p>}
             {gears.length > 0 && <p className="plan-stops">{item.stops?.join(" → ")}</p>}
-            <ul className="plan-items">
-              {shown.items.map((i) => (
-                <li key={i.id}>
-                  <button type="button" className="plan-item" aria-pressed={i === item} onClick={() => plan.set({ item: i })}>
-                    <span>
-                      {i.title}
-                      {i.gear && hasGear(robot, i.gear) && <small>In your robot</small>}
-                    </span>
-                    <b>
-                      {totalSeconds(i).toFixed(2)} s{i.gear && <small>{i.gear.tired.seconds.toFixed(2)} s tired</small>}
-                    </b>
-                  </button>
-                  {i === item && i.gear && <GearNumbers gear={i.gear} />}
-                  {i === item && !i.gear && i.stops && <p className="plan-stops">{i.stops.join(" → ")}</p>}
-                </li>
-              ))}
-            </ul>
-            {item.before && (
+            {shown.comparison ? (
+              <div className="plan-findings" data-testid="plan-findings">
+                {shown.comparison.findings.map((f) => (
+                  <p key={f}>{f}</p>
+                ))}
+                <h3>
+                  {item.title}: {totalSeconds(item).toFixed(2)} s
+                </h3>
+                <p className="plan-stops">{item.stops?.join(" → ")}</p>
+              </div>
+            ) : (
+              <ul className="plan-items">
+                {shown.items.map((i) => (
+                  <li key={i.id}>
+                    <button type="button" className="plan-item" aria-pressed={i === item} onClick={() => plan.set({ item: i })}>
+                      <span>
+                        {i.title}
+                        {i.gear && hasGear(robot, i.gear) && <small>In your robot</small>}
+                      </span>
+                      <b>
+                        {totalSeconds(i).toFixed(2)} s{i.gear && <small>{i.gear.tired.seconds.toFixed(2)} s tired</small>}
+                      </b>
+                    </button>
+                    {i === item && i.gear && <GearNumbers gear={i.gear} />}
+                    {i === item && !i.gear && i.stops && <p className="plan-stops">{i.stops.join(" → ")}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {item.before && !item.whatIf && (
               <p data-testid="plan-trips">
                 {trips} {trips === 1 ? "pickup" : "pickups"}, {spare >= 0 ? `${spare.toFixed(2)} s to spare` : `${(-spare).toFixed(2)} s too long`} in {board.limitSeconds} s.
               </p>
             )}
             {!item.gear && <TimeSplit item={item} />}
             {shown.failed.length > 0 && <p className="hint">Left out: {shown.failed.join("; ")}.</p>}
-            <p className="hint">Simulated, stopping at every spot, with nobody in the way.{item.legs.some((l) => l.note) && " This goes over the bump, and how much a robot bounces there is a guess."}{item.gear && ` ${GEARING_ASSUMES}`}{shown.notes.map((n) => ` ${n}`)}</p>
+            <p className="hint">Simulated, stopping at every spot, {item.whatIf ? "with nobody in the way but the robots parked there." : "with nobody in the way."}{item.legs.some((l) => l.note) && " This goes over the bump, and how much a robot bounces there is a guess."}{item.gear && ` ${GEARING_ASSUMES}`}{shown.notes.map((n) => ` ${n}`)}</p>
           </>
         )}
       </div>
@@ -416,10 +430,12 @@ const QUESTIONS: readonly { value: Question; label: string }[] = [
   { value: "cycle", label: "Fastest cycle" },
   { value: "auto", label: "Fastest auto" },
   { value: "gearing", label: "Gearing" },
+  { value: "whatif", label: "What if" },
 ];
 
 export function PlanPage() {
   const board = useStore(plan, (s) => s.board) ?? DEFAULT_BOARD;
+  const { shown, item } = useStore(plan, (s) => s);
   useEffect(() => void reconnect(), []);
   return (
     <div className="plan-page">
@@ -430,6 +446,7 @@ export function PlanPage() {
           <ClaudeLink />
         </div>
         <Field board={board} />
+        {shown?.comparison && <Comparing comparison={shown.comparison} items={shown.items} item={item} />}
       </main>
       <Answer board={board} />
     </div>

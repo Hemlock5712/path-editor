@@ -3,7 +3,8 @@
 // numbers are read by the core.
 
 import { PathGeometry } from "../../../core/src/geometry.ts";
-import { draftSpec, makeEditorPath, type NamedPoint, type Project } from "../model/project.ts";
+import type { RobotSettings } from "../model/project.ts";
+import { draftSpec, makeEditorPath, type NamedPoint, type Obstacle, type Project } from "../model/project.ts";
 import type { PathSpec } from "../../../core/src/index.ts";
 import { DEFAULT_VIEW, type ViewState } from "../state/editor.ts";
 import { drawField, type DrawModel } from "../ui/draw.ts";
@@ -54,9 +55,12 @@ export const driveSeconds = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.s
 /** Drawn as the active path while there is none. */
 const NOTHING = makeEditorPath("Plan", draftSpec({ waypoints: [], maxMetersPerSecond: 1, maxMetersPerSecondSquared: 1 }), 0);
 
+export type DrivenAs = { readonly robot: RobotSettings; readonly parked: readonly Obstacle[] };
+
 /** A 3D view (stage3d.ts, or nothing until it is asked for). */
 export interface Stage {
-  show(leg: ViewLeg, into: number): void;
+  /** `on` is what a what-if drives as, among which parked robots; left out: the scene's robot, alone. */
+  show(leg: ViewLeg, into: number, on?: DrivenAs): void;
   camera(mode: CameraMode): void;
   draw(): void;
   dispose(): void;
@@ -91,6 +95,27 @@ export interface Player {
   /** Marks a spot. */
   pick(name: string | null): void;
   dispose(): void;
+}
+
+function drawParked(ctx: CanvasRenderingContext2D, view: FieldView, parked: readonly Obstacle[]): void {
+  for (const { polygon } of parked) {
+    const at = polygon.map(([x, y]) => view.toCanvas(x, y));
+    ctx.beginPath();
+    at.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = "rgba(200, 52, 60, 0.85)";
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const middle = (i: 0 | 1) => at.reduce((sum, p) => sum + p[i], 0) / at.length;
+    ctx.font = "600 12px 'Figtree Variable', system-ui, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Parked", middle(0), middle(1));
+    ctx.textBaseline = "alphabetic";
+  }
 }
 
 export function createPlayer(options: PlayerOptions): Player {
@@ -273,7 +298,7 @@ export function createPlayer(options: PlayerOptions): Player {
     note.textContent = now?.leg.note ?? "";
     host.setAttribute("aria-label", item ? `${item.title}: ${doing.toLowerCase()}` : "The field");
     if (!host.hidden) {
-      if (now) three?.show(now.leg, now.into);
+      if (now) three?.show(now.leg, now.into, item!.whatIf);
       return;
     }
     draw2d(width, height ?? stage.clientHeight, now);
@@ -281,7 +306,8 @@ export function createPlayer(options: PlayerOptions): Player {
 
   function draw2d(width: number, height: number, now: ReturnType<typeof at> | null): void {
     const { project: data, alliance } = scene;
-    const { field, robot, settings } = data;
+    const { field, settings } = data;
+    const robot = item?.whatIf?.robot ?? data.robot;
     const VIEW: ViewState = { ...DEFAULT_VIEW, alliance };
     // the paths and spots and some room, as large as fits
     const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.redFrame);
@@ -337,6 +363,7 @@ export function createPlayer(options: PlayerOptions): Player {
       ghost: null,
     };
     drawField(ctx, model);
+    drawParked(ctx, view, item?.whatIf?.parked ?? []);
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
   }
 

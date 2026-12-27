@@ -3,6 +3,7 @@
 import { curveNumbers, rust, type PathSpec } from "../../../core/src/index.ts";
 import { makeEditorPath, type NamedPoint } from "../model/project.ts";
 import type { SimPreview } from "../sim/preview.ts";
+import type { Compared } from "./compare.ts";
 import type { Cycle, Leg, Route } from "./cycles.ts";
 import { gearName, type GearOn, type GearResult } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
@@ -61,6 +62,15 @@ export function routeItem(id: string, r: Route): ViewItem {
 export function gearItem(id: string, { route, ...gear }: GearResult, on: GearOn): ViewItem {
   const { before, ...item } = routeItem(id, route);
   return { ...item, ...(on === "auto" && before ? { before } : {}), title: gearName(gear), gear, legs: item.legs.map((l) => ({ ...l, save: null })) };
+}
+
+/** A comparison's routes to play. Its paths are for comparing, so none is offered for saving. */
+export function whatIfItems({ comparison, played }: Compared): ViewItem[] {
+  return played.map(({ id, title, route, setup, parked, row, column }) => {
+    const { before, ...item } = routeItem(id, route);
+    // a trip to a pickup starts at its score, whose time is at the end
+    return { ...item, ...(comparison.job !== "pickups" && before ? { before } : {}), title, whatIf: { row, column, robot: setup.robot, parked }, legs: item.legs.map((l) => ({ ...l, save: null })) };
+  });
 }
 
 export function cycleItem(id: string, c: Cycle, stops: { pickup: number; score: number }, note: string): ViewItem {

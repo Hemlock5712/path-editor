@@ -365,6 +365,107 @@
   width: 100%;
 }
 
+/* ------------------------------------------------------------------ what-ifs */
+
+.whatifs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.whatif {
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+}
+
+.whatif.open {
+  border-color: var(--accent);
+}
+
+.whatif-row {
+  display: flex;
+  align-items: center;
+}
+
+.whatif-name {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: none;
+  border-radius: var(--r2);
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.whatif-name:hover {
+  background: var(--hover);
+}
+
+.whatif small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.whatif-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3) var(--s3);
+}
+
+.whatif-editor fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.whatif-editor legend {
+  margin-bottom: var(--s1);
+  padding: 0;
+  color: var(--muted);
+}
+
+.whatif-editor fieldset label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.whatif-editor fieldset span::first-letter {
+  text-transform: uppercase;
+}
+
+.whatif-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.plan-compare {
+  flex: none;
+  display: flex;
+  max-height: 46%;
+  min-height: 0;
+}
+
+.plan-compare .v-compare {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-findings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
 @media (max-width: 1000px) {
   .plan-page {
     grid-template-columns: minmax(0, 1fr);
@@ -376,6 +477,10 @@
     order: -1;
     height: 70vh;
     min-height: 420px;
+  }
+
+  .plan-main:has(.plan-compare) {
+    height: 92vh;
   }
 
   .plan-answer {

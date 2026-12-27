@@ -83,7 +83,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["compare_gearing", "describe_robot", "find_cycles", "find_route", "open_project", "save_paths", "see_plan_page", "show_path"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["compare_gearing", "compare_what_ifs", "describe_robot", "find_cycles", "find_route", "look_at_field", "open_project", "save_paths", "see_plan_page", "show_path"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
@@ -129,6 +129,22 @@ describe("the viewer", () => {
     await card.getByRole("button", { name: "Undo" }).click();
     await card.getByText("Undone").waitFor();
     expect(await file("CenterCycle")).toBe(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("shows what-ifs side by side, and plays the one picked with who is parked there", async () => {
+    const { page, card, told, errors } = await open("compare_what_ifs", { pickup: ["upper middle", "depot"], score: ["upper shot", "lower shot"], what_ifs: [{ name: "Upper bump blocked", blocked: ["upper bump"] }, { name: "Small and light", robot: { length_inches: 27, weight_pounds: 95 } }] });
+    expect(await card.locator(".v-item").count()).toBe(0);
+    expect(await card.locator(".v-compare thead th").count()).toBe(3);
+    await card.getByRole("row", { name: /upper middle/ }).getByRole("button").nth(1).click();
+    await expect.poll(() => told.at(-1)).toMatch(/looking at Upper bump blocked, upper middle/);
+    expect(await card.locator(".v-why").innerText()).toMatch(/goes by the upper trench, not the upper bump/);
+    expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);
+    await page.screenshot({ path: "test-results/what-ifs.png", fullPage: true });
+    await card.getByRole("row", { name: /upper middle/ }).getByRole("button").nth(2).click();
+    await card.getByRole("radio", { name: "3D" }).click();
+    await card.locator(".run-canvas canvas").waitFor();
     expect(errors).toEqual([]);
     await page.close();
   });

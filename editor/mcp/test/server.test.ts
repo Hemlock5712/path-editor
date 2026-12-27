@@ -41,6 +41,35 @@ describe("the server", () => {
     }
   });
 
+  it("names the ways through, and compares any what-ifs side by side", async () => {
+    const empty = join(root, "whatifs");
+    await mkdir(empty);
+    const claude = await startClaude({ home: join(root, "whatifs-home"), cwd: empty });
+    try {
+      const field = (await claude.call("look_at_field")).text;
+      expect(field).toMatch(/"upper trench": 50\.3 in wide.*Only for robots under 22\.25 in tall; this robot's height isn't given/);
+      expect(field).toMatch(/"lower bump": .*A bump 6\.5 in high/);
+      await claude.call("describe_robot", { height_inches: 30 });
+      expect((await claude.call("look_at_field")).text).toMatch(/"upper trench": .*this one is too tall/);
+
+      const on = { pickup: ["upper middle"], score: ["upper shot", "lower shot"] };
+      const r = await claude.call("compare_what_ifs", { ...on, what_ifs: [{ name: "Blocked", blocked: ["upper bump"] }, { name: "Low", robot: { height_inches: 20 }, blocked: ["upper bump"] }] });
+      expect(r.isError).toBe(false);
+      expect(r.text).toMatch(/^Blocked: [\d.]+ s slower than "As it is"/);
+      expect(r.text).toMatch(/^2\. Blocked \(a robot parked at upper bump\): planned to at most/m);
+      expect(r.text).toMatch(/- upper middle: [\d.]+ \| [\d.]+ \(goes by the lower bump.* \| [\d.]+ \(goes by the upper trench/);
+      expect(r.text).toMatch(/view-[0-9a-f-]{36}/);
+      // each what-if has its own robot: the one described is as it was
+      expect((await claude.call("see_plan_page")).text).toMatch(/No Plan page/);
+      expect((await claude.call("look_at_field")).text).toMatch(/30 in tall/);
+      const route = await claude.call("compare_what_ifs", { stops: ["upper shot", "upper middle"], with_current: false, what_ifs: [{ name: "Light", robot: { weight_pounds: 90 } }, { name: "Heavy", robot: { weight_pounds: 150 } }] });
+      expect(route.text).toMatch(/^Heavy: .*"Light"/);
+      expect(await claude.call("compare_what_ifs", { what_ifs: [{ name: "Where", blocked: ["moon"] }] })).toMatchObject({ isError: true, text: expect.stringMatching(/nowhere called "moon"/) });
+    } finally {
+      await claude.close();
+    }
+  });
+
   it("plans with no project, from a few answers, and has nowhere to save", async () => {
     const empty = join(root, "empty");
     await mkdir(empty);

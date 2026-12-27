@@ -60,7 +60,7 @@ export interface Gearing {
 export type GearOn = "pickups" | "auto";
 
 /** Times nearer than this a trip are the same: how the paths and bump speeds fall out moves them as much. */
-const SAME_SECONDS = 0.05;
+export const SAME_SECONDS = 0.05;
 
 function sum(robot: RobotSettings, route: Route): GearRun {
   const allowed = robot.config.maxWheelMetersPerSecond;

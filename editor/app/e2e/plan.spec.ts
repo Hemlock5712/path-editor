@@ -30,6 +30,48 @@ async function only(page: Page, ...names: string[]) {
 const items = (page: Page) => page.locator(".plan-item");
 const seconds = async (page: Page) => Number.parseFloat(await items(page).first().locator("b").innerText());
 
+test("compares what-ifs side by side, says why, and plays the one picked", async ({ page }) => {
+  await openPlan(page);
+  await page.getByRole("radio", { name: "What if" }).click();
+  await only(page, "upper shot", "lower shot", "upper middle", "depot");
+  await page.getByTestId("plan-find").click();
+  await expect(page.locator(".plan-problem")).toContainText("Add a what-if");
+
+  await page.getByTestId("whatif-block").click();
+  await expect(page.locator(".whatif")).toHaveCount(4);
+  await page.getByRole("button", { name: "Remove Upper trench blocked" }).click();
+  await page.getByRole("button", { name: "Remove Lower trench blocked" }).click();
+  await page.getByTestId("whatif-add").click();
+  await page.getByTestId("whatif-name").fill("Tall and heavy");
+  await page.getByTestId("whatif-name").press("Enter");
+  for (const [field, value] of [["heightInches", "30"], ["weightPounds", "150"]] as const) {
+    await page.getByTestId(`whatif-${field}`).fill(value);
+    await page.getByTestId(`whatif-${field}`).press("Enter");
+  }
+  await expect(page.locator(".whatif.open small").first()).toHaveText("30 in tall, 150 lb");
+  await page.getByTestId("plan-find").click();
+
+  const table = page.getByTestId("plan-compare");
+  await expect(table.locator("thead th")).toHaveCount(4, SLOW);
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByTestId("plan-findings")).toContainText('slower than "As it is"');
+  const blocked = table.getByRole("row", { name: /upper middle/ }).getByRole("button");
+  await blocked.nth(1).click();
+  await expect(blocked.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(table.locator(".v-why")).toContainText("goes by the upper trench, not the upper bump");
+  await expect(page.getByTestId("plan-add")).toHaveCount(0);
+  await page.getByRole("radio", { name: "3D" }).click();
+  await expect(page.locator(".plan-field .run-canvas canvas")).toBeVisible();
+
+  // changed: out of date, and still there after a reload
+  await expect(page.getByTestId("plan-old")).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove Tall and heavy" }).click();
+  await expect(page.getByTestId("plan-old")).toBeVisible();
+  await page.reload();
+  await page.getByTestId("page-plan").click();
+  await expect(page.locator(".whatif")).toHaveCount(2);
+});
+
 test("finds the fastest cycle, says when it is out of date, and adds its paths beside yours", async ({ page }) => {
   await openPlan(page);
   await only(page, "upper shot", "upper middle");
@@ -150,6 +192,31 @@ test("without Claude on this computer it says so, and still plans", async ({ pag
   await page.getByTestId("plan-claude").click();
   await expect(page.getByTestId("plan-claude-message")).toContainText("Couldn't find Claude", SLOW);
   await expect(page.getByTestId("plan-find")).toBeEnabled();
+});
+
+test("Claude's what-ifs are the page's: its list, its table, and a change to try next", async ({ page }, info) => {
+  await withClaude(info.workerIndex, async (claude, port) => {
+    await openPlan(page, port);
+    await only(page, "upper shot", "lower shot", "upper middle");
+    await page.getByTestId("plan-claude").click();
+    await expect(page.getByTestId("plan-claude")).toContainText("Claude connected", SLOW);
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/Picks up at: "upper middle"\./)).toPass(SLOW);
+    const told = await claude.call("compare_what_ifs", { what_ifs: [{ name: "Upper bump blocked", blocked: ["upper bump"] }, { name: "Big and heavy", robot: { length_inches: 37, weight_pounds: 150 } }] });
+    expect(told.text).toMatch(/on their Plan page/);
+    await expect(page.getByTestId("plan-compare").locator("thead th")).toHaveCount(3, SLOW);
+    await expect(page.getByRole("radio", { name: "What if" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".whatif")).toHaveCount(2);
+    await expect(page.locator(".whatif").nth(1)).toContainText("37 x 37 in with bumpers, 150 lb");
+    await expect(page.locator(".plan-answer")).toContainText("Found by Claude");
+    await expect(page.getByTestId("plan-old")).toHaveCount(0);
+    // the robot itself is as it was
+    await expect(page.getByTestId("plan-weight")).toHaveValue("132");
+    await page.locator(".whatif-name").first().click();
+    await page.getByTestId("whatif-heightInches").fill("30");
+    await page.getByTestId("whatif-heightInches").press("Enter");
+    await expect(page.getByTestId("plan-old")).toBeVisible();
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/"Upper bump blocked" \(30 in tall, a robot parked at upper bump\)/)).toPass(SLOW);
+  });
 });
 
 const SERVER = fileURLToPath(new URL("../../mcp/dist/myelin-mcp.mjs", import.meta.url));

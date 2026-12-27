@@ -3,6 +3,7 @@
 
 import { autoOn, DEFAULT_BOARD, readBoard, spotsOn, tickedSpots, type Board } from "../plan/board.ts";
 import type { PlanAnswer, PlanRequest } from "../plan/planWorker.ts";
+import type { Comparison } from "../plan/compare.ts";
 import { gearsOf } from "../plan/gearing.ts";
 import type { Gear } from "../plan/modules.ts";
 import { robotFrom } from "../plan/robot.ts";
@@ -17,6 +18,7 @@ export interface Shown {
   readonly by: "claude" | "you";
   readonly heading: string;
   readonly items: readonly ViewItem[];
+  readonly comparison?: Comparison | undefined;
   readonly project: ViewData["project"];
   /** What couldn't be used, with why. */
   readonly failed: readonly string[];
@@ -93,10 +95,11 @@ export function inputs(): string {
   const { score, pickup } = tickedSpots(board, namedPoints);
   const auto = autoOn(board) ? [board.limitSeconds, board.once] : [];
   const gearing = board.question === "gearing" ? [board.gearOn, board.module, ...(board.module === "own" ? board.ratios : [])] : [];
+  const comparing = board.question === "whatif" ? [board.whatIfs, board.compareOn, board.withCurrent] : [];
   // a comparison puts its own gears in, and a module's come with their wheels
   const { driveGearRatio, wheelDiameterInches, ...rest } = board.answers;
   const answers = board.question !== "gearing" ? board.answers : board.module === "own" ? { ...rest, wheelDiameterInches } : rest;
-  return JSON.stringify([board.question, score, pickup, board.pickupSeconds, board.scoreSeconds, auto, gearing, answers, robot, field, settings.pathDefaults, settings.simPreview]);
+  return JSON.stringify([board.question, score, pickup, board.pickupSeconds, board.scoreSeconds, auto, gearing, comparing, answers, robot, field, settings.pathDefaults, settings.simPreview]);
 }
 
 export function show(shown: Shown): void {
@@ -115,7 +118,7 @@ export function showClaudes(id: string, data: ViewData): void {
   const [first] = data.items;
   const files = session.get().files;
   if (data.lent) plan.set({ lent: data.lent });
-  const question = first?.gear ? "gearing" : first?.id.startsWith("route-") ? "auto" : first?.id.startsWith("cycle-") ? "cycle" : board.question;
+  const question = data.comparison ? "whatif" : first?.gear ? "gearing" : first?.id.startsWith("route-") ? "auto" : first?.id.startsWith("cycle-") ? "cycle" : board.question;
   if (question !== board.question) changeBoard({ question });
   let last: { id?: string; from?: string | null } = {};
   try {
@@ -124,7 +127,7 @@ export function showClaudes(id: string, data: ViewData): void {
     // as if new
   }
   // planned before the page was connected (so not a comparison, whose module isn't the page's), it had the usual spots and times: those may be the page's too
-  const untouched = !first?.gear && [board.ticks, board.moved].every((o) => Object.keys(o).length === 0) && board.pickupSeconds === DEFAULT_BOARD.pickupSeconds && board.scoreSeconds === DEFAULT_BOARD.scoreSeconds;
+  const untouched = !first?.gear && !data.comparison && [board.ticks, board.moved].every((o) => Object.keys(o).length === 0) && board.pickupSeconds === DEFAULT_BOARD.pickupSeconds && board.scoreSeconds === DEFAULT_BOARD.scoreSeconds;
   const otherProject = files !== null && data.lent !== undefined && data.lent.label !== files.label;
   const from = last.id === id ? (last.from ?? null) : (data.withPage || untouched) && !otherProject ? inputs() : null;
   try {
@@ -132,7 +135,7 @@ export function showClaudes(id: string, data: ViewData): void {
   } catch {
     // not remembered
   }
-  show({ by: "claude", heading: data.heading, items: data.items, project: data.project, failed: [], notes: otherProject ? [`Planned with ${data.lent!.label}, which Claude has open, not the project open here.`] : [], from });
+  show({ by: "claude", heading: data.heading, items: data.items, comparison: data.comparison, project: data.project, failed: [], notes: otherProject ? [`Planned with ${data.lent!.label}, which Claude has open, not the project open here.`] : [], from });
 }
 
 let worker: Worker | null = null;
@@ -143,7 +146,7 @@ export function stopFinding(): void {
   plan.set({ planning: false });
 }
 
-const HEADINGS = { cycle: "Fastest cycles", auto: "Fastest autos", gearing: "Fastest gearing" } as const;
+const HEADINGS = { cycle: "Fastest cycles", auto: "Fastest autos", gearing: "Fastest gearing", whatif: "What if" } as const;
 
 /** Finds the fastest, here on the page. */
 export function find(): void {
@@ -153,6 +156,10 @@ export function find(): void {
   const { score, pickup } = tickedSpots(board, project.namedPoints);
   if (score.length === 0 || pickup.length === 0) {
     plan.set({ problem: `Tick at least one place to ${score.length === 0 ? "score from" : "pick up at"}.` });
+    return;
+  }
+  if (board.question === "whatif" && board.whatIfs.length + (board.withCurrent ? 1 : 0) < 2) {
+    plan.set({ problem: "Add a what-if to compare first." });
     return;
   }
   const from = inputs();
@@ -166,7 +173,7 @@ export function find(): void {
       return;
     }
   }
-  const { question, gearOn, pickupSeconds, scoreSeconds, limitSeconds, once, answers } = board;
+  const { question, gearOn, pickupSeconds, scoreSeconds, limitSeconds, once, whatIfs, withCurrent, compareOn, answers } = board;
   const mine = new Worker(new URL("../plan/planWorker.ts", import.meta.url), { type: "module" });
   worker = mine;
   plan.set({ planning: true, problem: null });
@@ -175,12 +182,12 @@ export function find(): void {
     stopFinding();
     if (!answer.ok) plan.set({ problem: `That didn't work: ${answer.error}` });
     else if (answer.items.length === 0) plan.set({ problem: `Nothing works. ${answer.failed.join(". ")}.` });
-    else show({ by: "you", heading: HEADINGS[question], items: answer.items, failed: answer.failed, notes: answer.notes, from, project: { field: project.field, robot, settings: project.settings, namedPoints: answer.points } });
+    else show({ by: "you", heading: HEADINGS[question], items: answer.items, comparison: answer.comparison, failed: answer.failed, notes: answer.notes, from, project: { field: project.field, robot, settings: project.settings, namedPoints: answer.points } });
   };
   mine.onmessage = (e: MessageEvent<PlanAnswer>) => done(e.data);
   mine.onerror = (e) => done({ ok: false, error: e.message || "the planner didn't load" });
   mine.postMessage({
-    question, score, pickup, pickupSeconds, scoreSeconds, limitSeconds, once, gears, gearOn,
+    question, score, pickup, pickupSeconds, scoreSeconds, limitSeconds, once, gears, gearOn, whatIfs, withCurrent, compareOn, spots: spotsOn(board, project.namedPoints),
     setup: { robot, field: project.field, defaults: project.settings.pathDefaults, sim: project.settings.simPreview, heightMeters: answers.heightInches === undefined ? undefined : answers.heightInches * 0.0254 },
   } satisfies PlanRequest);
 }

@@ -120,6 +120,7 @@ export class RunScene {
   private readonly robotAt = new THREE.Vector3();
   private field = new THREE.Group();
   private path = new THREE.Group();
+  private parked = new THREE.Group();
   private markers: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private parts: Part[] = [];
   /** The plain chassis's wheels (none on a model: its wheels are part of its body). */
@@ -261,6 +262,22 @@ export class RunScene {
       this.robot.add(group);
       this.wheels = wheels;
     }
+    this.changed = true;
+  }
+
+  /** Robots standing on the field, by their outlines. */
+  setParked(outlines: readonly (readonly { readonly x: number; readonly y: number }[])[]): void {
+    dispose(this.parked);
+    this.parked = new THREE.Group();
+    for (const outline of outlines) {
+      const [x, y] = [outline.reduce((sum, p) => sum + p.x, 0) / outline.length, outline.reduce((sum, p) => sum + p.y, 0) / outline.length];
+      const shape = new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x, p.y)));
+      const body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.5, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: "#c8343c", roughness: 0.7 }));
+      body.position.z = groundHeight(this.bumps, x, y);
+      body.castShadow = true;
+      this.parked.add(body);
+    }
+    this.scene.add(this.parked);
     this.changed = true;
   }
 

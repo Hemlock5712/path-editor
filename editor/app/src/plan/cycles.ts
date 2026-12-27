@@ -12,6 +12,7 @@ import { draftSpec, makeEditorPath, type FieldDoc, type PathDefaults, type Robot
 import { bumpsOf, SAG_METERS } from "../sim/bump.ts";
 import { driveOf } from "../sim/drive.ts";
 import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
+import { withArms } from "./field.ts";
 import type { Spot } from "./spots.ts";
 
 export interface Setup {
@@ -72,7 +73,7 @@ export function inputFor(spec: PathSpec, { robot, field }: Pick<Setup, "robot" |
 }
 
 /** Planners for one search: building one takes about 0.2 s. */
-class Planners {
+export class Planners {
   private readonly kept = new Map<string, RustPosePlanner>();
 
   readonly get = (numbers: number[]): RustPosePlanner => {
@@ -137,7 +138,7 @@ function heldOverBump(spec: PathSpec, analysis: Analysis, setup: Setup, metersPe
   return { ...spec, constraintZones: [...spec.constraintZones, makeConstraintZone(from, to, metersPerSecond, Infinity)] };
 }
 
-type Driven = Pick<Leg, "spec" | "analysis" | "crosses" | "run" | "bumpLimit">;
+export type Driven = Pick<Leg, "spec" | "analysis" | "crosses" | "run" | "bumpLimit">;
 
 /** The quickest way to drive a path that keeps to it, or null. Looks no further than what could arrive before `beat`. */
 function quickestRun(spec: PathSpec, analysis: Analysis, setup: Setup, beat = Infinity): Driven | null {
@@ -189,23 +190,26 @@ function shapedPaths(from: Spot, to: Spot, via: readonly Spot[], evaluations: re
 
 const QUARTER = Math.PI / 2;
 
-type Shape = { readonly spec: PathSpec; readonly analysis: Analysis };
+export type Shape = { readonly spec: PathSpec; readonly analysis: Analysis };
 
-/** The paths worth driving from one place to another. */
-function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners): Shape[] {
+/** Halfway through a turn, squared up to the field: how a robot takes a gap. */
+export const squareBetween = (from: number, to: number) => Math.round((from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) / 2) / QUARTER) * QUARTER;
+
+/** The paths worth driving from one place to another: also by way of each of `ways`, where they are given. */
+export function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners, ways?: readonly Spot[]): Shape[] {
+  if (ways) return [[], ...ways.map((w) => [w])].flatMap((via) => shapedPaths(from, to, via, TRENCH_EVALUATIONS, setup, planners));
   const paths = shapedPaths(from, to, [], EVALUATIONS, setup, planners);
   const fitsTrench = setup.heightMeters === undefined || setup.heightMeters < TRENCH_HEIGHT_METERS;
   // Optimise takes the bump as flat, so it never goes round by the trench unless that is on the way
   if (fitsTrench && bumpsOf(setup.field).length > 0 && paths.some((p) => crossing(p.analysis) === "bump")) {
     const x = Math.sign(from.x + to.x || 1) * HUB_LINE;
     const side = Math.sign(from.y + to.y || 1);
-    const square = Math.round((from.heading + Math.atan2(Math.sin(to.heading - from.heading), Math.cos(to.heading - from.heading)) / 2) / QUARTER) * QUARTER;
-    paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * TRENCH_LANE, heading: square }], TRENCH_EVALUATIONS, setup, planners));
+    paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * TRENCH_LANE, heading: squareBetween(from.heading, to.heading) }], TRENCH_EVALUATIONS, setup, planners));
   }
   return paths.filter((p) => fitsTrench || crossing(p.analysis) !== "trench");
 }
 
-function quickestOf(paths: readonly Shape[], setup: Setup): { shape: Shape; driven: Driven } | null {
+export function quickestOf(paths: readonly Shape[], setup: Setup): { shape: Shape; driven: Driven } | null {
   let best: { shape: Shape; driven: Driven } | null = null;
   for (const shape of paths) {
     const beat = best?.driven.run.arriveSeconds ?? Infinity;
@@ -221,42 +225,59 @@ function planLeg(from: Spot, to: Spot, setup: Setup, planners: Planners): Leg | 
   return best && { from, to, ...best.driven };
 }
 
-/** One search: its planners, and every leg planned so far, so a leg driven twice is planned once. */
-class Planning {
-  readonly failed: string[] = [];
-  private readonly planners = new Planners();
-  private readonly legs = new Map<string, Leg | null>();
-  private readonly room = new Map<string, boolean>();
-  private readonly standing: RustPosePlanner;
+/** What stands in this robot's way: with the arms it is too tall for. */
+export const asItFinds = (setup: Setup): Setup => (setup.heightMeters === undefined ? setup : { ...setup, field: withArms(setup.field, setup.heightMeters) });
 
-  constructor(private readonly setup: Setup) {
-    const { robot, field } = setup;
-    const [front, side] = [robot.bumperLengthMeters / 2, robot.bumperWidthMeters / 2];
-    this.standing = this.planners.get(
-      plannerNumbers({
-        robot: robot.config,
-        marginMeters: CHECKS.bumperMarginMeters,
-        maxMetersPerSecond: 4,
-        maxMetersPerSecondSquared: 6,
-        footprint: { name: BUMPERS, frontMeters: front, backMeters: front, leftMeters: side, rightMeters: side, retractSeconds: 0 },
-        fieldLengthMeters: field.lengthMeters,
-        fieldWidthMeters: field.widthMeters,
-        obstacles: field.obstacles.map((o) => o.polygon),
-      }),
-    );
-  }
-
-  /** Whether the robot has room to stop there. */
-  readonly fits = (s: Spot): boolean => {
+/** Whether a robot has room to stop at a spot; says once in `failed` where it hasn't. */
+export function roomFor({ robot, field }: Pick<Setup, "robot" | "field">, planners: Planners, failed: string[]): (s: Spot) => boolean {
+  const [front, side] = [robot.bumperLengthMeters / 2, robot.bumperWidthMeters / 2];
+  const standing = planners.get(
+    plannerNumbers({
+      robot: robot.config,
+      marginMeters: CHECKS.bumperMarginMeters,
+      maxMetersPerSecond: 4,
+      maxMetersPerSecondSquared: 6,
+      footprint: { name: BUMPERS, frontMeters: front, backMeters: front, leftMeters: side, rightMeters: side, retractSeconds: 0 },
+      fieldLengthMeters: field.lengthMeters,
+      fieldWidthMeters: field.widthMeters,
+      obstacles: field.obstacles.map((o) => o.polygon),
+    }),
+  );
+  const room = new Map<string, boolean>();
+  return (s) => {
     const key = poseOf(s);
-    let ok = this.room.get(key);
+    let ok = room.get(key);
     if (ok === undefined) {
-      const gap = this.standing.clearanceMeters(s.x, s.y, s.heading);
-      this.room.set(key, (ok = gap >= CHECKS.bumperMarginMeters));
-      if (!ok) this.failed.push(gap <= 0 ? `"${s.name}": the robot would be inside something there` : `"${s.name}": only ${(gap * 100).toFixed(0)} cm of room there`);
+      const gap = standing.clearanceMeters(s.x, s.y, s.heading);
+      room.set(key, (ok = gap >= CHECKS.bumperMarginMeters));
+      if (!ok) failed.push(gap <= 0 ? `"${s.name}": the robot would be inside something there` : `"${s.name}": only ${(gap * 100).toFixed(0)} cm of room there`);
     }
     return ok;
   };
+}
+
+/** What finding a route needs: which spots have room, and the quickest way between two. */
+export interface Legs {
+  readonly fits: (s: Spot) => boolean;
+  leg(from: Spot, to: Spot): Leg | null;
+  /** What was left out, with why. */
+  readonly failed: string[];
+}
+
+/** One search: its planners, and every leg planned so far, so a leg driven twice is planned once. */
+class Planning implements Legs {
+  readonly failed: string[] = [];
+  private readonly planners = new Planners();
+  private readonly legs = new Map<string, Leg | null>();
+  readonly fits: (s: Spot) => boolean;
+
+  private readonly setup: Setup;
+
+  constructor(given: Setup) {
+    const setup = asItFinds(given);
+    this.setup = setup;
+    this.fits = roomFor(setup, this.planners, this.failed);
+  }
 
   leg(from: Spot, to: Spot): Leg | null {
     const key = `${poseOf(from)} ${poseOf(to)}`;
@@ -271,7 +292,7 @@ class Planning {
 }
 
 /** Where a spot is, whatever it is called. */
-const poseOf = (s: Spot) => `${s.x},${s.y},${s.heading}`;
+export const poseOf = (s: Spot) => `${s.x},${s.y},${s.heading}`;
 
 /** Every score and pickup pair, driven there and back. */
 export function findCycles(score: readonly Spot[], pickup: readonly Spot[], setup: Setup): Search {
@@ -306,7 +327,7 @@ export interface Route {
   readonly seconds: number;
 }
 
-function routesThrough(plan: Planning, stops: readonly RouteStop[], once: boolean): Route[] {
+export function routesThrough(plan: Legs, stops: readonly RouteStop[], once: boolean): Route[] {
   const routes: Route[] = [];
   const open = stops.map((s) => s.filter((c) => plan.fits(c.spot)));
   const counts = (s: Spot) => once && s.kind !== "score";
@@ -361,19 +382,23 @@ const MOST_TRIPS = 10;
 export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
   const plan = new Planning(setup);
   try {
-    const [shoot, grab] = [score.map((spot) => ({ spot, seconds: seconds.score })), pickup.map((spot) => ({ spot, seconds: seconds.pickup }))];
-    let best: Route[] = [];
-    let failed: readonly string[] = [];
-    for (let trips = 1; trips <= MOST_TRIPS; trips++) {
-      const routes = routesThrough(plan, [shoot, ...Array.from({ length: trips }, () => [grab, shoot]).flat()], once);
-      if (trips === 1) failed = [...plan.failed];
-      if (trips > 1 && !(routes[0] && routes[0].seconds <= limit)) break;
-      best = trips === 1 ? routes : routes.filter((r) => r.seconds <= limit);
-    }
-    return { routes: best, failed };
+    return autoThrough(plan, score, pickup, seconds, limit, once);
   } finally {
     plan.close();
   }
+}
+
+export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean): { routes: readonly Route[]; failed: readonly string[] } {
+  const [shoot, grab] = [score.map((spot) => ({ spot, seconds: seconds.score })), pickup.map((spot) => ({ spot, seconds: seconds.pickup }))];
+  let best: Route[] = [];
+  let failed: readonly string[] = [];
+  for (let trips = 1; trips <= MOST_TRIPS; trips++) {
+    const routes = routesThrough(plan, [shoot, ...Array.from({ length: trips }, () => [grab, shoot]).flat()], once);
+    if (trips === 1) failed = [...plan.failed];
+    if (trips > 1 && !(routes[0] && routes[0].seconds <= limit)) break;
+    best = trips === 1 ? routes : routes.filter((r) => r.seconds <= limit);
+  }
+  return { routes: best, failed };
 }
 
 /**
@@ -381,7 +406,8 @@ export function findAuto(score: readonly Spot[], pickup: readonly Spot[], second
  * shaped for each of `scouts` (some of the robots): shaping each its own let a slower robot win by finding a luckier path.
  * The scouts drive every path; the rest only the ones that were quickest for a scout.
  */
-export function driveWith(robots: readonly RobotSettings[], scouts: readonly RobotSettings[], tired: (r: RobotSettings) => RobotSettings, stops: Route["stops"], setup: Setup): { full: Route | null; tired: Route | null }[] {
+export function driveWith(robots: readonly RobotSettings[], scouts: readonly RobotSettings[], tired: (r: RobotSettings) => RobotSettings, stops: Route["stops"], given: Setup): { full: Route | null; tired: Route | null }[] {
+  const setup = asItFinds(given);
   const planners = new Planners();
   try {
     const kinds = robots.flatMap((r) => [r, tired(r)]);

@@ -16,11 +16,14 @@ import { overBump } from "../../app/src/plan/words.ts";
 import { bestPerPickup, drive, findAuto, findCycles, findRoutes, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
 import { looksLikeProject, openFolder, savePaths, undoSave, type NewPath, type OpenProject, type Undo } from "./project.ts";
 import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/robot.ts";
-import { findGearing, GEARING_ASSUMES, gearName, gearsOf, verdict } from "../../app/src/plan/gearing.ts";
+import { findGearing, GEARING_ASSUMES, SAME_SECONDS, gearName, gearsOf, verdict } from "../../app/src/plan/gearing.ts";
 import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
 import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
 import { pickSpots, type Spot } from "../../app/src/plan/spots.ts";
-import { curveOf, cycleItem, gearItem, pointsOf, tripsOf, routeItem, runOf, title } from "../../app/src/plan/items.ts";
+import { curveOf, cycleItem, gearItem, pointsOf, tripsOf, routeItem, whatIfItems, runOf, title } from "../../app/src/plan/items.ts";
+import { casesOf, changesIn, compare, type Column, type Job } from "../../app/src/plan/compare.ts";
+import { gapsOf, ridgeClearance } from "../../app/src/plan/field.ts";
+import { blockable, MOST_WHAT_IFS, readWhatIfs } from "../../app/src/plan/whatIf.ts";
 import { MOST_RATIOS, spotsOn, tickedSpots, DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
 import { Link } from "./link.ts";
 import { Store } from "./store.ts";
@@ -45,6 +48,8 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - The user may have Myelin's Plan page open beside you: what you plan shows there, and what they set there (robot, spots, times) is what the tools plan with. see_plan_page says what they have.
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. Myelin plans paths between places; it doesn't count game pieces.
+- Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is a taller robot. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
+- Myelin can't do moving defenders, pushing or collisions, or game pieces: say so rather than guess.
 - Which gear ratio or swerve module gearing is best, top speed, cruise speed and acceleration are compare_gearing. Ask which module they have, or are choosing between, and their drive motors.
 - All of these show the user the field with the paths on it, playing. Don't describe the drawing; give the answer and what it assumes.
 - Save only when the user asks. save_paths never replaces a path: if a name is taken the user is asked, so don't work round it with file edits.`;
@@ -60,6 +65,31 @@ interface Kept {
   /** The project it was planned for, and so is saved in; null with none open. */
   readonly root: string | null;
 }
+
+/** A robot in a few answers, as the tools take it. */
+const robotShape = {
+  length_inches: z.number().min(10).max(60).optional().describe("Front to back, with bumpers"),
+  width_inches: z.number().min(10).max(60).optional().describe("Side to side, with bumpers. Left out: the same as the length"),
+  height_inches: z.number().min(5).max(80).optional().describe("At its tallest while driving: under 22.25 fits the trench"),
+  weight_pounds: z.number().min(20).max(250).optional().describe("With battery and bumpers"),
+  drive_gear_ratio: z.number().min(2).max(20).optional().describe("Motor turns per wheel turn, such as 6.75"),
+  wheel_diameter_inches: z.number().min(2).max(8).optional(),
+  stator_current_amps: z.number().min(20).max(400).optional().describe("The drive motors' stator current limit"),
+  drive_motor: z.enum(MOTOR_NAMES).optional().describe("Four of these drive it"),
+};
+const answersIn = (a: z.infer<z.ZodObject<typeof robotShape>>): RobotAnswers =>
+  Object.fromEntries(
+    Object.entries({
+      lengthInches: a.length_inches,
+      widthInches: a.width_inches,
+      heightInches: a.height_inches,
+      weightPounds: a.weight_pounds,
+      driveGearRatio: a.drive_gear_ratio,
+      wheelDiameterInches: a.wheel_diameter_inches,
+      statorCurrentAmps: a.stator_current_amps,
+      motor: a.drive_motor,
+    }).filter(([, v]) => v !== undefined),
+  );
 
 export interface ServerOptions {
   /** The viewer's page. */
@@ -198,35 +228,12 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     {
       title: "Describe the robot",
       description: "Sets the robot to plan with from a few answers, for a team without a robot project or to try a change. Leave out what the user didn't say. Only for this conversation: no file changes.",
-      inputSchema: z.object({
-        length_inches: z.number().min(10).max(60).optional().describe("Front to back, with bumpers"),
-        width_inches: z.number().min(10).max(60).optional().describe("Side to side, with bumpers. Left out: the same as the length"),
-        height_inches: z.number().min(5).max(80).optional().describe("At its tallest while driving: under 22.25 fits the trench"),
-        weight_pounds: z.number().min(20).max(250).optional().describe("With battery and bumpers"),
-        drive_gear_ratio: z.number().min(2).max(20).optional().describe("Motor turns per wheel turn, such as 6.75"),
-        wheel_diameter_inches: z.number().min(2).max(8).optional(),
-        stator_current_amps: z.number().min(20).max(400).optional().describe("The drive motors' stator current limit"),
-        drive_motor: z.enum(MOTOR_NAMES).optional().describe("Four of these drive it"),
-      }),
+      inputSchema: z.object(robotShape),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async (a) => {
       await current();
-      answers = {
-        ...answers,
-        ...Object.fromEntries(
-          Object.entries({
-            lengthInches: a.length_inches,
-            widthInches: a.width_inches,
-            heightInches: a.height_inches,
-            weightPounds: a.weight_pounds,
-            driveGearRatio: a.drive_gear_ratio,
-            wheelDiameterInches: a.wheel_diameter_inches,
-            statorCurrentAmps: a.stator_current_amps,
-            motor: a.drive_motor,
-          }).filter(([, v]) => v !== undefined),
-        ),
-      };
+      answers = { ...answers, ...answersIn(a) };
       try {
         await link.change(() => ({ answers }));
         const p = await current();
@@ -256,7 +263,39 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           robotLine(p),
           `Scores from: ${on.score.map(where).join(", ") || "nowhere"}. Picks up at: ${on.pickup.map(where).join(", ") || "nowhere"}.`,
           `${b.pickupSeconds} s to pick up, ${b.scoreSeconds} s to score. An auto has ${b.limitSeconds} s${b.once ? " and goes to no pickup twice" : ""}.`,
+          ...(b.whatIfs.length > 0 ? [`What-ifs set up there: ${b.whatIfs.map((w) => `"${w.name}" (${changesIn(w).join(", ") || "nothing changed"})`).join("; ")}.`] : []),
           page.looking ? `On show: ${page.looking}.` : "Nothing is planned there yet.",
+        ].join("\n"),
+      );
+    },
+  );
+
+  server.registerTool(
+    "look_at_field",
+    {
+      title: "Look at the field",
+      description: "What is on the field: every spot with where it is, what stands in the way, and every narrow gap (choke point) with its width, any height limit, any bump, and whether this robot fits. compare_what_ifs parks a robot in a gap by its name. Quick; shows the user nothing.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => {
+      const p = await current();
+      const r = p.robot;
+      const narrow = Math.min(r.bumperLengthMeters, r.bumperWidthMeters);
+      const inches = (m: number) => (m / 0.0254).toFixed(1);
+      const gaps = blockable(p.field).map((g) => {
+        const spare = g.widthMeters - narrow;
+        const tall = g.roof && answers.heightInches !== undefined && answers.heightInches * 0.0254 >= g.roof.heightMeters;
+        return `- "${g.name}": ${inches(g.widthMeters)} in wide between ${g.between.join(" and ")}, middle at ${s2(g.x)}, ${s2(g.y)}. ${spare <= 0 ? "This robot is too wide for it." : `This robot has ${inches(spare)} in to spare.`}${g.roof ? ` Only for robots under ${(g.roof.heightMeters / 0.0254).toFixed(2)} in tall${tall ? ": this one is too tall" : answers.heightInches === undefined ? "; this robot's height isn't given" : ": this one fits"}.` : ""}${g.bump ? ` A bump ${inches(g.bump.heightMeters)} in high: the middle of the frame needs ${inches(ridgeClearance(g.bump, r.config.moduleRadiusMeters / Math.SQRT2, r.config.wheelRadiusMeters))} in under it to roll over without touching.` : ""}`;
+      });
+      return text(
+        [
+          `Field: ${s2(p.field.lengthMeters)} x ${s2(p.field.widthMeters)} m, measured from its centre, blue's wall at +x. Paths are drawn for blue; red's side is the same turned round.`,
+          `Spots: ${spots(p).map((s) => `"${s.name}" (${s.kind === "point" ? "their own point" : s.kind}) at ${s2(s.x)}, ${s2(s.y)}, facing ${((s.heading * 180) / Math.PI).toFixed(0)} degrees`).join("; ")}.`,
+          `In the way: ${p.field.obstacles.map((o) => o.name).join("; ") || "nothing"}.`,
+          `Gaps on blue's side (${gapsOf(p.field, 3).length - gaps.length} more on red's):`,
+          ...gaps,
+          robotLine(p),
         ].join("\n"),
       );
     },
@@ -454,6 +493,94 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             robotLine(project),
             `The robot's own ratio isn't used: each of these is put in its place. Assumes ${seconds.pickup} s stopped to pick up and ${seconds.score} s to score, and nobody in the way. "At top speed" is within 5 % of the most the gearing allows. Below the speed after "up to" the tyres are the limit, past it the motors. ${GEARING_ASSUMES}`,
             ...crossingNotes(found.gears.flatMap((g) => g.route.legs)),
+          ].join("\n"),
+        );
+      } catch (e) {
+        await link.busy(null);
+        return text(why(e), true);
+      }
+    },
+  );
+
+  registerAppTool(
+    server,
+    "compare_what_ifs",
+    {
+      title: "Compare what-ifs",
+      description:
+        `Tries any changes to the robot, the field or the job side by side, and says what each changes and why: "a small light robot or a big heavy one?", "what if someone parks on the upper bump?", "what if we're too tall for the trench?", "what does a slower intake cost us?". Give up to ${MOST_WHAT_IFS} what-ifs, each with only what differs from the user's robot as it is, which goes first. Each has its own robot, so nothing else changes. Every one is planned and driven in simulation on the same trips, may use the best paths the others found, and shows on a table where the user can play each. For ways to be blocked, use look_at_field's gap names. Takes a few seconds for each what-if, up to a minute in all.`,
+      inputSchema: z.object({
+        what_ifs: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(60).describe("Short and plain, such as \"Upper bump blocked\": the user sees it"),
+              robot: z.object(robotShape).optional().describe("Only what differs from the user's robot"),
+              tired_battery: z.boolean().optional().describe("On a battery that sags"),
+              blocked: z.array(z.union([z.string(), z.object({ x: z.number(), y: z.number() })])).max(8).optional().describe("Where another robot, the user's size, is parked and doesn't move: a gap's or spot's name, or a place in metres"),
+              pickup: z.array(z.string()).min(1).max(12).optional().describe("Picks up only at these spots, by name"),
+              score: z.array(z.string()).min(1).max(12).optional().describe("Scores only from these spots, by name"),
+              pickup_seconds: z.number().min(0).max(30).optional(),
+              score_seconds: z.number().min(0).max(30).optional(),
+              max_speed: z.number().min(0.1).max(20).optional().describe("Never planned faster than this, m/s"),
+              max_acceleration: z.number().min(0.1).max(50).optional().describe("Never planned harder than this, m/s2"),
+            }),
+          )
+          .min(1)
+          .max(MOST_WHAT_IFS),
+        on: z.enum(["pickups", "auto"]).optional().describe("What each drives: the quickest trip to every pickup and back, or the best auto in the time. Left out: the Plan page's, or every pickup. Not used with stops"),
+        stops: z.array(z.union([z.enum(["any score", "any pickup"]), z.string()])).min(2).max(24).optional().describe("Or a route to drive with each: spots by name in order, the start first"),
+        limit_seconds: z.number().min(1).max(180).optional().describe("The time an auto has. Left out: the Plan page's, or 20"),
+        with_current: z.boolean().optional().describe("False leaves the robot as it is out, and the first what-if is what the rest are measured against. For a team with no robot yet"),
+        pickup: spotList("The pickups for all of them. Left out: as in find_cycles."),
+        score: spotList("The scoring spots for all of them. Left out: as in find_cycles."),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: { ui: { resourceUri: VIEWER } },
+    },
+    async (a) => {
+      try {
+        const project = await current();
+        const known = spots(project);
+        const b = board();
+        const whatIfs = readWhatIfs(
+          a.what_ifs.map((w) => ({
+            name: w.name, robot: answersIn(w.robot ?? {}), tired: w.tired_battery, blocked: w.blocked, pickup: w.pickup, score: w.score,
+            pickupSeconds: w.pickup_seconds, scoreSeconds: w.score_seconds, maxMetersPerSecond: w.max_speed, maxMetersPerSecondSquared: w.max_acceleration,
+          })),
+        );
+        const withCurrent = a.with_current ?? true;
+        const on = a.on ?? b.compareOn;
+        const limit = a.limit_seconds ?? b.limitSeconds;
+        const ticked = tickedSpots(b, project.namedPoints);
+        const seconds = { score: b.scoreSeconds, pickup: b.pickupSeconds };
+        const cases = casesOf(whatIfs, withCurrent, setupFor(project), { all: known, score: a.score ? pickSpots(a.score, known) : ticked.score, pickup: a.pickup ? pickSpots(a.pickup, known) : ticked.pickup }, seconds);
+        const job: Job = a.stops
+          ? { kind: "stops", once: false, stops: a.stops.map((at): RouteStop => (at === "any score" || at === "any pickup" ? known.filter((s) => s.kind === (at === "any score" ? "score" : "pickup")) : pickSpots([at], known)).map((s) => ({ spot: s, seconds: { ...seconds, point: 0 }[s.kind] }))) }
+          : on === "auto" ? { kind: "auto", limit, once: b.once } : { kind: "pickups" };
+        if (page) await link.change(() => ({ question: "whatif", whatIfs, withCurrent, compareOn: on, limitSeconds: limit }));
+        await link.busy(`Comparing ${whatIfs.length} ${whatIfs.length === 1 ? "what-if" : "what-ifs"}`);
+        const made = compare(cases, job);
+        const { columns, rows, findings } = made.comparison;
+        if (made.played.length === 0) throw new Error(`None of them can do it. ${made.failed.join(". ")}.`);
+        const about = (c: Column) => `${c.name}${c.changes.length > 0 ? ` (${c.changes.join(", ")})` : ""}: planned to at most ${c.allowed.toFixed(1)} m/s, ${c.acceleration.most.toFixed(1)} m/s2 up to ${c.acceleration.upTo.toFixed(1)} m/s`;
+        const routes = made.played.map((p) => p.route);
+        return await shown(
+          {
+            ...viewData(project, "What if", whatIfItems(made), pointsOf(routes.flatMap((r) => r.stops.map((s) => s.spot)))),
+            comparison: made.comparison,
+            // the page has no place for these, so it can't find the same again
+            withPage: page !== null && !a.stops && !a.pickup && !a.score,
+          },
+          [
+            ...findings,
+            "",
+            ...columns.map((c, i) => `${i + 1}. ${about(c)}${c.cutOff > 0 ? `. Can't do ${c.cutOff} of them` : c.total === null ? "" : `. ${s2(c.total)} s in all`}.`),
+            job.kind === "pickups" ? "Seconds for the quickest trip to each pickup and back, stops included, in the order above:" : "Seconds in all, stops included, in the order above:",
+            ...rows.map((r) => `- ${r.label}: ${r.cells.map((c) => (c === null ? "not used" : c.seconds === null ? "no way" : `${s2(c.seconds)}${job.kind === "auto" ? ` with ${c.pickups} pickups` : ""}${c.why.length > 0 ? ` (${c.why.join("; ")})` : ""}`)).join(" | ")}`),
+            ...(made.failed.length > 0 ? [`Left out: ${made.failed.join("; ")}.`] : []),
+            robotLine(project),
+            `Assumes ${seconds.pickup} s stopped to pick up and ${seconds.score} s to score where a what-if doesn't say. A parked robot never moves, and nobody else is in the way. Differences of ${SAME_SECONDS} s a trip or less mean nothing. To save a path, find it with find_cycles or find_route.`,
+            ...crossingNotes(routes.flatMap((r) => r.legs)),
           ].join("\n"),
         );
       } catch (e) {
