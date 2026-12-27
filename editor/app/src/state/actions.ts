@@ -1,13 +1,15 @@
 // Actions bound to keys and toolbar buttons that aren't a single panel's.
 
 import { deleteWaypoint, moveWaypoint, removeConstraintZone, removeEvent, removeFacePointZone, removeRotationTarget } from "../model/edits.ts";
+import { autosWith, makeAuto, removePath, uniqueAutoName } from "../model/autos.ts";
 import { moveNamedPoint, removeNamedPoint } from "../model/namedPoints.ts";
-import { makeEditorPath, startSpec, uniquePathName } from "../model/project.ts";
+import { isDrawn, makeEditorPath, startSpec, uniquePathName } from "../model/project.ts";
 import { round5 } from "../model/positions.ts";
 import { playback } from "./analysis.ts";
 import { playbackEnd } from "./playbackEnd.ts";
-import { deletePath, insertPath } from "./commands.ts";
-import { activePath, editor, editPath, editProject, execute, notify, refuseLinkedCopy, select, setActivePath, setTool, setView, type Selection } from "./editor.ts";
+import { insertPath } from "./commands.ts";
+import { activeAuto, activePath, editor, editPath, editProject, execute, notify, openAuto, refuseLinkedCopy, select, setActivePath, setTool, setView, type Selection } from "./editor.ts";
+import { setPage } from "./ui.ts";
 import type { ItemRef } from "../ui/drawItems.ts";
 import { transformPath, unlinkPath, type Transform, type TransformMode } from "../model/mirror.ts";
 
@@ -130,9 +132,34 @@ export function removeActivePath(): void {
     return;
   }
   const path = activePath(s);
-  const index = s.project.paths.indexOf(path);
-  execute(deletePath("Delete path", path, index), null);
-  notify(`Deleted ${path.name}: Ctrl+Z brings it back (saving removes its file).`);
+  const autos = autosWith(s.project, path.id).map((a) => a.name);
+  editProject("Delete path", (p) => removePath(p, path.id), null);
+  notify(`Deleted ${path.name}${autos.length > 0 ? `, and took it out of ${autos.join(" and ")}` : ""}: Ctrl+Z brings it back (saving removes its file).`);
+}
+
+/** A new auto, open: the active path is its first step, if it is drawn. */
+export function newAuto(): void {
+  const s = editor.get();
+  const path = activePath(s);
+  const auto = makeAuto(uniqueAutoName(s.project), isDrawn(path.spec) ? [{ kind: "path", id: path.id }] : []);
+  editProject("New auto", (p) => ({ ...p, autos: [...p.autos, auto] }));
+  openAuto(auto.id);
+  setPage("editor");
+}
+
+export function duplicateAuto(): void {
+  const auto = activeAuto();
+  if (!auto) return;
+  const copy = makeAuto(uniqueAutoName(editor.get().project, auto.name), auto.steps);
+  editProject("Duplicate auto", (p) => ({ ...p, autos: [...p.autos, copy] }));
+  openAuto(copy.id);
+}
+
+export function removeActiveAuto(): void {
+  const auto = activeAuto();
+  if (!auto) return;
+  editProject("Delete auto", (p) => ({ ...p, autos: p.autos.filter((a) => a.id !== auto.id) }));
+  notify(`Deleted ${auto.name}: Ctrl+Z brings it back (saving removes its file).`);
 }
 
 export function cyclePath(step: number): void {

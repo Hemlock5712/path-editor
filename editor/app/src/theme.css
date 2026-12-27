@@ -2791,7 +2791,8 @@ dialog.transform legend {
   background: var(--surface);
 }
 
-.path-menu > section {
+.path-menu > section,
+.path-menu-side > section {
   display: flex;
   flex-direction: column;
   gap: var(--s3);
@@ -2808,9 +2809,40 @@ dialog.transform legend {
   border-right: 1px solid var(--border);
 }
 
-.path-settings {
+.path-menu-side {
   flex: none;
   width: 290px;
+}
+
+.auto-list {
+  border-right: none;
+}
+
+.auto-list + .path-settings {
+  border-top: 1px solid var(--border);
+}
+
+.auto-list .path-cards {
+  max-height: 180px;
+}
+
+.auto-list .path-card {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.auto-list .path-card .meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-list .path-actions {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .path-cards {
@@ -2834,11 +2866,13 @@ dialog.transform legend {
   border-radius: var(--r2);
 }
 
-.path-card:hover {
+.path-card:hover,
+.auto-list .path-card:hover {
   background: var(--hover);
 }
 
-.path-card[aria-selected="true"] {
+.path-card[aria-selected="true"],
+.auto-list .path-card[aria-pressed="true"] {
   background: #2f3a50;
 }
 
@@ -3395,4 +3429,18 @@ button.mark-event:not(.selected):hover > span {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+
+/* a likely misspelling, asked about (controls.tsx) */
+.did-you-mean {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  font-size: var(--fs-sm);
+}
+
+.did-you-mean > span {
+  flex-basis: 100%;
+  color: var(--warning);
 }

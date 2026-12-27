@@ -1,5 +1,6 @@
 package frc.team5712.path.e2e;
 
+import static frc.robot.PathEditorNames.Autos;
 import static frc.robot.PathEditorNames.Events;
 import static frc.robot.PathEditorNames.Paths;
 import static frc.robot.PathEditorNames.Points;
@@ -41,6 +42,10 @@ class TypedNamesEndToEndTest {
     }
     assertSame(myelin, myelin.requireAllEventsBound());
     assertEquals(Set.of(), myelin.unboundEventNames());
+    assertEquals(myelin.autoNames(), Arrays.stream(Autos.values()).map(Autos::autoName).collect(Collectors.toSet()));
+    for (Autos a : Autos.values()) {
+      assertEquals(a.autoName(), myelin.auto(a).name());
+    }
     assertEquals(myelin.pointNames(), Arrays.stream(Points.values()).map(Points::pointName).collect(Collectors.toSet()));
     for (Points p : Points.values()) {
       assertTrue(Double.isFinite(myelin.point(p).getX()), p.name());

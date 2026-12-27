@@ -60,9 +60,10 @@ Open the robot project's root folder (the one with `build.gradle`). The editor w
 | File | What | Read by |
 | --- | --- | --- |
 | `src/main/deploy/paths/<name>.path.json` | one per path tab, written by `core`'s `writePath` (schema 4; schemas 1 to 3 still read, turned half a turn into the WPILib 2027 frame) | `PathLibrary.loadAll()` |
+| `src/main/deploy/paths/<name>.auto.json` | one per auto: its paths and commands in order (`"schema": 1`, `editor/app/src/io/autoFile.ts`) | `PathLibrary.loadAll()` |
 | `src/main/deploy/paths/field.json` | field size and obstacle polygons (`"schema": 2`; a file without it is read turned half a turn) | `FieldMap.read` |
 | `src/main/deploy/paths/robot.json` | the robot (`RobotConfig`'s keys) plus `bumperLengthMeters` / `bumperWidthMeters` | `RobotFile`, `PlannerConfig.fromRobotFile` |
-| `src/main/deploy/paths/.pathproject.json` | editor-only: tab order and colours, named points (with their headings, what they are for, and twins) and which waypoints follow them, locked waypoints, linked copies, the red-frame and enum settings, the view | the editor only |
+| `src/main/deploy/paths/.pathproject.json` | editor-only: tab order and colours, named points (with their headings, what they are for, and twins) and which waypoints follow them, locked waypoints, linked copies, the red-frame and enum settings, how long each command takes in an auto's preview, the view | the editor only |
 | `src/main/java/<package>/PathEditorNames.java` | the project's names as constants: `Paths` (every path file), `Events` (every event name the paths use) and `Points` (the named points), implementing lib's `PathId`, `EventId` and `PointId`; package set in Robot > Project (`frc.robot` by default). It replaces the old `PathName.java`, which saving deletes | robot code (checked against deploy by `PathLibrary.loadAll()` at boot) |
 
 - **Only changed files are written.** `field.json` and `robot.json` are only created once you edit them.
@@ -100,6 +101,11 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
     does. To its right: the time, the top speed and **Optimise path**.
   - **Lists** (View, off until asked for): every point, heading, event, zone and named point as rows, the
     optimiser's settings and the sim preview's card.
+- **An auto, in Draw's place** (`ui/pages/AutoPage.tsx`). Autos are in the path menu. An open one plays on the field with
+  the Plan page's player, in 2D or 3D, over one timeline: its paths as the sim preview drives them, one after another
+  (`state/autoRuns.ts`), and its commands for as long as "Takes about" says. A path's time runs to when its command finishes
+  on the robot, not to when it arrives, as that is when the next step starts. Paths and stops in order is all an auto is.
+  Steps are dragged along the row, and a + between two of them adds one there (`ui/pages/AutoSteps.tsx`).
 - **Plan page.** What Claude plans, on the field (`ui/pages/PlanPage.tsx`, [mcp/README.md](mcp/README.md)). It has a button
   to connect to Claude, things to ask, and the answer: the fastest cycles or autos, or what-ifs in a table with the
   reasons they differ. Each plays in 2D or 3D. Planning and setting up are Claude's, with the code in `plan/`.

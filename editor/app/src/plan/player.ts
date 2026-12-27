@@ -81,6 +81,8 @@ export interface PlayerOptions {
   readonly three: (host: HTMLElement) => Promise<Stage>;
   /** Left out where the spots only show. */
   readonly spots?: SpotEditing;
+  /** Told the time whenever it is drawn, and whether it is playing. */
+  readonly onTime?: (seconds: number, playing: boolean) => void;
 }
 
 export interface Player {
@@ -89,6 +91,11 @@ export interface Player {
   /** The timeline. */
   readonly bar: HTMLElement;
   choose(item: ViewItem | null): void;
+  /** The same item, changed: the clock stays where it is. */
+  update(item: ViewItem | null): void;
+  /** Moves the clock and stops there. */
+  seek(seconds: number): void;
+  toggle(): void;
   play(): void;
   /** Opens a spot's card. */
   pick(id: string | null): void;
@@ -130,14 +137,24 @@ export function createPlayer(options: PlayerOptions): Player {
   const curves = new Map<PathSpec, PathGeometry>();
   const end = () => (item ? totalSeconds(item) : 0);
 
+  /** Which of a stop's things the robot is doing. */
+  function doingAt(stop: Stop, into: number): string {
+    let left = into;
+    for (const p of stop.parts ?? []) {
+      if (left < p.seconds) return p.what;
+      left -= p.seconds;
+    }
+    return stop.parts?.at(-1)?.what ?? stop.what;
+  }
+
   /** The leg at a time, how far into it (going on through the stop after it), and what the robot is doing. */
-  function at(item: ViewItem, time: number): { leg: ViewLeg; into: number; doing: string } {
+  function at(item: ViewItem, time: number): { leg: ViewLeg; into: number; doing: string; driving?: boolean } {
     let left = time - (item.before?.seconds ?? 0);
-    if (left < 0) return { leg: item.legs[0]!, into: 0, doing: item.before!.what };
+    if (left < 0) return { leg: item.legs[0]!, into: 0, doing: doingAt(item.before!, time) };
     for (const leg of item.legs) {
       const stop = leg.then?.seconds ?? 0;
-      if (left < leg.seconds) return { leg, into: left, doing: "Driving" };
-      if (left < leg.seconds + stop) return { leg, into: left, doing: leg.then!.what };
+      if (left < leg.seconds) return { leg, into: left, doing: leg.name ?? "Driving", driving: true };
+      if (left < leg.seconds + stop) return { leg, into: left, doing: doingAt(leg.then!, left - leg.seconds) };
       left -= leg.seconds + stop;
     }
     const leg = item.legs.at(-1)!;
@@ -245,7 +262,8 @@ export function createPlayer(options: PlayerOptions): Player {
     const [times, speeds]: [number[], number[]] = [[], []];
     const marks: Node[] = [];
     let from = 0;
-    const stopFor = (s: Stop | null | undefined) => {
+    const stopFor = (s: Stop | null | undefined): void => {
+      if (s?.parts) return s.parts.forEach(stopFor);
       if (!s || s.seconds <= 0) return;
       // too narrow for its words on a long route: they are in its title
       const stop = el("span", { class: "v-stop", title: `${s.what}, ${s.seconds} s` }, s.seconds / end > 0.1 && el("span", {}, s.short));
@@ -268,6 +286,16 @@ export function createPlayer(options: PlayerOptions): Player {
       for (const a of l.run.bump?.air ?? []) {
         const mark = el("span", { class: "mark-air", title: `Off the ground for ${(a.to - a.from).toFixed(2)} s: nothing steers or brakes` });
         Object.assign(mark.style, { left: percent(from + a.from), width: percent(a.to - a.from) });
+        marks.push(mark);
+      }
+      if (l.name) {
+        const name = el("span", { class: "v-leg", title: `${l.name}, ${l.seconds.toFixed(2)} s` }, l.seconds / end > 0.08 && el("span", {}, l.name));
+        Object.assign(name.style, { left: percent(from), width: percent(l.seconds) });
+        marks.push(name);
+      }
+      for (const e of l.events ?? []) {
+        const mark = el("span", { class: from + e.t > end * 0.85 ? "mark-event before" : "mark-event", title: `${e.name}, ${(from + e.t).toFixed(2)} s` }, el("span", {}, e.name));
+        mark.style.left = percent(from + e.t);
         marks.push(mark);
       }
       from += l.seconds;
@@ -317,10 +345,11 @@ export function createPlayer(options: PlayerOptions): Player {
     head.setAttribute("aria-valuenow", t.toFixed(2));
     const speed = speedAt(t);
     head.setAttribute("aria-valuetext", now ? `${t.toFixed(2)} s, ${doing.toLowerCase()}, ${speed.toFixed(1)} m/s` : "nothing to play");
-    head.replaceChildren(...(t > 0 && t < end() && doing === "Driving" ? [el("span", { class: t > end() * 0.85 ? "before" : "" }, `${speed.toFixed(1)} m/s`)] : []));
+    head.replaceChildren(...(t > 0 && t < end() && now?.driving ? [el("span", { class: t > end() * 0.85 ? "before" : "" }, `${speed.toFixed(1)} m/s`)] : []));
     clock.textContent = `${t.toFixed(2)} s`;
     doingNow.textContent = doing;
     note.textContent = now?.leg.note ?? "";
+    options.onTime?.(t, playing);
     host.setAttribute("aria-label", item ? `${item.title}: ${doing.toLowerCase()}` : "The field");
     if (!host.hidden) {
       if (now) three?.show(now.leg, now.into, item!.whatIf);
@@ -367,7 +396,7 @@ export function createPlayer(options: PlayerOptions): Player {
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const active = now?.leg.path ?? NOTHING;
-    const project: Project = { paths: item && !over ? item.legs.map((l) => l.path) : [active], namedPoints: points, field, robot, settings };
+    const project: Project = { autos: [], paths: item && !over ? item.legs.map((l) => l.path) : [active], namedPoints: points, field, robot, settings };
     const model: DrawModel = {
       view, project,
       image: null,
@@ -439,9 +468,13 @@ export function createPlayer(options: PlayerOptions): Player {
   }
 
   function choose(next: ViewItem | null): void {
-    item = next;
-    editing = false;
     t = 0;
+    editing = false;
+    update(next);
+  }
+  function update(next: ViewItem | null): void {
+    item = next;
+    t = Math.min(t, end());
     curves.clear();
     for (const l of item?.legs ?? []) curves.set(l.path.spec, new PathGeometry(l.curve));
     if (!item) playing = false;
@@ -466,6 +499,12 @@ export function createPlayer(options: PlayerOptions): Player {
     stage,
     bar,
     choose,
+    update,
+    seek(seconds) {
+      playing = false;
+      seek(seconds);
+    },
+    toggle: () => (playing ? pause() : play()),
     play,
     pick: (id) => edit?.pick(id),
     draw,

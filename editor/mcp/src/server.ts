@@ -146,9 +146,9 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
       const { robot, field, settings, label } = page!.project!;
       const { points } = page!.board;
       const namedPoints = label === null ? kept : points?.of === label ? points.list : page!.project!.namedPoints;
-      return { paths: open?.loaded.project.paths ?? [], field, namedPoints, settings, robot: robotFrom(answers, robot) };
+      return { paths: open?.loaded.project.paths ?? [], autos: open?.loaded.project.autos ?? [], field, namedPoints, settings, robot: robotFrom(answers, robot) };
     }
-    const p = open?.loaded.project ?? { paths: [], namedPoints: [], field: DEFAULT_FIELD, robot: DEFAULT_ROBOT_SETTINGS, settings: DEFAULT_SETTINGS };
+    const p = open?.loaded.project ?? { paths: [], autos: [], namedPoints: [], field: DEFAULT_FIELD, robot: DEFAULT_ROBOT_SETTINGS, settings: DEFAULT_SETTINGS };
     const taken = new Set(kept.map((q) => q.name.toLowerCase()));
     return { ...p, namedPoints: [...p.namedPoints.filter((q) => !taken.has(q.name.toLowerCase())), ...kept], robot: robotFrom(answers, p.robot) };
   }

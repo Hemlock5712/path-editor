@@ -6,12 +6,14 @@ import { lazy, Suspense, useEffect } from "react";
 import { loadView, startPreload } from "./run3d/preload.ts";
 import { startSim } from "./sim/state.ts";
 import { playback, startAnalysis } from "./state/analysis.ts";
-import { editor, isDirty } from "./state/editor.ts";
+import { activeAuto, editor, isDirty } from "./state/editor.ts";
 import { playbackEnd } from "./state/playbackEnd.ts";
 import { useStore } from "./state/store.ts";
 import { ui } from "./state/ui.ts";
 import { BenchView } from "./ui/BenchView.tsx";
 import { EditorPage } from "./ui/editor/Stage.tsx";
+import { AutoPage } from "./ui/pages/AutoPage.tsx";
+import { useEditor } from "./ui/panels/common.tsx";
 import { PlanPage } from "./ui/pages/PlanPage.tsx";
 import { SettingsPage } from "./ui/pages/SettingsPage.tsx";
 import { TelemetryPage } from "./ui/pages/TelemetryPage.tsx";
@@ -51,6 +53,7 @@ function usePlaybackClock(): void {
 export function App() {
   const page = useStore(ui, (s) => s.page);
   const view3d = useStore(ui, (s) => s.view3d);
+  const auto = useEditor(activeAuto);
   usePlaybackClock();
 
   useEffect(() => startAnalysis(), []);
@@ -100,8 +103,9 @@ export function App() {
     <div className="app">
       <TopBar />
       <div className="page" data-page={page}>
-        {page === "editor" && !view3d && <EditorPage />}
-        {page === "editor" && view3d && (
+        {page === "editor" && auto && <AutoPage key={auto.id} auto={auto} />}
+        {page === "editor" && !auto && !view3d && <EditorPage />}
+        {page === "editor" && !auto && view3d && (
           <Suspense fallback={<div className="run-wait">Loading the 3D view…</div>}>
             <Run3D />
           </Suspense>

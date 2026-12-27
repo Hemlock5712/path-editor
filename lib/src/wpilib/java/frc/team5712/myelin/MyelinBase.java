@@ -8,7 +8,9 @@ import frc.team5712.path.core.Pose;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.plan.Planner;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -66,6 +68,9 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /** The framework's command that drives {@code run}. */
   abstract P command(PathRun run);
+
+  /** The framework's command that runs {@code steps} one after another. */
+  abstract C sequence(String name, List<C> steps);
 
   // ------------------------------------------------------------------------------ options
 
@@ -148,7 +153,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   // ------------------------------------------------------------------------------ events
 
-  /** Runs {@code command} whenever a path fires the event {@code event} ({@code Events.X}). */
+  /** Runs {@code command} whenever a path fires the event {@code event} ({@code Events.X}), or an auto gets to it. */
   public M on(EventId event, C command) {
     return on(event.eventName(), command);
   }
@@ -160,8 +165,8 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   }
 
   /**
-   * Fails unless every event the path files use has a command: call it after the {@code on(...)}s, so a
-   * forgotten event is a boot error and not a path that silently does nothing.
+   * Fails unless every event the paths use, and every command the autos run, has a command: call it after the
+   * {@code on(...)}s, so a forgotten one is a boot error and not a path that silently does nothing.
    */
   public M requireAllEventsBound() {
     Set<String> unbound = unboundEventNames();
@@ -229,6 +234,42 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   }
 
   /**
+   * Runs the auto {@code auto} ({@code Autos.X}), as the editor plays it: its paths and commands one after another,
+   * each starting when the one before it has finished. The commands are the ones bound with {@link #on}, so bind them
+   * first. It holds what every step requires from start to end, as any sequence of commands does.
+   *
+   * <p>A path that ends moving hands its speed to a path right after it. Before a command, or at the auto's end, the
+   * robot is told to stop instead.
+   */
+  public C auto(AutoId auto) {
+    return auto(auto.autoName());
+  }
+
+  /** {@link #auto(AutoId)} by the auto's name as the editor shows it. */
+  public C auto(String autoName) {
+    List<AutoFile.Step> steps = library.auto(autoName).steps();
+    List<C> commands = new ArrayList<>();
+    for (int i = 0; i < steps.size(); i++) {
+      AutoFile.Step step = steps.get(i);
+      if (step.path() != null) {
+        PathRun run = PathRun.following(this, step.path(), library.get(step.path()));
+        if (i + 1 == steps.size() || steps.get(i + 1).path() == null) {
+          run.setStopAtEnd();
+        }
+        commands.add(command(run));
+        continue;
+      }
+      C c = eventCommands.get(step.command());
+      if (c == null) {
+        throw new IllegalStateException("auto " + autoName + " runs \"" + step.command()
+            + "\", which has no command yet: call myelin.on(\"" + step.command() + "\", command) first");
+      }
+      commands.add(c);
+    }
+    return sequence(autoName, commands);
+  }
+
+  /**
    * Teleop driving at the limits the paths use: the sticks through the limiter. Make one per command.
    */
   public DriverAssist driverAssist() {
@@ -262,7 +303,12 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
     return library.all().keySet();
   }
 
-  /** Every event name the paths use, sorted. */
+  /** Every auto loaded, by name, sorted. */
+  public Set<String> autoNames() {
+    return library.autos().keySet();
+  }
+
+  /** Every event name the paths use and command the autos run, sorted. */
   public Set<String> eventNames() {
     return library.eventNames();
   }

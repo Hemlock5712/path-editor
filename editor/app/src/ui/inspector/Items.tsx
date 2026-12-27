@@ -25,6 +25,7 @@ import { newPath } from "../../state/actions.ts";
 import { geometryOf, playback } from "../../state/analysis.ts";
 import { editPath, editProject, select, type Selection } from "../../state/editor.ts";
 import { Button, formatNumber, IconButton, NumberField, Segmented, SelectField, Switch, TextField } from "../controls.tsx";
+import { NameField } from "../NameField.tsx";
 import { useStore } from "../../state/store.ts";
 import { ui } from "../../state/ui.ts";
 import { waypointPose } from "../draw.ts";
@@ -251,12 +252,13 @@ export function EventInspector({ index }: { index: number }) {
   const e = path.spec.events[index];
   if (!e) return null;
   const placed = a?.events[index];
+  const elsewhere = eventNames({ ...project, paths: project.paths.map((p) => (p.id === path.id ? { ...p, spec: { ...p.spec, events: p.spec.events.filter((_, i) => i !== index) } } : p)) });
   return (
     <div className="inspector-body" role="group" aria-label={`Event ${e.name}`} data-testid={`event-${index}`}>
-      <TextField
+      <NameField
         label="Name"
         value={e.name}
-        options={eventNames(project)}
+        names={elsewhere}
         testId={`event-name-${index}`}
         autoFocus={e.name === "event"}
         onCommit={(name) => editPath("Rename event", (p) => updateEvent(p, index, makePathEvent(name, e.waypoint, e.meters, e.footprint)))}

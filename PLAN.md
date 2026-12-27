@@ -75,9 +75,16 @@ a robot.
 | Pathfinding plus spline plus profile | < 5 ms |
 | Follower per loop | < 0.2 ms |
 
-## Later (planned, not started): autos as a graph
+## Autos: paths and stops in order
 
-Joe asked for this to be planned only. What we have gets made solid first.
+Built (2026-12-27): an auto is a list of paths and commands, run one after another, made and timed in the editor
+(`docs/`, "Autos"). Joe looked at blocks, lanes and parallel steps and turned them down as too complex. Anything past
+"paths and stops" is a command in robot code.
+
+## Not planned: autos as a graph
+
+The older idea, kept for its reasoning. The straight auto above replaces its step 1, except for one speed plan across the
+whole chain.
 
 **The idea.** Paths are the building blocks, and an auto joins them into a flowchart that students can read.
 PathPlanner's `new-path` branch (path2, af86ef2) does something similar: waypoint graphs with branches chosen at runtime by

@@ -18,11 +18,12 @@ The editor writes one folder in the robot project. The library reads it once, in
   - deploy/paths/
     - ToReef.path.json one file per path
     - ToSource.path.json
+    - TwoShots.auto.json one file per auto
     - robot.json the robot's physical numbers
     - field.json the field's size and obstacles
     - .pathproject.json the editor's own settings, and the named points
   - java/frc/robot/
-    - PathEditorNames.java every path, event and point name as a constant
+    - PathEditorNames.java every path, auto, event and point name as a constant
 
 </FileTree>
 
@@ -31,10 +32,11 @@ The editor writes one folder in the robot project. The library reads it once, in
 | File | What it holds | Who writes it | Details |
 | --- | --- | --- | --- |
 | `<name>.path.json` | One path: its waypoints, the heading along it, speed limits, slow zones and events | The editor, one per path tab | [Path file](/files/path-file/) |
+| `<name>.auto.json` | One auto: its paths and commands, in order | The editor | [Auto file](/files/auto-file/) |
 | `robot.json` | Mass, grip, the drive motors, the bumper size, how hard on-the-fly paths drive | The editor's Robot page, or by hand | [Robot file](/files/robot-file/) |
 | `field.json` | The field's length and width, and each obstacle as a polygon | The editor's Robot page | [Field file](/files/field-file/) |
 | `.pathproject.json` | The editor's tab order, colors and view, plus the **named points** the library also reads | The editor | [Project file](/files/project-file/) |
-| `PathEditorNames.java` | Three enums, `Paths`, `Events` and `Points`, so a name is checked by the compiler | The editor, on every save | [Generated names](/files/generated-names/) |
+| `PathEditorNames.java` | The enums `Paths`, `Autos`, `Events` and `Points`, so a name is checked by the compiler | The editor, on every save | [Generated names](/files/generated-names/) |
 
 Every file is optional.
 

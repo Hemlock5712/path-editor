@@ -18,7 +18,8 @@ import {
   setFlowHeading,
 } from "../../state/flow.ts";
 import { useStore } from "../../state/store.ts";
-import { formatNumber } from "../controls.tsx";
+import { DidYouMean, formatNumber } from "../controls.tsx";
+import { checkName } from "../NameField.tsx";
 
 const DEG = Math.PI / 180;
 
@@ -173,16 +174,25 @@ function EventForm() {
   const project = useStore(editor, (s) => s.project);
   const names = useMemo(() => eventNames(project), [project]);
   const [name, setName] = useState("");
+  const [meant, setMeant] = useState<string | null>(null);
   const focus = useFocus();
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        finishEvent(name);
+        const match = checkName(names, name);
+        if ("ask" in match) setMeant(match.ask);
+        else finishEvent(match.use);
       }}
     >
       <Field label="Event name" id={id}>
-        <input ref={focus} id={id} list={`${id}-names`} value={name} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.target.value)} data-testid="flow-name" />
+        <input ref={focus} id={id} list={`${id}-names`} value={name} autoComplete="off" spellCheck={false}
+          onChange={(e) => {
+            setName(e.target.value);
+            setMeant(null);
+          }}
+          data-testid="flow-name"
+        />
         <datalist id={`${id}-names`}>
           {names.map((n) => (
             <option key={n} value={n} />
@@ -198,9 +208,13 @@ function EventForm() {
           ))}
         </div>
       )}
-      <button type="submit" className="btn primary block" disabled={name.trim() === ""} data-testid="flow-done">
-        Add event
-      </button>
+      {meant === null ? (
+        <button type="submit" className="btn primary block" disabled={name.trim() === ""} data-testid="flow-done">
+          Add event
+        </button>
+      ) : (
+        <DidYouMean typed={name.trim()} meant={meant} choose={finishEvent} focus />
+      )}
     </form>
   );
 }

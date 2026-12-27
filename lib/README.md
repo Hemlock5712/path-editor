@@ -167,7 +167,7 @@ or v2 vendordep, and WPILib 2027.1-1.0-beta):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
 
-Version 2027.0.0-beta-2 is there since 2026-12-27. It adds `MyelinV2` for robots on Commands v2 (lib/MIGRATION.md, top).
+Version 2027.0.0-beta-2 is there since 2026-12-27. It adds `MyelinV2` for robots on Commands v2 (lib/MIGRATION.md).
 Clean projects from WPILib's Commands v2 and v3 templates build with it from the published address, and a test in each
 drives a drawn path and a planned one. It has not run on a Systemcore.
 
@@ -431,13 +431,16 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 | `DriverAssist` | teleop at the paths' limits: the sticks through the limiter |
 | `PathStatus` | one loop of a running path, for robot code that logs its own way (`myelin.withStatusListener`) |
 | `WheelForceDrive` | the drivetrain's three-argument drive, for the feed-forward |
-| `PathId`, `EventId`, `PointId` | what the editor's generated names implement |
+| `PathId`, `AutoId`, `EventId`, `PointId` | what the editor's generated names implement |
 
 - **Names are constants.** The editor writes `PathEditorNames.java` into the robot project on every save
-  (package set in its Robot > Project; `frc.robot` by default): three enums, `Paths`, `Events` and `Points`,
-  each constant carrying its exact name and implementing `PathId`, `EventId` or `PointId`. Every method that
+  (package set in its Robot > Project; `frc.robot` by default): the enums `Paths`, `Autos` (when there are any), `Events`
+  and `Points`, each constant carrying its exact name and implementing `PathId`, `AutoId`, `EventId` or `PointId`. Every method that
   takes a name takes one of these, so a misspelt or renamed path, event or point is a compile error. The plain
   String works too, for a project without the generated file.
+- **`myelin.auto(Autos.X)`** runs an auto made in the editor (`<name>.auto.json`): its paths and the commands bound with
+  `on`, one after another. A path that ends moving hands its speed only to a path right after it; before a command or at
+  the end it stops. The file is `schema` 1 and holds only paths and commands: anything fancier is robot code in a command.
 - **`Myelin.load(drive, pose, velocity, output)`** builds every `deploy/paths/*.path.json` (with
   `deploy/paths/robot.json` if present) in robot init, loads the field and the named points (see "On-the-fly
   paths on the robot"), and takes the drivetrain once: its mechanism, its pose and field-relative velocity, and

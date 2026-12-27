@@ -37,6 +37,7 @@ async function put(project: Project, robotProject = true): Promise<void> {
 
 const base: Project = {
   paths: [makeEditorPath("CenterCycle", makePathSpec({ ...plain, events: [makePathEvent("Intake", 0.5, Number.NaN)] }), 0), makeEditorPath("DepotRun", plain, 1)],
+  autos: [],
   namedPoints: [],
   field: DEFAULT_FIELD,
   robot: DEFAULT_ROBOT_SETTINGS,

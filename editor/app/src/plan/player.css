@@ -52,6 +52,16 @@
   background: rgba(251, 191, 36, 0.14);
 }
 
+/* an auto's path, by name, and where the next step starts */
+.v-leg {
+  position: absolute;
+  bottom: 0;
+  height: 26px;
+  overflow: hidden;
+  border-left: 1px solid var(--border-strong);
+}
+
+.v-leg > span,
 .v-stop > span {
   display: block;
   padding: 2px 6px;

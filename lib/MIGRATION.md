@@ -1,3 +1,11 @@
+# Autos from the editor (not published yet)
+
+Nothing to change. `Myelin` and `MyelinV2` gain `auto(...)` and `autoNames()`, and the generated `Autos` enum needs
+`AutoId`. So a project with an auto in it doesn't compile against an older version: update `Myelin.json` first. A project
+with no autos saves the same files as before.
+
+`eventNames()` and `requireAllEventsBound()` now cover the commands the autos run too.
+
 # Commands v2 (2026-12-27, published as 2027.0.0-beta-2)
 
 A robot on Commands v2 uses `MyelinV2` and `PathCommandV2`, with the same methods as `Myelin` and `PathCommand`. Nothing

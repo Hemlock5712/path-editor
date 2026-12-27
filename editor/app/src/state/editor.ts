@@ -2,6 +2,7 @@
 // commands; selection, tool and view don't (they aren't edits). A drag previews changes live and
 // records one command when it ends.
 
+import type { Auto } from "../model/autos.ts";
 import { syncLinked } from "../model/mirror.ts";
 import { emptyProject, type EditorPath, type Project } from "../model/project.ts";
 import { diff, type ProjectCommand } from "./commands.ts";
@@ -42,6 +43,8 @@ export interface Status {
 export interface EditorState {
   readonly project: Project;
   readonly activePathId: string;
+  /** The auto open in Draw, in place of the active path; null: none. */
+  readonly activeAutoId: string | null;
   readonly selection: Selection | null;
   /** The selection whose card stays away: a point just double-clicked in (the next goes nearby), or one put away. */
   readonly quiet: Selection | null;
@@ -79,6 +82,7 @@ function initialState(project: Project): EditorState {
   return {
     project,
     activePathId: project.paths[0]!.id,
+    activeAutoId: null,
     selection: null,
     quiet: null,
     tool: startTool(project, "select"),
@@ -104,10 +108,11 @@ function historyFlags() {
   };
 }
 
-/** Keeps the active path and the selection pointing at things that exist. */
+/** Keeps the active path and auto and the selection pointing at things that exist. */
 function settle(project: Project, activePathId: string, selection: Selection | null) {
   const active = project.paths.find((p) => p.id === activePathId) ?? project.paths[0]!;
-  return { project, activePathId: active.id, selection: validSelection(project, active, selection) };
+  const auto = project.autos.find((a) => a.id === editor.get().activeAutoId);
+  return { project, activePathId: active.id, activeAutoId: auto?.id ?? null, selection: validSelection(project, active, selection) };
 }
 
 function validSelection(project: Project, path: EditorPath, sel: Selection | null): Selection | null {
@@ -135,6 +140,11 @@ function validSelection(project: Project, path: EditorPath, sel: Selection | nul
 
 export function activePath(s: EditorState = editor.get()): EditorPath {
   return s.project.paths.find((p) => p.id === s.activePathId) ?? s.project.paths[0]!;
+}
+
+/** The auto open in Draw, or null. */
+export function activeAuto(s: EditorState = editor.get()): Auto | null {
+  return s.project.autos.find((a) => a.id === s.activeAutoId) ?? null;
 }
 
 export function isDirty(s: EditorState): boolean {
@@ -278,7 +288,11 @@ export function setTool(tool: Tool): void {
 
 export function setActivePath(id: string): void {
   const s = editor.get();
-  if (s.project.paths.some((p) => p.id === id)) editor.set({ activePathId: id, selection: null });
+  if (s.project.paths.some((p) => p.id === id)) editor.set({ activePathId: id, activeAutoId: null, selection: null });
+}
+
+export function openAuto(id: string): void {
+  if (editor.get().project.autos.some((a) => a.id === id)) editor.set({ activeAutoId: id, selection: null });
 }
 
 export function setView(view: Partial<ViewState>): void {
