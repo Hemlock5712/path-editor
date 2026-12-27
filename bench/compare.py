@@ -11,7 +11,8 @@ Needs JAVA_HOME at the JDK 25, git, cargo and node. It builds ours from this che
    until there is one, and gets them into bench/out/rivals (gitignored);
 2. solves the ten courses with Choreo at each planning share, and optimises ours;
 3. tunes both rivals on the courses: the quickest settings with every run finished and every waypoint passed within
-   10 cm. Ours runs the library's defaults;
+   10 cm. Ours runs the library's defaults, and once more with its read-ahead tuned. Choreo runs with ChoreoLib's
+   documented controller, and once more with its feed-forward read ahead, which ours does by itself;
 4. races them, planned (matched.py) and on the fly (h2h.py);
 5. checks the results are sane, then writes bench/COMPARISON.md and adds the run to bench/comparison_history.json.
 
@@ -238,6 +239,19 @@ def choreo_candidates(version):
             for share in SHARES for kp, kr in ((7.0, 7.5), (10.0, 7.5), (14.0, 10.0), (18.0, 10.0))]
 
 
+def choreo_lead_candidates(version):
+    """The velocities and forces read ahead to cover the drivetrain's lag. ChoreoLib has no such option."""
+    return [(f"planned at {share:.0%}, kP {kp:g} / {kr:g}, read {lead * 1000:.0f} ms ahead", "choreo",
+             {"kp": kp, "kp_rot": kr, "ff": True, "hold": True, "hold_deg": 0.5, "lead": lead}, _plan_folder(version, share))
+            for share in SHARES[2:] for kp, kr in ((7.0, 7.5), (10.0, 7.5), (14.0, 10.0)) for lead in (0.04, 0.05, 0.06, 0.07, 0.08)]
+
+
+def ours_candidates():
+    key, opts = matched.run_options("ours_opt")
+    return [(f"read {lead * 1000:.0f} ms ahead", key, dict(opts, latencySeconds=lead), None)
+            for lead in (0.04, 0.05, 0.06, 0.07, 0.08)]
+
+
 def pathplanner_candidates():
     a = matched.traction() / matched.MARGIN
     base = dict(matched.run_options("pp_lib")[1])
@@ -352,8 +366,8 @@ def report(run, last, quick=False):
            f"Written by `python bench/compare.py` on {run['date']}; run it again rather than editing this. Simulation only: "
            "nothing here has run on a robot. What is measured, and the longer reading, are in [RESULTS.md](RESULTS.md).", "",
            f"Ours at {v['ours']['version']}, Choreo {v['choreo']['version']}, PathPlanner {v['pathplanner']['version']}. "
-           f"The rivals were tuned for this run (Choreo: {run['tuned']['Choreo']}; PathPlanner: {run['tuned']['PathPlanner']}); "
-           "ours runs its defaults.", "", "## Since the last comparison", ""]
+           "Tuned for this run: " + "; ".join(f"{k}: {t}" for k, t in run["tuned"].items()) + ". The first two rows are ours on "
+           "its defaults. ChoreoLib has no read-ahead of its own: a team would write it into its controller. Ours has one.", "", "## Since the last comparison", ""]
     if quick:
         out.append("A quick run has fewer seeds and pairs than the saved ones, so it isn't compared with them.")
     elif last is None:
@@ -433,7 +447,9 @@ def main():
     matched.optimise(min(a.procs, 5))
     with mp.get_context("spawn").Pool(a.procs, h2h.use_limits, ("robot",)) as pool:
         step("tuning the rivals")
-        best = {"Choreo": tune(pool, "Choreo", choreo_candidates(versions["choreo"]["version"])),
+        best = {"Ours, tuned": tune(pool, "Ours, tuned", ours_candidates()),
+                "Choreo": tune(pool, "Choreo", choreo_candidates(versions["choreo"]["version"])),
+                "Choreo, read ahead": tune(pool, "Choreo, read ahead", choreo_lead_candidates(versions["choreo"]["version"])),
                 "PathPlanner": tune(pool, "PathPlanner", pathplanner_candidates())}
         step("racing the planned paths")
         entries = {"Ours": (None, *matched.run_options("ours_opt"), None),

@@ -11,8 +11,10 @@ and this file when it is empty.
       `tools/robot_bench.ps1 <address>`.
 - [ ] **A plan that isn't clear is still driven.** Decide what the robot does instead: most are a
       long mechanism in a corner, or a fast start beside something.
-- [ ] **The Bench page still shows 2026-10-23.** The new comparison (RESULTS.md, 2026-12-27) has PathPlanner's own
-      library and Choreo at its best, but the page's snapshot, methods and text are the old ones.
+- [ ] **How far ahead the follower reads (`latencySeconds`): Joe decides.** 0.07 s in place of the default 0.05 finishes
+      the ten bench courses 4 % sooner with velocities only (22.67 s against 23.61) and shoved or slippery 7 and 10 %
+      sooner. It ends further off (0.52 cm against 0.17). With wheel forces it is 4 % slower: there 0.04 is best. So the
+      best value depends on the forces and on the real drivetrain's lag (RESULTS.md, 2026-12-27); measure that first.
 - [ ] **Choose the heading between waypoints.** Choreo plans 7 % quicker on the spin while driving and 3 % on the long
       auto only because it does; ours turns on a fixed blend (RESULTS.md, 2026-12-27).
 - [ ] **250 Hz.** The follower uses the real time step, but `PathFollower.NOMINAL_LOOP_SECONDS` (0.02) is still the

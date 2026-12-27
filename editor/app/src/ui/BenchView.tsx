@@ -14,6 +14,7 @@ import {
   METHOD_NOTES,
   name,
   OURS,
+  ourWins,
   planTotals,
   SHOWN,
   stats,
@@ -100,7 +101,7 @@ function ShortVersion({ d, rule }: { d: MatchedData; rule: string }) {
   const oursDist = byMethod(dist, "ours_opt")!;
   const others = rivals(clean);
   const winsOthers = others.filter((s) => s.wins > 0).sort((a, b) => b.wins - a.wins);
-  const distOthers = rivals(dist).sort((a, b) => a.endErrorCm - b.endErrorCm);
+  const distOthers = rivals(dist).filter((s) => Number.isFinite(s.totalTime)).sort((a, b) => a.totalTime - b.totalTime);
   return (
     <div className="bench-tiles">
       <Tile
@@ -115,10 +116,10 @@ function ShortVersion({ d, rule }: { d: MatchedData; rule: string }) {
       />
       <Tile
         testId="bench-tile-wins"
-        title="Courses where it finishes first"
+        title="Courses it finishes first, everyone tuned"
         value={
           <>
-            {ours.wins} <span className="of">of {ours.courses}</span>
+            {ourWins(d, rule, "truth", "plan")} <span className="of">of {ours.courses}</span>
           </>
         }
         detail={winsOthers.length ? winsOthers.map((s) => `${name(s.method)} ${s.wins}`).join(" · ") : "No other library wins a course"}
@@ -128,10 +129,10 @@ function ShortVersion({ d, rule }: { d: MatchedData; rule: string }) {
         title="Shoved, or on a slippery floor"
         value={
           <>
-            {cm(oursDist.endErrorCm)} <span className="of">cm from the target</span>
+            {s2(oursDist.totalTime)} <span className="of">s for the two</span>
           </>
         }
-        detail={distOthers.map((s) => `${name(s.method)} ${cm(s.endErrorCm)} cm`).join(" · ")}
+        detail={distOthers.map((s) => `${name(s.method)} ${s2(s.totalTime)} s`).join(" · ")}
       />
     </div>
   );
@@ -145,7 +146,7 @@ const DESIGNS: readonly { key: string; label: string; plans: string; follows: st
     plans: "A smooth curve through your waypoints, with the speed along it planned up to the traction limit. The heading turns along the distance.",
     follows: "By position: it looks where the robot really is, reads the plan a moment ahead to cover the drivetrain's lag, and brakes onto the target the way DriveToPose does.",
     good: "Ends on the target every time, even when the robot is heavier, slipperier or slower to respond than the plan assumed. The same follower drives on-the-fly paths round obstacles.",
-    costs: "It rides its plan at full traction, so it strays further from the line and slips more than BLine or path2. It turns while driving fast, so plans that spin are slower than Choreo's.",
+    costs: "It rides its plan at full traction, so it strays further from the line and slips more than BLine. It turns while driving fast, so plans that spin are slower than Choreo's.",
   },
   {
     key: "choreo",
@@ -153,15 +154,15 @@ const DESIGNS: readonly { key: string; label: string; plans: string; follows: st
     plans: "A solver picks the line, the speeds and when to turn, all at once.",
     follows: "On a clock: at each moment it drives to where the plan says the robot should be by then, with the plan's wheel forces as feedforward.",
     good: "The fastest plans, most of all when turning: it spins while the robot is slow.",
-    costs: "When the robot falls behind the clock it catches up by overshooting, and it stops when the clock runs out. Plans are made ahead of time, never on the field.",
+    costs: "Its documented controller doesn't allow for the drivetrain's lag, so it falls behind the clock and overshoots catching up, and it stops when the clock runs out. A team can add both. Plans are made ahead of time, never on the field.",
   },
   {
-    key: "pp_path2",
-    label: "PathPlanner path2",
-    plans: "No timed plan: a list of waypoints, each with a speed cap for its corner.",
-    follows: "By position, steering for one waypoint and handing over to the next as it gets close.",
-    good: "Stays close to the line with little slip.",
-    costs: "Slow through corners unless it hands over early, which cuts inside the waypoints. Fails more runs when the robot isn't what it was tuned on.",
+    key: "pp_lib",
+    label: "PathPlanner",
+    plans: "No timed plan: a list of waypoints, each with a speed for its corner.",
+    follows: "By position, steering for one waypoint and handing over to the next, with every command held to what the motors and grip allow.",
+    good: "Recovers fastest from a shove, and it can plan round obstacles on the robot.",
+    costs: "Its limiter works in the robot's own frame, so a robot that is turning swings wide: it strays furthest from its line and slips the most.",
   },
   {
     key: "bline",
@@ -205,19 +206,13 @@ function Differences() {
         </table>
       </div>
       <p className="bench-lead">
-        <strong>Why ours comes out ahead.</strong> It follows by position, so a robot that lags just takes a little longer, where a
-        follower on a clock overshoots and has to come back. It brakes onto the target instead of stopping when time is up, so it needs no
-        extra hold. And it keeps doing that when the robot is off from what was planned: tested on a robot with the centre of mass higher,
-        less grip, more lag, more weight or slower steering, it still finished every run within a few millimetres, while the others
-        missed runs or overshot.
+        <strong>What ours gives you.</strong> It finishes every run on the target with nothing tuned and nothing added. It follows by
+        position, so a robot that lags just takes a little longer, and it reads its plan slightly ahead to cover that lag.
       </p>
       <p className="bench-lead" data-testid="bench-differences-caveats">
-        <strong>Where it isn't ahead.</strong> Ours runs on the library's defaults here, nothing tuned for this robot. One of those
-        defaults reads the plan 0.05 s ahead to cover the drivetrain's lag; ChoreoLib reads its trajectory at the current time, and
-        given a 0.06 s lead on its feedforward, Choreo + final hold finishes these courses faster than ours. Choreo's plans are also
-        faster on courses that turn while driving, path2 wins the straight, the hairpin and the long fast course, and BLine and path2
-        follow the line more closely. Shoved or on a slippery floor, ours still brakes as hard as its plan (the library's default), so
-        it recovers more slowly than path2 and Choreo + final hold there.
+        <strong>Where it isn't ahead.</strong> Choreo is level with ours once a team adds the same read-ahead to its controller and holds
+        the end pose: it beats our defaults, and ours tuned the same way is within 1 % of it. Choreo's plans are also a little faster,
+        mostly on courses that turn while driving. PathPlanner recovers faster from a shove, and BLine follows the line more closely.
       </p>
     </Section>
   );
@@ -229,11 +224,13 @@ function Speed({ d, rule }: { d: MatchedData; rule: string }) {
   const rows: BarRow[] = clean
     .map((s) => {
       const unfinished = s.runs - s.finished;
-      const note = s.neverFinished.length
-        ? `no total: never finished the ${andList(s.neverFinished.map((c) => courseName(c).toLowerCase()))}`
-        : unfinished
-          ? `${unfinished} of ${s.runs} runs never finished`
-          : undefined;
+      const note = s.neverFinished.length === s.courses
+        ? "never finished a course"
+        : s.neverFinished.length
+          ? `no total: never finished the ${andList(s.neverFinished.map((c) => courseName(c).toLowerCase()))}`
+          : unfinished
+            ? `${unfinished} of ${s.runs} runs never finished`
+            : undefined;
       return {
         method: s.method,
         value: s.totalTime,
@@ -284,13 +281,13 @@ function Speed({ d, rule }: { d: MatchedData; rule: string }) {
           <p className="bench-lead">
             <strong>Choreo makes the fastest plans.</strong> Before driving, its solver plans the courses in {s2(choreoPlan)} s against our
             optimised {s2(oursPlan)} s ({(((oursPlan - choreoPlan) / choreoPlan) * 100).toFixed(1)} % slower), because it picks its own line
-            and heading between the waypoints. It doesn't keep that lead on the floor: ChoreoLib follows on a clock, so when the robot lags it
-            catches up by overshooting, and when the clock runs out it stops wherever it is
-            {choreo && choreo.runs > choreo.finished ? ` (${choreo.runs - choreo.finished} of ${choreo.runs} runs never finished)` : ""}. Ours
-            follows by position and brakes onto the target. Choreo + final hold adds the hold many teams add, and finishes.
+            and heading between the waypoints. ChoreoLib's documented controller loses that lead on the floor: it follows on a clock, so when
+            the robot lags it catches up by overshooting, and when the clock runs out it stops wherever it is
+            {choreo && choreo.runs > choreo.finished ? ` (${choreo.runs - choreo.finished} of ${choreo.runs} runs never finished)` : ""}.
+            Reading the plan ahead and holding the end pose, which a team would add, wins it back.
           </p>
           <Bars rows={planRows} testId="bench-plan-bars" label="Planned time" />
-          <p className="hint">Planned time, before driving. PathPlanner path2 and BLine steer toward waypoints as they go and have no plan to time.</p>
+          <p className="hint">Planned time, before driving. PathPlanner and BLine steer toward waypoints as they go and have no plan to time.</p>
         </>
       )}
     </Section>
@@ -303,14 +300,14 @@ function GoesWrong({ d, rule }: { d: MatchedData; rule: string }) {
     <Section
       id="disturbed"
       title="When something goes wrong"
-      lead="The S-curve two more ways: shoved sideways for 0.3 s halfway along, and on a floor with 61 % of the grip. Each follower knows exactly where the robot is."
+      lead="The S-curve two more ways: shoved sideways for 0.3 s halfway along, and on a floor with 61 % of the grip. Each follower knows exactly where the robot is. Average time to finish."
     >
       <DisturbTable d={d} rule={rule} pose="truth" courses={courses} testId="bench-disturbed-table" showFinished />
     </Section>
   );
 }
 
-/** Rows: the disturbances; columns: the methods; each cell how far off it ended and how many runs finished. */
+/** Rows: the disturbances; columns: the methods; each cell how long it took and how many runs finished, or how far off it ended. */
 function DisturbTable({
   d,
   rule,
@@ -341,9 +338,14 @@ function DisturbTable({
         </thead>
         <tbody>
           {courses.map((c) => {
-            // best by the value shown (a tie at a tenth of a centimetre is a tie)
-            const errs = SHOWN.map((m) => Number(cm(stats(d, rule, pose, c, m)?.err_end_cm ?? Infinity)) || Infinity);
-            const best = Math.min(...errs);
+            // best by the value shown (a tie at that precision is a tie); a time counts only when every run finished
+            const values = SHOWN.map((m) => {
+              const s = stats(d, rule, pose, c, m);
+              if (!s) return Infinity;
+              if (showFinished) return s.t_settle !== null && finished(s) === s.n ? Number(s2(s.t_settle)) : Infinity;
+              return Number(cm(s.err_end_cm ?? Infinity)) || Infinity;
+            });
+            const best = Math.min(...values);
             return (
               <tr key={c}>
                 <th className="target" data-tip={d.courseLabels[c]}>
@@ -354,8 +356,8 @@ function DisturbTable({
                   if (!s) return <td key={m}>–</td>;
                   const done = finished(s);
                   return (
-                    <td key={m} className={[OURS.has(m) ? "ours" : "", errs[i] === best ? "best" : ""].filter(Boolean).join(" ")}>
-                      {cm(s.err_end_cm ?? Number.NaN)} cm
+                    <td key={m} className={[OURS.has(m) ? "ours" : "", Number.isFinite(best) && values[i] === best ? "best" : ""].filter(Boolean).join(" ")}>
+                      {!showFinished ? `${cm(s.err_end_cm ?? Number.NaN)} cm` : s.t_settle === null ? "–" : `${s2(s.t_settle)} s`}
                       {showFinished && (
                         <span className={`cell-sub ${done < s.n ? "warn" : ""}`}>
                           {done === s.n ? "all finished" : done === 0 ? "none finished" : `${done} of ${s.n} finished`}
@@ -475,31 +477,32 @@ function HowTested({ d, rule }: { d: MatchedData; rule: string }) {
         <li>
           <strong>The same limits for everyone.</strong> Each planner may accelerate and corner up to {r.traction.toFixed(2)} m/s² (the
           traction limit, see below), at up to 4.5 m/s, just under the motors' 4.57 m/s free speed. Ours and Choreo take that from
-          their robot settings; PathPlanner path2 and BLine from their acceleration caps.
+          their robot settings, PathPlanner from its wheel grip and BLine from its acceleration cap. PathPlanner and Choreo (tuned) finish sooner
+          planned below the limit, at 90 % and 80 %, so they are run there.
         </li>
         <li>
-          <strong>The followers' settings.</strong> Ours runs on its library's defaults, with nothing tuned for this robot: a new robot
-          should work without a sweep. The others use the settings a sweep picked as their best: the fastest that finishes every run on
-          target and through every waypoint. Choreo uses ChoreoLib's documented controller, as teams start from, and sends
-          its plan's wheel forces as feedforward, as CTRE's Choreo example does; ours sends velocities only, as our robot code does.
-          PathPlanner path2 and BLine get each waypoint's speed capped for its corner, as a team drawing their paths would.
+          <strong>The followers' settings.</strong> Ours (defaults) has nothing tuned for this robot: a new robot should work without a
+          sweep. Every "tuned" entry uses the settings a sweep picked as its best: the fastest that finishes every run on target and
+          through every waypoint. Choreo and PathPlanner send wheel forces as well as velocities; ours sends velocities only here. BLine
+          gets each waypoint's speed capped for its corner, as a team drawing its paths would.
         </li>
-        <li data-testid="bench-path2-note">
-          <strong>PathPlanner path2</strong> is PathPlanner's new path system, the one coming this season. Its robot command isn't
-          released yet, so this is the controller from the PathPlanner app's own simulator (the new-path branch), which the release
-          may change.
+        <li data-testid="bench-lead-note">
+          <strong>Read-ahead.</strong> A drivetrain answers a command a little late, so a follower does better reading its plan a moment
+          ahead. Ours does that itself. ChoreoLib leaves it to the team's controller, so Choreo is shown without it and with it.
+        </li>
+        <li data-testid="bench-pathplanner-note">
+          <strong>PathPlanner</strong> is its own Java robot library, from the new-path branch: there is no 2027 release yet, and the
+          release may change it.
         </li>
         <li data-testid="bench-waypoint-note">
           <strong>Through every waypoint.</strong> A clean finish also passes within 10 cm of every waypoint you drew: they are where
-          the robot must go, past an obstacle or through a gap. Followers that steer toward waypoints (path2, BLine) can be tuned to
+          the robot must go, past an obstacle or through a gap. Followers that steer toward waypoints (PathPlanner, BLine) can be tuned to
           go faster by turning for the next waypoint early, which cuts 20 to 45 cm inside the corners; that doesn't count.
         </li>
         <li data-testid="bench-hold-note">
-          <strong>+ final hold.</strong> Choreo's follower runs on a clock: when the trajectory's time is up the command ends,
-          wherever the robot is, and if it is still a few centimetres short of or past the target it stays there. "+ final hold"
-          keeps the controller pushing toward the end pose after the clock runs out, until the robot is within 2 cm and 0.5° and
-          stopped, as many teams add. "Choreo" is ChoreoLib as shipped, without it. Ours follows by position and brakes onto the
-          target, so it needs no hold.
+          <strong>Final hold.</strong> Choreo's follower runs on a clock: when the trajectory's time is up the command ends, wherever the
+          robot is. "Choreo (as shipped)" is that. The tuned entries of Choreo and PathPlanner keep pushing toward the end pose until the
+          robot is within 2 cm and 0.5° and stopped, as many teams add. Ours brakes onto the target by itself, so it needs no hold.
         </li>
         <li>
           <strong>Finishing</strong> means {d.settleRule}. Every course is driven {d.seeds} times with small random differences in the

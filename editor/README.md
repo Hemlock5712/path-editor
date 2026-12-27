@@ -452,7 +452,7 @@ the in-browser optimiser byte for byte.
 ## Bench comparison
 
 The **How Myelin compares** page (in the project menu; `ui/BenchView.tsx`, data in `bench/matchedData.ts`) is a read-only comparison of ours with
-Choreo, PathPlanner, path2 and BLine, every library planning to the same limits on the same simulated robot.
+Choreo, PathPlanner and BLine, every library planning to the same limits on the same simulated robot.
 It reads one committed snapshot, `app/public/bench/matched.json`, written by `python bench/matched.py export`
 (see `bench/matched.py` for how the limits are matched, and `bench/MATCHED.md` for the tables).
 
