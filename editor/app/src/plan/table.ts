@@ -1,4 +1,4 @@
-// What-ifs side by side: a column each, a row for each trip, and what the one picked does differently. A cell plays its
+// What-ifs side by side: a row each, a column for each trip, and what the one picked does differently. A cell plays its
 // route. Plain DOM, as the Plan page and the card Claude shows both use it (player.css).
 
 import { SAME_SECONDS } from "./gearing.ts";
@@ -18,10 +18,10 @@ function against(gap: number, same: number): HTMLElement {
   return el("small", { class: close ? "" : gap > 0 ? "slower" : "quicker" }, close ? "same" : `${gap > 0 ? "+" : "-"}${Math.abs(gap).toFixed(2)}`);
 }
 
-export function comparisonTable({ job, columns, rows }: Comparison, items: readonly ViewItem[], pick: (item: ViewItem) => void): Table {
+export function comparisonTable({ job, columns: whatIfs, rows: trips }: Comparison, items: readonly ViewItem[], pick: (item: ViewItem) => void): Table {
   const buttons = new Map<string, HTMLButtonElement>();
-  const heads = columns.map((c, i) => el("th", { scope: "col" }, c.name, el("small", {}, c.changes.join(", ") || (i === 0 ? "your robot" : "nothing changed"))));
   const said = el("p", { class: "v-why", "aria-live": "polite" });
+  const speeds = whatIfs.some((w) => Math.abs(w.allowed - whatIfs[0]!.allowed) > 0.05);
 
   const cell = (c: Cell | null, first: Cell | null, i: number) => {
     if (c === null) return el("td", {}, el("span", { class: "v-none" }, "not used"));
@@ -41,25 +41,29 @@ export function comparisonTable({ job, columns, rows }: Comparison, items: reado
   const total = ({ total: seconds, cutOff, gap, shared }: Column, i: number) =>
     el(
       "td",
-      {},
+      { class: "v-total" },
       cutOff > 0 ? el("span", { class: "v-none bad" }, `can't do ${cutOff}`) : seconds !== null && el("b", {}, `${seconds.toFixed(2)} s`),
       i > 0 && shared > 0 && against(gap, SAME_SECONDS * shared),
-      i > 0 && shared > 0 && shared < rows.length && el("small", {}, `on ${shared}`),
+      i > 0 && shared > 0 && shared < trips.length && el("small", {}, `on ${shared}`),
     );
-
+  const rows = whatIfs.map((w, i) =>
+    el(
+      "tr",
+      {},
+      el("th", { scope: "row" }, w.name, el("small", {}, w.changes.filter((c) => !c.endsWith(":1 gearing") || !w.name.includes(c.slice(0, -8))).join(", ") || (i === 0 ? "your robot" : "nothing changed"))),
+      ...trips.map((t) => cell(t.cells[i]!, t.cells[0]!, i)),
+      trips.length > 1 && total(w, i),
+      speeds && el("td", { class: "v-speed" }, `${w.allowed.toFixed(1)} m/s`),
+    ),
+  );
+  const head = (name: string) => el("th", { scope: "col" }, name);
   const root = el(
     "div",
     { class: "v-compare" },
     el(
       "div",
       { class: "v-table" },
-      el(
-        "table",
-        {},
-        el("thead", {}, el("tr", {}, el("td", {}), ...heads)),
-        el("tbody", {}, ...rows.map((r) => el("tr", {}, el("th", { scope: "row" }, r.label), ...r.cells.map((c, i) => cell(c, r.cells[0]!, i))))),
-        rows.length > 1 && el("tfoot", {}, el("tr", {}, el("th", { scope: "row" }, "All of them"), ...columns.map(total))),
-      ),
+      el("table", {}, el("thead", {}, el("tr", {}, el("td", {}), ...trips.map((t) => head(t.label)), trips.length > 1 && head("All of them"), speeds && head("Top speed"))), el("tbody", {}, ...rows)),
     ),
     said,
   );
@@ -67,14 +71,14 @@ export function comparisonTable({ job, columns, rows }: Comparison, items: reado
     root,
     choose(item) {
       for (const [id, b] of buttons) b.setAttribute("aria-pressed", String(id === item?.id));
-      heads.forEach((h, i) => h.classList.toggle("on", i === item?.whatIf?.column));
       const at = item?.whatIf;
-      const chosen = at && rows[at.row]?.cells[at.column];
-      const first = at && columns[0]!.name;
+      rows.forEach((r, i) => r.classList.toggle("on", i === at?.column));
+      const chosen = at && trips[at.row]?.cells[at.column];
+      const first = whatIfs[0]!.name;
       said.replaceChildren(
-        ...(!item || !chosen
+        ...(!item || !at || !chosen
           ? []
-          : [el("b", {}, `${item.title}: `), at!.column === 0 ? "what the others are compared with." : chosen.why.length > 0 ? `${chosen.why.join("; ")}.` : rows[at!.row]!.cells[0]?.seconds == null ? `"${first}" has no way to do this.` : `drives the same as "${first}".`]),
+          : [el("b", {}, `${item.title}: `), at.column === 0 ? "what the others are compared with." : chosen.why.length > 0 ? `${chosen.why.join("; ")}.` : trips[at.row]!.cells[0]?.seconds == null ? `"${first}" has no way to do this.` : `drives the same as "${first}".`]),
       );
     },
   };

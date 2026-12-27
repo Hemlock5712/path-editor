@@ -6,6 +6,7 @@ import type { FieldDoc, RobotSettings } from "../model/project.ts";
 import type { Setup } from "./cycles.ts";
 import { gapsOf, type Gap } from "./field.ts";
 import { tired } from "./gearing.ts";
+import { moduleById } from "./modules.ts";
 import { ANSWERS, robotFrom, type RobotAnswers } from "./robot.ts";
 
 /** Somewhere a robot is parked: a gap or a spot by name, or a place, metres. */
@@ -31,8 +32,12 @@ export interface WhatIf {
 
 export const NOTHING_CHANGED: WhatIf = { name: "As it is", robot: {}, tired: false, blocked: [] };
 
-/** Run together at most. */
-export const MOST_WHAT_IFS = 6;
+/** Run together at most: the module with the most ratios has this many. */
+export const MOST_WHAT_IFS = 12;
+
+/** A what-if for each ratio a swerve module is sold with. */
+export const gearWhatIfs = (module: string): WhatIf[] =>
+  (moduleById(module)?.gears ?? []).map((g) => ({ ...NOTHING_CHANGED, name: `${g.name}, ${g.ratio.toFixed(2)}:1`, robot: { driveGearRatio: g.ratio, wheelDiameterInches: g.wheelInches } }));
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const within = (v: unknown, lo: number, hi: number) => (typeof v === "number" && v >= lo && v <= hi ? v : undefined);

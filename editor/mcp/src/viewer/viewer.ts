@@ -93,9 +93,9 @@ function show(data: ViewData): () => void {
     items.replaceChildren(
       ...data.items.map((i) => el("button", { type: "button", class: "v-item", "aria-pressed": String(i === item), click: () => look(i) }, el("b", {}, i.note), el("span", {}, i.title))),
     );
-    const stat = (value: string, label: string, unit = "s") => el("div", { class: "stat" }, el("strong", {}, value, el("small", {}, ` ${unit}`)), el("span", {}, label));
+    const stat = (value: string, label: string) => el("div", { class: "stat" }, el("strong", {}, value, el("small", {}, " s")), el("span", {}, label));
     const [whole, driving] = [totalSeconds(item), driveSeconds(item)];
-    stats.replaceChildren(...(driving < whole ? [stat(whole.toFixed(2), item.before ? "in all" : "a cycle")] : []), stat(driving.toFixed(2), "driving"), ...(item.gear ? [stat(item.gear.tired.seconds.toFixed(2), "on a tired battery"), stat(item.gear.full.topSpeed.toFixed(1), "top speed", "m/s")] : []));
+    stats.replaceChildren(...(driving < whole ? [stat(whole.toFixed(2), item.before ? "in all" : "a cycle")] : []), stat(driving.toFixed(2), "driving"));
     saveClosed();
     player.choose(item);
   }

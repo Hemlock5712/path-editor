@@ -5,7 +5,7 @@
 
 import { PathGeometry } from "../../../core/src/index.ts";
 import { analyse, CHECKS } from "../compute/analysis.ts";
-import type { FieldDoc, Obstacle } from "../model/project.ts";
+import type { Obstacle } from "../model/project.ts";
 import { runSpeeds } from "../run3d/run.ts";
 import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
@@ -32,6 +32,8 @@ export function casesOf(
   base: Setup,
   spots: { readonly all: readonly Spot[]; readonly score: readonly Spot[]; readonly pickup: readonly Spot[] },
   seconds: Case["seconds"],
+  /** All of them on a battery that sags. */
+  tired = false,
 ): Case[] {
   const named = (names: readonly string[] | undefined, otherwise: readonly Spot[]) =>
     names?.map((n) => {
@@ -41,7 +43,7 @@ export function casesOf(
     }) ?? otherwise;
   return [...(withCurrent ? [NOTHING_CHANGED] : []), ...whatIfs].map((whatIf) => ({
     whatIf,
-    setup: setupOf(whatIf, base, spots.all),
+    setup: setupOf(tired ? { ...whatIf, tired } : whatIf, base, spots.all),
     score: named(whatIf.score, spots.score),
     pickup: named(whatIf.pickup, spots.pickup),
     seconds: { score: whatIf.scoreSeconds ?? seconds.score, pickup: whatIf.pickupSeconds ?? seconds.pickup },
@@ -80,6 +82,8 @@ export interface Comparison {
   readonly columns: readonly Column[];
   /** `cells` go with the columns; null where a what-if doesn't have that row. */
   readonly rows: readonly { readonly label: string; readonly cells: readonly (Cell | null)[] }[];
+  /** Which is quickest, with those too close to call; null when none can do it all. */
+  readonly best: string | null;
   /** What it comes to, a line for each what-if after the first. */
   readonly findings: readonly string[];
 }
@@ -111,13 +115,20 @@ class Shared {
   private readonly last = new Map<string, Leg | null>();
   /** For each, the first that is the same but for having less in its way: a path of that one's that is still clear can't be beaten. */
   private readonly easier: readonly number[];
+  /** Those that find their own paths. Of robots that differ only in what drives them, the slowest, middle and fastest do it for all. */
+  private readonly scouts: readonly boolean[];
   readonly legs: readonly Legs[];
 
   constructor(setups: readonly Setup[]) {
     this.setups = setups.map(asItFinds);
     const rest = ({ field: _, heightMeters: __, ...s }: Setup) => JSON.stringify(s);
     const things = (s: Setup) => new Set(s.field.obstacles.map((o) => JSON.stringify(o)));
-    this.easier = this.setups.map((s, i) => this.setups.findIndex((e, j) => j !== i && rest(e) === rest(s) && things(e).size < things(s).size && [...things(e)].every((o) => things(s).has(o))));
+    const shape = (s: Setup) => JSON.stringify({ ...s, robot: [s.robot.bumperLengthMeters, s.robot.bumperWidthMeters] });
+    this.scouts = this.setups.map((s, i) => {
+      const alike = this.setups.flatMap((e, j) => (shape(e) === shape(s) ? [j] : [])).sort((a, b) => this.setups[a]!.robot.config.maxWheelMetersPerSecond - this.setups[b]!.robot.config.maxWheelMetersPerSecond);
+      return [alike[0], alike[alike.length >> 1], alike.at(-1)].includes(i);
+    });
+    this.easier = this.setups.map((s, i) => this.setups.findIndex((e, j) => j !== i && this.scouts[j] && rest(e) === rest(s) && things(e).size < things(s).size && [...things(e)].every((o) => things(s).has(o))));
     this.legs = this.setups.map((s, i): Legs => {
       const failed: string[] = [];
       return { failed, fits: roomFor(s, this.planners, failed), leg: (from, to) => this.leg(i, from, to) };
@@ -139,6 +150,7 @@ class Shared {
 
   /** The best it finds by itself. */
   private alone(i: number, from: Spot, to: Spot): Best {
+    if (!this.scouts[i]) return null;
     const key = `${i} ${poseOf(from)} ${poseOf(to)}`;
     const known = this.own.get(key);
     if (known !== undefined) return known;
@@ -185,7 +197,7 @@ class Shared {
 const WIDE = 2.5;
 
 export function compare(cases: readonly Case[], job: Job): Compared {
-  // near a stop is there: gearing.ts says why
+  // near a stop is there: the follower's own 2 cm is about how far a robot overshoots, so by that a millimetre can be 0.13 s
   const setups = cases.map((c) => ({ ...c.setup, arriveWithinMeters: CHECKS.bumperMarginMeters }));
   const shared = new Shared(setups);
   try {
@@ -231,7 +243,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
     }));
     const failed = [...new Set(shared.legs.flatMap((l, i) => l.failed.map((f) => (cases.length > 1 ? `${cases[i]!.whatIf.name}, ${f}` : f))))];
     const comparison = { job: job.kind, columns, rows };
-    return { comparison: { ...comparison, findings: findingsOf(comparison) }, played, failed };
+    return { comparison: { ...comparison, best: bestOf(comparison), findings: findingsOf(comparison) }, played, failed };
   } finally {
     shared.close();
   }
@@ -322,8 +334,18 @@ export function whyDifferent(first: Route, route: Route, gaps: readonly Gap[]): 
   return out;
 }
 
+/** The quickest of those that can do every row. */
+function bestOf({ job, columns, rows }: Omit<Comparison, "best" | "findings">): string | null {
+  const able = columns.flatMap((c, i) => (c.total === null ? [] : [{ name: c.name, total: c.total, pickups: job === "auto" ? rows[0]!.cells[i]!.pickups : 0 }]));
+  if (columns.length < 2 || able.length === 0) return null;
+  const [first, ...rest] = able.sort((a, b) => b.pickups - a.pickups || a.total - b.total);
+  const near = rest.filter((c) => c.pickups === first!.pickups && c.total - first!.total <= SAME_SECONDS * rows.length + 1e-9);
+  if (near.length === columns.length - 1) return "Too close to call.";
+  return `Quickest: ${first!.name}.${near.length > 0 ? ` ${near.length > 2 ? `${near.length} more are` : `${near.map((c) => c.name).join(" and ")} ${near.length === 1 ? "is" : "are"}`} too close to call.` : ""}`;
+}
+
 /** A line for each what-if after the first: what it can't do, how much slower it is, and where and why most of that is. */
-function findingsOf({ job, columns, rows }: Omit<Comparison, "findings">): string[] {
+function findingsOf({ job, columns, rows }: Omit<Comparison, "best" | "findings">): string[] {
   const { name: first } = columns[0]!;
   return columns.slice(1).map(({ name, gap, shared }, k) => {
     const i = k + 1;
@@ -343,6 +365,3 @@ function findingsOf({ job, columns, rows }: Omit<Comparison, "findings">): strin
     return `${name}:${cut} ${cut ? result[0]!.toUpperCase() + result.slice(1) : result}.${why}`;
   });
 }
-
-/** For showing: the field without what is only parked there. */
-export const plainField = (field: FieldDoc): FieldDoc => ({ ...field, obstacles: field.obstacles.filter((o) => !o.name.startsWith(PARKED)) });

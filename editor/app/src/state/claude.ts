@@ -47,13 +47,13 @@ let timer = 0;
 
 function pageState(): PageState {
   const { view } = editor.get();
-  const { board, item, shown } = plan.get();
+  const { board, item, shown, from } = plan.get();
   const { robot, field, namedPoints, settings } = planProject();
   return {
     protocol: PROTOCOL,
     board,
     project: { robot, field, namedPoints, settings, label: session.get().files?.label ?? null, alliance: view.alliance },
-    looking: item && shown ? `${item.title}, ${item.note}, ${shown.by === "claude" ? "found by Claude" : "found on the page"}${shown.from === inputs() ? "" : shown.from === null ? ", not planned with what is on the page" : ", before the user's latest changes"}` : null,
+    looking: item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}` : null,
   };
 }
 

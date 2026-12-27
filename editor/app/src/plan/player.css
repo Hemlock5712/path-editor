@@ -95,17 +95,13 @@
 .v-table thead td {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   min-width: 104px;
   padding: var(--s2) var(--s3);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   font-weight: 600;
   vertical-align: top;
-}
-
-.v-table thead th.on {
-  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .v-table small {
@@ -115,11 +111,35 @@
   font-weight: 400;
 }
 
+/* the what-if's name stays while its trips scroll by */
 .v-table tbody th {
-  padding-left: var(--s4);
-  color: var(--muted);
-  font-weight: 400;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 150px;
+  max-width: 260px;
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.v-table tbody tr + tr > * {
+  border-top: 1px solid var(--border);
+}
+
+.v-table tbody tr.on th {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.v-table .v-total,
+.v-table .v-speed {
+  padding: 0 var(--s3);
   white-space: nowrap;
+}
+
+.v-table .v-total small {
+  display: inline;
+  margin-left: var(--s2);
 }
 
 .v-table th::first-letter {
@@ -163,21 +183,6 @@
 .v-table .v-none {
   padding: 0 var(--s2);
   color: var(--muted);
-}
-
-.v-table tfoot th,
-.v-table tfoot td {
-  position: sticky;
-  bottom: 0;
-  padding: var(--s2) var(--s4);
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  white-space: nowrap;
-}
-
-.v-table tfoot small {
-  display: inline;
-  margin-left: var(--s2);
 }
 
 .v-why {

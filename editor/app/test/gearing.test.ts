@@ -1,13 +1,14 @@
-// Comparing gearing: the sellers' tables, the two batteries, and that more gear is never a surprise on a straight run.
+// Gearing: the sellers' tables, the tired battery, and that more gear is never a surprise on a straight run.
 
 import { describe, expect, it } from "vitest";
 import { driveAccelMetersPerSecondSquared } from "../../core/src/index.ts";
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../src/model/project.ts";
-import { DEFAULT_BOARD, readBoard } from "../src/plan/board.ts";
-import { acceleration, compareGears, geared, gearsOf, tired, verdict } from "../src/plan/gearing.ts";
-import { findTour } from "../src/plan/cycles.ts";
+import { readBoard } from "../src/plan/board.ts";
+import { casesOf, compare } from "../src/plan/compare.ts";
+import { acceleration, tired } from "../src/plan/gearing.ts";
 import { MODULES, moduleById, type Gear } from "../src/plan/modules.ts";
 import { FIELD_SPOTS } from "../src/plan/spots.ts";
+import { gearWhatIfs } from "../src/plan/whatIf.ts";
 
 const feetPerSecond = (g: Gear, rpm: number) => ((rpm / 60 / g.ratio) * Math.PI * g.wheelInches) / 12;
 const gear = (id: string, name: string) => moduleById(id)!.gears.find((g) => g.name === name)!;
@@ -41,44 +42,25 @@ describe("gearing", () => {
     expect(acceleration(low).upTo).toBeLessThan(acceleration(full).upTo);
   });
 
-  it("compares a module's ratios, or the ones typed, with the project's own beside them", () => {
-    const mine = geared(DEFAULT_ROBOT_SETTINGS, { name: "", ratio: 7.36, wheelInches: 4.33 });
-    expect(gearsOf("mk5n", [], mine, null)).toHaveLength(3);
-    expect(gearsOf("mk5n", [], mine, mine).at(-1)).toEqual({ name: "Yours now", ratio: 7.36, wheelInches: 4.33 });
-    expect(gearsOf("own", [6, 6, 5], mine, null).map((g) => [g.ratio, Number(g.wheelInches.toFixed(2))])).toEqual([[6, 4.33], [5, 4.33]]);
-    expect(gearsOf("mk4i", [], DEFAULT_ROBOT_SETTINGS, DEFAULT_ROBOT_SETTINGS)).toHaveLength(6); // it has 6.75 already
-    expect(() => gearsOf("own", [], mine, null)).toThrow(/at least one/);
-  });
-
   it("is quicker with a faster gear on a long straight run, and never quicker on a tired battery", () => {
-    const spot = (name: string) => ({ spot: FIELD_SPOTS.find((s) => s.name === name)!, seconds: 1 });
+    const spot = (name: string) => FIELD_SPOTS.filter((s) => s.name === name);
     const setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_SETTINGS.pathDefaults, sim: DEFAULT_SETTINGS.simPreview };
-    const { gears, failed } = compareGears(moduleById("mk4i")!.gears, [spot("lower shot"), spot("outpost"), spot("lower shot")], setup);
-    expect(failed).toEqual([]);
-    expect(gears.map((g) => g.name)).toEqual(["L3+", "L2+", "L3", "L2", "L1+", "L1"]);
-    for (const g of gears) {
-      expect(g.tired.seconds).toBeGreaterThanOrEqual(g.full.seconds);
-      expect(g.full.topSpeed).toBeLessThan(g.allowed * 1.02);
-    }
-    expect(verdict(gears, 1)).toMatch(/^L3\+, 5\.36:1 is quickest\. It saves .* over 1 trip against L1, 8\.14:1\. It holds up on a tired battery too\.$/);
-    expect(verdict(gears.slice(0, 1).flatMap((g) => [g, { ...g, name: "Same" }]), 3)).toMatch(/too close to call/);
+    const run = (module: string, pickup: string, low = false) =>
+      compare(casesOf(gearWhatIfs(module), false, setup, { all: FIELD_SPOTS, score: spot("lower shot"), pickup: spot(pickup) }, { score: 1, pickup: 1 }, low), { kind: "pickups" }).comparison;
+    const [full, low] = [run("mk4i", "outpost"), run("mk4i", "outpost", true)];
+    const names = moduleById("mk4i")!.gears.map((g) => `${g.name}, ${g.ratio.toFixed(2)}:1`);
+    expect(full.columns.map((c) => c.name)).toEqual(names);
+    // slowest gear first in the maker's table
+    expect(full.columns.at(-1)!.total!).toBeLessThan(full.columns[0]!.total! - 0.1);
+    expect(full.columns.at(-1)!.allowed).toBeGreaterThan(full.columns[0]!.allowed + 0.5);
+    full.columns.forEach((c, i) => expect(low.columns[i]!.total!).toBeGreaterThanOrEqual(c.total! - 0.05));
+    expect(full.best).toMatch(/^Quickest: L3\+?, /);
     // from the lower shot to the depot nothing gets up to speed
-    const near = compareGears(moduleById("mk5n")!.gears, [spot("lower shot"), spot("depot"), spot("lower shot")], setup);
-    expect(verdict(near.gears, 1)).toMatch(/too close to call.*too short for gearing to matter/);
-  }, 30_000);
+    expect(run("mk5n", "depot").best).toMatch(/too close to call/i);
+  }, 60_000);
 
-  it("goes to each pickup once, and to those it can when one has no room", () => {
-    const at = (name: string) => FIELD_SPOTS.find((s) => s.name === name)!;
-    const setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_SETTINGS.pathDefaults, sim: DEFAULT_SETTINGS.simPreview };
-    const wall = { ...at("depot"), name: "in the wall", x: 8.2 };
-    const { route, failed } = findTour([at("lower shot")], [at("depot"), wall, at("outpost")], { score: 2, pickup: 1 }, setup);
-    expect(route!.stops.map((s) => s.spot.name).sort()).toEqual(["depot", "lower shot", "lower shot", "lower shot", "outpost"]);
-    expect(route!.stops.map((s) => s.seconds)).toEqual([0, 1, 2, 1, 2]);
-    expect(failed).toEqual([expect.stringContaining("in the wall")]);
-  }, 30_000);
-
-  it("reads the page's gearing, and leaves out what isn't right", () => {
-    expect(readBoard({ question: "gearing", module: "x2", ratios: [6.1, "a", 900], gearOn: "auto", answers: { motor: "neo" } })).toMatchObject({ question: "gearing", module: "x2", ratios: [6.1], gearOn: "auto", answers: { motor: "neo" } });
-    expect(readBoard({ module: "mk99", answers: { motor: "steam" } })).toMatchObject({ module: DEFAULT_BOARD.module, answers: {} });
+  it("reads what Claude was told, and leaves out what isn't right", () => {
+    expect(readBoard({ pickupSeconds: 2, scoreSeconds: "a", limitSeconds: 900, once: true, answers: { motor: "neo" } })).toMatchObject({ pickupSeconds: 2, scoreSeconds: 1.5, limitSeconds: 20, once: true, answers: { motor: "neo" } });
+    expect(readBoard({ answers: { motor: "steam" } }).answers).toEqual({});
   });
 });

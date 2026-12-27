@@ -97,15 +97,10 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
     does. To its right: the time, the top speed and **Optimise path**.
   - **Lists** (View, off until asked for): every point, heading, event, zone and named point as rows, the
     optimiser's settings and the sim preview's card.
-- **Plan page.** The fastest cycle, or the auto with the most pickups that fits in the time, between spots on the field
-  (`plan/`, `ui/pages/PlanPage.tsx`). Tick the spots to use, drag one to move it, and set the robot and the time each stop
-  takes. It plans in a worker and plays the answer in 2D or 3D. **Add to my paths** makes new paths and never replaces one.
-  **Gearing** drives one trip to each ticked pickup, or the best auto, with every ratio a swerve module is sold with (`plan/modules.ts`, from the sellers'
-  tables) on a full and a tired battery (`plan/gearing.ts` says what those are), and gives the time, the top speed reached,
-  the time at it and the acceleration. All of them choose from the same paths, shaped for the slowest, middle and fastest.
-  **What if** compares up to six changes side by side: to the robot, its times, or where another robot is parked
-  (`plan/whatIf.ts`, `plan/compare.ts`). A table has each trip with each, and says what is different and why; a cell plays it.
-  **Connect to Claude** lets Claude plan on it live ([mcp/README.md](mcp/README.md)).
+- **Plan page.** What Claude plans, on the field (`ui/pages/PlanPage.tsx`, [mcp/README.md](mcp/README.md)). It has a button
+  to connect to Claude, things to ask, and the answer: the fastest cycles or autos, or what-ifs in a table with the
+  reasons they differ. Each plays in 2D or 3D. Nothing is set or planned on the page: that is Claude's, with the code in
+  `plan/`. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).

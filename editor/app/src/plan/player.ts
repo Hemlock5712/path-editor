@@ -78,8 +78,6 @@ export interface PlayerOptions {
   readonly height: (width: number) => number | null;
   /** Makes the 3D view, the first time it is asked for. */
   readonly three: (host: HTMLElement) => Promise<Stage>;
-  /** Spots can be picked and dragged, in the frame paths are stored in. */
-  readonly onSpot?: { readonly pick: (name: string | null) => void; readonly move: (name: string, x: number, y: number) => void };
 }
 
 export interface Player {
@@ -92,8 +90,6 @@ export interface Player {
   draw(): void;
   is3d(): boolean;
   set(scene: Scene): void;
-  /** Marks a spot. */
-  pick(name: string | null): void;
   dispose(): void;
 }
 
@@ -126,9 +122,6 @@ export function createPlayer(options: PlayerOptions): Player {
   let last: number | null = null;
   let frame = 0;
   let gone = false;
-  let seen: FieldView | null = null;
-  let dragging: string | null = null;
-  let picked: string | null = null;
   const curves = new Map<PathSpec, PathGeometry>();
   const end = () => (item ? totalSeconds(item) : 0);
 
@@ -314,7 +307,7 @@ export function createPlayer(options: PlayerOptions): Player {
     const points = spots();
     const shown = [
       ...(item?.legs ?? []).flatMap((l) => Array.from(l.analysis.stations.x, (x, i) => flip.toRaw(...flip.toCanvas(x, l.analysis.stations.y[i]!)))),
-      ...(options.onSpot ? points : []).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
+      ...(item ? [] : points).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
     ];
     if (shown.length === 0) shown.push([0, 0]);
     const [xs, ys] = [shown.map((p) => p[0]), shown.map((p) => p[1])];
@@ -330,9 +323,7 @@ export function createPlayer(options: PlayerOptions): Player {
       const reach = Math.max(0, size / 2 - px / scale / 2);
       return Math.max(-reach, Math.min(reach, (lo + hi) / 2));
     };
-    // held still while a spot is dragged, or the field would move under it
-    if (!dragging || !seen) seen = fit(zoom, middle(x0, x1, field.lengthMeters, wide), middle(y0, y1, field.widthMeters, high));
-    const view = seen;
+    const view = fit(zoom, middle(x0, x1, field.lengthMeters, wide), middle(y0, y1, field.widthMeters, high));
 
     const dpr = window.devicePixelRatio || 1;
     const [w, h] = [Math.round(width * dpr), Math.round(height * dpr)];
@@ -344,14 +335,13 @@ export function createPlayer(options: PlayerOptions): Player {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const active = now?.leg.path ?? NOTHING;
     const project: Project = { paths: item ? item.legs.map((l) => l.path) : [active], namedPoints: points, field, robot, settings };
-    const chosen = points.find((p) => p.name === picked);
     const model: DrawModel = {
       view, project,
       image: null,
       active,
       geometry: curves.get(active.spec) ?? null,
       analysis: now?.leg.analysis ?? null,
-      selection: chosen ? { kind: "point", id: chosen.id } : null,
+      selection: null,
       tool: "measure", // the editor's handles aren't for here
       playbackT: now ? planTime(now.leg, now.into) : 0,
       showPlaybackRobot: now !== null,
@@ -367,43 +357,12 @@ export function createPlayer(options: PlayerOptions): Player {
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
   }
 
-  /** Every spot where they can be moved; elsewhere only those the paths end on, as the others would be in the way. */
+  /** Every spot with nothing to play; else only those the paths end on, as the others would be in the way. */
   function spots(): readonly NamedPoint[] {
     const all = scene.project.namedPoints;
-    if (options.onSpot || !item) return all;
+    if (!item) return all;
     const ends = item.legs.flatMap((l) => [l.path.spec.waypoints[0]!, l.path.spec.waypoints.at(-1)!]);
     return all.filter((p) => ends.some((w) => Math.hypot(w.xMeters - p.x, w.yMeters - p.y) < 0.01));
-  }
-
-  if (options.onSpot) {
-    const { pick, move } = options.onSpot;
-    const under = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect();
-      const [px, py] = [e.clientX - r.left, e.clientY - r.top];
-      const near = scene.project.namedPoints.map((p) => ({ p, far: Math.hypot(...(seen!.toCanvas(p.x, p.y).map((c, i) => c - [px, py][i]!) as [number, number])) }));
-      const best = near.sort((a, b) => a.far - b.far)[0];
-      return { px, py, spot: best && best.far < 18 ? best.p : null };
-    };
-    canvas.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !seen) return;
-      const { spot } = under(e);
-      pick(spot?.name ?? null);
-      if (!spot) return;
-      dragging = spot.name;
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (!seen) return;
-      const { px, py, spot } = under(e);
-      canvas.style.cursor = dragging ? "grabbing" : spot ? "grab" : "";
-      if (dragging) move(dragging, ...seen.toField(px, py));
-    });
-    const drop = () => {
-      dragging = null;
-      draw();
-    };
-    canvas.addEventListener("pointerup", drop);
-    canvas.addEventListener("pointercancel", drop);
   }
 
   function seek(time: number): void {
@@ -473,10 +432,6 @@ export function createPlayer(options: PlayerOptions): Player {
     is3d: () => !host.hidden,
     set(next) {
       scene = next;
-      draw();
-    },
-    pick(name) {
-      picked = name;
       draw();
     },
     dispose() {

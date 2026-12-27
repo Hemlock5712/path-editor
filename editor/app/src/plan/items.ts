@@ -5,7 +5,6 @@ import { makeEditorPath, type NamedPoint } from "../model/project.ts";
 import type { SimPreview } from "../sim/preview.ts";
 import type { Compared } from "./compare.ts";
 import type { Cycle, Leg, Route } from "./cycles.ts";
-import { gearName, type GearOn, type GearResult } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
 import type { Stop, ViewItem, ViewLeg, ViewRun } from "./wire.ts";
 import { overBump } from "./words.ts";
@@ -15,9 +14,6 @@ export const curveOf = (spec: PathSpec) => rust().run(curveNumbers(spec.waypoint
 export const runOf = ({ t, x, y, heading, s, bump }: SimPreview): ViewRun => ({ t, x, y, heading, s, bump });
 
 export const title = (c: Cycle) => `${c.score.name} to ${c.pickup.name}`;
-
-/** How many times it picks up. */
-export const tripsOf = (i: Pick<ViewItem, "legs">) => i.legs.filter((l) => l.then?.short === "Pick up").length;
 
 /** "upper middle" → "UpperMiddle". */
 const pascal = (name: string) => name.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join("");
@@ -58,18 +54,18 @@ export function routeItem(id: string, r: Route): ViewItem {
   };
 }
 
-/** A gearing's run on a full battery. Its paths are for comparing, so none is offered for saving. */
-export function gearItem(id: string, { route, ...gear }: GearResult, on: GearOn): ViewItem {
-  const { before, ...item } = routeItem(id, route);
-  return { ...item, ...(on === "auto" && before ? { before } : {}), title: gearName(gear), gear, legs: item.legs.map((l) => ({ ...l, save: null })) };
-}
-
 /** A comparison's routes to play. Its paths are for comparing, so none is offered for saving. */
 export function whatIfItems({ comparison, played }: Compared): ViewItem[] {
   return played.map(({ id, title, route, setup, parked, row, column }) => {
     const { before, ...item } = routeItem(id, route);
     // a trip to a pickup starts at its score, whose time is at the end
-    return { ...item, ...(comparison.job !== "pickups" && before ? { before } : {}), title, whatIf: { row, column, robot: setup.robot, parked }, legs: item.legs.map((l) => ({ ...l, save: null })) };
+    return {
+      ...item,
+      ...(comparison.job !== "pickups" && before ? { before } : {}),
+      title,
+      whatIf: { row, column, robot: setup.robot, parked },
+      legs: item.legs.map((l) => ({ ...l, save: null })),
+    };
   });
 }
 

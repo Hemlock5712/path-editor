@@ -2,7 +2,6 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../src/model/project.ts";
-import { readBoard } from "../src/plan/board.ts";
 import { casesOf, compare, type Compared, type Job } from "../src/plan/compare.ts";
 import type { Setup } from "../src/plan/cycles.ts";
 import { gapsOf } from "../src/plan/field.ts";
@@ -106,7 +105,4 @@ it("changes only what a what-if says, and parks robots of the user's own size", 
 it("reads what-ifs from the other side, leaving out what isn't right", () => {
   const [w] = readWhatIfs([{ name: "  A  ", robot: { weightPounds: 90, heightInches: "tall", motor: "steam" }, blocked: ["upper bump", 4, { x: 1, y: 2 }], pickupSeconds: 900, tired: "yes" }, 3]);
   expect(w).toEqual({ name: "A", robot: { weightPounds: 90 }, tired: false, blocked: ["upper bump", { x: 1, y: 2 }] });
-  const board = readBoard({ question: "whatif", whatIfs: [{ name: "B" }], withCurrent: false });
-  expect(board).toMatchObject({ question: "whatif", whatIfs: [{ name: "B" }], withCurrent: false, compareOn: "pickups" });
-  expect(readBoard({}).withCurrent).toBe(true);
 });
