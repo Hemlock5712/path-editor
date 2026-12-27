@@ -57,10 +57,12 @@ It finds the fastest cycle, and the fastest route through several points of inte
 Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points. Next, in this order:
 
 - [ ] **The 2027 field, before kickoff (2027-01-09).** The spots (`bench/fields/match_2026.json`), the bumps, the trench
-      (`cycles.ts`) and the 3D floor are 2026's. A quick way to put a new field in, and a practice run of it.
-- [ ] Robots and defense: choke points, a blocked bump, and where two robots' routes meet. Compare routes between the same
-      points by time and by how easily they are blocked. Later: timing a whole alliance's routes together.
-- [ ] For other teams: one-click install (a `.mcpb` file for the Claude app), then the web.
+      (`cycles.ts`, and its height in `field.ts`) and the 3D floor are 2026's. A quick way to put a new field in, and a practice run of it.
+- [ ] Defense that moves. What-ifs (`compare_what_ifs`) park a robot in the way; next is one that drives at yours: how soon it
+      can reach each part of a route, and what stopping or going round costs. Then where two robots' routes meet, and timing
+      a whole alliance's routes together.
+- [ ] For other teams: one-click install (a `.mcpb` file for the Claude app), then the web. The Plan page needs Claude for
+      everything, so this is what stands between another team and using it.
 - [ ] **Claude on the web** (Joe, 2026-12-26: a goal, not an extra). It needs Myelin hosted online, as a remote MCP server a
       team adds by link. Each team's plans kept apart (today `~/.myelin/plans` is one person's), and a way to save with no
       folder to write to: download the paths, or GitHub. The viewer and the planner should carry over as they are.

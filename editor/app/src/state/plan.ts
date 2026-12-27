@@ -1,10 +1,7 @@
-// The Plan page's state: its settings (plan/board.ts, shared with Claude while connected), the plan on show, and finding
-// one here, in a worker, with no Claude needed.
+// The Plan page's state: the plan of Claude's on show, and what Claude plans with (plan/board.ts, the same on both sides
+// while connected). Claude does the planning (editor/mcp); nothing is planned here.
 
-import { autoOn, DEFAULT_BOARD, readBoard, spotsOn, tickedSpots, type Board } from "../plan/board.ts";
-import type { PlanAnswer, PlanRequest } from "../plan/planWorker.ts";
-import { gearsOf } from "../plan/gearing.ts";
-import type { Gear } from "../plan/modules.ts";
+import { DEFAULT_BOARD, readBoard, type Board } from "../plan/board.ts";
 import { robotFrom } from "../plan/robot.ts";
 import type { Lent, ViewData, ViewItem } from "../plan/wire.ts";
 import { makeEditorPath, uniquePathName, type EditorPath, type RobotSettings } from "../model/project.ts";
@@ -13,26 +10,12 @@ import { session } from "./session.ts";
 import { createStore, useStore } from "./store.ts";
 import { setPage, toast } from "./ui.ts";
 
-export interface Shown {
-  readonly by: "claude" | "you";
-  readonly heading: string;
-  readonly items: readonly ViewItem[];
-  readonly project: ViewData["project"];
-  /** What couldn't be used, with why. */
-  readonly failed: readonly string[];
-  readonly notes: readonly string[];
-  /** What it was planned with (`inputs`): when that changes, it is out of date. Null: not with what is on the page. */
-  readonly from: string | null;
-}
-
 export interface PlanState {
   readonly board: Board;
-  /** The spot being looked at or moved. */
-  readonly picked: string | null;
-  readonly shown: Shown | null;
+  readonly shown: ViewData | null;
+  /** What it was planned with (`inputs`): when that changes, it is out of date. Null: not with what is here. */
+  readonly from: string | null;
   readonly item: ViewItem | null;
-  readonly planning: boolean;
-  readonly problem: string | null;
   /** The items whose paths are in the project now. */
   readonly added: ReadonlySet<ViewItem>;
   /** The project Claude has open: planned with while none is open here. */
@@ -49,7 +32,7 @@ function remembered(): Board {
   }
 }
 
-export const plan = createStore<PlanState>({ board: remembered(), picked: null, shown: null, item: null, planning: false, problem: null, added: new Set(), lent: null });
+export const plan = createStore<PlanState>({ board: remembered(), shown: null, from: null, item: null, added: new Set(), lent: null });
 
 function setBoard(board: Board): void {
   plan.set({ board });
@@ -60,10 +43,10 @@ function setBoard(board: Board): void {
   }
 }
 
-/** The user's change. */
-export function changeBoard(part: Partial<Omit<Board, "rev">>): void {
+/** Plans with the project's own robot again, without what Claude was told of it. */
+export function putRobotBack(): void {
   const { board } = plan.get();
-  setBoard({ ...board, ...part, rev: Math.max(Date.now(), board.rev + 1) });
+  setBoard({ ...board, answers: {}, rev: Math.max(Date.now(), board.rev + 1) });
 }
 
 /** Claude's settings, if they are newer than the ones here. */
@@ -72,138 +55,55 @@ export function takeBoard(v: unknown): void {
   if (board.rev > plan.get().board.rev) setBoard(board);
 }
 
-/** The robot planned with: the project's, with the page's answers over it. */
+/** The robot planned with: the project's, with what Claude was told over it. */
 export const planRobot = (board: Board, robot: RobotSettings) => robotFrom(board.answers, robot);
 
 /** The project planned with: the one open here, or with none open, the one Claude has. */
 export function planProject(): Omit<Lent, "label"> {
   return (session.get().files === null && plan.get().lent) || editor.get().project;
 }
-export function usePlanProject(): { readonly project: Omit<Lent, "label">; readonly label: string | null; readonly lent: boolean } {
+export function usePlanProject(): { readonly project: Omit<Lent, "label">; readonly label: string | null } {
   const files = useStore(session, (s) => s.files);
   const lent = useStore(plan, (s) => s.lent);
   const project = useStore(editor, (s) => s.project);
-  return files === null && lent ? { project: lent, label: lent.label, lent: true } : { project, label: files?.label ?? null, lent: false };
+  return files === null && lent ? { project: lent, label: lent.label } : { project, label: files?.label ?? null };
 }
 
-/** Everything a plan rests on, as text. */
+/** The robot and field a plan rests on, as text. */
 export function inputs(): string {
-  const { board } = plan.get();
+  const { answers } = plan.get().board;
   const { robot, field, namedPoints, settings } = planProject();
-  const { score, pickup } = tickedSpots(board, namedPoints);
-  const auto = autoOn(board) ? [board.limitSeconds, board.once] : [];
-  const gearing = board.question === "gearing" ? [board.gearOn, board.module, ...(board.module === "own" ? board.ratios : [])] : [];
-  // a comparison puts its own gears in, and a module's come with their wheels
-  const { driveGearRatio, wheelDiameterInches, ...rest } = board.answers;
-  const answers = board.question !== "gearing" ? board.answers : board.module === "own" ? { ...rest, wheelDiameterInches } : rest;
-  return JSON.stringify([board.question, score, pickup, board.pickupSeconds, board.scoreSeconds, auto, gearing, answers, robot, field, settings.pathDefaults, settings.simPreview]);
-}
-
-export function show(shown: Shown): void {
-  plan.set({ shown, item: shown.items[0] ?? null, problem: null });
+  return JSON.stringify([answers, robot, field, namedPoints, settings.pathDefaults, settings.simPreview]);
 }
 
 const LAST = "pathEditor.planShown";
 let showing: string | null = null;
 
+/** Whether Claude has another project open than the one here. */
+export const otherProject = (data: ViewData) => {
+  const { files } = session.get();
+  return files !== null && data.lent !== undefined && data.lent.label !== files.label;
+};
+
 /** A plan of Claude's. It is sent again when the page connects again: after a reload, what it was planned with is remembered. */
 export function showClaudes(id: string, data: ViewData): void {
-  if (id === showing) return; // seen already: what is on show now, or being found, stays
+  if (id === showing) return; // seen already
   showing = id;
-  stopFinding();
-  const { board } = plan.get();
-  const [first] = data.items;
-  const files = session.get().files;
   if (data.lent) plan.set({ lent: data.lent });
-  const question = first?.gear ? "gearing" : first?.id.startsWith("route-") ? "auto" : first?.id.startsWith("cycle-") ? "cycle" : board.question;
-  if (question !== board.question) changeBoard({ question });
   let last: { id?: string; from?: string | null } = {};
   try {
     last = JSON.parse(localStorage.getItem(LAST) ?? "{}") as typeof last;
   } catch {
     // as if new
   }
-  // planned before the page was connected (so not a comparison, whose module isn't the page's), it had the usual spots and times: those may be the page's too
-  const untouched = !first?.gear && [board.ticks, board.moved].every((o) => Object.keys(o).length === 0) && board.pickupSeconds === DEFAULT_BOARD.pickupSeconds && board.scoreSeconds === DEFAULT_BOARD.scoreSeconds;
-  const otherProject = files !== null && data.lent !== undefined && data.lent.label !== files.label;
-  const from = last.id === id ? (last.from ?? null) : (data.withPage || untouched) && !otherProject ? inputs() : null;
+  // planned before the page was connected, it had the project Claude has: the same, with none open here
+  const from = last.id === id ? (last.from ?? null) : (data.withPage || session.get().files === null) && !otherProject(data) ? inputs() : null;
   try {
     localStorage.setItem(LAST, JSON.stringify({ id, from }));
   } catch {
     // not remembered
   }
-  show({ by: "claude", heading: data.heading, items: data.items, project: data.project, failed: [], notes: otherProject ? [`Planned with ${data.lent!.label}, which Claude has open, not the project open here.`] : [], from });
-}
-
-let worker: Worker | null = null;
-
-export function stopFinding(): void {
-  worker?.terminate();
-  worker = null;
-  plan.set({ planning: false });
-}
-
-const HEADINGS = { cycle: "Fastest cycles", auto: "Fastest autos", gearing: "Fastest gearing" } as const;
-
-/** Finds the fastest, here on the page. */
-export function find(): void {
-  stopFinding();
-  const { board } = plan.get();
-  const project = planProject();
-  const { score, pickup } = tickedSpots(board, project.namedPoints);
-  if (score.length === 0 || pickup.length === 0) {
-    plan.set({ problem: `Tick at least one place to ${score.length === 0 ? "score from" : "pick up at"}.` });
-    return;
-  }
-  const from = inputs();
-  const robot = planRobot(board, project.robot);
-  let gears: readonly Gear[] = [];
-  if (board.question === "gearing") {
-    try {
-      gears = gearsOf(board.module, board.ratios, robot, session.get().files || plan.get().lent ? project.robot : null);
-    } catch (e) {
-      plan.set({ problem: `${(e as Error).message}.` });
-      return;
-    }
-  }
-  const { question, gearOn, pickupSeconds, scoreSeconds, limitSeconds, once, answers } = board;
-  const mine = new Worker(new URL("../plan/planWorker.ts", import.meta.url), { type: "module" });
-  worker = mine;
-  plan.set({ planning: true, problem: null });
-  const done = (answer: PlanAnswer) => {
-    if (worker !== mine) return;
-    stopFinding();
-    if (!answer.ok) plan.set({ problem: `That didn't work: ${answer.error}` });
-    else if (answer.items.length === 0) plan.set({ problem: `Nothing works. ${answer.failed.join(". ")}.` });
-    else show({ by: "you", heading: HEADINGS[question], items: answer.items, failed: answer.failed, notes: answer.notes, from, project: { field: project.field, robot, settings: project.settings, namedPoints: answer.points } });
-  };
-  mine.onmessage = (e: MessageEvent<PlanAnswer>) => done(e.data);
-  mine.onerror = (e) => done({ ok: false, error: e.message || "the planner didn't load" });
-  mine.postMessage({
-    question, score, pickup, pickupSeconds, scoreSeconds, limitSeconds, once, gears, gearOn,
-    setup: { robot, field: project.field, defaults: project.settings.pathDefaults, sim: project.settings.simPreview, heightMeters: answers.heightInches === undefined ? undefined : answers.heightInches * 0.0254 },
-  } satisfies PlanRequest);
-}
-
-/** Plans with this gearing from now on. A ratio of the team's own keeps their wheels. */
-export function takeGear(g: Gear): void {
-  const { board } = plan.get();
-  changeBoard({ answers: { ...board.answers, driveGearRatio: g.ratio, ...(board.module === "own" ? {} : { wheelDiameterInches: g.wheelInches }) } });
-}
-
-/** Moves a spot for this plan, metres and degrees; what is left out stays. */
-export function moveSpot(name: string, to: { x?: number; y?: number; headingDegrees?: number }): void {
-  const { board } = plan.get();
-  const spot = spotsOn(board, planProject().namedPoints).find((s) => s.name === name);
-  if (!spot) return;
-  const round = (v: number, places: number) => Number(v.toFixed(places));
-  const now = { x: spot.x, y: spot.y, headingDegrees: (spot.heading * 180) / Math.PI, ...to };
-  changeBoard({ moved: { ...board.moved, [name]: { x: round(now.x, 3), y: round(now.y, 3), headingDegrees: round(now.headingDegrees, 1) } } });
-}
-
-export function putSpotBack(name: string): void {
-  const { [name]: _, ...moved } = plan.get().board.moved;
-  changeBoard({ moved });
+  plan.set({ shown: data, from, item: data.items[0] ?? null });
 }
 
 /** Adds the shown plan's paths to the project, under names nothing has: it never replaces a path. One undo step. */

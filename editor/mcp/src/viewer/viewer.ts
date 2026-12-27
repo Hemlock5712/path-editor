@@ -7,6 +7,7 @@ import type { Model } from "../../../app/src/run3d/models.ts";
 import { unpack as unpackRobot } from "../../../app/src/run3d/pack.ts";
 import { setFieldPicture } from "../../../app/src/run3d/picture.ts";
 import { createPlayer, driveSeconds, el, icon, totalSeconds, type Child } from "../../../app/src/plan/player.ts";
+import { comparisonTable } from "../../../app/src/plan/table.ts";
 import { Stage3D } from "../../../app/src/plan/stage3d.ts";
 import { unpack, type SaveAnswer, type ViewData, type ViewItem } from "../../../app/src/plan/wire.ts";
 
@@ -83,14 +84,18 @@ function show(data: ViewData): () => void {
   const saveButton = el("div", { class: "v-save-button" });
   const save = el("div", { class: "v-save" });
 
+  const look = (i: ViewItem) => i !== item && (choose(i), player.play(), tell(`In the viewer the user is looking at ${i.title} (${i.id}).`));
+  const table = data.comparison && comparisonTable(data.comparison, data.items, look);
+
   function choose(next: ViewItem): void {
     item = next;
+    table?.choose(item);
     items.replaceChildren(
-      ...data.items.map((i) => el("button", { type: "button", class: "v-item", "aria-pressed": String(i === item), click: () => i !== item && (choose(i), player.play(), tell(`In the viewer the user is looking at ${i.title} (${i.id}).`)) }, el("b", {}, i.note), el("span", {}, i.title))),
+      ...data.items.map((i) => el("button", { type: "button", class: "v-item", "aria-pressed": String(i === item), click: () => look(i) }, el("b", {}, i.note), el("span", {}, i.title))),
     );
-    const stat = (value: string, label: string, unit = "s") => el("div", { class: "stat" }, el("strong", {}, value, el("small", {}, ` ${unit}`)), el("span", {}, label));
+    const stat = (value: string, label: string) => el("div", { class: "stat" }, el("strong", {}, value, el("small", {}, " s")), el("span", {}, label));
     const [whole, driving] = [totalSeconds(item), driveSeconds(item)];
-    stats.replaceChildren(...(driving < whole ? [stat(whole.toFixed(2), item.before ? "in all" : "a cycle")] : []), stat(driving.toFixed(2), "driving"), ...(item.gear ? [stat(item.gear.tired.seconds.toFixed(2), "on a tired battery"), stat(item.gear.full.topSpeed.toFixed(1), "top speed", "m/s")] : []));
+    stats.replaceChildren(...(driving < whole ? [stat(whole.toFixed(2), item.before ? "in all" : "a cycle")] : []), stat(driving.toFixed(2), "driving"));
     saveClosed();
     player.choose(item);
   }
@@ -183,9 +188,10 @@ function show(data: ViewData): () => void {
       el("h1", {}, data.heading === data.folder?.name ? "" : data.heading),
       canGrow && grow,
     ),
-    ...(data.items.length > 1 ? [items] : []),
+    ...(data.items.length > 1 && !table ? [items] : []),
     player.stage,
     player.bar,
+    ...(table ? [table.root] : []),
     save,
   );
   player.bar.append(el("div", { class: "bottom-side" }, stats, saveButton));

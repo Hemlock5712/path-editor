@@ -67,14 +67,13 @@ describe("the link to the Plan page", () => {
       expect((await second.call("see_plan_page")).text).toMatch(/No Plan page is connected/);
       const page = await openPage(port);
       await soon(() => expect(page.last("hello")).toBe(PROTOCOL));
-      const ticks = Object.fromEntries(["lower shot", "front shot", "lower middle", "middle", "depot", "outpost"].map((s) => [s, false]));
-      expect(await page.send({ ticks, pickupSeconds: 2, scoreSeconds: 3, answers: { driveGearRatio: 5.5 }, moved: { "upper middle": { x: 0.5, y: 2, headingDegrees: 90 } } })).toBe(204);
+      expect(await page.send({ pickupSeconds: 2, scoreSeconds: 3, answers: { driveGearRatio: 5.5 } })).toBe(204);
 
       // the copy without the port: it knows the page through the files
       const seen = await second.call("see_plan_page");
       expect(seen.text).toMatch(/from the Plan page, Practice, with the user's answers in.*5\.50:1/);
-      expect(seen.text).toContain('Scores from: "upper shot". Picks up at: "upper middle" (moved to 0.50, 2.00 m, facing 90 degrees)');
-      const found = await second.call("find_cycles");
+      expect(seen.text).toContain("2 s to pick up, 3 s to score");
+      const found = await second.call("find_cycles", { score: ["upper shot"], pickup: [{ name: "our spot", x: 0.5, y: 2, headingDegrees: 90 }] });
       expect(found.text.split("\n").filter((l) => /^\d+\. /.test(l))).toHaveLength(1);
       expect(found.text).toMatch(/on their Plan page/);
       const view = await soon(() => {

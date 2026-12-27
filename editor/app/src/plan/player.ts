@@ -3,7 +3,8 @@
 // numbers are read by the core.
 
 import { PathGeometry } from "../../../core/src/geometry.ts";
-import { draftSpec, makeEditorPath, type NamedPoint, type Project } from "../model/project.ts";
+import type { RobotSettings } from "../model/project.ts";
+import { draftSpec, makeEditorPath, type NamedPoint, type Obstacle, type Project } from "../model/project.ts";
 import type { PathSpec } from "../../../core/src/index.ts";
 import { DEFAULT_VIEW, type ViewState } from "../state/editor.ts";
 import { drawField, type DrawModel } from "../ui/draw.ts";
@@ -54,9 +55,12 @@ export const driveSeconds = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.s
 /** Drawn as the active path while there is none. */
 const NOTHING = makeEditorPath("Plan", draftSpec({ waypoints: [], maxMetersPerSecond: 1, maxMetersPerSecondSquared: 1 }), 0);
 
+export type DrivenAs = { readonly robot: RobotSettings; readonly parked: readonly Obstacle[] };
+
 /** A 3D view (stage3d.ts, or nothing until it is asked for). */
 export interface Stage {
-  show(leg: ViewLeg, into: number): void;
+  /** `on` is what a what-if drives as, among which parked robots; left out: the scene's robot, alone. */
+  show(leg: ViewLeg, into: number, on?: DrivenAs): void;
   camera(mode: CameraMode): void;
   draw(): void;
   dispose(): void;
@@ -74,8 +78,6 @@ export interface PlayerOptions {
   readonly height: (width: number) => number | null;
   /** Makes the 3D view, the first time it is asked for. */
   readonly three: (host: HTMLElement) => Promise<Stage>;
-  /** Spots can be picked and dragged, in the frame paths are stored in. */
-  readonly onSpot?: { readonly pick: (name: string | null) => void; readonly move: (name: string, x: number, y: number) => void };
 }
 
 export interface Player {
@@ -88,9 +90,28 @@ export interface Player {
   draw(): void;
   is3d(): boolean;
   set(scene: Scene): void;
-  /** Marks a spot. */
-  pick(name: string | null): void;
   dispose(): void;
+}
+
+function drawParked(ctx: CanvasRenderingContext2D, view: FieldView, parked: readonly Obstacle[]): void {
+  for (const { polygon } of parked) {
+    const at = polygon.map(([x, y]) => view.toCanvas(x, y));
+    ctx.beginPath();
+    at.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = "rgba(200, 52, 60, 0.85)";
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const middle = (i: 0 | 1) => at.reduce((sum, p) => sum + p[i], 0) / at.length;
+    ctx.font = "600 12px 'Figtree Variable', system-ui, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Parked", middle(0), middle(1));
+    ctx.textBaseline = "alphabetic";
+  }
 }
 
 export function createPlayer(options: PlayerOptions): Player {
@@ -101,9 +122,6 @@ export function createPlayer(options: PlayerOptions): Player {
   let last: number | null = null;
   let frame = 0;
   let gone = false;
-  let seen: FieldView | null = null;
-  let dragging: string | null = null;
-  let picked: string | null = null;
   const curves = new Map<PathSpec, PathGeometry>();
   const end = () => (item ? totalSeconds(item) : 0);
 
@@ -273,7 +291,7 @@ export function createPlayer(options: PlayerOptions): Player {
     note.textContent = now?.leg.note ?? "";
     host.setAttribute("aria-label", item ? `${item.title}: ${doing.toLowerCase()}` : "The field");
     if (!host.hidden) {
-      if (now) three?.show(now.leg, now.into);
+      if (now) three?.show(now.leg, now.into, item!.whatIf);
       return;
     }
     draw2d(width, height ?? stage.clientHeight, now);
@@ -281,14 +299,15 @@ export function createPlayer(options: PlayerOptions): Player {
 
   function draw2d(width: number, height: number, now: ReturnType<typeof at> | null): void {
     const { project: data, alliance } = scene;
-    const { field, robot, settings } = data;
+    const { field, settings } = data;
+    const robot = item?.whatIf?.robot ?? data.robot;
     const VIEW: ViewState = { ...DEFAULT_VIEW, alliance };
     // the paths and spots and some room, as large as fits
     const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.redFrame);
     const points = spots();
     const shown = [
       ...(item?.legs ?? []).flatMap((l) => Array.from(l.analysis.stations.x, (x, i) => flip.toRaw(...flip.toCanvas(x, l.analysis.stations.y[i]!)))),
-      ...(options.onSpot ? points : []).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
+      ...(item ? [] : points).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
     ];
     if (shown.length === 0) shown.push([0, 0]);
     const [xs, ys] = [shown.map((p) => p[0]), shown.map((p) => p[1])];
@@ -304,9 +323,7 @@ export function createPlayer(options: PlayerOptions): Player {
       const reach = Math.max(0, size / 2 - px / scale / 2);
       return Math.max(-reach, Math.min(reach, (lo + hi) / 2));
     };
-    // held still while a spot is dragged, or the field would move under it
-    if (!dragging || !seen) seen = fit(zoom, middle(x0, x1, field.lengthMeters, wide), middle(y0, y1, field.widthMeters, high));
-    const view = seen;
+    const view = fit(zoom, middle(x0, x1, field.lengthMeters, wide), middle(y0, y1, field.widthMeters, high));
 
     const dpr = window.devicePixelRatio || 1;
     const [w, h] = [Math.round(width * dpr), Math.round(height * dpr)];
@@ -318,14 +335,13 @@ export function createPlayer(options: PlayerOptions): Player {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const active = now?.leg.path ?? NOTHING;
     const project: Project = { paths: item ? item.legs.map((l) => l.path) : [active], namedPoints: points, field, robot, settings };
-    const chosen = points.find((p) => p.name === picked);
     const model: DrawModel = {
       view, project,
       image: null,
       active,
       geometry: curves.get(active.spec) ?? null,
       analysis: now?.leg.analysis ?? null,
-      selection: chosen ? { kind: "point", id: chosen.id } : null,
+      selection: null,
       tool: "measure", // the editor's handles aren't for here
       playbackT: now ? planTime(now.leg, now.into) : 0,
       showPlaybackRobot: now !== null,
@@ -337,46 +353,16 @@ export function createPlayer(options: PlayerOptions): Player {
       ghost: null,
     };
     drawField(ctx, model);
+    drawParked(ctx, view, item?.whatIf?.parked ?? []);
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
   }
 
-  /** Every spot where they can be moved; elsewhere only those the paths end on, as the others would be in the way. */
+  /** Every spot with nothing to play; else only those the paths end on, as the others would be in the way. */
   function spots(): readonly NamedPoint[] {
     const all = scene.project.namedPoints;
-    if (options.onSpot || !item) return all;
+    if (!item) return all;
     const ends = item.legs.flatMap((l) => [l.path.spec.waypoints[0]!, l.path.spec.waypoints.at(-1)!]);
     return all.filter((p) => ends.some((w) => Math.hypot(w.xMeters - p.x, w.yMeters - p.y) < 0.01));
-  }
-
-  if (options.onSpot) {
-    const { pick, move } = options.onSpot;
-    const under = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect();
-      const [px, py] = [e.clientX - r.left, e.clientY - r.top];
-      const near = scene.project.namedPoints.map((p) => ({ p, far: Math.hypot(...(seen!.toCanvas(p.x, p.y).map((c, i) => c - [px, py][i]!) as [number, number])) }));
-      const best = near.sort((a, b) => a.far - b.far)[0];
-      return { px, py, spot: best && best.far < 18 ? best.p : null };
-    };
-    canvas.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !seen) return;
-      const { spot } = under(e);
-      pick(spot?.name ?? null);
-      if (!spot) return;
-      dragging = spot.name;
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (!seen) return;
-      const { px, py, spot } = under(e);
-      canvas.style.cursor = dragging ? "grabbing" : spot ? "grab" : "";
-      if (dragging) move(dragging, ...seen.toField(px, py));
-    });
-    const drop = () => {
-      dragging = null;
-      draw();
-    };
-    canvas.addEventListener("pointerup", drop);
-    canvas.addEventListener("pointercancel", drop);
   }
 
   function seek(time: number): void {
@@ -446,10 +432,6 @@ export function createPlayer(options: PlayerOptions): Player {
     is3d: () => !host.hidden,
     set(next) {
       scene = next;
-      draw();
-    },
-    pick(name) {
-      picked = name;
       draw();
     },
     dispose() {

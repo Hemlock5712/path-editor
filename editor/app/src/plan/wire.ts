@@ -1,9 +1,9 @@
 // What the server sends the viewer, and how: JSON that keeps NaN, Infinity and arrays of numbers.
 
-import type { GearResult } from "./gearing.ts";
+import type { Comparison } from "./compare.ts";
 import type { Analysis } from "../compute/analysis.ts";
 import type { SimPreview } from "../sim/preview.ts";
-import type { EditorPath, Project } from "../model/project.ts";
+import type { EditorPath, Obstacle, Project, RobotSettings } from "../model/project.ts";
 import type { ViewState } from "../state/editor.ts";
 
 export type ViewRun = Pick<SimPreview, "t" | "x" | "y" | "heading" | "s" | "bump">;
@@ -40,14 +40,16 @@ export interface ViewItem {
   readonly before?: Stop;
   /** A route's stops by name, the start first. */
   readonly stops?: readonly string[];
-  /** The gearing it is driven with, for a comparison of them. */
-  readonly gear?: Omit<GearResult, "route">;
+  /** Its row and what-if in the comparison, and what it drives as, among which parked robots. */
+  readonly whatIf?: { readonly row: number; readonly column: number; readonly robot: RobotSettings; readonly parked: readonly Obstacle[] };
   readonly legs: readonly ViewLeg[];
 }
 
 export interface ViewData {
   readonly heading: string;
   readonly items: readonly ViewItem[];
+  /** What-ifs side by side: its cells name the items. */
+  readonly comparison?: Comparison;
   /** The project to draw on: its field, robot and named points. */
   readonly project: Pick<Project, "field" | "robot" | "settings" | "namedPoints">;
   readonly view: ViewState;

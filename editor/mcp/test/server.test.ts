@@ -22,20 +22,49 @@ const idIn = (text: string) => /\[(cycle-[\w-]+)\]/.exec(text)![1]!;
 const middle = { pickup: ["upper middle"], score: ["upper shot"] };
 
 describe("the server", () => {
-  it("compares a module's ratios, or ones given", async () => {
+  it("compares a module's ratios beside other what-ifs, on a tired battery too", async () => {
     const empty = join(root, "gears");
     await mkdir(empty);
     const claude = await startClaude({ home: join(root, "gears-home"), cwd: empty });
     try {
-      const rows = (t: string) => t.split("\n").filter((l) => /^\d+\. /.test(l));
       const on = { pickup: ["outpost"], score: ["lower shot"] };
-      const mk5n = await claude.call("compare_gearing", { module: "mk5n", ...on });
-      expect(rows(mk5n.text).map((r) => /R\d/.exec(r)![0])).toEqual(["R3", "R2", "R1"]);
-      expect(mk5n.text).toMatch(/Tired: .*reaches .*at top speed/);
-      await claude.call("describe_robot", { wheel_diameter_inches: 3, drive_motor: "neo" });
-      const own = await claude.call("compare_gearing", { ratios: [5.08, 4.71], ...on });
-      expect(rows(own.text)).toHaveLength(2);
-      expect(own.text).toMatch(/3 in wheels.*Robot .*NEO, /s);
+      await claude.call("describe_robot", { drive_motor: "neo" });
+      const made = await claude.call("compare_what_ifs", { module: "mk5n", what_ifs: [{ name: "Ours, light", robot: { weight_pounds: 90 } }], tired_battery: true, ...on });
+      expect(made.text.split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => /^\d+\. (As it is|Ours, light|R\d, [\d.]+:1)/.exec(l)?.[1])).toEqual(["As it is", "Ours, light", "R1, 7.03:1", "R2, 6.03:1", "R3, 5.27:1"]);
+      expect(made.text).toMatch(/Quickest: |too close to call/);
+      expect(made.text).toMatch(/All on a tired battery/);
+      expect(made.text).toMatch(/Robot .*NEO, /);
+      expect((await claude.call("compare_what_ifs", { module: "x2", what_ifs: [{ name: "Light", robot: { weight_pounds: 90 } }], ...on })).text).toMatch(/12 is the most at once/);
+      expect((await claude.call("compare_what_ifs", on)).text).toMatch(/nothing to compare/);
+    } finally {
+      await claude.close();
+    }
+  });
+
+  it("names the ways through, and compares any what-ifs side by side", async () => {
+    const empty = join(root, "whatifs");
+    await mkdir(empty);
+    const claude = await startClaude({ home: join(root, "whatifs-home"), cwd: empty });
+    try {
+      const field = (await claude.call("look_at_field")).text;
+      expect(field).toMatch(/"upper trench": 50\.3 in wide.*Only for robots under 22\.25 in tall; this robot's height isn't given/);
+      expect(field).toMatch(/"lower bump": .*A bump 6\.5 in high/);
+      await claude.call("describe_robot", { height_inches: 30 });
+      expect((await claude.call("look_at_field")).text).toMatch(/"upper trench": .*this one is too tall/);
+
+      const on = { pickup: ["upper middle"], score: ["upper shot", "lower shot"] };
+      const r = await claude.call("compare_what_ifs", { ...on, what_ifs: [{ name: "Blocked", blocked: ["upper bump"] }, { name: "Low", robot: { height_inches: 20 }, blocked: ["upper bump"] }] });
+      expect(r.isError).toBe(false);
+      expect(r.text).toMatch(/^Blocked: [\d.]+ s slower than "As it is"/m);
+      expect(r.text).toMatch(/^2\. Blocked \(a robot parked at upper bump\): planned to at most/m);
+      expect(r.text).toMatch(/- upper middle: [\d.]+ \| [\d.]+ \(goes by the lower bump.* \| [\d.]+ \(goes by the upper trench/);
+      expect(r.text).toMatch(/view-[0-9a-f-]{36}/);
+      // each what-if has its own robot: the one described is as it was
+      expect((await claude.call("see_plan_page")).text).toMatch(/No Plan page/);
+      expect((await claude.call("look_at_field")).text).toMatch(/30 in tall/);
+      const route = await claude.call("compare_what_ifs", { stops: ["upper shot", "upper middle"], with_current: false, what_ifs: [{ name: "Light", robot: { weight_pounds: 90 } }, { name: "Heavy", robot: { weight_pounds: 150 } }] });
+      expect(route.text).toMatch(/^Heavy: .*"Light"/m);
+      expect(await claude.call("compare_what_ifs", { what_ifs: [{ name: "Where", blocked: ["moon"] }] })).toMatchObject({ isError: true, text: expect.stringMatching(/nowhere called "moon"/) });
     } finally {
       await claude.close();
     }

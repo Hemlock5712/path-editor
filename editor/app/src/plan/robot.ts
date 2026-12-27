@@ -15,6 +15,9 @@ export interface RobotAnswers {
   readonly heightInches?: number | undefined;
 }
 
+/** Those that are numbers. */
+export const ANSWERS = ["lengthInches", "widthInches", "heightInches", "weightPounds", "driveGearRatio", "wheelDiameterInches", "statorCurrentAmps"] as const;
+
 const IN = 0.0254;
 const LB = 0.45359237;
 

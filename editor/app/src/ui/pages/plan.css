@@ -1,32 +1,69 @@
-/* The Plan page: settings, field, answer. */
+/* The Plan page: the field and the table, and beside them Claude and its answer. */
 
 .plan-page {
   flex: 1;
   display: grid;
-  grid-template-columns: 292px minmax(0, 1fr) 312px;
+  grid-template-columns: minmax(0, 1fr) 344px;
   min-width: 0;
   min-height: 0;
 }
 
-.plan-settings,
-.plan-answer {
+.plan-side {
   display: flex;
   flex-direction: column;
+  gap: var(--s5);
   min-height: 0;
+  padding: var(--s4);
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
   background: var(--surface);
 }
 
-.plan-settings {
-  gap: var(--s5);
-  padding: var(--s4);
-  overflow-y: auto;
-  border-right: 1px solid var(--border);
-}
-
-.plan-settings section {
+.plan-side section {
   display: flex;
   flex-direction: column;
   gap: var(--s3);
+}
+
+.plan-side p {
+  margin: 0;
+}
+
+.plan-side .big {
+  justify-content: center;
+}
+
+.plan-old {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.plan-questions {
+  border-top: 1px solid var(--border);
+}
+
+.plan-questions button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--s2) 0;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.plan-questions button:hover {
+  background: var(--hover);
+}
+
+.plan-questions svg {
+  flex: none;
+  color: var(--muted);
 }
 
 .plan-page h2,
@@ -53,49 +90,8 @@
   background: none;
   color: var(--accent);
   font: inherit;
+  text-align: left;
   text-decoration: underline;
-}
-
-/* ------------------------------------------------------------------ spots */
-
-.plan-spot.picked {
-  border-radius: var(--r2);
-  background: var(--raised);
-}
-
-.plan-spot-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 34px;
-  padding-left: var(--s2);
-}
-
-.plan-spot-row label {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 34px;
-}
-
-.plan-spot-row label::first-letter {
-  text-transform: uppercase;
-}
-
-.plan-spot-row input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.plan-place {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--s2);
-  padding: 0 var(--s2) var(--s2);
 }
 
 /* ------------------------------------------------------------------ the field */
@@ -107,31 +103,10 @@
   min-height: 0;
 }
 
-.plan-top {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--s2) var(--s3);
-  padding: var(--s2) var(--s4);
-  border-bottom: 1px solid var(--border);
-}
-
-.plan-link-row {
-  display: flex;
-  margin-left: auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--s3);
-  min-width: 0;
-}
-
-.plan-link-row .btn,
 .plan-claude {
   flex: none;
-}
-
-.plan-claude {
+  align-self: flex-start;
+  margin-left: calc(-1 * var(--s3));
   display: flex;
   align-items: center;
   gap: var(--s2);
@@ -183,36 +158,9 @@
 
 /* ------------------------------------------------------------------ the answer */
 
-.plan-answer {
-  border-left: 1px solid var(--border);
-}
-
-.plan-answer-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  min-height: 0;
-  padding: var(--s4);
-  overflow-y: auto;
-}
-
-.plan-answer-body p {
-  margin: 0;
-}
-
-.plan-answer .hint strong {
-  color: var(--warning);
-  font-weight: 600;
-}
-
 .plan-busy {
   color: var(--accent);
   font-weight: 600;
-}
-
-.plan-problem {
-  color: var(--danger);
 }
 
 .plan-items {
@@ -248,7 +196,7 @@
   text-transform: uppercase;
 }
 
-.plan-answer .plan-stops {
+.plan-side .plan-stops {
   margin: var(--s2) var(--s3) var(--s1);
   color: var(--muted);
   font-size: var(--fs-sm);
@@ -258,45 +206,6 @@
   font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.plan-item small {
-  display: block;
-  color: var(--accent);
-  font-size: var(--fs-sm);
-}
-
-.plan-item b small {
-  color: var(--muted);
-  font-weight: 400;
-  text-align: right;
-}
-
-.plan-gear {
-  width: 100%;
-  margin: var(--s2) 0;
-  border-collapse: collapse;
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.plan-gear th,
-.plan-gear td {
-  padding: 3px 0 3px var(--s2);
-  text-align: right;
-  font-weight: 400;
-  white-space: nowrap;
-}
-
-.plan-gear th[scope="row"] {
-  padding-left: 0;
-  white-space: normal;
-  color: var(--muted);
-  text-align: left;
-}
-
-.plan-gear thead th {
-  font-weight: 600;
 }
 
 .plan-split {
@@ -352,17 +261,28 @@
   font-variant-numeric: tabular-nums;
 }
 
-.plan-actions {
+/* ------------------------------------------------------------------ what-ifs */
+
+.plan-compare {
+  flex: none;
   display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4) var(--s4);
-  border-top: 1px solid var(--border);
+  max-height: 46%;
+  min-height: 0;
 }
 
-.plan-actions .btn {
-  justify-content: center;
-  width: 100%;
+.plan-compare .v-compare {
+  flex: 1;
+  min-width: 0;
+}
+
+/* why it differs is beside it, with the time it takes */
+.plan-compare .v-why {
+  display: none;
+}
+
+/* with nothing to play there is no timeline */
+.plan-field.empty .bottom-bar {
+  display: none;
 }
 
 @media (max-width: 1000px) {
@@ -373,17 +293,15 @@
   }
 
   .plan-main {
-    order: -1;
     height: 70vh;
     min-height: 420px;
   }
 
-  .plan-answer {
-    order: -1;
-    border: none;
+  .plan-main:has(.plan-compare) {
+    height: 92vh;
   }
 
-  .plan-settings {
+  .plan-side {
     border: none;
   }
 }
