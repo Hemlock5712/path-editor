@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../../app/src/model/project.ts";
+import { version } from "../package.json";
 import { DEFAULT_BOARD, PROTOCOL, type Board, type PageState } from "../../app/src/plan/board.ts";
 import { pack, unpack, type ViewData } from "../../app/src/plan/wire.ts";
 import { startClaude } from "./claude.ts";
@@ -67,6 +68,7 @@ describe("the link to the Plan page", () => {
       expect((await second.call("see_plan_page")).text).toMatch(/No Plan page is connected/);
       const page = await openPage(port);
       await soon(() => expect(page.last("hello")).toBe(PROTOCOL));
+      expect(page.got.slice(0, 2)).toMatchObject([{ event: "version", data: version }, { event: "hello" }]);
       expect(await page.send({ pickupSeconds: 2, scoreSeconds: 3, answers: { driveGearRatio: 5.5 } })).toBe(204);
 
       // the copy without the port: it knows the page through the files

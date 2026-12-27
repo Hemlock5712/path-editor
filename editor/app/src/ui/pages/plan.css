@@ -29,6 +29,11 @@
   margin: 0;
 }
 
+.plan-side ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
 .plan-side .big {
   justify-content: center;
 }

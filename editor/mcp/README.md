@@ -5,15 +5,43 @@ Myelin's field in the conversation in 2D or 3D, and saves them into the robot pr
 
 ## Setting it up
 
+In the Claude app, on Windows or a Mac:
+
+1. Download https://paths.frc5712.com/myelin.mcpb (**Add Myelin to Claude** on the Plan page).
+2. In the Claude app, open Settings, then Extensions. Some versions have it under Settings > Desktop app: click **Manage**
+   beside Extensions.
+3. Drag the file in and click **Install**. The robot project it asks for is optional.
+
+There is nothing else to install: the app has its own Node. With no project, Claude asks for the robot's size, weight and
+gearing, and it can open a project later.
+
+**Updating.** The app doesn't update a file installed this way. When the Plan page says **Update Myelin in Claude**, or
+that Myelin in Claude is out of date, download it again and install it the same way, over the old one. When it says the page
+is out of date, reload the page.
+
+In Claude Code, or to run it from this repository:
+
 ```
-cd editor/app && npm install        # its drawing and fonts are used here
-cd ../mcp && npm install
+npm ci --prefix editor/core && npm ci --prefix editor/app      # its drawing and fonts are used here
+cd editor/mcp && npm ci
 npm run build                       # dist/myelin-mcp.mjs: one file, nothing to install beside it (Node 22)
 claude mcp add --scope user myelin -- node <this folder>/dist/myelin-mcp.mjs
 ```
 
 It opens the project Claude was started in, or the one given with `--project <folder>` or `MYELIN_PROJECT`, or whichever
-one you tell Claude to open. With no project it asks for the robot's size, weight and gearing.
+one you tell Claude to open.
+
+## The file for the Claude app
+
+`npm run mcpb` builds the server and packs `dist/myelin.mcpb` (1.8 MB): a zip of `manifest.json`, the icon and the server,
+in Anthropic's [MCPB format](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md). The site's own build
+(`tools/vercel-build.sh`) packs it too, so the file and the Plan page always come from the same commit.
+
+The version is `package.json`'s, and its middle number is `PROTOCOL`: raise both together, and the last number for any other
+change teams should install: the Plan page tells anyone connected with an older one. A new tool goes in `manifest.json`'s
+list. `test/mcpb.test.ts` checks both.
+
+There is no Claude Code plugin: this file covers Chat and the Code tab, and Anthropic's directory no longer takes `.mcpb` files.
 
 ## What Claude can do with it
 
@@ -46,8 +74,8 @@ server, on the same computer:
 
 `src/link.ts` answers at `127.0.0.1:15712` (`MYELIN_PORT` moves it, 0 turns it off), and only for Myelin's own pages. One
 copy of the server has the port. The others reach the page through `page.json` and `showing.json` beside the plans, and one
-takes over when that copy ends. When what they send each other changes, raise `PROTOCOL` in `app/src/plan/board.ts`: an old
-page or server then says to update.
+takes over when that copy ends. When what they send each other changes, raise `PROTOCOL` in `app/src/plan/board.ts`, and the
+version with it: the page then says which of the two is old.
 
 ## What-ifs
 
@@ -106,5 +134,5 @@ plain swerve chassis of the right size for any other. `src/viewer/field-2026.web
 
 ## Checking it
 
-`npm test` builds it, then tests the search, the saving rules, the built server over stdio, the link to the Plan page, and the viewer in Edge under
+`npm test` builds it, then tests the search, the saving rules, the built server over stdio, the file for the Claude app (unpacked and started), the link to the Plan page, and the viewer in Edge under
 the page rules the MCP Apps specification sets, with a second server answering it as in the Claude app. The viewer's pictures go in `test-results/`. `app/e2e/plan.spec.ts` tests the page itself with this server on the other end, once it is built.

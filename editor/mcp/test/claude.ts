@@ -12,7 +12,7 @@ export interface Reply {
   readonly raw: { content?: unknown; structuredContent?: { view?: string }; isError?: boolean };
 }
 
-export async function startClaude(options: { cwd: string; home: string; viewers?: boolean; port?: number; answer?: (question: string) => { replace: boolean } | null }) {
+export async function startClaude(options: { cwd: string; home: string; viewers?: boolean; port?: number; args?: readonly string[]; env?: Record<string, string>; answer?: (question: string) => { replace: boolean } | null }) {
   const client = new Client(
     { name: "test", version: "1" },
     {
@@ -30,7 +30,7 @@ export async function startClaude(options: { cwd: string; home: string; viewers?
       return content ? { action: "accept", content } : { action: "decline" };
     });
   }
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [SERVER], cwd: options.cwd, env: { ...getDefaultEnvironment(), MYELIN_HOME: options.home, MYELIN_PORT: String(options.port ?? 0) }, stderr: "inherit" }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [...(options.args ?? [SERVER])], cwd: options.cwd, env: { ...getDefaultEnvironment(), ...options.env, MYELIN_HOME: options.home, MYELIN_PORT: String(options.port ?? 0) }, stderr: "inherit" }));
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<Reply> => {
     const raw = (await client.callTool({ name, arguments: args })) as Reply["raw"] & { content: { text: string }[] };
     return { text: raw.content.map((c) => c.text).join("\n"), isError: raw.isError === true, raw };

@@ -25,6 +25,7 @@ import { casesOf, compare, type Column, type Job } from "../../app/src/plan/comp
 import { gapsOf, ridgeClearance } from "../../app/src/plan/field.ts";
 import { blockable, gearWhatIfs, MOST_WHAT_IFS, readWhatIfs } from "../../app/src/plan/whatIf.ts";
 import { DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
+import { version } from "../package.json";
 import { Link } from "./link.ts";
 import { Store } from "./store.ts";
 import { pack, unpack, type Lent, type SaveAnswer, type Taken, type ViewData, type ViewItem } from "../../app/src/plan/wire.ts";
@@ -34,7 +35,6 @@ const VIEWER = "ui://myelin/viewer.html";
 const ROBOT_MODEL = "myelin://robots/2026";
 /** Its size with bumpers, metres. */
 const ROBOT_MODEL_METERS = 0.8575;
-const VERSION = "0.1.0";
 /** Shown side by side in the viewer. */
 const MOST_SHOWN = 5;
 /** Routes are long, so fewer. */
@@ -104,7 +104,7 @@ export interface ServerOptions {
 }
 
 export function createServer({ viewer, robotModel, folder = null, port = 0 }: ServerOptions): McpServer {
-  const server = new McpServer({ name: "myelin", title: "Myelin", version: VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "myelin", title: "Myelin", version }, { instructions: INSTRUCTIONS });
 
   let open: OpenProject | null = null;
   let answers: RobotAnswers = {};

@@ -41,7 +41,7 @@ const server = await build({
   entryPoints: [file("src/main.ts")],
   outfile: file("dist/myelin-mcp.mjs"),
   bundle: true,
-  minify: true,
+  minify: false, // so a team can read what it installs
   platform: "node",
   format: "esm",
   target: "node22",

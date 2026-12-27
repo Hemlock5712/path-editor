@@ -9,6 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
+import { version } from "../package.json";
 import { DEFAULT_BOARD, PROTOCOL, readBoard, type Board, type PageState } from "../../app/src/plan/board.ts";
 import { pack, unpack } from "../../app/src/plan/wire.ts";
 import type { Store } from "./store.ts";
@@ -193,6 +194,7 @@ export class Link {
     }
     if (what === "GET /events") {
       a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+      this.send([a], "version", JSON.stringify(version)); // first: the page looks at it on hello
       this.send([a], "hello", JSON.stringify(PROTOCOL));
       // the first page gets everything here, so the next look has nothing to send again
       if (this.pages.size === 0) this.seen = await this.written();

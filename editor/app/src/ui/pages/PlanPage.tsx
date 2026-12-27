@@ -14,12 +14,11 @@ import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
 import { addPaths, inputs, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button } from "../controls.tsx";
+import { onSite } from "../commands.ts";
 import { useEditor } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
 import "./plan.css";
-
-const SETTING_UP = "https://github.com/Hemlock5712/path-editor/blob/master/editor/mcp/README.md";
 
 const QUESTIONS = [
   "What's our fastest cycle from the middle?",
@@ -93,15 +92,24 @@ function Comparing({ shown, item }: { shown: ViewData; item: ViewItem | null }) 
 
 // ------------------------------------------------------------------------------ Claude
 
+const Download = ({ children }: { children: string }) => (
+  <a className="plan-link" href={onSite("/myelin.mcpb")} download>
+    {children}
+  </a>
+);
+
 function ClaudeLink() {
-  const { state, message } = useStore(claude, (s) => s);
+  const { state, message, old } = useStore(claude, (s) => s);
   const on = state === "on" || state === "lost";
   return (
     <section className="plan-connect">
       {on ? (
-        <button type="button" className={`plan-claude ${state}`} onClick={turnOff} data-tip="Click to disconnect" data-testid="plan-claude">
-          <i /> {state === "on" ? "Claude connected" : "Reconnecting"}
-        </button>
+        <>
+          <button type="button" className={`plan-claude ${state}`} onClick={turnOff} data-tip="Click to disconnect" data-testid="plan-claude">
+            <i /> {state === "on" ? "Claude connected" : "Reconnecting"}
+          </button>
+          {old && <Download>Update Myelin in Claude</Download>}
+        </>
       ) : (
         <>
           <h2>Plan with Claude</h2>
@@ -109,9 +117,11 @@ function ClaudeLink() {
           <Button variant="primary" className="big" onClick={() => void connect()} disabled={state === "connecting"} testId="plan-claude">
             <Plug size={16} /> {state === "connecting" ? "Connecting…" : "Connect to Claude"}
           </Button>
-          <a className="plan-link" href={SETTING_UP} target="_blank" rel="noreferrer">
-            Add Myelin to Claude
-          </a>
+          <Download>Add Myelin to Claude</Download>
+          <ol className="hint">
+            <li>In the Claude app, open Settings, then Extensions.</li>
+            <li>Drag the file in and click Install.</li>
+          </ol>
         </>
       )}
       {message && (

@@ -1,0 +1,44 @@
+{
+  "manifest_version": "0.3",
+  "name": "myelin",
+  "display_name": "Myelin",
+  "version": "",
+  "description": "Plan the fastest cycles and autos for an FRC swerve robot, and watch them on the field.",
+  "long_description": "Ask Claude \"what's our fastest cycle from the middle?\" and Myelin plans real paths for your robot, on your field, and plays them. No robot project needed: tell Claude your robot's size, weight and gearing. With one, it uses your robot and saves the paths when you say so.\n\nThe Plan page at [paths.frc5712.com](https://paths.frc5712.com) shows what Claude plans, live. Everything runs on this computer.",
+  "author": { "name": "FRC Team 5712", "url": "https://paths.frc5712.com" },
+  "repository": { "type": "git", "url": "https://github.com/Hemlock5712/path-editor.git" },
+  "homepage": "https://paths.frc5712.com",
+  "documentation": "https://github.com/Hemlock5712/path-editor/blob/master/editor/mcp/README.md",
+  "support": "https://github.com/Hemlock5712/path-editor/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/myelin-mcp.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/myelin-mcp.mjs"],
+      "env": { "MYELIN_PROJECT": "${user_config.project}" }
+    }
+  },
+  "user_config": {
+    "project": {
+      "type": "directory",
+      "title": "Robot project",
+      "description": "Optional: your robot code's folder, the one with build.gradle. Claude can open one later too.",
+      "required": false
+    }
+  },
+  "tools": [
+    { "name": "find_cycles", "description": "Finds the fastest pickup and score cycles" },
+    { "name": "find_route", "description": "Finds the fastest auto, or route through several stops" },
+    { "name": "compare_what_ifs", "description": "Compares robots, gearing and blocked ways side by side" },
+    { "name": "look_at_field", "description": "Lists the spots and narrow gaps on the field" },
+    { "name": "describe_robot", "description": "Sets your robot from a few answers" },
+    { "name": "open_project", "description": "Reads a robot project" },
+    { "name": "show_path", "description": "Shows a project's paths on the field" },
+    { "name": "see_plan_page", "description": "Reads what is on Myelin's Plan page" },
+    { "name": "save_paths", "description": "Saves paths to your project; never replaces one without asking you" }
+  ],
+  "keywords": ["frc", "first robotics", "swerve", "path planning"],
+  "compatibility": { "platforms": ["win32", "darwin"], "runtimes": { "node": ">=22.0.0" } }
+}
