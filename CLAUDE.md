@@ -30,9 +30,10 @@ Build Java with `JAVA_HOME=C:/Users/Public/wpilib/2027_alpha7/jdk` (the alpha-7 
 
 ## Who uses it
 
-Team 5712's 2027 robot template (Hemlock5712/2027-Template, branch `workshop-template-main` on AydenLo17's fork, PR #7)
-loads Myelin as a vendordep: `Drivetrain` builds `Myelin.load(...)` on the logged pose, and its sim tests and
-`replayCheck` drive an editor-drawn path on both alliances. A change to the robot API is checked there too.
+**A change to the vendordep also goes into Hemlock5712/Precision-Drive-2027, team 5712's robot code, and is tested there.**
+After publishing a version, replace its `vendordeps/Myelin.json` in the first step that has it (step 9) and merge that
+forward through every later step's branch. Turn or rename whatever `lib/MIGRATION.md` lists, in the step where that code
+first appears. Build every step, then run both autos, the rail and the hub tag in sim on red, blue and unknown.
 
 ## Writing style
 
