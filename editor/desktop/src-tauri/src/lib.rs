@@ -134,7 +134,7 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &item("page-bench", "Bench")?,
             &item("settings", "Settings")?,
             &PredefinedMenuItem::separator(app)?,
-            &item("alliance", "Blue or red view")?,
+            &item("alliance", "Red or blue view")?,
             &item("fit", "Fit the field")?,
             &item("charts", "Charts")?,
         ],

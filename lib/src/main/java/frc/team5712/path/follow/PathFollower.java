@@ -25,11 +25,11 @@ import java.util.function.Supplier;
  * One controller from path to pose. Knows nothing about WPILib or the command framework: call
  * {@link #start} when the path begins, {@link #step} every loop, and stop when {@link #isFinished}.
  *
- * <h2>Each loop (in the blue frame)</h2>
+ * <h2>Each loop (in the red frame)</h2>
  *
  * <ol>
- *   <li><b>Frame.</b> The measured pose and velocity go into the blue frame ({@link FieldFrame}); the
- *       output comes back. The path is never rebuilt or copied for red.
+ *   <li><b>Frame.</b> The measured pose and velocity go into the red frame ({@link FieldFrame}); the
+ *       output comes back. The path is never rebuilt or copied for blue.
  *   <li><b>Progress</b> {@code s}: the closest point within ±{@code WINDOW_METERS} of the last one. If
  *       that point is further away than that (a shove), the whole path is searched too and the nearer
  *       answer wins.
@@ -91,7 +91,7 @@ public final class PathFollower {
   private final OutputLimiter limiter;
   private final boolean rollingEnd;
   private final double endSpeed;
-  private final Pose baseGoal; // blue frame
+  private final Pose baseGoal; // red frame
   /** A turn on the spot (two waypoints at one place): progress comes from the heading, not position. */
   private final boolean pureRotation;
 
@@ -105,13 +105,13 @@ public final class PathFollower {
 
   // Moving goal
   private Supplier<Optional<Pose>> goalSupplier;
-  private Pose seenGoal; // the supplier's last estimate (blue frame); null until the first one
+  private Pose seenGoal; // the supplier's last estimate (red frame); null until the first one
 
   private BooleanSupplier finishGate; // null: finish as soon as the robot has settled on the goal
 
   // Per-run state
-  private FieldFrame frame = FieldFrame.BLUE;
-  private Pose goal; // blue frame
+  private FieldFrame frame = FieldFrame.RED;
+  private Pose goal; // red frame
   private Phase phase = Phase.IDLE;
   private double s;
   private double lastS; // progress at the previous step, for its rate
@@ -131,7 +131,7 @@ public final class PathFollower {
   private double refX;
   private double refY;
   private double refHeading;
-  // the acceleration the plan calls for this loop (blue frame), for the feed-forward: set by each law
+  // the acceleration the plan calls for this loop (red frame), for the feed-forward: set by each law
   private double planAx;
   private double planAy;
   private double planAlpha;
@@ -195,7 +195,7 @@ public final class PathFollower {
   }
 
   /**
-   * Binds the end of the path to a moving goal (blue or red frame, whichever the robot's pose is in). When it
+   * Binds the end of the path to a moving goal (red or blue frame, whichever the robot's pose is in). When it
    * moves more than 2 cm or 2°, the rest of the path is planned again, from the robot's progress to the goal,
    * joining smoothly; the DriveToPose finish drives to it. An empty value keeps the last goal. (An on-the-fly
    * path also plans again round the obstacles when its goal moves far: {@code OnTheFly}.)
@@ -234,9 +234,9 @@ public final class PathFollower {
     this.active = path;
     this.goal = baseGoal;
     this.seenGoal = null;
-    FieldSpeeds cmd = frame.toBlue(handedCommand);
+    FieldSpeeds cmd = frame.toRed(handedCommand);
     limiter.reset(cmd.vxMetersPerSecond(), cmd.vyMetersPerSecond(), cmd.omegaRadPerSec());
-    Pose p = frame.toBlue(measuredPose);
+    Pose p = frame.toRed(measuredPose);
     s = 0.0; // near the start first (a loop that ends where it began must not start at the end)
     updateProgress(p);
     lastS = s;
@@ -269,8 +269,8 @@ public final class PathFollower {
     // then, or the limiter allows only a millisecond's acceleration and the robot starts a loop late
     double dt = timeSeconds > lastTime ? Math.max(0.001, Math.min(0.1, timeSeconds - lastTime)) : NOMINAL_LOOP_SECONDS;
     lastTime = timeSeconds;
-    Pose pose = frame.toBlue(measuredPose);
-    FieldSpeeds vel = frame.toBlue(measuredVelocity);
+    Pose pose = frame.toRed(measuredPose);
+    FieldSpeeds vel = frame.toRed(measuredVelocity);
     if (!(Double.isFinite(pose.xMeters()) && Double.isFinite(pose.yMeters())
         && Double.isFinite(pose.headingRadians()))) {
       limiter.limit(0.0, 0.0, 0.0, dt); // no pose: brake within the limits
@@ -370,11 +370,11 @@ public final class PathFollower {
       ay *= k;
       alpha *= k;
     }
-    return frame.fromBlue(new FieldSpeeds(ax, ay, alpha));
+    return frame.fromRed(new FieldSpeeds(ax, ay, alpha));
   }
 
   private FieldSpeeds output() {
-    return frame.fromBlue(new FieldSpeeds(limiter.vx(), limiter.vy(), limiter.omega()));
+    return frame.fromRed(new FieldSpeeds(limiter.vx(), limiter.vy(), limiter.omega()));
   }
 
   // ------------------------------------------------------------------------------ the three laws
@@ -707,7 +707,7 @@ public final class PathFollower {
     if (next.isEmpty()) {
       return; // hold the last estimate
     }
-    seenGoal = frame.toBlue(next.get());
+    seenGoal = frame.toRed(next.get());
     if (phase == Phase.TERMINAL) {
       goal = seenGoal; // the DriveToPose law simply drives to it
       return;
@@ -800,7 +800,7 @@ public final class PathFollower {
     return s - active.profile().sAtTime(Math.max(0.0, lastTime - startTime));
   }
 
-  /** The reference heading minus the measured one, radians (blue frame), at the last step. */
+  /** The reference heading minus the measured one, radians (red frame), at the last step. */
   public double headingErrorRadians() {
     return headingError;
   }
@@ -810,7 +810,7 @@ public final class PathFollower {
     return phase == Phase.IDLE ? Double.NaN : active.sample(s).metersPerSecond();
   }
 
-  /** The plan's turn rate at the robot's progress, rad/s (blue frame). */
+  /** The plan's turn rate at the robot's progress, rad/s (red frame). */
   public double plannedOmegaRadPerSec() {
     if (phase == Phase.IDLE) {
       return Double.NaN;
@@ -824,7 +824,7 @@ public final class PathFollower {
     return measuredSpeed;
   }
 
-  /** The measured turn rate at the last step, rad/s (blue frame). */
+  /** The measured turn rate at the last step, rad/s (red frame). */
   public double measuredOmegaRadPerSec() {
     return measuredOmega;
   }
@@ -836,12 +836,12 @@ public final class PathFollower {
 
   /** The pose the follower is steering for this loop, in the robot's frame. */
   public Pose reference() {
-    return frame.fromBlue(new Pose(refX, refY, refHeading));
+    return frame.fromRed(new Pose(refX, refY, refHeading));
   }
 
   /** The goal pose, in the robot's frame. */
   public Pose goal() {
-    return frame.fromBlue(goal);
+    return frame.fromRed(goal);
   }
 
   public FieldFrame frame() {

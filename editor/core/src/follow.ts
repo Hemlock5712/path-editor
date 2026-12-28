@@ -261,7 +261,7 @@ export class PathFollower {
   private readonly limiter: OutputLimiter;
   readonly rollingEnd: boolean;
   private readonly endSpeed: number;
-  private readonly baseGoal: Pose; // blue
+  private readonly baseGoal: Pose; // red
   private readonly pureRotation: boolean;
 
   private readonly eventNames: string[] = [];
@@ -270,7 +270,7 @@ export class PathFollower {
   private eventFired: boolean[] = [];
   private readonly listeners: ((name: string) => void)[] = [];
 
-  private frame: FieldFrame = "BLUE";
+  private frame: FieldFrame = "RED";
   private goal: Pose;
   private phaseNow: Phase = "IDLE";
   private s = 0;

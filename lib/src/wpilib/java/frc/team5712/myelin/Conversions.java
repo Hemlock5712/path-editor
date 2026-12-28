@@ -32,11 +32,11 @@ final class Conversions {
   }
 
   /**
-   * The frame for the alliance the driver station reports now: blue, or {@code redFrame} on red
-   * (RED_HALF_TURN for rotationally symmetric fields, RED_MIRROR for mirrored ones). Unknown counts
-   * as blue. Read it when the path starts, not when the auto is built.
+   * The frame for the alliance the driver station reports now: red, or {@code blueFrame} on blue
+   * (BLUE_HALF_TURN for rotationally symmetric fields, BLUE_MIRROR for mirrored ones). Unknown counts
+   * as red, so a path runs as drawn. Read it when the path starts, not when the auto is built.
    */
-  public static FieldFrame allianceFrame(FieldFrame redFrame) {
-    return MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED ? redFrame : FieldFrame.BLUE;
+  public static FieldFrame allianceFrame(FieldFrame blueFrame) {
+    return MatchState.getAlliance().orElse(Alliance.RED) == Alliance.RED ? FieldFrame.RED : blueFrame;
   }
 }

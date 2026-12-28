@@ -321,7 +321,7 @@ async function choose(page: Page, select: Locator, option: string): Promise<void
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-/** Canvas pixels for a blue-frame field point at the default view. */
+/** Canvas pixels for a red-frame field point at the default view. */
 async function fieldPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const box = (await page.getByTestId("field").boundingBox())!;
   // through the view the field was last drawn with

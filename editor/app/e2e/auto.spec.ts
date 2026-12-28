@@ -5,15 +5,14 @@ import { makePathEvent, makePathSpec, makeWaypoint, writePath } from "../../core
 import { clickIn, closeMenu, folderFile, inMenu, installMockFolder } from "./ui.ts";
 
 const DIR = "src/main/deploy/paths";
-const PI = Math.PI;
 const path = (points: [number, number, number?][], events: [string, number][] = []) =>
   writePath(makePathSpec({ waypoints: points.map(([x, y, h]) => makeWaypoint(x, y, Number.NaN, 1, h ?? Number.NaN)), events: events.map(([n, m]) => makePathEvent(n, Number.NaN, m)) }));
 
-/** From in front of the blue hub, under the trench to the middle, and back. */
+/** From in front of the red hub, under the trench to the middle, and back. */
 const FILES = {
-  [`${DIR}/ToMiddle.path.json`]: path([[5.8, 2.2, PI], [4.6, 3.4], [2.7, 3.4], [0.8, 2.2, PI]], [["intakeDown", 3.6]]),
-  [`${DIR}/MiddleToScore.path.json`]: path([[0.8, 2.2, PI], [2.7, 3.4], [4.6, 3.4], [5.8, 2.2, PI]], [["spinUp", 2.5]]),
-  [`${DIR}/ToDepot.path.json`]: path([[5.8, 2.2, PI], [7.2, 1.9, PI]]),
+  [`${DIR}/ToMiddle.path.json`]: path([[-5.8, -2.2, 0], [-4.6, -3.4], [-2.7, -3.4], [-0.8, -2.2, 0]], [["intakeDown", 3.6]]),
+  [`${DIR}/MiddleToScore.path.json`]: path([[-0.8, -2.2, 0], [-2.7, -3.4], [-4.6, -3.4], [-5.8, -2.2, 0]], [["spinUp", 2.5]]),
+  [`${DIR}/ToDepot.path.json`]: path([[-5.8, -2.2, 0], [-7.2, -1.9, 0]]),
 };
 
 const seconds = async (page: Page) => Number.parseFloat((await page.getByTestId("auto-total").textContent())!);
@@ -259,7 +258,7 @@ test("a slip in a command's or event's name is the name there is, and a misspell
   await page.getByTestId("auto-edit-path").click();
   await page.keyboard.press("m");
   const field = (await page.getByTestId("field").boundingBox())!;
-  const [x, y] = await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] } }).pathEditorTest.toCanvas(4.6, 3.4));
+  const [x, y] = await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] } }).pathEditorTest.toCanvas(-4.6, -3.4));
   await page.mouse.click(field.x + x, field.y + y);
   await page.getByTestId("flow-name").fill("intkaeDown");
   await page.getByTestId("flow-name").press("Enter");

@@ -16,7 +16,7 @@ import { SimRunner } from "./runner.ts";
 export interface SimSettings {
   /** Whether the preview runs and is drawn. */
   readonly enabled: boolean;
-  /** A hit at a chosen time, m/s in the blue frame. */
+  /** A hit at a chosen time, m/s in the red frame. */
   readonly shoveOn: boolean;
   readonly shoveAtSeconds: number;
   readonly shoveDvx: number;

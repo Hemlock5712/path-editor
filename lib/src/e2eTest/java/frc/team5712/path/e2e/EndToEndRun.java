@@ -54,7 +54,7 @@ final class EndToEndRun {
   /** What one event did, for the report. */
   record EventResult(String path, String name, double authoredS, double positionError, double timeError, double positionTolerance) {}
 
-  /** -De2e.trace=PathName prints that path's run loop by loop (blue, v3 only matters little). */
+  /** -De2e.trace=PathName prints that path's run loop by loop (red, v3 only matters little). */
   private static final String TRACE = System.getProperty("e2e.trace");
 
   final List<Segment> segments = new ArrayList<>();
@@ -116,10 +116,10 @@ final class EndToEndRun {
   EndToEndRun run(long seed) {
     Segment first = segments.get(0);
     PathSample start = first.path.sample(0.0);
-    Pose bluePose = new Pose(start.xMeters(), start.yMeters(), start.headingRadians());
+    Pose redPose = new Pose(start.xMeters(), start.yMeters(), start.headingRadians());
     double v0 = first.path.spec().startMetersPerSecond();
-    FieldSpeeds blueVelocity = new FieldSpeeds(v0 * start.tangentX(), v0 * start.tangentY(), 0.0);
-    drive = new SimDrive(frame.fromBlue(bluePose), frame.fromBlue(blueVelocity), seed);
+    FieldSpeeds redVelocity = new FieldSpeeds(v0 * start.tangentX(), v0 * start.tangentY(), 0.0);
+    drive = new SimDrive(frame.fromRed(redPose), frame.fromRed(redVelocity), seed);
 
     for (int i = 0; i < segments.size(); i++) {
       Segment s = segments.get(i);
@@ -153,7 +153,7 @@ final class EndToEndRun {
       if (TRACE != null && segments.get(0).name.equals(TRACE)) {
         Segment s0 = segments.get(0);
         Pose p = drive.truePose();
-        Pose goalP = frame.fromBlue(new Pose(s0.path.sample(s0.path.lengthMeters()).xMeters(),
+        Pose goalP = frame.fromRed(new Pose(s0.path.sample(s0.path.lengthMeters()).xMeters(),
             s0.path.sample(s0.path.lengthMeters()).yMeters(), s0.path.sample(s0.path.lengthMeters()).headingRadians()));
         System.out.printf("TRACE t=%.2f phase=%s s=%.4f speed=%.3f d=%.4f yawErr=%.2fdeg%n", t, s0.follower.phase(),
             s0.follower.progressMeters(), drive.trueSpeed(), Math.hypot(p.xMeters() - goalP.xMeters(), p.yMeters() - goalP.yMeters()),
@@ -243,7 +243,7 @@ final class EndToEndRun {
     }
     FollowerConfig cfg = myelin.settings();
     PathSample end = s.path.sample(s.path.lengthMeters());
-    Pose goal = frame.fromBlue(new Pose(end.xMeters(), end.yMeters(), end.headingRadians()));
+    Pose goal = frame.fromRed(new Pose(end.xMeters(), end.yMeters(), end.headingRadians()));
     Pose p = drive.truePose();
     return Math.hypot(p.xMeters() - goal.xMeters(), p.yMeters() - goal.yMeters()) < cfg.positionToleranceMeters()
         && Math.abs(Math.IEEEremainder(p.headingRadians() - goal.headingRadians(), 2 * Math.PI)) < cfg.headingToleranceRadians();
@@ -279,8 +279,8 @@ final class EndToEndRun {
 
   /** Metres along the segment's path at a true pose. */
   private double sAlong(Segment s, Pose truePose) {
-    Pose blue = frame.toBlue(truePose);
-    return s.path.geometry().projectGlobal(blue.xMeters(), blue.yMeters()).s();
+    Pose red = frame.toRed(truePose);
+    return s.path.geometry().projectGlobal(red.xMeters(), red.yMeters()).s();
   }
 
   private void checkSegment(int i) {
@@ -292,7 +292,7 @@ final class EndToEndRun {
     }
     // the end: a stop on the goal, or (rolling) passing the end at speed
     PathSample end = s.path.sample(s.path.lengthMeters());
-    Pose goal = frame.fromBlue(new Pose(end.xMeters(), end.yMeters(), end.headingRadians()));
+    Pose goal = frame.fromRed(new Pose(end.xMeters(), end.yMeters(), end.headingRadians()));
     double posErr = Math.hypot(s.finishPose.xMeters() - goal.xMeters(), s.finishPose.yMeters() - goal.yMeters());
     double headErr = Math.toDegrees(Math.abs(Math.IEEEremainder(s.finishPose.headingRadians() - goal.headingRadians(), 2 * Math.PI)));
     boolean rolling = s.path.spec().endMetersPerSecond() > 0;

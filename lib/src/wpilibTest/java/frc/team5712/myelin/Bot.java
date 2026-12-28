@@ -15,7 +15,7 @@ import org.wpilib.simulation.DriverStationSim;
 
 /**
  * A robot for the adapter tests: its velocity is the last command (one loop late), on an independent
- * scheduler, with its own clock. Blue unless {@link #red} is set. Enabled: the scheduler runs nothing that needs the
+ * scheduler, with its own clock. Red, as paths are drawn, unless {@link #red} is cleared. Enabled: the scheduler runs nothing that needs the
  * drivetrain while the robot is disabled.
  */
 final class Bot {
@@ -37,7 +37,7 @@ final class Bot {
   Pose2d pose;
   ChassisVelocities velocity = new ChassisVelocities();
   ChassisVelocities command = new ChassisVelocities();
-  boolean red;
+  boolean red = true;
   /** Every command sent through the velocity-only output. */
   final List<ChassisVelocities> sent = new ArrayList<>();
   Pose2d sticksNear; // creeping in to this spot (under 0.5 m/s in its last 30 cm) the robot doesn't move

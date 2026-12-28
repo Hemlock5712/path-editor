@@ -57,7 +57,7 @@ All of these are read by `FieldMap.fromJson`. Any other key is ignored.
 - **A `schema` below 2, or none,** is read as the old frame: every corner `(x, y)` becomes `(-x, -y)`.
 - **A polygon** needs at least three corners that are not all on one line, listed in either direction.
 - **A dent is filled in.** The library replaces every polygon with its **convex hull**. To keep a gap, split the shape into two convex obstacles.
-- **Obstacles are not flipped for red.** A symmetric field lists both alliances' elements.
+- **Obstacles are not flipped for either alliance.** A symmetric field lists both alliances' elements.
 
 ## With no field file
 

@@ -2590,28 +2590,28 @@ dialog.transform legend {
   font-weight: 600;
 }
 
-.view-btn.red {
-  border-color: var(--red-alliance);
+.view-btn.blue {
+  border-color: var(--blue-alliance);
 }
 
 .stage-notes {
   position: absolute;
   z-index: 6;
-  left: var(--s3);
-  bottom: 52px;
+  right: var(--s3);
+  bottom: var(--s3);
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: var(--s2);
   max-width: min(320px, calc(100% - 24px));
   pointer-events: none;
 }
 
-.stage-notes.red {
-  left: auto;
-  right: var(--s3);
-  bottom: var(--s3);
-  align-items: flex-end;
+.stage-notes.blue {
+  right: auto;
+  left: var(--s3);
+  bottom: 52px;
+  align-items: flex-start;
 }
 
 .stage-notes > * {

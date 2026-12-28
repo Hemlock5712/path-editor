@@ -20,14 +20,14 @@ before you start.
 
 ## Point the sticks away from the driver
 
-Poses are measured from the field's center with +X toward the blue wall, so the driver faces 180° on blue and 0° on red.
+Poses are measured from the field's center with +X toward the blue wall, so the driver faces 0° on red and 180° on blue.
 
 ```java
-/** The field heading the driver faces: 180° on blue, 0° on red. */
+/** The field heading the driver faces: 0° on red, 180° on blue. */
 public static Rotation2d driverForward() {
-  return MatchState.getAlliance().equals(Optional.of(Alliance.RED))
-      ? Rotation2d.ZERO
-      : Rotation2d.PI;
+  return MatchState.getAlliance().equals(Optional.of(Alliance.BLUE))
+      ? Rotation2d.PI
+      : Rotation2d.ZERO;
 }
 
 // In both joystick commands: from the driver's directions to the robot's

@@ -228,7 +228,7 @@ export function drawFlow(ctx: CanvasRenderingContext2D, m: DrawModel, f: FlowSta
   }
 }
 
-/** The heading flow's knob, field metres (blue frame), or null when there is none. */
+/** The heading flow's knob, field metres (red frame), or null when there is none. */
 export function flowKnob(m: Pick<DrawModel, "geometry" | "project">, f: FlowState): [number, number] | null {
   const g = m.geometry;
   if (f.kind !== "rotation" || f.step !== 1 || !g) return null;

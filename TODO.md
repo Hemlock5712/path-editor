@@ -47,9 +47,8 @@ The library is on it. Still to do:
 
 - [ ] Move the robot template and Precision-Drive (AdvantageKit's 27.0.0-beta-1 is out):
       delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
-- [ ] Draw paths on red's side in the editor (its own change). The authoring spec
-      (`editor/app/e2e-author/author.spec.ts`) and the editor's UI tests already draw at x < 0, red's half.
-      Claude's planning changes with it: `DRAWN_FOR` in `editor/app/src/plan/spots.ts`.
+- [ ] Publish the version that draws for red together with the site's editor: the editor now saves path schema 5, which
+      2027.0.0-beta-4 and older refuse. Then turn the poses typed in the template and Precision-Drive (`lib/MIGRATION.md`).
 
 ## Planning cycles, on the Plan page and with Claude (editor/app/src/plan, editor/mcp)
 
@@ -170,7 +169,7 @@ seeds). All of it is in place now; kept for the reasons.
 
 | Same job | Precision-Drive | This library | Which is right |
 |---|---|---|---|
-| Field origin and red flip | blue corner; `(L - x, W - y, heading + 180)` | centre; `(-x, -y, heading + 180)` | **The library's origin, for WPILib 2027** (allwpilib PR 9590, merged 2026-11-07: centre origin, +X towards blue) |
+| Field origin and alliance flip | blue corner; `(L - x, W - y, heading + 180)` | centre; `(-x, -y, heading + 180)` | **The library's origin, for WPILib 2027** (allwpilib PR 9590, merged 2026-11-07: centre origin, +X towards blue) |
 | Motor limit when speeding up | scales the whole acceleration vector | caps only the part along the travel | **The library's.** Precision-Drive's rule: 2 % slower, cross-track 5.6 cm against 4.1 |
 | Sharing grip between driving and spin | `hypot(a, alpha x base radius)` | `a + alpha x I / (m r)` | **Either.** No measurable difference (31.72 s against 31.83 s, same slip). Keep the library's: it is the worst wheel's case and the planner uses the same one |
 | Finish: brake and ease-in | 6 m/s² and 6 /s | the traction limit and 12 /s | **The library's on a path planned to the limit** (Precision-Drive's is 14 % slower to settle on the straight and no more accurate). On a move planned at 6 m/s², Precision-Drive's has no overshoot and a third of the wheel slip: set the path's acceleration, not the finish law |

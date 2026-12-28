@@ -57,7 +57,7 @@ The last three are methods you write. On a CTRE drivetrain, where `drivetrain` i
 ```java
 private final SwerveRequest.ApplyFieldVelocity fieldVelocityRequest =
     new SwerveRequest.ApplyFieldVelocity()
-        // Myelin already turns paths round for red. This stops CTRE from doing it a second time.
+        // Myelin already turns paths round for blue. This stops CTRE from doing it a second time.
         .withForwardPerspective(SwerveRequest.ForwardPerspectiveValue.RedAlliance)
         .withDriveRequestType(DriveRequestType.Velocity);
 
@@ -98,7 +98,7 @@ Then call `driveFieldVelocity(new ChassisVelocities(0.5, 0, 0))`. The robot shou
 
 2. On the **Robot** page, fill in at least the mass, the bumper size and the distance from the center to a wheel.
 
-3. Pick the **Draw** tool and click two or three points on the blue half of the field.
+3. Pick the **Draw** tool and click two or three points on the red half of the field, the left.
 
 4. Click the path's name at the top, rename it to `FirstPath`, and save.
 
@@ -160,7 +160,7 @@ is built, and a path also requires what its events' commands use.
 | The code stops at boot with `path ...FirstPath.path.json: ...` | The file is damaged. Save it again from the editor. |
 | It stops with `PathEditorNames doesn't match deploy/paths` | Save, build and deploy again, in that order. |
 | The robot drives away from the path, or mirrors it | The pose is wrong. [Check the directions](#check-the-directions). |
-| Right on blue, wrong way on red | The drive method turns the velocity round for red a second time. |
+| Right on red, wrong way on blue | The drive method turns the velocity round for blue a second time. |
 
 [Fix a problem](/guides/troubleshooting/) has the rest.
 

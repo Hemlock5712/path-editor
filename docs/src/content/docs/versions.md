@@ -19,6 +19,7 @@ The number after `beta-` counts Myelin's own releases. It does not match WPILib'
 
 | Version | What changed |
 | --- | --- |
+| Not published yet | Paths and poses are for red, on the left half of the field, and turned for blue. Drawn paths and named points from before are turned as they load. **Poses typed in robot code are not:** write `(x, y, heading)` as `(-x, -y, heading + 180°)`. An unknown alliance counts as red. A path saved by the new editor needs this version. |
 | 2027.0.0-beta-4 | The code is the same on Commands v2 and v3. On v2, replace `Myelin.json` with [`Myelin-CommandsV2.json`](/start/#1-install-it), then rename `MyelinV2` to `Myelin` and `PathCommandV2` to `PathCommand`. Nothing changes on v3. |
 | 2027.0.0-beta-3 | Adds [autos](/guides/autos/): `myelin.auto(...)` runs one drawn in the editor. With `withWheelForces` or `withFeedforwards`, a robot whose goal moves mid-drive no longer stops about 8 cm short and waits there for seconds. Robot code needs no change. |
 | 2027.0.0-beta-2 | Adds `MyelinV2`, for robots on Commands v2. Nothing changes for code on Commands v3. |

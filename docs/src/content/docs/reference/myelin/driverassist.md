@@ -39,7 +39,7 @@ assist.drive(fromTheSticks);
 | `drive(ChassisVelocities sticks)` | `ChassisVelocities` | One loop of teleop: sends the closest velocity to `sticks` the robot can reach this loop, and returns what it sent. |
 | `lastCommand()` | `ChassisVelocities` | The velocity sent on the last loop. Zero before the first loop. |
 
-`sticks` is the driver's velocity in m/s and rad/s, field-relative, in the frame the robot's pose is in. It is not turned for red.
+`sticks` is the driver's velocity in m/s and rad/s, field-relative, in the frame the robot's pose is in. It is not turned for blue.
 
 ## What each call reads and sends
 

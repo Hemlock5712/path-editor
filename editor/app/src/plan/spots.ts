@@ -1,5 +1,5 @@
 // The places a cycle runs between: the 2026 field's own (bench/fields/match_2026.json), a project's named points, and
-// any the caller gives. Paths are saved for blue (the library turns them for red), so the usual spots are on blue's side; red's
+// any the caller gives. Paths are saved for red (the library turns them for blue), so the usual spots are on red's side; blue's
 // are there by name, for stealing.
 
 import match2026 from "../../../../bench/fields/match_2026.json" with { type: "json" };
@@ -7,8 +7,8 @@ import { transformPoint } from "../model/mirror.ts";
 import { normalAngle, round5Radians } from "../model/positions.ts";
 import { newId, type NamedPoint } from "../model/project.ts";
 
-/** The alliance paths are drawn for. Change it here when the library reads paths as red's (TODO.md). */
-const DRAWN_FOR = "blue";
+/** The alliance paths are drawn for. */
+const DRAWN_FOR = "red";
 
 export type SpotKind = "score" | "pickup" | "point";
 
@@ -46,7 +46,7 @@ const spotsOf = (side: string) => match2026.spots.flatMap((s) => fieldSpot(s.nam
 
 export const FIELD_SPOTS: readonly Spot[] = spotsOf(DRAWN_FOR);
 /** The other alliance's: planned to only when asked for by name. */
-export const FAR_SPOTS: readonly Spot[] = spotsOf(DRAWN_FOR === "blue" ? "red" : "blue");
+export const FAR_SPOTS: readonly Spot[] = spotsOf("blue");
 
 /** The field's spots, then the project's named points that have a heading (a robot can't be planned to one without). */
 export function allSpots(points: readonly NamedPoint[]): Spot[] {
@@ -126,7 +126,7 @@ export function changeSpots(own: readonly NamedPoint[], changes: readonly SpotCh
     const x = value(c.x, "x") ?? was?.x;
     const y = value(c.y, "y") ?? was?.y;
     if (x === undefined || y === undefined) throw new Error(`"${name}" is new, so it needs x and y`);
-    const heading = value(c.headingDegrees, "heading") ?? was?.heading ?? Math.PI;
+    const heading = value(c.headingDegrees, "heading") ?? was?.heading ?? 0;
     const kind = c.kind ?? (was && "kind" in was && was.kind !== "point" ? was.kind : undefined);
     const newName = c.newName?.trim() || (mine?.name ?? name);
     if (list.some((p) => p !== mine && same(p.name, newName))) throw new Error(`There is already a spot called "${newName}"`);

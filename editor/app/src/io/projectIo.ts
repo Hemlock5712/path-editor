@@ -13,11 +13,13 @@
 import {
   exact,
   readPath,
-  turnedMeters,
+  turnOfSchema,
   wrap,
   writeJson,
   writePath,
+  type BlueFrame,
   type JsonValue,
+  type Turn,
 } from "../../../core/src/index.ts";
 import {
   DEFAULT_FIELD,
@@ -46,8 +48,12 @@ export const AUTO_SUFFIX = ".auto.json";
 export const FIELD_FILE = `${PATHS_DIR}/field.json`;
 export const ROBOT_FILE = `${PATHS_DIR}/robot.json`;
 export const SIDECAR_FILE = `${PATHS_DIR}/.pathproject.json`;
-/** Schema 2 is the WPILib 2027 frame (+X towards blue); a schema 1 file's points and view are turned half a turn. */
-export const SIDECAR_SCHEMA = 2;
+/**
+ * Schema 3 is for red. Schema 2 was for blue, and schema 1 for blue with +X towards red: their points and view become
+ * red's version, as the paths do.
+ */
+export const SIDECAR_SCHEMA = 3;
+const FRAME_2027_SIDECAR = 2;
 
 type JsonObject = { [key: string]: JsonValue };
 
@@ -126,7 +132,7 @@ export function writeSidecar(project: Project, view: ViewState): string {
       return meta;
     }),
     settings: {
-      redFrame: project.settings.redFrame,
+      blueFrame: project.settings.blueFrame,
       javaPackage: project.settings.javaPackage,
       pathDefaults: {
         ...project.settings.pathDefaults,
@@ -150,29 +156,42 @@ export function writeSidecar(project: Project, view: ViewState): string {
   return writeJson(root, exact);
 }
 
+/** A heading in radians through `turn`; one that stays put keeps its digits. */
+function turnedHeading(turn: Turn, radians: number): number {
+  const [from, to] = [(radians * 180) / Math.PI, turn.degrees((radians * 180) / Math.PI)];
+  return from === to ? radians : wrap((to * Math.PI) / 180);
+}
+
 function parseSidecar(text: string): Sidecar {
   const root = JSON.parse(text) as Partial<Sidecar>;
-  if (root.schema !== SIDECAR_SCHEMA && root.schema !== 1) throw new RangeError(`sidecar schema ${String(root.schema)}`);
-  const old = root.schema === 1;
+  if (root.schema !== SIDECAR_SCHEMA && root.schema !== 2 && root.schema !== 1) throw new RangeError(`sidecar schema ${String(root.schema)}`);
+  const { redFrame, ...settings } = (root.settings ?? {}) as Partial<ProjectSettings> & { readonly redFrame?: unknown };
+  const forBlue = root.schema < SIDECAR_SCHEMA;
+  // it was called redFrame while paths were drawn for blue
+  const mirrored = forBlue ? redFrame === "RED_MIRROR" : settings.blueFrame === "BLUE_MIRROR";
+  const blueFrame: BlueFrame = mirrored ? "BLUE_MIRROR" : "BLUE_HALF_TURN";
+  const turn = turnOfSchema(root.schema, FRAME_2027_SIDECAR, SIDECAR_SCHEMA, blueFrame);
   const namedPoints: readonly NamedPoint[] = Array.isArray(root.namedPoints) ? root.namedPoints : [];
   const view = root.view ?? {};
   return {
     schema: SIDECAR_SCHEMA,
     paths: Array.isArray(root.paths) ? root.paths : [],
-    namedPoints: old
+    namedPoints: forBlue
       ? namedPoints.map((p) => ({
           ...p,
-          x: turnedMeters(p.x),
-          y: turnedMeters(p.y),
-          ...(typeof p.heading === "number" ? { heading: wrap(p.heading + Math.PI) } : {}),
+          x: turn.x(p.x),
+          y: turn.y(p.y),
+          ...(typeof p.heading === "number" ? { heading: turnedHeading(turn, p.heading) } : {}),
         }))
       : namedPoints,
-    settings: root.settings ?? {},
-    view: old
+    settings: { ...settings, blueFrame },
+    // the view that showed the paths as drawn still does
+    view: forBlue
       ? {
           ...view,
-          ...(typeof view.centerX === "number" ? { centerX: turnedMeters(view.centerX) } : {}),
-          ...(typeof view.centerY === "number" ? { centerY: turnedMeters(view.centerY) } : {}),
+          alliance: view.alliance === "red" ? "blue" : "red",
+          ...(typeof view.centerX === "number" ? { centerX: turn.x(view.centerX) } : {}),
+          ...(typeof view.centerY === "number" ? { centerY: turn.y(view.centerY) } : {}),
         }
       : view,
   };
@@ -239,7 +258,7 @@ export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | n
   const paths = [];
   for (const { name, text } of pathTexts) {
     try {
-      const spec = readPath(text);
+      const spec = readPath(text, sidecar?.settings.blueFrame);
       const meta = sidecar?.paths.find((p) => p.name === name);
       const links = meta?.links?.length === spec.waypoints.length ? meta.links : undefined;
       const pinned = meta?.pinned?.length === spec.waypoints.length ? meta.pinned : undefined;

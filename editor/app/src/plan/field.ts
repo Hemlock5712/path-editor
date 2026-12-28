@@ -71,8 +71,8 @@ function between(a: readonly XY[], b: readonly XY[]): readonly [XY, XY] {
 
 const named = (gap: Omit<Gap, "name">): string => {
   const what = gap.roof ? "trench" : gap.bump ? "bump" : null;
-  // paths are drawn for blue, so blue's own have the short name
-  return what ? `${gap.x < 0 ? "red " : ""}${gap.y > 0 ? "upper" : "lower"} ${what}` : `between ${gap.between[0]} and ${gap.between[1]}`;
+  // paths are drawn for red, so red's own have the short name
+  return what ? `${gap.x > 0 ? "blue " : ""}${gap.y > 0 ? "upper" : "lower"} ${what}` : `between ${gap.between[0]} and ${gap.between[1]}`;
 };
 
 /** Every gap on the field narrower than `most` metres, with nothing standing in it. */

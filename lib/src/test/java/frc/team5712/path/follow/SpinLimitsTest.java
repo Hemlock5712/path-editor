@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  */
 class SpinLimitsTest {
   /** A quarter turn squeezed into the last metre of a 3 m straight: it arrives still turning hard. */
-  private static final String LATE_TURN = "{\"schema\":4,\"headingMode\":\"hold\",\"waypoints\":["
+  private static final String LATE_TURN = "{\"schema\":5,\"headingMode\":\"hold\",\"waypoints\":["
       + "{\"x\":0,\"y\":0,\"tangentDegrees\":0},{\"x\":2,\"y\":0},{\"x\":3,\"y\":0,\"tangentDegrees\":0}],"
       + "\"rotationTargets\":[{\"waypoint\":0,\"degrees\":0},{\"waypoint\":1,\"degrees\":0},"
       + "{\"waypoint\":2,\"degrees\":90}],\"maxMetersPerSecond\":4,\"maxMetersPerSecondSquared\":6}";
@@ -28,7 +28,7 @@ class SpinLimitsTest {
   private static double swingPastTheEndDegrees(RobotConfig robot) {
     Path path = Path.build(PathFile.read(LATE_TURN), robot);
     FollowerSim.Trace trace = FollowerSim.run(path, FollowerConfig.defaults(robot), FollowerSim.Drive.DEFAULT,
-        FieldFrame.BLUE, null, 0.5, path.totalTimeSeconds() + 6.0);
+        FieldFrame.RED, null, 0.5, path.totalTimeSeconds() + 6.0);
     assertTrue(trace.finishLoop >= 0, "the path finishes");
     double goal = path.sample(path.lengthMeters()).headingRadians();
     double worst = 0.0;

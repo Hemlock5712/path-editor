@@ -36,8 +36,8 @@ const cameras = (red: boolean): readonly { value: CameraMode; label: string; tip
 ];
 
 const ALLIANCES = [
-  { value: "blue", label: "Blue", tip: "The path as drawn, for blue|A" },
-  { value: "red", label: "Red", tip: "The path as it runs for red|A" },
+  { value: "red", label: "Red", tip: "The path as drawn, for red|A" },
+  { value: "blue", label: "Blue", tip: "The path as it runs for blue|A" },
 ] as const;
 
 const STATIONS = [
@@ -345,8 +345,8 @@ export default function Run3D() {
   const simState = useStore(sim, (s) => s);
   const run = simState.input?.spec === path.spec ? currentRun(simState) : null;
   const alliance = useEditor((s) => s.view.alliance);
-  const redFrame = useEditor((s) => s.project.settings.redFrame);
-  const frame: FieldFrame = alliance === "red" ? redFrame : "BLUE";
+  const blueFrame = useEditor((s) => s.project.settings.blueFrame);
+  const frame: FieldFrame = alliance === "blue" ? blueFrame : "RED";
   // what is drawn; the timeline's numbers are the same on both sides
   const shown = useMemo(() => run && runOnField(run, frame), [run, frame]);
   const plan = useAnalysis();

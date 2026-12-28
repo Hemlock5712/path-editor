@@ -127,7 +127,7 @@ export class RunScene {
   private wheels: ChassisWheel[] = [];
   private mode: CameraMode = "follow";
   /** Whose side it is: the Driver camera stands behind this alliance's wall. */
-  private frame: FieldFrame = "BLUE";
+  private frame: FieldFrame = "RED";
   private station: Station = 2;
   private fieldLength = 16.54;
   private fieldWidth = 8.07;

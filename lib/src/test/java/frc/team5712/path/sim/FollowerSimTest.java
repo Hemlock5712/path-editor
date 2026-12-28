@@ -38,7 +38,7 @@ class FollowerSimTest {
   void theFollowerFinishesOnTheGoalInTheSim() {
     Path path = Path.build(FixturePaths.sCurve(), RobotConfig.DEFAULT);
     FollowerConfig cfg = FollowerConfig.builder(RobotConfig.DEFAULT).latencySeconds(0.07).build();
-    FollowerSim.Trace tr = FollowerSim.run(path, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.BLUE, null, 0.5, 20);
+    FollowerSim.Trace tr = FollowerSim.run(path, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.RED, null, 0.5, 20);
     assertTrue(tr.finishLoop > 0);
     PathSample end = path.sample(path.lengthMeters());
     int last = tr.t.size() - 1;
@@ -53,8 +53,8 @@ class FollowerSimTest {
   void aShoveIsRecoveredFrom() {
     Path path = Path.build(FixturePaths.sCurve(), RobotConfig.DEFAULT);
     FollowerConfig cfg = FollowerConfig.builder(RobotConfig.DEFAULT).latencySeconds(0.07).build();
-    FollowerSim.Trace calm = FollowerSim.run(path, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.BLUE, null, 0.5, 20);
-    FollowerSim.Trace hit = FollowerSim.run(path, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.BLUE,
+    FollowerSim.Trace calm = FollowerSim.run(path, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.RED, null, 0.5, 20);
+    FollowerSim.Trace hit = FollowerSim.run(path, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.RED,
         new FollowerSim.Shove(1.0, 0.0, 3.0), 0.5, 20);
     double worstCalm = calm.crossTrack.stream().mapToDouble(Math::abs).max().orElse(0);
     double worstHit = hit.crossTrack.stream().mapToDouble(Math::abs).max().orElse(0);

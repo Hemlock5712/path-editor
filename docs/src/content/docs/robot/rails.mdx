@@ -48,14 +48,14 @@ What the driver feels:
 | --- | --- |
 | `Rail` | The line: where it is, which way it runs, where it ends, a heading to hold, how hard it pulls |
 | `RailLaw` | The law: what velocity to want this loop. The numbers to tune are here. |
-| `DriveOnRail` | The command: reads the sticks, turns the rail for red, runs the law, then limits and sends the result |
+| `DriveOnRail` | The command: reads the sticks, turns the rail for blue, runs the law, then limits and sends the result |
 
 ### Define a rail
 
 ```java
-// Written for the blue alliance. Through (3.0, 1.2), running along the field's +X
-Rail rail = Rail.through(new Translation2d(3.0, 1.2), Rotation2d.ZERO)
-    .withHeading(Rotation2d.k180deg)          // also hold this heading
+// Written for the red alliance. Through (-3.0, -1.2), running along the field's +X
+Rail rail = Rail.through(new Translation2d(-3.0, -1.2), Rotation2d.ZERO)
+    .withHeading(Rotation2d.ZERO)             // also hold this heading
     .between(-1.5, 2.0)                       // stop 1.5 m before the point and 2 m after it
     .withPullIn(DriveTuning.RAIL_PULL_IN);    // how hard it pulls the robot on
 ```
@@ -109,7 +109,7 @@ Without this, a full reverse stick could take all the grip while the robot still
 
 ```java
 // When the command starts: the alliance is known by then
-rail = blueRail.forAlliance(myelin);
+rail = redRail.forAlliance(myelin);
 commanded = drive.getFieldVelocity();
 assist.reset();
 

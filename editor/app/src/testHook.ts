@@ -19,7 +19,7 @@ import { clickPreview, fieldToCanvas } from "./ui/FieldCanvas.tsx";
 import { collisions, rotationHandle, rotationTargetS, waypointHandle, waypointPose } from "./ui/draw.ts";
 
 export interface Poses {
-  /** Each waypoint's pose (its set heading, or the plan's there) and its rotate knob, blue frame. */
+  /** Each waypoint's pose (its set heading, or the plan's there) and its rotate knob, red frame. */
   readonly waypoints: readonly { x: number; y: number; heading: number; set: boolean; knobX: number; knobY: number }[];
   /** Each heading along the path: where it sits, its heading and its knob. */
   readonly targets: readonly { s: number; x: number; y: number; heading: number; knobX: number; knobY: number }[];

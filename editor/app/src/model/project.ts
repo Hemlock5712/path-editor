@@ -104,8 +104,8 @@ export interface SimPreviewSettings {
 }
 
 export interface ProjectSettings {
-  /** How red is made from blue: a half-turn about the centre or a mirror. */
-  readonly redFrame: Exclude<FieldFrame, "BLUE">;
+  /** How blue is made from red: a half-turn about the centre or a mirror. */
+  readonly blueFrame: Exclude<FieldFrame, "RED">;
   /** Java package of the generated PathName enum, e.g. frc.robot. Empty = don't generate it. */
   readonly javaPackage: string;
   readonly pathDefaults: PathDefaults;
@@ -226,7 +226,7 @@ export function hasOldPathLimits(l: { readonly maxMetersPerSecond: number; reado
 export const DEFAULT_SIM_PREVIEW: SimPreviewSettings = { latencyMs: 20, lagMs: 40, gripMu: null };
 
 export const DEFAULT_SETTINGS: ProjectSettings = {
-  redFrame: "RED_HALF_TURN",
+  blueFrame: "BLUE_HALF_TURN",
   javaPackage: "frc.robot",
   pathDefaults: DEFAULT_PATH_DEFAULTS,
   simPreview: DEFAULT_SIM_PREVIEW,
@@ -308,10 +308,10 @@ const STARTER_LENGTH = 2.5;
 
 /**
  * A new path: a robot pose and a short straight run from it, holding that heading at both ends (the
- * first and last waypoints always have one). By default it starts on the blue side, facing the field,
+ * first and last waypoints always have one). By default it starts on the red side, facing the field,
  * clear of the hub.
  */
-export function starterSpec(x = 6.5, y = 1.5, headingRadians = Math.PI, defaults: PathDefaults = DEFAULT_PATH_DEFAULTS): PathSpec {
+export function starterSpec(x = -6.5, y = -1.5, headingRadians = 0, defaults: PathDefaults = DEFAULT_PATH_DEFAULTS): PathSpec {
   const ex = Math.round((x + STARTER_LENGTH * Math.cos(headingRadians)) * 1e5) / 1e5;
   const ey = Math.round((y + STARTER_LENGTH * Math.sin(headingRadians)) * 1e5) / 1e5;
   return makePathSpec({

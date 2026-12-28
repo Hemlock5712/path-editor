@@ -39,8 +39,8 @@ import org.wpilib.math.geometry.Rotation2d;
  * <ul>
  *   <li>A deploy folder like a robot's: field.json (fixtures/plan/field_2026.json), a named point in
  *       .pathproject.json and one path, loaded by {@link Myelin#load}, which builds the graph.
- *   <li>50 seeded random start and goal poses across the field, each through Commands v3, on blue and
- *       on red (the start and goal half-turned; the goal handed in as a blue-frame pose).
+ *   <li>50 seeded random start and goal poses across the field, each through Commands v3, on red and
+ *       on blue (the start and goal half-turned; the goal handed in as a red-frame pose).
  *   <li>Every run: no bumper contact against the TRUE pose (checked every 5 ms against field.json's obstacles
  *       and the walls), arrival within 3 cm and 1.5°, and the planning time.
  *   <li>A sustained shove across the path partway that must make it plan again, and still arrive untouched.
@@ -73,7 +73,7 @@ class PathfindEndToEndTest {
     }
   };
   private static final double[] CLOCK = {0.0};
-  private static FieldFrame currentFrame = FieldFrame.BLUE;
+  private static FieldFrame currentFrame = FieldFrame.RED;
   private static final List<Result> results = new ArrayList<>();
 
   record Result(String kind, FieldFrame frame, int pair, boolean arrived, double endError,
@@ -90,7 +90,7 @@ class PathfindEndToEndTest {
     Path dir = Files.createTempDirectory("otf-deploy");
     Files.copy(FIELD, dir.resolve("field.json"));
     Files.writeString(dir.resolve(".pathproject.json"),
-        "{\"schema\": 2, \"paths\": [], \"namedPoints\": [{\"id\": \"p1\", \"name\": \"Depot\", \"x\": 7.3, \"y\": -2.2}],"
+        "{\"schema\": 3, \"paths\": [], \"namedPoints\": [{\"id\": \"p1\", \"name\": \"Depot\", \"x\": 7.3, \"y\": -2.2}],"
             + " \"settings\": {}, \"view\": {}}", StandardCharsets.UTF_8);
     // a sweep through the neutral zone that starts moving: the on-the-fly path hands over at 1.5 m/s
     PathSpec sweep = PathSpec.of(List.of(Waypoint.at(1.4, 2.2, -Math.PI / 2), Waypoint.at(1.4, 0.0),
@@ -103,7 +103,7 @@ class PathfindEndToEndTest {
     myelin = Myelin.load(dir.toFile(), MECHANISM, () -> currentDrive.measuredPose(),
             () -> currentDrive.measuredVelocity(), v -> currentDrive.command(v))
         .withClock(() -> CLOCK[0])
-        .withAlliance(() -> currentFrame != FieldFrame.BLUE)
+        .withAlliance(() -> currentFrame == FieldFrame.RED)
         .withSettings(s -> s.latencySeconds(SimDrive.RESPONSE_DELAY_SECONDS));
     loadMillis = (System.nanoTime() - t0) / 1e6;
     judge = new ClearanceJudge(myelin.planner().field(), myelin.planner().config().footprint());
@@ -113,7 +113,7 @@ class PathfindEndToEndTest {
     return myelin.settings();
   }
 
-  /** Seeded random blue-frame poses, free with 15 cm to spare, start and goal at least 1 m apart. */
+  /** Seeded random red-frame poses, free with 15 cm to spare, start and goal at least 1 m apart. */
   static List<Pose[]> pairs() {
     Random r = new Random(5712);
     List<Pose[]> out = new ArrayList<>();
@@ -234,13 +234,13 @@ class PathfindEndToEndTest {
   void fiftyRandomRoutesOnBothAlliances() {
     List<Pose[]> pairs = pairs();
     List<String> failed = new ArrayList<>();
-    for (FieldFrame frame : new FieldFrame[] {FieldFrame.BLUE, FieldFrame.RED_HALF_TURN}) {
+    for (FieldFrame frame : new FieldFrame[] {FieldFrame.RED, FieldFrame.BLUE_HALF_TURN}) {
       for (int i = 0; i < pairs.size(); i++) {
         Pose s = pairs.get(i)[0];
         Pose g = pairs.get(i)[1];
-        Pose2d blueGoal = pose2d(g);
-        Result r = check(run("route", i, frame, frame.fromBlue(s), frame.fromBlue(g),
-            m -> m.driveTo(blueGoal), null, 1000L * i + 7));
+        Pose2d redGoal = pose2d(g);
+        Result r = check(run("route", i, frame, frame.fromRed(s), frame.fromRed(g),
+            m -> m.driveTo(redGoal), null, 1000L * i + 7));
         if (!r.pass()) {
           failed.add(r.kind() + " " + i + " " + frame + ": " + r.failures());
         }
@@ -262,10 +262,10 @@ class PathfindEndToEndTest {
         continue; // long enough to shove partway, with room to be shoved
       }
       done++;
-      Pose2d blueGoal = pose2d(g);
+      Pose2d redGoal = pose2d(g);
       // push across the path, towards the side with more room, for 0.3 s
-      Result r = check(run("shove", i, FieldFrame.BLUE, s, g,
-          m -> m.driveTo(blueGoal), () -> shove, 77L * i));
+      Result r = check(run("shove", i, FieldFrame.RED, s, g,
+          m -> m.driveTo(redGoal), () -> shove, 77L * i));
       List<String> f = new ArrayList<>(r.failures());
       if (r.replans() < 1) {
         f.add("the shove didn't make it plan again");
@@ -309,11 +309,11 @@ class PathfindEndToEndTest {
     List<String> failed = new ArrayList<>();
     var sweep = myelin.path("Sweep");
     var end = sweep.sample(sweep.lengthMeters());
-    Pose endBlue = new Pose(end.xMeters(), end.yMeters(), end.headingRadians());
+    Pose endRed = new Pose(end.xMeters(), end.yMeters(), end.headingRadians());
     Pose[] starts = {new Pose(6.0, -2.5, Math.PI), new Pose(6.5, 2.8, -Math.PI / 2), new Pose(-1.5, 3.0, 0.0)};
-    for (FieldFrame frame : new FieldFrame[] {FieldFrame.BLUE, FieldFrame.RED_HALF_TURN}) {
+    for (FieldFrame frame : new FieldFrame[] {FieldFrame.RED, FieldFrame.BLUE_HALF_TURN}) {
       for (int i = 0; i < starts.length; i++) {
-        Result r = check(run("thenFollow", i, frame, frame.fromBlue(starts[i]), frame.fromBlue(endBlue),
+        Result r = check(run("thenFollow", i, frame, frame.fromRed(starts[i]), frame.fromRed(endRed),
             m -> m.driveToThenFollow("Sweep"), null,
             31L * i));
         if (!r.pass()) {
@@ -334,17 +334,17 @@ class PathfindEndToEndTest {
     var sweep = myelin.path("Sweep");
     var end = sweep.sample(sweep.lengthMeters());
     var start = sweep.sample(0.0);
-    Pose startBlue = new Pose(start.xMeters(), start.yMeters(), start.headingRadians());
-    Pose movedBlue = new Pose(end.xMeters() - 0.08, end.yMeters(), end.headingRadians() + Math.toRadians(3.0));
-    for (FieldFrame frame : new FieldFrame[] {FieldFrame.BLUE, FieldFrame.RED_HALF_TURN}) {
-      Pose endReal = frame.fromBlue(new Pose(end.xMeters(), end.yMeters(), end.headingRadians()));
-      Pose movedReal = frame.fromBlue(movedBlue);
+    Pose startRed = new Pose(start.xMeters(), start.yMeters(), start.headingRadians());
+    Pose movedRed = new Pose(end.xMeters() - 0.08, end.yMeters(), end.headingRadians() + Math.toRadians(3.0));
+    for (FieldFrame frame : new FieldFrame[] {FieldFrame.RED, FieldFrame.BLUE_HALF_TURN}) {
+      Pose endReal = frame.fromRed(new Pose(end.xMeters(), end.yMeters(), end.headingRadians()));
+      Pose movedReal = frame.fromRed(movedRed);
       Supplier<Optional<Pose2d>> seen = () -> {
         Pose q = currentDrive.truePose();
         return Math.hypot(q.xMeters() - endReal.xMeters(), q.yMeters() - endReal.yMeters()) < 1.5
             ? Optional.of(pose2d(movedReal)) : Optional.empty();
       };
-      Result r = check(run("followMovingGoal", 0, frame, frame.fromBlue(startBlue), movedReal,
+      Result r = check(run("followMovingGoal", 0, frame, frame.fromRed(startRed), movedReal,
           m -> m.follow("Sweep").withMovingGoal(seen), null, 41L));
       if (!r.pass()) {
         failed.add("followMovingGoal " + frame + ": " + r.failures());
@@ -360,7 +360,7 @@ class PathfindEndToEndTest {
     // the goal is seen 25 cm further along the wall after a second (a moving game piece, in the real frame)
     Pose moved = new Pose(depot.getX(), depot.getY() + 0.25, 0.0);
     Supplier<Optional<Pose2d>> seen = () -> Optional.of(pose2d(moved));
-    Result r = check(run("movingGoal", 0, FieldFrame.BLUE, new Pose(2.0, -3.2, Math.PI), moved,
+    Result r = check(run("movingGoal", 0, FieldFrame.RED, new Pose(2.0, -3.2, Math.PI), moved,
         m -> m.driveTo("Depot", Rotation2d.ZERO).withMovingGoal(seen), null, 99));
     if (!r.pass()) {
       failed.add("movingGoal: " + r.failures());
@@ -386,7 +386,7 @@ class PathfindEndToEndTest {
     md.append("| runs | pass | worst clearance cm | first plan ms median / p95 / max | re-plans | slowest plan in a run ms |\n");
     md.append("|---|---|---|---|---|---|\n");
     for (String kind : List.of("route", "shove", "thenFollow", "movingGoal", "followMovingGoal")) {
-      for (FieldFrame frame : new FieldFrame[] {FieldFrame.BLUE, FieldFrame.RED_HALF_TURN}) {
+      for (FieldFrame frame : new FieldFrame[] {FieldFrame.RED, FieldFrame.BLUE_HALF_TURN}) {
         List<Result> rs = results.stream().filter(r -> r.kind().equals(kind) && r.frame() == frame)
             .toList();
         if (rs.isEmpty()) {

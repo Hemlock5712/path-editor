@@ -15,16 +15,16 @@ import java.util.Map;
  *
  * <pre>
  * {
- *   "schema": 4,
+ *   "schema": 5,
  *   "headingMode": "hold",
  *   "waypoints": [
- *     { "x": 6, "y": 2, "tangentDegrees": 180, "headingDegrees": 180 },
- *     { "x": 3, "y": 1, "tangentScale": 1.2 },
- *     { "x": 0, "y": 1, "headingDegrees": -90 }
+ *     { "x": -6, "y": -2, "tangentDegrees": 0, "headingDegrees": 0 },
+ *     { "x": -3, "y": -1, "tangentScale": 1.2 },
+ *     { "x": 0, "y": -1, "headingDegrees": 90 }
  *   ],
  *   "rotationTargets": [
- *     { "waypoint": 0, "degrees": 180 },
- *     { "meters": 2.5, "degrees": -90 }
+ *     { "waypoint": 0, "degrees": 0 },
+ *     { "meters": 2.5, "degrees": 90 }
  *   ],
  *   "facePointZones": [
  *     { "fromWaypoint": 1, "toWaypoint": 2, "x": 0, "y": 0, "blendMeters": 0.5 }
@@ -57,15 +57,19 @@ import java.util.Map;
  * set. Schema 1 and 2 files still read, as {@code faceTravel}, which is what they did; writing always
  * gives the current schema.
  *
- * <p>Schema 4 is the WPILib 2027 field frame: origin at the field centre, +X towards the blue alliance
- * wall, +Y to the left facing +X. Schema 1 to 3 files had +X towards red (blue at x &lt; 0), so reading one
- * turns every point and direction half a turn about the centre.
+ * <p>The field frame is WPILib 2027's: origin at the field centre, +X towards the blue alliance wall, +Y to the
+ * left facing +X. Schema 5 paths are drawn for red (red's half is x &lt; 0). Older ones were drawn for blue, so
+ * reading one gives red's version of it, and the robot drives what it did on both alliances: schema 4 was in this
+ * frame, and schema 1 to 3 had +X towards red ({@link Turn#ofSchema}).
  */
 public final class PathFile {
   /** The schema this code writes. */
-  public static final int SCHEMA = 4;
+  public static final int SCHEMA = 5;
 
-  /** The first schema in the WPILib 2027 frame (+X towards blue); older files are turned half a turn when read. */
+  /** The first schema drawn for red; older files were drawn for blue. */
+  public static final int DRAWN_FOR_RED_SCHEMA = 5;
+
+  /** The first schema in the WPILib 2027 frame (+X towards blue). */
   public static final int FRAME_2027_SCHEMA = 4;
 
   /** The oldest schema this code still reads. */
@@ -80,7 +84,12 @@ public final class PathFile {
   }
 
   public static PathSpec read(String json) {
-    return fromJson(asMap(Json.parse(json), "path"));
+    return read(json, FieldFrame.BLUE_HALF_TURN);
+  }
+
+  /** {@link #read(String)} for a field where blue is {@code blueFrame} from red: it only matters for older files. */
+  public static PathSpec read(String json, FieldFrame blueFrame) {
+    return fromJson(asMap(Json.parse(json), "path"), blueFrame);
   }
 
   public static String write(PathSpec spec) {
@@ -189,6 +198,11 @@ public final class PathFile {
 
   /** Builds a spec from a parsed file. */
   public static PathSpec fromJson(Map<String, Object> root) {
+    return fromJson(root, FieldFrame.BLUE_HALF_TURN);
+  }
+
+  /** {@link #fromJson(Map)} for a field where blue is {@code blueFrame} from red: it only matters for older files. */
+  public static PathSpec fromJson(Map<String, Object> root, FieldFrame blueFrame) {
     double schema = number(root, "schema", Double.NaN);
     if (!(schema >= OLDEST_SCHEMA && schema <= SCHEMA && schema == Math.rint(schema))) {
       throw new IllegalArgumentException(
@@ -197,18 +211,17 @@ public final class PathFile {
               : "path file schema " + schema + " (this code reads " + OLDEST_SCHEMA + " to " + SCHEMA + ")");
     }
 
-    // an older file is in the old frame: every point and direction goes half a turn about the centre
-    boolean old = schema < FRAME_2027_SCHEMA;
+    Turn turn = Turn.ofSchema((int) schema, FRAME_2027_SCHEMA, DRAWN_FOR_RED_SCHEMA, blueFrame);
 
     List<Waypoint> waypoints = new ArrayList<>();
     for (Object o : list(root, "waypoints")) {
       Map<String, Object> m = asMap(o, "waypoint");
-      double tangent = degrees(number(m, "tangentDegrees", Double.NaN), old);
-      double heading = degrees(number(m, "headingDegrees", Double.NaN), old);
+      double tangent = turn.degrees(number(m, "tangentDegrees", Double.NaN));
+      double heading = turn.degrees(number(m, "headingDegrees", Double.NaN));
       waypoints.add(
           new Waypoint(
-              meters(required(m, "x"), old),
-              meters(required(m, "y"), old),
+              turn.x(required(m, "x")),
+              turn.y(required(m, "y")),
               Double.isNaN(tangent) ? Double.NaN : tangent * DEGREES,
               number(m, "tangentScale", 1.0),
               Double.isNaN(heading) ? Double.NaN : heading * DEGREES));
@@ -221,7 +234,7 @@ public final class PathFile {
           new RotationTarget(
               number(m, "waypoint", Double.NaN),
               number(m, "meters", Double.NaN),
-              degrees(required(m, "degrees"), old) * DEGREES));
+              turn.degrees(required(m, "degrees")) * DEGREES));
     }
 
     List<FacePointZone> faces = new ArrayList<>();
@@ -231,7 +244,7 @@ public final class PathFile {
           new FacePointZone(
               required(m, "fromWaypoint"),
               required(m, "toWaypoint"),
-              new Vec2(meters(required(m, "x"), old), meters(required(m, "y"), old)),
+              new Vec2(turn.x(required(m, "x")), turn.y(required(m, "y"))),
               number(m, "blendMeters", FacePointZone.DEFAULT_BLEND_METERS)));
     }
 
@@ -270,23 +283,39 @@ public final class PathFile {
         string(root, "startFootprint", Footprint.BUMPERS));
   }
 
-  private static double meters(double v, boolean old) {
-    return old ? turnedMeters(v) : v;
-  }
+  /**
+   * What reading an older file does to its places: x and y change sign, or not. Both is half a turn about the
+   * centre, one a reflection, neither leaves the file as it is.
+   */
+  public record Turn(boolean flipsX, boolean flipsY) {
+    /**
+     * From a file's own frame to red's version of it in the WPILib 2027 frame. A file older than {@code frame2027}
+     * had +X towards red, which is half a turn away; one older than {@code drawnForRed} was drawn for blue, which is
+     * {@code blueFrame} away. On a field where blue is red turned half a turn the oldest files come out as they are.
+     */
+    public static Turn ofSchema(int schema, int frame2027, int drawnForRed, FieldFrame blueFrame) {
+      boolean oldFrame = schema < frame2027;
+      boolean forBlue = schema < drawnForRed && blueFrame != FieldFrame.RED;
+      return new Turn(oldFrame != forBlue, oldFrame != (forBlue && !blueFrame.mirrors()));
+    }
 
-  private static double degrees(double v, boolean old) {
-    return old ? turnedDegrees(v) : v;
-  }
+    /** (+ 0: a turned 0 is 0, not -0.) */
+    public double x(double v) {
+      return flipsX ? -v + 0.0 : v;
+    }
 
-  /** A coordinate turned half a turn about the centre (+ 0: a turned 0 is 0, not -0). */
-  public static double turnedMeters(double v) {
-    return -v + 0.0;
-  }
+    public double y(double v) {
+      return flipsY ? -v + 0.0 : v;
+    }
 
-  /** A direction in degrees turned half a turn, in (-180, 180]. NaN (not set) stays NaN. */
-  public static double turnedDegrees(double v) {
-    double t = v + 180.0;
-    return t > 180.0 ? t - 360.0 : t;
+    /** A direction in degrees, in (-180, 180] if it turned. NaN (not set) stays NaN. */
+    public double degrees(double v) {
+      if (!flipsX && !flipsY) {
+        return v;
+      }
+      double t = flipsX && flipsY ? v + 180.0 : flipsX ? 180.0 - v : -v + 0.0;
+      return t > 180.0 ? t - 360.0 : t <= -180.0 ? t + 360.0 : t;
+    }
   }
 
   private static String string(Map<String, Object> m, String key, String fallback) {

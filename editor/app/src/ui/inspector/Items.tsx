@@ -74,7 +74,7 @@ export function WaypointInspector({ index }: { index: number }) {
     <div className="inspector-body" role="group" aria-label={`Waypoint ${index}`}>
       <div className="grid3">
         <NumberField label="Across" unit="m" value={w.xMeters} from={places.x} title="x: from the middle of the field towards the blue wall" onCommit={(v) => moveTo(round5(v), w.yMeters)} />
-        <NumberField label="Up" unit="m" value={w.yMeters} from={places.y} title="y: from the middle of the field, up the screen in the blue view" onCommit={(v) => moveTo(w.xMeters, round5(v))} />
+        <NumberField label="Up" unit="m" value={w.yMeters} from={places.y} title="y: from the middle of the field, up the screen in the red view" onCommit={(v) => moveTo(w.xMeters, round5(v))} />
         <NumberField
           label="Facing"
           unit="°"

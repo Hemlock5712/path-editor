@@ -10,7 +10,7 @@ import { closeCard, clickIn, folderFile, inMenu, installMockFolder, openList, op
 
 const PATH_FILE = "src/main/deploy/paths/Path1.path.json";
 
-/** Canvas pixels for a field point on the blue view at the default zoom (the FieldView maths). */
+/** Canvas pixels for a field point on the red view at the default zoom (the FieldView maths). */
 async function fieldPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const box = (await page.getByTestId("field").boundingBox())!;
   // through the view the field was last drawn with
@@ -175,7 +175,7 @@ test("add waypoints and an event, save, reload, and get the same file back", asy
   await page.getByTestId("save").click();
   await expect(page.getByTestId("status")).toContainText("Saved to robot-project");
   const saved = (await folderFile(page, PATH_FILE))!;
-  expect(saved).toContain('"schema": 4');
+  expect(saved).toContain('"schema": 5');
   expect(saved).toContain('"headingMode": "hold"');
   expect(saved).toContain('{ "name": "intakeDown", "atWaypoint": 0.5 }');
   expect(saved.match(/"x":/g)).toHaveLength(4);
@@ -193,9 +193,9 @@ test("add waypoints and an event, save, reload, and get the same file back", asy
   await page.getByTestId("event-item-0").click();
   await expect(page.getByTestId("event-name-0")).toHaveValue("intakeDown");
 
-  // the red view only changes the picture, never the file
+  // the blue view only changes the picture, never the file
   await page.keyboard.press("a");
-  await expect(page.getByTestId("view-menu")).toHaveText("Red view");
+  await expect(page.getByTestId("view-menu")).toHaveText("Blue view");
 
   // delete the file and save: the editor writes it again from what it loaded
   await page.evaluate((p) => {
@@ -204,10 +204,10 @@ test("add waypoints and an event, save, reload, and get the same file back", asy
     localStorage.setItem("mockFolder", JSON.stringify(files));
   }, PATH_FILE);
   await page.keyboard.press("Control+s");
-  // two files: the path, and the sidecar, which keeps the red view (editor-only, not in the path)
+  // two files: the path, and the sidecar, which keeps the blue view (editor-only, not in the path)
   await expect(page.getByTestId("status")).toContainText("2 written");
   expect(await folderFile(page, PATH_FILE)).toBe(saved);
-  expect(await folderFile(page, "src/main/deploy/paths/.pathproject.json")).toContain('"alliance": "red"');
+  expect(await folderFile(page, "src/main/deploy/paths/.pathproject.json")).toContain('"alliance": "blue"');
 });
 
 test("Joe's auto: the cusp at its end is an error on the field, and resetting the curve ends the sim cleanly", async ({ page }) => {
@@ -224,9 +224,9 @@ test("Joe's auto: the cusp at its end is an error on the field, and resetting th
   // the sim: the robot runs past the end and comes back
   type Sim = { finishSeconds: number; x: number[]; y: number[] } | null;
   const sim = (): Promise<Sim> => page.evaluate(() => (window as unknown as { pathEditorTest: { doc(): { sim: Sim } } }).pathEditorTest.doc().sim);
-  // (the file is schema 3, in the old frame: it loads turned half a turn, so its end and the way in are too)
-  const goal = [3.91553, -3.39881];
-  const along = [1, -0.022]; // the way it arrives (from waypoint 3), near enough +x
+  // (the file is schema 3, which reads as red's with the same numbers)
+  const goal = [-3.91553, 3.39881];
+  const along = [-1, 0.022]; // the way it arrives (from waypoint 3), near enough -x
   const overshoot = (r: NonNullable<Sim>) => Math.max(...r.x.map((x, i) => (x - goal[0]!) * along[0]! + (r.y[i]! - goal[1]!) * along[1]!));
   await clickIn(page, "view-menu", "sim-toggle");
   await expect.poll(async () => (await sim()) !== null, { timeout: 30_000 }).toBe(true);

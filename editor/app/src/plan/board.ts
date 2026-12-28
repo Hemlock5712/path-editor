@@ -1,17 +1,20 @@
 // What a plan is made from besides the project: Claude's settings (editor/mcp), which the Plan page shows. While they are
 // connected both have the same ones, and the newest change by either wins.
 
+import { transformAngle, transformPoint } from "../model/mirror.ts";
 import type { NamedPoint, Project } from "../model/project.ts";
 import type { ViewState } from "../state/editor.ts";
 import type { RobotAnswers } from "./robot.ts";
 import { readAnswers } from "./whatIf.ts";
 
 /** Raise it when what the page and Claude send each other changes, so an old copy of either says so. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 /** Where the page finds Claude, on this computer. */
 export const CLAUDE_PORT = 15712;
 
 export interface Board {
+  /** The alliance its spots are for. */
+  readonly drawnFor: "red";
   /** When it last changed, ms: the newer one wins. */
   readonly rev: number;
   readonly pickupSeconds: number;
@@ -28,7 +31,7 @@ export interface Board {
   readonly points: { readonly of: string; readonly list: readonly NamedPoint[] } | null;
 }
 
-export const DEFAULT_BOARD: Board = { rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, answers: {}, spots: [], points: null };
+export const DEFAULT_BOARD: Board = { drawnFor: "red", rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, answers: {}, spots: [], points: null };
 
 /** What the page tells Claude. */
 export interface PageState {
@@ -56,6 +59,11 @@ export function readSpots(v: unknown): NamedPoint[] {
   });
 }
 
+function half(p: NamedPoint): NamedPoint {
+  const [x, y] = transformPoint("flip", p.x, p.y);
+  return { ...p, x, y, heading: transformAngle("flip", p.heading ?? Number.NaN) };
+}
+
 /** Whether two lists have the same spots in them. */
 export const sameSpots = (a: readonly NamedPoint[], b: readonly NamedPoint[]) => JSON.stringify(readSpots(a)) === JSON.stringify(readSpots(b));
 
@@ -63,14 +71,17 @@ export const sameSpots = (a: readonly NamedPoint[], b: readonly NamedPoint[]) =>
 export function readBoard(v: unknown): Board {
   if (!isObject(v)) return DEFAULT_BOARD;
   const d = DEFAULT_BOARD;
+  // one kept from before paths were drawn for red has blue's spots: red's are half a turn round
+  const spotsOf = (list: unknown) => (v.drawnFor === "red" ? readSpots(list) : readSpots(list).map(half));
   return {
+    drawnFor: "red",
     rev: within(v.rev, 0, Number.MAX_SAFE_INTEGER, 0),
     pickupSeconds: within(v.pickupSeconds, 0, 30, d.pickupSeconds),
     scoreSeconds: within(v.scoreSeconds, 0, 30, d.scoreSeconds),
     limitSeconds: within(v.limitSeconds, 1, 180, d.limitSeconds),
     once: v.once === true,
     answers: readAnswers(v.answers),
-    spots: readSpots(v.spots),
-    points: isObject(v.points) && typeof v.points.of === "string" ? { of: v.points.of, list: readSpots(v.points.list) } : null,
+    spots: spotsOf(v.spots),
+    points: isObject(v.points) && typeof v.points.of === "string" ? { of: v.points.of, list: spotsOf(v.points.list) } : null,
   };
 }

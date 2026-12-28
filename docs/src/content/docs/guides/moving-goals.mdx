@@ -23,7 +23,7 @@ Command align = myelin.driveToMeasured(() -> mapGoal)   // set off for the map's
 | `getFieldGoal()` | An `Optional<Pose2d>`: where to stop, or empty to keep the last goal |
 | `hasLock()` | Whether it has seen the tag well enough to trust |
 
-[The tag filter](/robot/tag-alignment/) is one to copy. Write its goal in the real field frame: it is not flipped on red.
+[The tag filter](/robot/tag-alignment/) is one to copy. Write its goal in the real field frame: it is not flipped on blue.
 
 :::caution
 `finishWhen` waits forever if the camera never sees the tag. Give the command a timeout.
@@ -44,5 +44,5 @@ when the goal moves more than 10 cm.
 | What happens | Likely cause |
 | --- | --- |
 | The robot twitches near the end | The goal is a raw camera estimate. Filter it first. |
-| It goes to the wrong end of the field on red | The measured pose was given to `driveTo`, which flips it. Use `driveToMeasured`. |
+| It goes to the wrong end of the field on blue | The measured pose was given to `driveTo`, which flips it. Use `driveToMeasured`. |
 | It stops at the map's spot | `finishWhen` is missing, or the tracker returned no goal. |

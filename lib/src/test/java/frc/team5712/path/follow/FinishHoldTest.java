@@ -42,7 +42,7 @@ class FinishHoldTest {
       follower = new PathFollower(path, cfg).finishWhen(() -> gate[0]).bindGoal(() -> Optional.ofNullable(movingGoal[0]));
       PathSample start = path.sample(0);
       plant = new KinematicPlant(new Pose(start.xMeters(), start.yMeters(), start.headingRadians()), new FieldSpeeds(0, 0, 0));
-      follower.start(0, plant.pose(), plant.velocity(), FieldFrame.BLUE);
+      follower.start(0, plant.pose(), plant.velocity(), FieldFrame.RED);
     }
 
     Pose seen() {
@@ -154,7 +154,7 @@ class FinishHoldTest {
     r.runFor(0.5);
     assertTrue(r.offGoal() > 0.006, "holding the nudge");
     r.follower.cancel();
-    r.follower.start(r.t, r.plant.pose(), r.plant.velocity(), FieldFrame.BLUE);
+    r.follower.start(r.t, r.plant.pose(), r.plant.velocity(), FieldFrame.RED);
     r.runFor(1.0);
     assertEquals(PathFollower.Phase.TERMINAL, r.follower.phase());
     assertTrue(r.offGoal() < PathFollower.STOP_DEADBAND_METERS + 5e-4, "driven back on: " + r.offGoal());

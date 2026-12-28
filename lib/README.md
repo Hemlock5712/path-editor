@@ -24,7 +24,7 @@ The optimiser in the editor only changes the waypoints' tangents; the planner is
 
 ### 2. Follow (`frc.team5712.path.follow.PathFollower`, every loop)
 
-`start()` does no path work. Each `step()`, in the blue frame (red is a flip of the pose in and the speeds
+`start()` does no path work. Each `step()`, in the red frame (blue is a flip of the pose in and the speeds
 out; the path is never rebuilt):
 
 1. **Where am I on the path?** `s` is the closest point within 0.5 m of the last one (the whole path after a
@@ -313,11 +313,11 @@ both of its grid points via a two-round fixed point that keeps the answer from b
 smoothing window: curvature is continuous, and the tests check the budget holds at every grid point
 (exactly) and between them (within 2 %; the worst spot is inside a fast face-point blend).
 
-**Flipping (`FieldFrame`).** `RED_HALF_TURN`: (x, y, θ) → (−x, −y, θ + π), (vx, vy, ω) → (−vx, −vy, ω).
-`RED_MIRROR`: x → −x, θ → π − θ, vx → −vx, ω → −ω. Both are their own inverse. Tests build each fixture
-path again from flipped inputs and match the transformed blue plan (position to 1e-8 m, κ with the
-mirror's sign, heading, speeds and times to a few parts in 10⁹), then drive a small follower on red
-twice, once converting to blue and once on the red-built path: the traces agree to 1e-6 m.
+**Flipping (`FieldFrame`).** `BLUE_HALF_TURN`: (x, y, θ) → (−x, −y, θ + π), (vx, vy, ω) → (−vx, −vy, ω).
+`BLUE_MIRROR`: x → −x, θ → π − θ, vx → −vx, ω → −ω. Both are their own inverse. Tests build each fixture
+path again from flipped inputs and match the transformed red plan (position to 1e-8 m, κ with the
+mirror's sign, heading, speeds and times to a few parts in 10⁹), then drive a small follower on blue
+twice, once converting to red and once on the blue-built path: the traces agree to 1e-6 m.
 
 **Files (`PathFile`, `RobotFile`, `Json`).** `*.path.json` with `"schema": 2`, waypoints
 (`x`, `y`, optional `tangentDegrees`, `tangentScale`), `rotationTargets` (`waypoint` or `meters`,
@@ -344,9 +344,9 @@ robot init, make the follower there too, then `start()` when the path begins, `s
 stop when `isFinished()`. `start()` does no path work: no building, no flipping, no copying (a test
 counts geometry and profile builds across `start()` and a second of steps, on both alliances).
 
-Each loop, in the blue frame:
+Each loop, in the red frame:
 
-1. **Frame.** The measured pose and velocity go into the blue frame through `FieldFrame`; the output
+1. **Frame.** The measured pose and velocity go into the red frame through `FieldFrame`; the output
    comes back out. Goals are given in the robot's own frame and converted the same way.
 2. **Progress.** `s` is the closest point within ±0.5 m of the last `s`. If that point is more than
    0.5 m away (a shove), the whole path is searched too and the nearer answer wins.
@@ -474,10 +474,10 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   round) fails at boot, naming the missing constants.
 - **Options, set once on `Myelin`:** `withWheelForces(modules, drive)` (the feed-forward),
   `withSettings(s -> s.latencySeconds(0.07))` (the follower's `FollowerConfig`, for commands built after it),
-  `withMirroredField()` (red is blue mirrored; turned half a turn unless set), `withFootprint(supplier)`,
+  `withMirroredField()` (blue is red mirrored; turned half a turn unless set), `withFootprint(supplier)`,
   and `withClock` and `withAlliance` (tests and replay).
-- **The alliance, for robot code:** `isRed()`, `forAlliance(bluePose)` (a blue pose turned or mirrored for
-  red) and `driverForward()` (the heading the driver's forward faces).
+- **The alliance, for robot code:** `isRed()` (unknown counts as red), `forAlliance(redPose)` (a red pose turned or mirrored for
+  blue) and `driverForward()` (the heading the driver's forward faces).
 - **`myelin.on(event, command)`** binds an event to a command once, for every path.
   `requireAllEventsBound()` fails if any event the files use has nothing bound; `unboundEventNames()` lists them.
 - **`PathCommand`** (Commands v3) runs the follower in its coroutine and forks event commands as children. It
@@ -518,7 +518,7 @@ One JSON object per line on stdin, one reply per line on stdout. Errors reply
 | Request | Reply |
 | --- | --- |
 | `{"op": "load", "path": <path file tree>, "robot": <robot file tree, optional>, "options": {<FollowerConfig field>: number}}` plus optional `"startCurvature"` (fix the first waypoint's curvature, e.g. the last leg's `endCurvature`) and `"modules": [[x, y], ...]` (the module positions: steps then report the wheel forces): builds the path and a follower (robot init) | `{"ok", "lengthMeters", "totalTimeSeconds", "buildMs", "endCurvature"}` |
-| `{"op": "reset", "t", "pose", "vel", "frame": "BLUE" \| "RED_HALF_TURN" \| "RED_MIRROR"}`: `start()`, plus optional `"handed": [vx, vy, omega]` (the last path's `endCommand`, for a rolling hand-over; default the measured velocity) | `{"ok", "startMicros"}` |
+| `{"op": "reset", "t", "pose", "vel", "frame": "RED" \| "BLUE_HALF_TURN" \| "BLUE_MIRROR"}`: `start()`, plus optional `"handed": [vx, vy, omega]` (the last path's `endCommand`, for a rolling hand-over; default the measured velocity) | `{"ok", "startMicros"}` |
 | `{"op": "step", "t", "pose", "vel"}` | `{"cmd": [vx, vy, omega], "acc": [ax, ay, alpha], "done", "phase", "s", "crossTrack", "micros"}`, plus `"forces": [[fx, fy], ...]` (newtons, field-relative, one per module) after a load with `"modules"` |
 | `{"op": "goal", "pose": [x, y, heading] \| null}`: the moving goal's next value (null = no estimate) | `{"ok": true}` |
 | `{"op": "geometry", "step": 0.02}`: the built path, sampled | `{"x": [...], "y": [...]}` |
@@ -599,16 +599,20 @@ goal)` returns a `PlanResult` whose `path()` is an ordinary `Path` for the `Path
 WPILib 2027 field frame: origin at the field centre, +X towards the blue alliance wall. Each polygon is replaced by
 its convex hull. `FieldMap.read(file)` loads it.
 
-**The field frame and older files.** Until 2026-11-26 the editor and this library put blue at x < 0 (+X towards
-red). WPILib 2027 (allwpilib PR 9590) points +X at the blue wall, which is that frame turned half a turn. Files
-say which they are in, and an older one is turned `(x, y, heading)` to `(-x, -y, heading + 180°)` when read, here
-and in the editor:
+**The field frame and older files.** Paths, named points and poses are for red, at x < 0, in WPILib 2027's frame
+(allwpilib PR 9590: +X towards the blue wall). Until 2026-11-26 +X was towards red, and until 2026-12-28 paths were
+drawn for blue. Files say which they are, and an older one is read as red's version of it, here and in the editor, so
+the robot drives what it did on both alliances:
 
-| File | In the 2027 frame | Turned when read |
-|---|---|---|
-| `*.path.json` | `"schema": 4` | schema 1 to 3 |
-| `field.json` | `"schema": 2` | no `schema` |
-| `.pathproject.json` (named points) | `"schema": 2` | schema 1 |
+| File | Now | For blue, in the 2027 frame | For blue, +X towards red |
+|---|---|---|---|
+| `*.path.json` | `"schema": 5` | 4 | 1 to 3 |
+| `.pathproject.json` (named points) | `"schema": 3` | 2 | 1 |
+| read on a field turned half a turn | as it is | `(-x, -y, heading + 180°)` | as it is |
+| read on a mirrored field | as it is | `(-x, y, 180° - heading)` | `(x, -y, -heading)` |
+
+`field.json` is where things are, for no alliance: `"schema": 2`, and one with no `schema` had +X towards red and is
+turned half a turn.
 
 WPILib itself uses this frame since 2027.1-1.0-beta, so robot code has nothing to convert.
 
@@ -627,8 +631,8 @@ WPILib itself uses this frame since 2027.1-1.0-beta, so robot code has nothing t
 
 ```java
 Myelin myelin = Myelin.load(drive, drive::getPose, drive::getFieldVelocity, drive::driveFieldVelocity);
-myelin.driveTo(new Pose2d(-7.6, 3.1, Rotation2d.k180deg));   // written for blue, turned for red
-myelin.driveTo(Points.DEPOT, Rotation2d.k180deg);            // an editor named point (written for blue)
+myelin.driveTo(new Pose2d(-7.6, 3.1, Rotation2d.k180deg));   // written for red, turned for blue
+myelin.driveTo(Points.DEPOT, Rotation2d.k180deg);            // an editor named point (written for red)
 myelin.driveToMeasured(vision::scoringPose);                 // a measured pose, used as given
 myelin.driveToThenFollow(Paths.TO_REEF);                     // to the path's start, then the path
 myelin.follow(Paths.TO_REEF);                                // the path on its own
@@ -639,7 +643,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
 - **Moving goals on drawn paths.** `follow(name)` is the plain follow command for a
   library path, an optimised one included. It plans
   nothing at go. `withMovingGoal(Supplier<Optional<Pose2d>>)` gives the goal as the
-  robot's pose is written (not turned for red), or empty to keep the last one. When the goal moves more than 2 cm or 2°, the
+  robot's pose is written (not turned for blue), or empty to keep the last one. When the goal moves more than 2 cm or 2°, the
   rest of the path is planned again from the robot's progress to the goal (`PathFollower.bindGoal`), and in the
   last 0.3 m DriveToPose's law drives straight to it. That piece knows no obstacles, so on an on-the-fly path a
   goal that has moved more than 10 cm from where the path was planned to is planned to again, round them
@@ -771,7 +775,7 @@ fixtures; parity is still exact.
 `node tools/e2e.mjs` (from the repo root) authors every test path in the editor with Playwright, saves it
 through the editor's own save flow, and runs `lib/gradlew -p lib e2eTest`. That suite (`src/e2eTest`) loads the
 folder with `Myelin.load(dir, ...)`, binds every event name to a recording command, and runs each path
-through Commands v3, on blue and both red flips, on a simulated drivetrain at 50 Hz (`SimDrive`: 20 ms
+through Commands v3, on red and both blue flips, on a simulated drivetrain at 50 Hz (`SimDrive`: 20 ms
 latency, 40 ms first-order lag, pose and velocity noise). It also runs each path once more and cancels it
 halfway through. The results table is `e2e/RESULTS.md`, and the pass marks are in `Tolerances.java`.
 `-Pe2eTrace=<path>` prints one path's run loop by loop.

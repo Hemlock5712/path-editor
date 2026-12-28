@@ -29,7 +29,7 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())
     .requireAllEventsBound();                          // fails at boot if an event has no command
 
 PathCommand toReef = myelin.follow(Paths.TO_REEF);                                // a drawn path
-PathCommand toSpot = myelin.driveTo(new Pose2d(6.0, 2.5, Rotation2d.k180deg));    // written for blue
+PathCommand toSpot = myelin.driveTo(new Pose2d(-6.0, -2.5, Rotation2d.ZERO));    // written for red
 PathCommand toDepot = myelin.driveTo(Points.DEPOT, Rotation2d.k180deg);           // a named point
 PathCommand getThere = myelin.driveToThenFollow(Paths.TO_REEF);                   // to its start, then the path
 ```
@@ -46,7 +46,7 @@ Call one of these once, at boot. A bad file fails here and not on the field.
 | Argument | Meaning | When it is used |
 | --- | --- | --- |
 | `drive` | The drivetrain mechanism. Every [`PathCommand`](/reference/myelin/pathcommand/) requires it. | When the scheduler asks a command for its requirements. |
-| `pose` | The robot's measured field pose, in meters, as the robot measures it. It is not turned for red. | Read when a command starts and every loop it runs. |
+| `pose` | The robot's measured field pose, in meters, as the robot measures it. It is not turned for blue. | Read when a command starts and every loop it runs. |
 | `fieldVelocity` | The robot's measured velocity, field-relative, in m/s and rad/s, in the same frame as `pose`. | Read when a command starts and every loop it runs. |
 | `fieldOutput` | Takes the velocity to drive at, field-relative, in the same frame as `pose`. | Called every loop a command runs, and with zero when it stops. Not called once `withWheelForces` is set. |
 
@@ -58,11 +58,11 @@ Each returns the same `Myelin`, so they chain after `load`.
 | --- | --- | --- |
 | `withWheelForces(Translation2d[] moduleLocations, WheelForceDrive drive)` | Velocity only, through `fieldOutput`. | Each loop [`drive`](/reference/myelin/wheelforcedrive/) gets the velocity and each wheel's force in newtons, and `fieldOutput` is no longer called. `moduleLocations` are in meters, in the drivetrain's module order. It reaches commands that were already built. Throws `IllegalArgumentException` if the array is empty or every module is at the same place. |
 | `withSettings(UnaryOperator<FollowerConfig.Builder> change)` | The defaults, with what the robot file's `"follower"` section sets. | Changes the follower's [settings](/reference/follow/followerconfig/), for example `s -> s.latencySeconds(0.07).easeInPerSecond(8)`. Applies to commands and driver assists made after the call. |
-| `withMirroredField()` | Red is blue turned half a turn. | For a field that is mirrored between the alliances: red is blue reflected. Read as each command starts. |
+| `withMirroredField()` | Blue is red turned half a turn. | For a field that is mirrored between the alliances: blue is red reflected. Call it before the first command. |
 | `withFootprint(Supplier<String> footprintName)` | `"bumpers"` | Planned paths plan with this [footprint](/concepts/on-the-fly/#keeping-clear) from `robot.json`. Read once, as each command starts. A name `robot.json` does not have throws `NoSuchElementException` then. |
 | `withStatusListener(Consumer<PathStatus> listener)` | None. | Hands every loop of every running path to `listener` as a `PathStatus` record (path, phase, progress, errors, speeds, reference and goal), for robot code that logs its own way. The library still publishes the same numbers. See [Telemetry](/guides/telemetry/#log-it-your-own-way). |
 | `withClock(DoubleSupplier seconds)` | `Timer.getTimestamp()` | Replaces the clock, in seconds. Read when a command starts and every loop. For tests and replay. |
-| `withAlliance(BooleanSupplier isRed)` | The driver station's alliance. Unknown counts as blue. | Replaces the alliance lookup. Read as each command starts and when a driver assist is reset. |
+| `withAlliance(BooleanSupplier isRed)` | The driver station's alliance. Unknown counts as red. | Replaces the alliance lookup. Read as each command starts and when a driver assist is reset. |
 
 The options may be set in any order, before or after you build commands. A goal is converted when its command starts.
 
@@ -80,15 +80,15 @@ Each call except `auto` builds a new [`PathCommand`](/reference/myelin/pathcomma
 
 | Method | The goal is | What it does |
 | --- | --- | --- |
-| `follow(PathId path)` | The drawn path, written for blue and turned for red. | Follows a path drawn in the editor and fires its events. Nothing is planned. |
+| `follow(PathId path)` | The drawn path, written for red and turned for blue. | Follows a path drawn in the editor and fires its events. Nothing is planned. |
 | `follow(String pathName)` | The same. | The same, by the path file's name without `.path.json`. An unknown name throws `NoSuchElementException` when you call it. |
-| `driveTo(Pose2d blueGoal)` | A pose written for blue, turned for red when the command starts. | Plans around the obstacles in `field.json` to the pose and stops on it. With no field file it drives straight there. |
-| `driveTo(PointId point, Rotation2d heading)` | A named point and a heading, both written for blue and turned for red. | Plans to a named point from the editor, arriving at `heading`. |
+| `driveTo(Pose2d redGoal)` | A pose written for red, turned for blue when the command starts. | Plans around the obstacles in `field.json` to the pose and stops on it. With no field file it drives straight there. |
+| `driveTo(PointId point, Rotation2d heading)` | A named point and a heading, both written for red and turned for blue. | Plans to a named point from the editor, arriving at `heading`. |
 | `driveTo(String pointName, Rotation2d heading)` | The same. | The same, by the point's name as the editor shows it. An unknown name throws `NoSuchElementException` when you call it. |
-| `driveToMeasured(Supplier<Pose2d> goal)` | A pose as the robot measures it, in the frame of the robot's own pose. Never turned for red. | Plans to a pose that was measured, for example by a camera. The supplier is read when the command starts and again at each re-plan, and must return a pose every time. |
-| `driveToThenFollow(PathId path)` | The drawn path's start, written for blue and turned for red. | Plans to the start of the path, arriving along its first direction at its start speed, then follows the path. |
+| `driveToMeasured(Supplier<Pose2d> goal)` | A pose as the robot measures it, in the frame of the robot's own pose. Never turned for blue. | Plans to a pose that was measured, for example by a camera. The supplier is read when the command starts and again at each re-plan, and must return a pose every time. |
+| `driveToThenFollow(PathId path)` | The drawn path's start, written for red and turned for blue. | Plans to the start of the path, arriving along its first direction at its start speed, then follows the path. |
 | `driveToThenFollow(String pathName)` | The same. | The same, by the path file's name. An unknown name throws `NoSuchElementException` when you call it. |
-| `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for blue and turned for red. | Returns a `Command` that runs the auto's paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
+| `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for red and turned for blue. | Returns a `Command` that runs the auto's paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
 | `auto(String autoName)` | The same. | The same, by the auto file's name. An unknown name throws `NoSuchElementException` when you call it. |
 
 ## Driving by hand
@@ -103,15 +103,15 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 
 | Method | Returns | What it gives |
 | --- | --- | --- |
-| `isRed()` | `boolean` | True on red: `withAlliance`'s answer, or the driver station's. Unknown counts as blue. |
-| `forAlliance(Pose2d bluePose)` | `Pose2d` | A pose written for blue, on the alliance now: turned for red, or mirrored with `withMirroredField`, the way `driveTo` turns its goal. |
-| `driverForward()` | `Rotation2d` | The field heading the driver's forward faces, away from their own wall. 180° on blue and 0 on red. |
+| `isRed()` | `boolean` | True on red: `withAlliance`'s answer, or the driver station's. Unknown counts as red. |
+| `forAlliance(Pose2d redPose)` | `Pose2d` | A pose written for red, on the alliance now: turned for blue, or mirrored with `withMirroredField`, the way `driveTo` turns its goal. |
+| `driverForward()` | `Rotation2d` | The field heading the driver's forward faces, away from their own wall. 0 on red and 180° on blue. |
 
 ## What was loaded
 
 | Method | Returns | What it gives |
 | --- | --- | --- |
-| `path(PathId path)` | `Path` | The built path, as drawn for blue, in the library's own types and frame. |
+| `path(PathId path)` | `Path` | The built path, as drawn for red, in the library's own types and frame. |
 | `path(String pathName)` | `Path` | The same, by the path file's name. Throws `NoSuchElementException`, listing the names that exist, if there is none. |
 | `robot()` | `RobotConfig` | The robot's numbers from `robot.json`, or `RobotConfig.DEFAULT` if the file is absent. |
 | `settings()` | [`FollowerConfig`](/reference/follow/followerconfig/) | The follower's settings in use now. |
@@ -120,7 +120,7 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 | `eventNames()` | `Set<String>` | Every event name the loaded paths use and command the autos run, sorted. |
 | `unboundEventNames()` | `Set<String>` | The event names with no command yet, sorted. |
 | `pointNames()` | `Set<String>` | Every named point loaded. Empty when there is no project file. |
-| `point(PointId point)` | `Translation2d` | A named point, in meters, for blue, from the field center. Not turned for red. |
+| `point(PointId point)` | `Translation2d` | A named point, in meters, for red, from the field center. Not turned for blue. |
 | `point(String pointName)` | `Translation2d` | The same, by the point's name. Throws `NoSuchElementException`, listing the points that exist, if there is none. |
 | `planner()` | `Planner` | The planner over `field.json`'s obstacles for the bumpers, built at load. For code that plans by hand. |
 | `loadMillis()` | `double` | How long loading took, in milliseconds: building every path, then the field, the pathfinders and their warm-up. |
@@ -162,7 +162,7 @@ A `deploy/paths` folder that does not exist is not an error. The library loads w
 ## Good to know
 
 - **The field frame** is WPILib 2027's: the origin at the field center, +X toward the blue alliance wall.
-- **Starting a drawn path does no path work.** The command follows the object built at load, on either alliance. Nothing is rebuilt for red.
+- **Starting a drawn path does no path work.** The command follows the object built at load, on either alliance. Nothing is rebuilt for blue.
 - **End the `on` chain with `requireAllEventsBound()`.** Without it, an event with no command does nothing and says nothing.
 - **An event's command is looked up when the event fires**, so an `on` after a command was built still counts.
 - **The alliance is read when a command starts**, not when it is built.
@@ -186,5 +186,5 @@ read it. These are the ones robot code is most likely to use on its own:
 ## More
 
 - [Follow a path](/guides/follow-a-path/), [Do something along the way](/guides/events/), [Drive to a spot](/guides/drive-to-pose/) and [Go around obstacles](/guides/drive-to-pose/#go-around-obstacles): the guides.
-- [Red and blue](/guides/follow-a-path/#red-and-blue) and [The field frame](/concepts/planning/#the-field-frame): written for blue, turned for red.
+- [Red and blue](/guides/follow-a-path/#red-and-blue) and [The field frame](/concepts/planning/#the-field-frame): written for red, turned for blue.
 - [The drivetrain](/start/#2-connect-your-drivetrain): what the library needs from `drive`.

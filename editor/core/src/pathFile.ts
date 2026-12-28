@@ -3,11 +3,13 @@
 // Schema 2 added events; schema 3 added waypoint headings and headingMode. Schema 1 and 2 files still
 // read, as "faceTravel" (what they did); writing always gives the current schema. An event's footprint and
 // startFootprint need no new schema: they don't change how the path is followed, so older libraries read it the same.
-// Schema 4 is the WPILib 2027 field frame: origin at the field centre, +X towards the blue alliance wall. Schema
-// 1 to 3 files had +X towards red (blue at x < 0), so reading one turns it half a turn about the centre.
+// The field frame is WPILib 2027's: origin at the field centre, +X towards the blue alliance wall. Schema 5 paths are
+// drawn for red (red's half is x < 0). Older ones were drawn for blue, so reading one gives red's version of it, and the
+// robot drives what it did on both alliances: schema 4 was in this frame, and schema 1 to 3 had +X towards red.
 
 import { fixed5, writeJson, type JsonValue } from "./json.ts";
 import { BUMPERS } from "./footprint.ts";
+import type { FieldFrame } from "./frame.ts";
 import { DEFAULT_ROBOT, checkRobot, type Motor, type RobotConfig } from "./robot.ts";
 import {
   DEFAULT_BLEND_METERS,
@@ -26,9 +28,12 @@ import {
 } from "./spec.ts";
 
 /** The schema this code writes. */
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
-/** The first schema in the WPILib 2027 frame (+X towards blue); older files are turned half a turn when read. */
+/** The first schema drawn for red; older files were drawn for blue. */
+export const DRAWN_FOR_RED_SCHEMA = 5;
+
+/** The first schema in the WPILib 2027 frame (+X towards blue). */
 export const FRAME_2027_SCHEMA = 4;
 
 /** The oldest schema this code still reads. */
@@ -38,8 +43,9 @@ const DEGREES = Math.PI / 180.0;
 
 type JsonObject = { [key: string]: JsonValue };
 
-export function readPath(text: string): PathSpec {
-  return pathFromJson(asObject(JSON.parse(text) as JsonValue, "path"));
+/** `blueFrame` is where blue is from red on this field: it only matters for files from before paths were drawn for red. */
+export function readPath(text: string, blueFrame: BlueFrame = "BLUE_HALF_TURN"): PathSpec {
+  return pathFromJson(asObject(JSON.parse(text) as JsonValue, "path"), blueFrame);
 }
 
 export function writePath(spec: PathSpec): string {
@@ -92,7 +98,7 @@ function putIfFinite(m: JsonObject, key: string, v: number): void {
 }
 
 /** Builds a spec from a parsed file. */
-export function pathFromJson(root: JsonObject): PathSpec {
+export function pathFromJson(root: JsonObject, blueFrame: BlueFrame = "BLUE_HALF_TURN"): PathSpec {
   const schema = num(root, "schema", Number.NaN);
   if (!(schema >= OLDEST_SCHEMA && schema <= SCHEMA && Number.isInteger(schema))) {
     throw new RangeError(
@@ -101,17 +107,14 @@ export function pathFromJson(root: JsonObject): PathSpec {
         : `path file schema ${schema} (this code reads ${OLDEST_SCHEMA} to ${SCHEMA})`,
     );
   }
-  // an older file is in the old frame: every point and direction goes half a turn about the centre
-  const old = schema < FRAME_2027_SCHEMA;
-  const xy = (v: number) => (old ? turnedMeters(v) : v);
-  const deg = (v: number) => (old ? turnedDegrees(v) : v);
+  const turn = turnOfSchema(schema, FRAME_2027_SCHEMA, DRAWN_FOR_RED_SCHEMA, blueFrame);
   const waypoints = list(root, "waypoints").map((o) => {
     const m = asObject(o, "waypoint");
-    const tangent = deg(num(m, "tangentDegrees", Number.NaN));
-    const heading = deg(num(m, "headingDegrees", Number.NaN));
+    const tangent = turn.degrees(num(m, "tangentDegrees", Number.NaN));
+    const heading = turn.degrees(num(m, "headingDegrees", Number.NaN));
     return makeWaypoint(
-      xy(required(m, "x")),
-      xy(required(m, "y")),
+      turn.x(required(m, "x")),
+      turn.y(required(m, "y")),
       Number.isNaN(tangent) ? Number.NaN : tangent * DEGREES,
       num(m, "tangentScale", 1.0),
       Number.isNaN(heading) ? Number.NaN : heading * DEGREES,
@@ -119,14 +122,14 @@ export function pathFromJson(root: JsonObject): PathSpec {
   });
   const rotationTargets = list(root, "rotationTargets").map((o) => {
     const m = asObject(o, "rotation target");
-    return makeRotationTarget(num(m, "waypoint", Number.NaN), num(m, "meters", Number.NaN), deg(required(m, "degrees")) * DEGREES);
+    return makeRotationTarget(num(m, "waypoint", Number.NaN), num(m, "meters", Number.NaN), turn.degrees(required(m, "degrees")) * DEGREES);
   });
   const facePointZones = list(root, "facePointZones").map((o) => {
     const m = asObject(o, "face-point zone");
     return makeFacePointZone(
       required(m, "fromWaypoint"),
       required(m, "toWaypoint"),
-      { x: xy(required(m, "x")), y: xy(required(m, "y")) },
+      { x: turn.x(required(m, "x")), y: turn.y(required(m, "y")) },
       num(m, "blendMeters", DEFAULT_BLEND_METERS),
     );
   });
@@ -159,15 +162,41 @@ export function pathFromJson(root: JsonObject): PathSpec {
   });
 }
 
-/** A coordinate turned half a turn about the centre (+ 0: a turned 0 is 0, not -0). */
-export function turnedMeters(v: number): number {
-  return -v + 0;
+/** Where blue is from red: half a turn about the centre, or a mirror. */
+export type BlueFrame = Exclude<FieldFrame, "RED">;
+
+/** What reading an older file does to its places and directions. Port of PathFile.Turn. */
+export interface Turn {
+  readonly x: (v: number) => number;
+  readonly y: (v: number) => number;
+  /** In (-180, 180] if it turned. NaN (not set) stays NaN. */
+  readonly degrees: (v: number) => number;
 }
 
-/** A direction in degrees turned half a turn, in (-180, 180]. NaN (not set) stays NaN. */
-export function turnedDegrees(v: number): number {
-  const t = v + 180.0;
-  return t > 180.0 ? t - 360.0 : t;
+/** x and y change sign, or not: both is half a turn about the centre, one a reflection. */
+export function turn(flipsX: boolean, flipsY: boolean): Turn {
+  // (+ 0: a turned 0 is 0, not -0)
+  const sign = (flips: boolean) => (v: number) => (flips ? -v + 0 : v);
+  return {
+    x: sign(flipsX),
+    y: sign(flipsY),
+    degrees: (v) => {
+      if (!flipsX && !flipsY) return v;
+      const t = flipsX && flipsY ? v + 180.0 : flipsX ? 180.0 - v : -v + 0;
+      return t > 180.0 ? t - 360.0 : t <= -180.0 ? t + 360.0 : t;
+    },
+  };
+}
+
+/**
+ * From a file's own frame to red's version of it in the WPILib 2027 frame. A file older than `frame2027` had +X towards
+ * red, which is half a turn away; one older than `drawnForRed` was drawn for blue, which is `blueFrame` away. On a field
+ * where blue is red turned half a turn the oldest files come out as they are.
+ */
+export function turnOfSchema(schema: number, frame2027: number, drawnForRed: number, blueFrame: BlueFrame): Turn {
+  const oldFrame = schema < frame2027;
+  const forBlue = schema < drawnForRed;
+  return turn(oldFrame !== forBlue, oldFrame !== (forBlue && blueFrame === "BLUE_HALF_TURN"));
 }
 
 /** An optional string key. */

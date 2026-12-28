@@ -176,16 +176,16 @@ function ViewMenu() {
   const view = useEditor((s) => s.view);
   const u = useStore(ui, (s) => s);
   const connected = useStore(live, (s) => s.status === "connected");
-  const red = view.alliance === "red";
+  const blue = view.alliance === "blue";
   return (
     <>
-      <button ref={button} type="button" className={red ? "btn view-btn red" : "btn view-btn"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="view-menu">
+      <button ref={button} type="button" className={blue ? "btn view-btn blue" : "btn view-btn"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="view-menu">
         <Eye size={17} />
-        {red ? "Red view" : "View"}
+        {blue ? "Blue view" : "View"}
         <ChevronDown size={15} />
       </button>
       <Popover anchor={button} open={open} close={() => setOpen(false)} width={280} label="View" alignRight className="view-menu">
-        <Switch label="Red alliance's view" title="The paths as they run for red|A" checked={red} onChange={toggleAlliance} testId="alliance" />
+        <Switch label="Blue alliance's view" title="The paths as they run for blue|A" checked={blue} onChange={toggleAlliance} testId="alliance" />
         <Switch label="Field photo" checked={u.fieldPhoto} onChange={(fieldPhoto) => ui.set({ fieldPhoto })} testId="field-photo" />
         <Switch label="Snap to a 25 cm grid" checked={view.gridSnap} onChange={(gridSnap) => setView({ gridSnap })} testId="grid-snap" />
         <SimSwitch />
@@ -400,7 +400,7 @@ function ChartsDrawer() {
 
 export function EditorPage() {
   const lists = useStore(ui, (s) => s.listsOpen);
-  const red = useEditor((s) => s.view.alliance === "red");
+  const blue = useEditor((s) => s.view.alliance === "blue");
   const area = useRef<HTMLDivElement>(null);
   return (
     <div className="stage">
@@ -413,7 +413,7 @@ export function EditorPage() {
             <ViewMenu />
           </div>
           {/* at the other alliance's end, clear of this one's path */}
-          <div className={red ? "stage-notes red" : "stage-notes"}>
+          <div className={blue ? "stage-notes blue" : "stage-notes"}>
             <LinkedNote />
           </div>
           <ItemCard area={area} />

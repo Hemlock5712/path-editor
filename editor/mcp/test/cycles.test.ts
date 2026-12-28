@@ -12,11 +12,11 @@ const score = FIELD_SPOTS.filter((s) => s.kind === "score");
 const pickup = FIELD_SPOTS.filter((s) => s.kind === "pickup");
 
 describe("spots", () => {
-  it("are on blue's side, with the depot and outpost where the field has them", () => {
-    expect(FIELD_SPOTS.map((s) => s.name)).toEqual(["front shot", "upper shot", "lower shot", "outpost", "depot", "upper middle", "lower middle", "middle"]);
-    for (const s of FIELD_SPOTS) expect(s.x).toBeGreaterThan(0);
-    expect(pickup.find((s) => s.name === "depot")!.y).toBeLessThan(0);
-    expect(pickup.find((s) => s.name === "outpost")!.y).toBeGreaterThan(0);
+  it("are on red's side, with the depot and outpost where the field has them", () => {
+    expect(FIELD_SPOTS.map((s) => s.name)).toEqual(["front shot", "lower shot", "upper shot", "outpost", "depot", "lower middle", "upper middle", "middle"]);
+    for (const s of FIELD_SPOTS) expect(s.x).toBeLessThan(0);
+    expect(pickup.find((s) => s.name === "depot")!.y).toBeGreaterThan(0);
+    expect(pickup.find((s) => s.name === "outpost")!.y).toBeLessThan(0);
     for (const s of FIELD_SPOTS.filter((q) => /upper|lower/.test(q.name))) expect(s.y > 0).toBe(s.name.startsWith("upper"));
   });
 
@@ -73,7 +73,7 @@ describe("cycles", () => {
   });
 
   it("tries every way across both ends to the other alliance's side", () => {
-    const steal = findCycles(score, pickSpots(["red depot"], everySpot([])), setup).cycles[0]!;
+    const steal = findCycles(score, pickSpots(["blue depot"], everySpot([])), setup).cycles[0]!;
     expect(FAR_SPOTS).toContain(steal.pickup);
     expect([steal.out.crosses.length, steal.back.crosses.length]).toEqual([2, 2]);
     // 7.62 s with only the ways the search finds first
@@ -83,8 +83,8 @@ describe("cycles", () => {
   });
 
   it("goes by the trench only when the robot fits under it", () => {
-    const lane = [{ name: "in", kind: "point" as const, x: 5.2, y: 3.4, heading: 0 }];
-    const out = [{ name: "out", kind: "point" as const, x: 2, y: 3.4, heading: 0 }];
+    const lane = [{ name: "in", kind: "point" as const, x: -5.2, y: 3.4, heading: 0 }];
+    const out = [{ name: "out", kind: "point" as const, x: -2, y: 3.4, heading: 0 }];
     expect(findCycles(lane, out, { ...setup, heightMeters: 0.5 }).cycles[0]!.out.crosses).toEqual(["trench"]);
     expect(findCycles(lane, out, { ...setup, heightMeters: 0.7 }).cycles.every((c) => ![...c.out.crosses, ...c.back.crosses].includes("trench"))).toBe(true);
   });

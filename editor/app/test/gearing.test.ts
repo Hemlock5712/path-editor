@@ -46,7 +46,7 @@ describe("gearing", () => {
     const spot = (name: string) => FIELD_SPOTS.filter((s) => s.name === name);
     const setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_SETTINGS.pathDefaults, sim: DEFAULT_SETTINGS.simPreview };
     const run = (module: string, pickup: string, low = false) =>
-      compare(casesOf(gearWhatIfs(module), false, setup, { all: FIELD_SPOTS, score: spot("lower shot"), pickup: spot(pickup) }, { score: 1, pickup: 1 }, low), { kind: "pickups" }).comparison;
+      compare(casesOf(gearWhatIfs(module), false, setup, { all: FIELD_SPOTS, score: spot("upper shot"), pickup: spot(pickup) }, { score: 1, pickup: 1 }, low), { kind: "pickups" }).comparison;
     const [full, low] = [run("mk4i", "outpost"), run("mk4i", "outpost", true)];
     const names = moduleById("mk4i")!.gears.map((g) => `${g.name}, ${g.ratio.toFixed(2)}:1`);
     expect(full.columns.map((c) => c.name)).toEqual(names);
@@ -55,7 +55,7 @@ describe("gearing", () => {
     expect(full.columns.at(-1)!.allowed).toBeGreaterThan(full.columns[0]!.allowed + 0.5);
     full.columns.forEach((c, i) => expect(low.columns[i]!.total!).toBeGreaterThanOrEqual(c.total! - 0.05));
     expect(full.best).toMatch(/^Quickest: L3\+?, /);
-    // from the lower shot to the depot nothing gets up to speed
+    // from the upper shot to the depot nothing gets up to speed
     expect(run("mk5n", "depot").best).toMatch(/too close to call/i);
   }, 60_000);
 

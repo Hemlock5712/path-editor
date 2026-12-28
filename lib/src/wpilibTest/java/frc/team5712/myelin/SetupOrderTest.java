@@ -23,7 +23,7 @@ class SetupOrderTest {
   @Test
   void aNamedPointIsWhereDrivingToItEnds(@TempDir File dir) throws IOException {
     Files.writeString(dir.toPath().resolve(".pathproject.json"),
-        "{\"schema\": 2, \"namedPoints\": [{\"name\": \"Depot\", \"x\": 2.0, \"y\": 1.0}]}", StandardCharsets.UTF_8);
+        "{\"schema\": 3, \"namedPoints\": [{\"name\": \"Depot\", \"x\": 2.0, \"y\": 1.0}]}", StandardCharsets.UTF_8);
     PathFile.write(PathSpec.of(List.of(Waypoint.at(-2, 0, 0), Waypoint.at(0, 0, 0))).withLimits(4, 6),
         dir.toPath().resolve("Any.path.json"));
 

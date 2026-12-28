@@ -61,8 +61,9 @@ Speeding up, braking, cornering and spinning all share the traction limit. The m
 | +Y | To the left when you face the blue wall |
 | Headings | Counterclockwise from +X |
 
-This is WPILib 2027's own frame, so poses need no converting. Paths are stored for blue. On red the library turns the
-robot's pose into the blue frame, follows the blue path, and turns the answer back, so red drives the plan you saw.
+This is WPILib 2027's own frame, so poses need no converting. Paths are stored for red, whose half has a negative X. On
+blue the library turns the robot's pose into the red frame, follows the red path, and turns the answer back, so blue
+drives the plan you saw.
 
 ## What it does not do
 

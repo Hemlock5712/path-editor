@@ -11,7 +11,7 @@ sidebar:
 ## Define a rail
 
 ```java
-// Written for blue: through (0, 1) along the field's x, facing 0°
+// Written for red: through (0, 1) along the field's x, facing 0°
 Rail trench =
     Rail.through(new Translation2d(0.0, 1.0), Rotation2d.ZERO).withHeading(Rotation2d.ZERO);
 ```
@@ -20,7 +20,7 @@ Rail trench =
 
 ```java
 // When the command starts, not when the code starts: the alliance is known by then
-rail = blueRail.forAlliance(myelin);
+rail = redRail.forAlliance(myelin);
 
 // Every loop
 ChassisVelocities wanted = law.wanted(rail, drive.getPose(), commanded, driver, topSpeed, dt);

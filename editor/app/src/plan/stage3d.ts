@@ -30,7 +30,7 @@ export class Stage3D implements Stage {
   /** Throws where the browser can't draw 3D. */
   constructor(host: HTMLElement, private readonly data: Scene, load: StageModels) {
     this.scene = new RunScene(host);
-    this.frame = data.alliance === "red" ? data.project.settings.redFrame : "BLUE";
+    this.frame = data.alliance === "blue" ? data.project.settings.blueFrame : "RED";
     const none = () => {};
     load.field().then((model) => this.gone || this.scene.setField(model, data.project.field), none);
     this.scene.setRobot(null, this.size());

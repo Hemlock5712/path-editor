@@ -139,8 +139,8 @@ export function SimCard() {
         <div className="grid2">
           <NumberField label="At" unit="s" min={0} value={s.shoveAtSeconds} onCommit={(v) => set({ shoveAtSeconds: v })} />
           <span />
-          <NumberField label="Push x" unit="m/s" value={s.shoveDvx} title="Velocity added along the field's x (blue frame)" onCommit={(v) => set({ shoveDvx: v })} />
-          <NumberField label="Push y" unit="m/s" value={s.shoveDvy} title="Velocity added along the field's y (blue frame)" onCommit={(v) => set({ shoveDvy: v })} />
+          <NumberField label="Push x" unit="m/s" value={s.shoveDvx} title="Velocity added along the field's x (red frame)" onCommit={(v) => set({ shoveDvx: v })} />
+          <NumberField label="Push y" unit="m/s" value={s.shoveDvy} title="Velocity added along the field's y (red frame)" onCommit={(v) => set({ shoveDvy: v })} />
         </div>
       )}
       {enabled && result?.ok && <SimDetails p={result} />}

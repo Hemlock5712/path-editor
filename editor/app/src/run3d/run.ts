@@ -6,9 +6,9 @@ import type { SimPreview } from "../sim/preview.ts";
 
 type Track = Pick<SimPreview, "t" | "x" | "y" | "heading"> & { readonly bump?: { readonly stances: readonly Stance[] } | null };
 
-/** The run where it really happens on this alliance's side: paths and their runs are stored for blue. */
+/** The run where it really happens on this alliance's side: paths and their runs are stored for red. */
 export function runOnField(run: SimPreview, frame: FieldFrame): SimPreview {
-  if (frame === "BLUE") return run;
+  if (frame === "RED") return run;
   const at = run.x.map((x, i) => flipPoint(frame, { x, y: run.y[i]! }));
   return {
     ...run,

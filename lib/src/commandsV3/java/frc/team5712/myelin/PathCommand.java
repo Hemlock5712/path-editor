@@ -44,7 +44,7 @@ public final class PathCommand implements Command {
 
   /**
    * Lets the end of the path follow a moving goal, e.g. a tag or a game piece seen by vision: a pose as the
-   * robot's own pose is written (it is not turned for red), or empty to keep the last one. When the goal moves
+   * robot's own pose is written (it is not turned for blue), or empty to keep the last one. When the goal moves
    * more than 2 cm or 2°, the rest of the path is planned again from the robot's progress to the goal, joining
    * smoothly, and in the last 0.3 m the robot drives straight to it. A planned path also plans again round the
    * obstacles once the goal has moved more than 10 cm; a drawn one doesn't know them. Give it a goal that is

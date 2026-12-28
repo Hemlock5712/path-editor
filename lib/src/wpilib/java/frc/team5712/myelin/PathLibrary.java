@@ -1,5 +1,6 @@
 package frc.team5712.myelin;
 
+import frc.team5712.path.core.FieldFrame;
 import frc.team5712.path.core.Footprint;
 import frc.team5712.path.core.Json;
 import frc.team5712.path.core.Path;
@@ -52,8 +53,10 @@ final class PathLibrary {
 
   public static final String FIELD_FILE = "field.json";
   public static final String PROJECT_FILE = ".pathproject.json";
-  /** The .pathproject.json schema whose named points are in the WPILib 2027 frame (+X towards blue). */
-  public static final int PROJECT_SCHEMA = 2;
+  /** The first .pathproject.json schema whose named points are for red; older ones were for blue. */
+  public static final int PROJECT_FOR_RED_SCHEMA = 3;
+  /** The first .pathproject.json schema in the WPILib 2027 frame (+X towards blue). */
+  public static final int PROJECT_FRAME_2027_SCHEMA = 2;
   /** The 2026 field's size (the editor's default), for a deploy folder without field.json. */
   public static final double DEFAULT_FIELD_LENGTH = 16.54;
   public static final double DEFAULT_FIELD_WIDTH = 8.07;
@@ -64,6 +67,9 @@ final class PathLibrary {
   public static final double OPEN_FLOOR_METERS = 1000.0;
 
   private final Map<String, Path> paths;
+  /** The files of the paths an older editor saved for blue, by path name, for {@link #mirrorOlderFiles}. */
+  private final Map<String, File> olderPaths;
+  private File projectFile;
   private final RobotConfig robot;
   private final double buildMillis;
   /** Each footprint's planner by name, the bumpers' first; empty until the field is loaded. */
@@ -76,8 +82,10 @@ final class PathLibrary {
   /** The class of generated names the editor writes. */
   public static final String NAMES_CLASS = "PathEditorNames";
 
-  private PathLibrary(Map<String, Path> paths, Map<String, AutoFile> autos, RobotConfig robot, double buildMillis) {
-    this.paths = Collections.unmodifiableMap(paths);
+  private PathLibrary(Map<String, Path> paths, Map<String, File> olderPaths, Map<String, AutoFile> autos, RobotConfig robot,
+      double buildMillis) {
+    this.paths = paths;
+    this.olderPaths = olderPaths;
     this.autos = Collections.unmodifiableMap(autos);
     this.robot = robot;
     this.followerSettings = FollowerConfig.defaults(robot);
@@ -121,7 +129,8 @@ final class PathLibrary {
         : List.of(planner.footprint());
     lib.requireFootprints(footprints);
     lib.loadField(new File(dir, FIELD_FILE), planner, footprints);
-    lib.loadNamedPoints(new File(dir, PROJECT_FILE));
+    lib.projectFile = new File(dir, PROJECT_FILE);
+    lib.loadNamedPoints(lib.projectFile, FieldFrame.BLUE_HALF_TURN);
     lib.fieldMillis = (System.nanoTime() - t0) / 1e6;
     lib.checkGeneratedNames();
     return lib;
@@ -246,8 +255,19 @@ final class PathLibrary {
     return this;
   }
 
-  /** The editor's named points ({@code namedPoints} in .pathproject.json), blue frame; none if absent. */
-  private void loadNamedPoints(File file) {
+  /**
+   * Reads the files saved for blue again, for a field that is mirrored: loading them took red to be blue turned half
+   * a turn. Files saved for red are the same on either field.
+   */
+  void mirrorOlderFiles() {
+    olderPaths.forEach((name, file) -> paths.put(name, build(file, robot, FieldFrame.BLUE_MIRROR)));
+    if (projectFile != null) {
+      loadNamedPoints(projectFile, FieldFrame.BLUE_MIRROR);
+    }
+  }
+
+  /** The editor's named points ({@code namedPoints} in .pathproject.json), for red; none if absent. */
+  private void loadNamedPoints(File file, FieldFrame blueFrame) {
     if (!file.isFile()) {
       return;
     }
@@ -257,16 +277,15 @@ final class PathLibrary {
       if (project.get("settings") instanceof Map<?, ?> settings && settings.get("javaPackage") instanceof String pkg) {
         namesPackage = pkg;
       }
-      // schema 2 is the WPILib 2027 frame (+X towards blue); an older project's points are turned half a turn
-      boolean old = PathFile.number(project, "schema", 1.0) < PROJECT_SCHEMA;
+      PathFile.Turn turn = PathFile.Turn.ofSchema((int) PathFile.number(project, "schema", 1.0),
+          PROJECT_FRAME_2027_SCHEMA, PROJECT_FOR_RED_SCHEMA, blueFrame);
       Object list = project.get("namedPoints");
       if (list instanceof List<?> l) {
         for (Object o : l) {
           Map<String, Object> m = PathFile.asMap(o, "named point");
           double x = PathFile.number(m, "x", Double.NaN);
           double y = PathFile.number(m, "y", Double.NaN);
-          points.put(String.valueOf(m.get("name")),
-              old ? new double[] {PathFile.turnedMeters(x), PathFile.turnedMeters(y)} : new double[] {x, y});
+          points.put(String.valueOf(m.get("name")), new double[] {turn.x(x), turn.y(y)});
         }
       }
     } catch (RuntimeException e) {
@@ -307,12 +326,12 @@ final class PathLibrary {
     return fieldFromFile;
   }
 
-  /** The editor's named points by name, {x, y} in the blue frame. */
+  /** The editor's named points by name, {x, y} for red. */
   public Map<String, double[]> namedPoints() {
     return namedPoints;
   }
 
-  /** A named point, {x, y} in the blue frame. */
+  /** A named point, {x, y} for red. */
   public double[] namedPoint(String name) {
     double[] p = namedPoints.get(name);
     if (p == null) {
@@ -321,7 +340,7 @@ final class PathLibrary {
     return p;
   }
 
-  /** A named point by its generated name ({@code Points.X}), {x, y} in the blue frame. */
+  /** A named point by its generated name ({@code Points.X}), {x, y} for red. */
   public double[] namedPoint(PointId point) {
     return namedPoint(point.pointName());
   }
@@ -335,18 +354,26 @@ final class PathLibrary {
   public static PathLibrary loadAll(File dir, RobotConfig robot) {
     long t0 = System.nanoTime();
     Map<String, Path> built = new TreeMap<>();
+    Map<String, File> older = new TreeMap<>();
     File[] files = dir.listFiles((d, name) -> name.endsWith(SUFFIX));
     if (files != null) {
       for (File f : files) {
         String name = f.getName().substring(0, f.getName().length() - SUFFIX.length());
-        try {
-          built.put(name, Path.build(PathFile.read(read(f)), robot));
-        } catch (RuntimeException e) {
-          throw new IllegalStateException("path " + f + ": " + e.getMessage(), e);
+        built.put(name, build(f, robot, FieldFrame.BLUE_HALF_TURN));
+        if (PathFile.number(PathFile.asMap(Json.parse(read(f)), "path"), "schema", 1.0) < PathFile.DRAWN_FOR_RED_SCHEMA) {
+          older.put(name, f);
         }
       }
     }
-    return new PathLibrary(built, readAutos(dir, built.keySet()), robot, (System.nanoTime() - t0) / 1e6);
+    return new PathLibrary(built, older, readAutos(dir, built.keySet()), robot, (System.nanoTime() - t0) / 1e6);
+  }
+
+  private static Path build(File file, RobotConfig robot, FieldFrame blueFrame) {
+    try {
+      return Path.build(PathFile.read(read(file), blueFrame), robot);
+    } catch (RuntimeException e) {
+      throw new IllegalStateException("path " + file + ": " + e.getMessage(), e);
+    }
   }
 
   /** Every {@code *.auto.json} in {@code dir}. */
@@ -394,7 +421,7 @@ final class PathLibrary {
   }
 
   public Map<String, Path> all() {
-    return paths;
+    return Collections.unmodifiableMap(paths);
   }
 
   public RobotConfig robot() {

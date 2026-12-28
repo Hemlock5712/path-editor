@@ -142,7 +142,7 @@ class PathFileTest {
     assertThrows(IllegalArgumentException.class, () -> PathFile.read("{ \"waypoints\": [] }"));
     assertThrows(
         IllegalArgumentException.class,
-        () -> PathFile.read("{ \"schema\": 5, \"waypoints\": [ { \"x\": 0, \"y\": 0 }, { \"x\": 1, \"y\": 0 } ] }"));
+        () -> PathFile.read("{ \"schema\": 6, \"waypoints\": [ { \"x\": 0, \"y\": 0 }, { \"x\": 1, \"y\": 0 } ] }"));
     assertThrows(
         IllegalArgumentException.class,
         () -> PathFile.read("{ \"schema\": 1.5, \"waypoints\": [ { \"x\": 0, \"y\": 0 }, { \"x\": 1, \"y\": 0 } ] }"));
@@ -166,26 +166,18 @@ class PathFileTest {
     PathSpec v1 = PathFile.read(exampleV1());
     PathSpec now = PathFile.read(example());
     assertTrue(v1.events().isEmpty());
-    // schema 1 to 3 had +X towards red: the same numbers, read from an old file, are turned half a turn about
-    // the centre into the WPILib 2027 frame (+X towards blue)
+    // schema 1 to 3 were for blue, with +X towards red: red's version in the WPILib 2027 frame has the same numbers
     assertEquals(now.waypoints().size(), v1.waypoints().size());
     for (int i = 0; i < now.waypoints().size(); i++) {
       Waypoint a = now.waypoints().get(i);
       Waypoint b = v1.waypoints().get(i);
-      assertEquals(-a.xMeters(), b.xMeters(), 0.0);
-      assertEquals(-a.yMeters(), b.yMeters(), 0.0);
-      assertEquals(a.hasTangent(), b.hasTangent());
-      if (a.hasTangent()) {
-        assertEquals(0.0, Angles.wrap(b.tangentRadians() - a.tangentRadians() - Math.PI), 1e-12);
-      }
+      assertEquals(a.xMeters(), b.xMeters(), 0.0);
+      assertEquals(a.yMeters(), b.yMeters(), 0.0);
+      assertEquals(a.tangentRadians(), b.tangentRadians(), 0.0);
     }
-    assertEquals(now.rotationTargets().size(), v1.rotationTargets().size());
-    for (int i = 0; i < now.rotationTargets().size(); i++) {
-      assertEquals(0.0, Angles.wrap(v1.rotationTargets().get(i).headingRadians()
-          - now.rotationTargets().get(i).headingRadians() - Math.PI), 1e-12);
-    }
+    assertEquals(now.rotationTargets(), v1.rotationTargets());
     String written = PathFile.write(v1);
-    assertTrue(written.startsWith("{\n  \"schema\": 4,\n  \"headingMode\": \"faceTravel\","), "writes the current schema");
+    assertTrue(written.startsWith("{\n  \"schema\": 5,\n  \"headingMode\": \"faceTravel\","), "writes the current schema");
     assertTrue(written.contains("\"events\": []"), written);
   }
 
@@ -259,12 +251,13 @@ class PathFileTest {
   }
 
   @Test
-  void olderFilesAreTurnedIntoThe2027Frame() {
+  void olderFilesBecomeRedsVersionInThe2027Frame() {
     String body = "\"waypoints\": [ { \"x\": -6, \"y\": -2, \"tangentDegrees\": 0, \"headingDegrees\": 90 },"
         + " { \"x\": -3, \"y\": 0, \"headingDegrees\": -135 } ],"
         + " \"rotationTargets\": [ { \"meters\": 1, \"degrees\": 180 } ],"
         + " \"facePointZones\": [ { \"fromWaypoint\": 0, \"toWaypoint\": 1, \"x\": -3.645, \"y\": 0 } ] }";
-    PathSpec old = PathFile.read("{ \"schema\": 3, " + body);
+    // schema 4 was drawn for blue in today's frame: red's version is half a turn away
+    PathSpec old = PathFile.read("{ \"schema\": 4, " + body);
     assertEquals(6.0, old.waypoints().get(0).xMeters(), 0.0);
     assertEquals(2.0, old.waypoints().get(0).yMeters(), 0.0);
     assertEquals(Math.PI, old.waypoints().get(0).tangentRadians(), 1e-12);
@@ -272,11 +265,32 @@ class PathFileTest {
     assertEquals(Math.toRadians(45.0), old.waypoints().get(1).headingRadians(), 1e-12);
     assertEquals(0.0, old.rotationTargets().get(0).headingRadians(), 0.0);
     assertEquals(new Vec2(3.645, 0.0), old.facePointZones().get(0).point());
-    // a schema 4 file is already in that frame, and what an old file is written back as reads the same
-    PathSpec current = PathFile.read("{ \"schema\": 4, " + body);
+    // what an old file is written back as reads the same
+    assertEquals(PathFile.write(old), PathFile.write(PathFile.read(PathFile.write(old))));
+    // schema 5 is drawn for red, and schema 3 was half a turn from schema 4, so both read as they are
+    PathSpec current = PathFile.read("{ \"schema\": 5, " + body);
     assertEquals(-6.0, current.waypoints().get(0).xMeters(), 0.0);
     assertEquals(0.0, current.waypoints().get(0).tangentRadians(), 0.0);
-    assertEquals(PathFile.write(old), PathFile.write(PathFile.read(PathFile.write(old))));
+    assertEquals(current, PathFile.read("{ \"schema\": 3, " + body));
+  }
+
+  /** On a mirrored field red's version of a path drawn for blue is its reflection across x = 0. */
+  @Test
+  void olderFilesOnAMirroredField() {
+    String body = "\"waypoints\": [ { \"x\": 6, \"y\": 2, \"tangentDegrees\": 180, \"headingDegrees\": 30 }, { \"x\": 3, \"y\": 0 } ] }";
+    PathSpec four = PathFile.read("{ \"schema\": 4, " + body, FieldFrame.BLUE_MIRROR);
+    assertEquals(-6.0, four.waypoints().get(0).xMeters(), 0.0);
+    assertEquals(2.0, four.waypoints().get(0).yMeters(), 0.0);
+    assertEquals(0.0, four.waypoints().get(0).tangentRadians(), 0.0);
+    assertEquals(Math.toRadians(150.0), four.waypoints().get(0).headingRadians(), 1e-12);
+    // schema 3: the same path with +X towards red, so half a turn and then the reflection
+    PathSpec three = PathFile.read("{ \"schema\": 3, " + body, FieldFrame.BLUE_MIRROR);
+    assertEquals(6.0, three.waypoints().get(0).xMeters(), 0.0);
+    assertEquals(-2.0, three.waypoints().get(0).yMeters(), 0.0);
+    assertEquals(Math.PI, three.waypoints().get(0).tangentRadians(), 0.0);
+    assertEquals(Math.toRadians(-30.0), three.waypoints().get(0).headingRadians(), 1e-12);
+    // and a path drawn for red is the same on either field
+    assertEquals(PathFile.read("{ \"schema\": 5, " + body), PathFile.read("{ \"schema\": 5, " + body, FieldFrame.BLUE_MIRROR));
   }
 
   static String exampleV2() throws IOException {

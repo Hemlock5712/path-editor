@@ -227,7 +227,7 @@ class MyelinTest {
     assertTrue(slowestAfter > 1.2, "slowest " + slowestAfter + " m/s, fastest " + fastest);
   }
 
-  /** On the fly: to a pose, turned for red, a measured one as it is, then to a path's start and along it. */
+  /** On the fly: to a pose, turned for blue, a measured one as it is, then to a path's start and along it. */
   @Test
   void plannedPathsEndWhereTheySay(@TempDir File dir) throws IOException {
     write(dir, "SCurve", FixturePaths.sCurve());
@@ -243,7 +243,7 @@ class MyelinTest {
     bot.carryOn(cmd, 0.2);
     assertFalse(cmd.isScheduled());
 
-    bot.red = true;
+    bot.red = false;
     bot.run(myelin.driveTo(new Pose2d(2.0, 1.0, Rotation2d.ZERO)), 8.0);
     assertEquals(0.0, bot.distanceTo(new Pose2d(-2.0, -1.0, Rotation2d.ZERO)), 0.02);
     bot.run(myelin.driveToMeasured(() -> new Pose2d()).withTolerance(0.05, Rotation2d.fromDegrees(3)), 8.0);

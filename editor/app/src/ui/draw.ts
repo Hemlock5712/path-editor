@@ -105,7 +105,7 @@ export interface DrawModel {
   /** A guided flow in progress, and the field point under the pointer (its previews follow it). */
   readonly flow?: FlowState;
   readonly flowHover?: { readonly x: number; readonly y: number } | null;
-  /** The Measure tool's line (blue frame). */
+  /** The Measure tool's line (red frame). */
   readonly measure?: { readonly a: readonly [number, number]; readonly b: readonly [number, number] } | null;
   /** What a click at the pointer does, beside it (canvas pixels). */
   readonly clickHint?: { readonly px: number; readonly py: number; readonly text: string } | null;
@@ -599,7 +599,7 @@ function drawChecks(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   }
 }
 
-/** A footprint's rectangle at a blue-frame pose, in canvas pixels. */
+/** A footprint's rectangle at a red-frame pose, in canvas pixels. */
 export function footprintOutline(view: FieldView, x: number, y: number, heading: number, f: Footprint): [number, number][] {
   const c = Math.cos(heading);
   const s = Math.sin(heading);
@@ -611,7 +611,7 @@ export function footprintOutline(view: FieldView, x: number, y: number, heading:
   ].map(([u, v]) => view.toCanvas(x + u! * c - v! * s, y + u! * s + v! * c));
 }
 
-/** The bumper rectangle at a blue-frame pose, in canvas pixels. */
+/** The bumper rectangle at a red-frame pose, in canvas pixels. */
 export function robotOutline(view: FieldView, x: number, y: number, heading: number, length: number, width: number): [number, number][] {
   const c = Math.cos(heading);
   const s = Math.sin(heading);
@@ -663,13 +663,13 @@ function drawFootprints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   drawRobot(ctx, m, atS(a.stations, a.stations.x, end), atS(a.stations, a.stations.y, end), headingAtS(a.stations, end), "rgba(255,255,255,0.4)", null);
 }
 
-/** Where a rotation target's heading handle is (blue frame). */
+/** Where a rotation target's heading handle is (red frame). */
 /** How far out from the robot's centre a rotate handle sits, metres. */
 export function headingReach(m: Pick<DrawModel, "project">): number {
   return Math.max(m.project.robot.bumperLengthMeters, m.project.robot.bumperWidthMeters) / 2 + 0.25;
 }
 
-/** A rotate handle for a pose: [centre x, centre y, handle x, handle y] (blue frame). */
+/** A rotate handle for a pose: [centre x, centre y, handle x, handle y] (red frame). */
 function handleFor(m: Pick<DrawModel, "project">, x: number, y: number, heading: number): [number, number, number, number] {
   const reach = headingReach(m);
   return [x, y, x + reach * Math.cos(heading), y + reach * Math.sin(heading)];
@@ -694,13 +694,13 @@ export function waypointPose(m: Pick<DrawModel, "active" | "analysis">, i: numbe
   return { x: w.xMeters, y: w.yMeters, heading: a && s !== undefined ? headingAtS(a.stations, s) : 0, set: false };
 }
 
-/** Waypoint i's rotate handle: [centre x, centre y, handle x, handle y] (blue frame). */
+/** Waypoint i's rotate handle: [centre x, centre y, handle x, handle y] (red frame). */
 export function waypointHandle(m: Pick<DrawModel, "active" | "analysis" | "project">, i: number): [number, number, number, number] {
   const p = waypointPose(m, i);
   return handleFor(m, p.x, p.y, p.heading);
 }
 
-/** True if a blue-frame point is inside waypoint i's bumper footprint. */
+/** True if a red-frame point is inside waypoint i's bumper footprint. */
 export function insideFootprint(m: Pick<DrawModel, "active" | "analysis" | "project">, i: number, x: number, y: number): boolean {
   const p = waypointPose(m, i);
   const dx = x - p.x;
@@ -758,7 +758,7 @@ function drawHeadingGhost(ctx: CanvasRenderingContext2D, m: DrawModel): void {
 }
 
 /**
- * Waypoint i's curve handles (blue frame): one on each side the path runs, in line through the point. `back`: the
+ * Waypoint i's curve handles (red frame): one on each side the path runs, in line through the point. `back`: the
  * side the robot arrives from. `byHand`: set by hand, so the optimiser keeps it. A linked copy has none.
  */
 export function tangentHandles(m: Pick<DrawModel, "active" | "geometry">, i: number): { x: number; y: number; back: boolean; byHand: boolean }[] {
@@ -1086,7 +1086,7 @@ function drawLive(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   if (!live) return;
   // The robot reports real field coordinates, which is what the view shows on either alliance
   const draw = (pose: LivePose, colour: string, fill: string | null) => {
-    const [bx, by, heading] = m.view.realToBlue(pose.x, pose.y, pose.heading);
+    const [bx, by, heading] = m.view.realToRed(pose.x, pose.y, pose.heading);
     ctx.lineWidth = 2;
     drawRobot(ctx, m, bx, by, heading, colour, fill);
   };

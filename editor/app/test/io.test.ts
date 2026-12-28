@@ -94,7 +94,7 @@ describe("project files", () => {
     expect(files.has(javaPath("frc.robot"))).toBe(true);
   });
 
-  it("turns a project saved in the old frame (+X towards red) half a turn when it loads", () => {
+  it("loads a project saved for blue with +X towards red as red's, which has the same numbers", () => {
     const old = new Map<string, string>([
       [
         `${PATHS_DIR}/Old.path.json`,
@@ -109,23 +109,49 @@ describe("project files", () => {
     const loaded = fromFiles(old)!;
     expect(loaded.problems).toEqual([]);
     const w = loaded.project.paths[0]!.spec.waypoints;
-    expect(w.map((p) => [p.xMeters, p.yMeters])).toEqual([[6, 2], [3, 1]]);
-    expect(w[0]!.headingRadians).toBeCloseTo(Math.PI, 12);
-    expect(w[1]!.headingRadians).toBeCloseTo(-Math.PI / 2, 12);
+    expect(w.map((p) => [p.xMeters, p.yMeters])).toEqual([[-6, -2], [-3, -1]]);
+    expect(w[0]!.headingRadians).toBe(0);
+    expect(w[1]!.headingRadians).toBeCloseTo(Math.PI / 2, 12);
     expect(loaded.project.field.obstacles[0]!.polygon).toEqual([[4, 1], [3, 1], [3, -1]]);
     const depot = loaded.project.namedPoints[0]!;
-    expect([depot.x, depot.y]).toEqual([7.3, -2.2]);
-    expect(Math.abs(depot.heading!)).toBeCloseTo(Math.PI, 12);
-    expect([loaded.view.centerX, loaded.view.centerY]).toEqual([2, -1]);
-    // saved again it is in the new frame, marked so, and loads the same
+    expect([depot.x, depot.y, depot.heading]).toEqual([-7.3, 2.2, 0]);
+    expect([loaded.view.alliance, loaded.view.centerX, loaded.view.centerY]).toEqual(["red", -2, 1]);
+    // saved again it is marked so, and loads the same
     const saved = toFiles(loaded.project, loaded.view, { hadField: true });
-    expect(JSON.parse(saved.get(`${PATHS_DIR}/Old.path.json`)!).schema).toBe(4);
+    expect(JSON.parse(saved.get(`${PATHS_DIR}/Old.path.json`)!).schema).toBe(5);
     expect(JSON.parse(saved.get(FIELD_FILE)!).schema).toBe(2);
-    expect(JSON.parse(saved.get(SIDECAR_FILE)!).schema).toBe(2);
+    expect(JSON.parse(saved.get(SIDECAR_FILE)!).schema).toBe(3);
     const again = fromFiles(saved)!;
-    expect(again.project.paths[0]!.spec.waypoints.map((p) => [p.xMeters, p.yMeters])).toEqual([[6, 2], [3, 1]]);
+    expect(again.project.paths[0]!.spec.waypoints.map((p) => [p.xMeters, p.yMeters])).toEqual([[-6, -2], [-3, -1]]);
     expect(again.project.field.obstacles[0]!.polygon).toEqual([[4, 1], [3, 1], [3, -1]]);
-    expect([again.project.namedPoints[0]!.x, again.project.namedPoints[0]!.y]).toEqual([7.3, -2.2]);
+    expect([again.project.namedPoints[0]!.x, again.project.namedPoints[0]!.y]).toEqual([-7.3, 2.2]);
+  });
+
+  it("loads a project drawn for blue as red's version of it, turned or mirrored as its field is", () => {
+    const saved = (redFrame: string) =>
+      fromFiles(new Map([
+        [`${PATHS_DIR}/Out.path.json`, '{ "schema": 4, "waypoints": [ { "x": 6, "y": 2, "headingDegrees": 150 }, { "x": 3, "y": 1 } ] }'],
+        [FIELD_FILE, '{ "schema": 2, "field": { "length_m": 16.54, "width_m": 8.07 }, "obstacles": [ { "name": "blue hub", "polygon": [[4, 1], [3, 1], [3, -1]] } ] }'],
+        [
+          SIDECAR_FILE,
+          `{ "schema": 2, "paths": [], "namedPoints": [ { "id": "p1", "name": "Depot", "x": 7.3, "y": -2.2, "heading": 0.5 } ], "settings": { "redFrame": "${redFrame}" }, "view": { "alliance": "blue", "centerX": 2, "centerY": 1 } }`,
+        ],
+      ]))!;
+    const seen = ({ project, view }: ReturnType<typeof saved>) => {
+      const [w, p] = [project.paths[0]!.spec.waypoints[0]!, project.namedPoints[0]!];
+      return [w.xMeters, w.yMeters, Math.round((w.headingRadians * 180) / Math.PI), p.x, p.y, Number(p.heading!.toFixed(4)), view.alliance, view.centerX, view.centerY, project.settings.blueFrame];
+    };
+    const turned = saved("RED_HALF_TURN");
+    expect(seen(turned)).toEqual([-6, -2, -30, -7.3, 2.2, -2.6416, "red", -2, -1, "BLUE_HALF_TURN"]);
+    const mirrored = saved("RED_MIRROR");
+    expect(seen(mirrored)).toEqual([-6, 2, 30, -7.3, -2.2, 2.6416, "red", -2, 1, "BLUE_MIRROR"]);
+    // the field itself is the same field
+    expect(mirrored.project.field.obstacles[0]!.polygon).toEqual([[4, 1], [3, 1], [3, -1]]);
+    for (const p of [turned, mirrored]) {
+      const text = toFiles(p.project, p.view, { hadField: true });
+      expect(text.get(SIDECAR_FILE)).not.toContain("redFrame");
+      expect(seen(fromFiles(text)!)).toEqual(seen(p));
+    }
   });
 
   it("keeps pins and the drawing view settings in the sidecar", () => {

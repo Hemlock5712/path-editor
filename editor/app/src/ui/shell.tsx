@@ -416,8 +416,8 @@ export function HelpDialog() {
         </tbody>
       </table>
       <p className="hint">
-        The field origin is its centre (WPILib 2027). Paths are stored for blue; the red view shows them through the project's red flip, and
-        edits made there are stored for blue.
+        The field origin is its centre (WPILib 2027). Paths are stored for red; the blue view shows them through the project's blue flip, and
+        edits made there are stored for red.
       </p>
       <form method="dialog">
         <button type="submit" className="btn primary" autoFocus>

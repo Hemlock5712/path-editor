@@ -49,9 +49,10 @@ To do this in the editor instead, [build an auto](/guides/autos/).
 
 ## Red and blue
 
-Draw every path once, for blue. On red the library turns it half a turn about the middle of the field.
+Draw every path once, for red, on the left half of the field. On blue the library turns it half a turn about the middle
+of the field.
 
-<Scene name="alliances" caption="One path, drawn once for blue, on each alliance. The dashed line is the path as drawn. Real follower, simulated drivetrain." />
+<Scene name="alliances" caption="One path, drawn once for red, on each alliance. The dashed line is the path as drawn. Real follower, simulated drivetrain." />
 
 ```java
 // Only for a field that is mirrored instead. Call it once, after Myelin.load.
@@ -64,7 +65,7 @@ Set the same choice in the editor, under Settings, Project.
 
 | What happens | Likely cause |
 | --- | --- |
-| Right on blue, wrong on red | Your drive method turns the velocity round for red a second time. |
+| Right on red, wrong on blue | Your drive method turns the velocity round for blue a second time. |
 | It starts far from the path | Use `myelin.driveToThenFollow`. See [Drive to a spot](/guides/drive-to-pose/). |
 | It never finishes | The robot cannot hold the tolerance. Loosen it. |
 
