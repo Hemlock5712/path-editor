@@ -170,6 +170,7 @@ test("Draw: over a robot the ghost goes and a label says the click selects; it d
   expect((await doc(page)).file!.waypoints).toHaveLength(3);
   await page.mouse.move(empty.x, empty.y);
   expect((await click(page)).places).toBe(true);
+  await page.screenshot({ path: "test-results/pick-between.png" });
 });
 
 test("the tools: all of them by name, dragged into another order that is remembered, and reset", async ({ page }) => {

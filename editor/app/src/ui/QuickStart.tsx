@@ -4,7 +4,7 @@
 import { createStore, useStore } from "../state/store.ts";
 
 export const QUICK_START: readonly string[] = [
-  "Draw (W, on for a new path): each click on the field adds the next point; Esc or right-click when done. Select (V): click and drag what is there; a click never adds a point.",
+  "Draw (W, on for a new path): each click on the field adds the next point (after a robot you clicked, or on the end); Esc or right-click when done. Select (V): click and drag what is there; a click never adds a point.",
   "Every point is a robot pose: drag the knob on its ring to turn it (15° steps; Alt turns freely).",
   "Points without a heading are pass-through: the robot blends between the set ones.",
   "Drag the path to insert a point; right-click a point to set its heading, lock it or delete it.",

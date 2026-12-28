@@ -19,7 +19,7 @@ export const SHORTCUTS: [string, string][] = [
   ["Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)", "Undo / redo"],
   ["Ctrl+S / Ctrl+O", "Save / open a folder"],
   ["V", "Select: click, drag and turn things; a click never adds a point"],
-  ["W", "Draw: each click on the field adds the next point to the path (Esc or right-click: done)"],
+  ["W", "Draw: each click on the field adds a point after the selected one, or to the end (Esc or right-click: done)"],
   ["Double-click the field", "In Select: add a waypoint after the selected one"],
   ["N M Z T R", "Named Point, Event, Slow Zone, Aim At and Heading, step by step (Esc cancels)"],
   ["O", "Obstacle: click its corners, then Enter"],

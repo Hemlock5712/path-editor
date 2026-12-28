@@ -207,11 +207,24 @@ export function undo(): void {
   if (gestureBase) cancelGesture();
   const s = editor.get();
   editor.set({ ...settle(history.undo(s.project), s.activePathId, s.selection), ...historyFlags() });
+  stepBack(s);
 }
 
 export function redo(): void {
   const s = editor.get();
   editor.set({ ...settle(history.redo(s.project), s.activePathId, s.selection), ...historyFlags() });
+}
+
+/** In Draw, when the selected waypoint has gone (undone or deleted): the one before it, so the next click goes where it was. */
+export function stepBack(before: EditorState): void {
+  const s = editor.get();
+  const sel = before.selection;
+  if (s.tool !== "draw" || sel?.kind !== "waypoint" || s.activePathId !== before.activePathId) return;
+  const was = activePath(before).spec.waypoints;
+  const now = activePath(s).spec.waypoints;
+  const gone = was[sel.index]!;
+  if (now.length !== was.length - 1 || now.some((w) => w.xMeters === gone.xMeters && w.yMeters === gone.yMeters)) return;
+  select(sel.index > 0 ? { kind: "waypoint", index: sel.index - 1 } : null);
 }
 
 // ------------------------------------------------------------------------------ gestures (drags)

@@ -552,7 +552,7 @@ test("a two-point path into the wall: Optimise is on, reshapes the curve clear o
   await expect.poll(async () => (await poses(page)).collisions.map((c) => c.message).join()).toContain("field wall");
 });
 
-test("Draw: each click adds the next point to the end; Enter, Esc and right-click finish", async ({ page }) => {
+test("Draw: each click adds a point after the selected one, or to the end; Enter, Esc and right-click finish", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("path-stats")).toContainText("no path yet");
   // a new project opens in Draw: four clicks, four points, the newest selected each time
@@ -583,17 +583,31 @@ test("Draw: each click adds the next point to the end; Enter, Esc and right-clic
   await page.mouse.up();
   await expect.poll(async () => (await fieldPoint(page, 0, -3)).x - before.x).toBeGreaterThan(50);
   expect(await waypointCount(page)).toBe(4);
-  // whatever is selected, the next point goes on the end
+  // clicking a robot builds from it: the next point goes in between it and the one after
   await clickField(page, -6.5, -1.5);
-  await shiftClickField(page, 3, -0.5);
+  await shiftClickField(page, -5.5, 2);
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 1 });
+  // undone or deleted, the next one still goes there
+  await page.keyboard.press("Control+z");
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 0 });
+  await shiftClickField(page, -5, 2.5);
+  await page.keyboard.press("Delete");
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 0 });
+  await shiftClickField(page, -5.5, 0.5);
   const p = await poses(page);
   expect(p.waypoints.map((w) => [Math.round(w.x * 10) / 10, Math.round(w.y * 10) / 10])).toEqual([
     [-6.5, -1.5],
+    [-5.5, 0.5],
     [-4, -1.5],
     [-2, 1.5],
     [1, 0.5],
-    [3, -0.5],
   ]);
+  // with nothing selected, on the end
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("w");
+  await shiftClickField(page, 3, -0.5);
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 5 });
+  await page.keyboard.press("Control+z");
   // Esc finishes (Select, nothing selected); W draws again; right-click on the field finishes too
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-checked", "true");
