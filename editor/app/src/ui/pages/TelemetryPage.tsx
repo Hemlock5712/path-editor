@@ -146,11 +146,11 @@ function RunList() {
         {runs.length === 0 && <li className="hint">None yet: runs appear here as the robot follows paths.</li>}
       </ul>
       <div className="row">
-        <Button variant="ghost" disabled={!selected} onClick={() => selected && download(`${selected.path}-${new Date(selected.startedAt).toISOString().slice(0, 19).replace(/[:T]/g, "-")}.run.json`, exportRun(selected))} testId="run-export">
+        <Button disabled={!selected} onClick={() => selected && download(`${selected.path}-${new Date(selected.startedAt).toISOString().slice(0, 19).replace(/[:T]/g, "-")}.run.json`, exportRun(selected))} testId="run-export">
           <Download size={14} />
           Export
         </Button>
-        <Button variant="ghost" onClick={() => file.current?.click()} testId="run-import-button">
+        <Button onClick={() => file.current?.click()} testId="run-import-button">
           <Upload size={14} />
           Import
         </Button>

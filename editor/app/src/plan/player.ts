@@ -43,8 +43,8 @@ function segmented<T extends string>(label: string, options: readonly (readonly 
   return box;
 }
 
-/** Kept clear round the picture, pixels: the 2D and 3D switch is along the top, and names hang off to the right. */
-const EDGES = { top: 58, right: 46, bottom: 12, left: 12 };
+/** Kept clear round the picture, pixels: the 2D and 3D switch is along the top, and names hang off the sides. */
+const EDGES = { top: 58, right: 30, bottom: 12, left: 30 };
 /** Room round the path in the picture, metres, and the most it zooms in. */
 const ROOM = 1.1;
 const MOST_ZOOM = 2.2;
@@ -117,7 +117,7 @@ function drawParked(ctx: CanvasRenderingContext2D, view: FieldView, parked: read
     ctx.lineWidth = 2;
     ctx.stroke();
     const middle = (i: 0 | 1) => at.reduce((sum, p) => sum + p[i], 0) / at.length;
-    ctx.font = "600 12px 'Figtree Variable', system-ui, sans-serif";
+    ctx.font = "600 13px 'Figtree Variable', system-ui, sans-serif";
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

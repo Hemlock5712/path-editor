@@ -6,11 +6,11 @@ import { useId, useMemo, useRef } from "react";
 import type { RecordedRun, TrackSample } from "../../nt4/recorder.ts";
 import { setCursor, telemetry } from "../../state/telemetry.ts";
 import { useStore } from "../../state/store.ts";
+import { CHART_HEIGHT, useChartWidth } from "../chartWidth.ts";
 import { formatNumber } from "../controls.tsx";
 
-const W = 300;
-const H = 120;
-const PAD = { left: 36, right: 6, top: 18, bottom: 16 };
+const H = CHART_HEIGHT;
+const PAD = { left: 48, right: 8, top: 24, bottom: 20 };
 
 interface Series {
   readonly label: string;
@@ -36,6 +36,7 @@ interface ChartProps {
 
 function Chart({ title, unit, xs, series, bands, markers, cursor, xUnit, onSeek, testId, zero }: ChartProps) {
   const ref = useRef<SVGSVGElement>(null);
+  const W = useChartWidth(ref);
   const titleId = useId();
   const x0 = xs.length ? Math.min(...xs) : 0;
   const x1 = xs.length ? Math.max(...xs) : 1;
@@ -78,22 +79,22 @@ function Chart({ title, unit, xs, series, bands, markers, cursor, xUnit, onSeek,
         {bands.map(([a, b], i) => (
           <rect key={i} x={px(a)} y={PAD.top} width={Math.max(0, px(b) - px(a))} height={H - PAD.top - PAD.bottom} className="chart-band" />
         ))}
-        <text x={4} y={12} className="chart-title">
+        <text x={4} y={15} className="chart-title">
           {title} <tspan className="chart-unit">{unit}</tspan>
         </text>
         {series.length > 1 &&
           series.map((s, i) => (
-            <text key={s.label} x={W - PAD.right - 70 * (series.length - 1 - i)} y={12} className="chart-unit" textAnchor="end" fill={s.colour}>
+            <text key={s.label} x={W - PAD.right - 70 * (series.length - 1 - i)} y={15} className="chart-unit" textAnchor="end" fill={s.colour}>
               {s.label}
             </text>
           ))}
-        <text x={PAD.left - 3} y={PAD.top + 4} className="chart-axis" textAnchor="end">
+        <text x={PAD.left - 5} y={PAD.top + 9} className="chart-axis" textAnchor="end">
           {formatNumber(hi, 2)}
         </text>
-        <text x={PAD.left - 3} y={H - PAD.bottom} className="chart-axis" textAnchor="end">
+        <text x={PAD.left - 5} y={H - PAD.bottom} className="chart-axis" textAnchor="end">
           {formatNumber(lo, 2)}
         </text>
-        <text x={W - PAD.right} y={H - 3} className="chart-axis" textAnchor="end">
+        <text x={W - PAD.right} y={H - 5} className="chart-axis" textAnchor="end">
           {formatNumber(x1, 2)} {xUnit}
         </text>
         <rect x={PAD.left} y={PAD.top} width={W - PAD.left - PAD.right} height={H - PAD.top - PAD.bottom} className="chart-frame" />
