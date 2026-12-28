@@ -109,8 +109,8 @@ export interface DrawModel {
   readonly measure?: { readonly a: readonly [number, number]; readonly b: readonly [number, number] } | null;
   /** What a click at the pointer does, beside it (canvas pixels). */
   readonly clickHint?: { readonly px: number; readonly py: number; readonly text: string } | null;
-  /** Draw: where the next click puts a point, from the waypoint it follows. */
-  readonly drawNext?: { readonly from: { readonly x: number; readonly y: number } | null; readonly to: { readonly x: number; readonly y: number } | null } | null;
+  /** Draw: where the next click puts a point, from the waypoint it follows, and the one it goes in before. */
+  readonly drawNext?: { readonly from: { readonly x: number; readonly y: number } | null; readonly to: { readonly x: number; readonly y: number } | null; readonly before: { readonly x: number; readonly y: number } | null } | null;
 }
 
 /** Linear interpolation of a station column at s. */
@@ -1034,7 +1034,7 @@ function drawMeasure(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   label(ctx, `${d.toFixed(2)} m · ${deg.toFixed(0)}° (Δx ${dx.toFixed(2)}, Δy ${dy.toFixed(2)})`, (ax + bx) / 2 + 10, (ay + by) / 2 - 8);
 }
 
-/** Draw: a dashed line from the waypoint being built on to the pointer, and the robot that a click puts there. */
+/** Draw: a dashed line from the waypoint being built on to the pointer (and on to the next one), and the robot that a click puts there. */
 function drawNextPoint(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const d = m.drawNext;
   if (!d?.to) return;
@@ -1048,6 +1048,7 @@ function drawNextPoint(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     const [ax, ay] = m.view.toCanvas(d.from.x, d.from.y);
     line(ctx, ax, ay, bx, by);
   }
+  if (d.before) line(ctx, bx, by, ...m.view.toCanvas(d.before.x, d.before.y));
   drawRobot(ctx, m, d.to.x, d.to.y, heading, "rgba(248,250,252,0.6)", "rgba(248,250,252,0.06)");
   ctx.restore();
   if (d.from) label(ctx, `${Math.hypot(d.to.x - d.from.x, d.to.y - d.from.y).toFixed(2)} m`, bx + 14, by - 10);

@@ -163,11 +163,13 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
 
 **Drawing a swerve path.** A swerve's heading is its own, so a waypoint is a robot pose: a position and,
 optionally, a heading.
-- **Draw (W) adds points.** Each click on the empty field adds the next point to the path's end, whatever is selected.
-  A dashed line and a ghost robot show where it goes, with the distance. Robots and knobs still drag. Double-clicking
-  another waypoint's robot puts the next point exactly there (a loop auto's end back on its start). **Esc** or
-  right-clicking the field goes back to Select; **Enter** does too, with the last point's card open. A project with an
-  empty path, and every new path, opens in Draw.
+- **Draw (W) adds points.** Each click on the empty field adds a point after the selected waypoint (between it and the
+  next), or to the path's end with nothing selected, and selects it, so clicks carry on from there. Clicking a robot
+  selects it. Undoing or deleting the point just added goes back to the one before it. A dashed line and a ghost robot
+  show where it goes, with the distance. Robots and knobs still drag. Double-clicking another waypoint's robot puts
+  the new point exactly there (a loop auto's end back on its start). **Esc** or right-clicking the field goes back to
+  Select; **Enter** does too, with the last point's card open. A project with an empty path, and every new path, opens
+  in Draw.
 - **Select (V) never adds one on a click.** A click selects what is under it, or deselects. Drag a robot to move it.
   To put a point in the middle of a path, press on the path and drag, or double-click the field to add one after the
   selected waypoint. **Add after** on its card (halfway to the next point, or 1 m past the end) and right-clicking the
