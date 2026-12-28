@@ -38,6 +38,7 @@ test("the Telemetry page records runs and shows how well the robot tracks", asyn
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
   await page.goto("/");
   await page.getByTestId("page-telemetry").click();
+  await page.getByTestId("review-live").click();
   await page.getByTestId("live-target").click();
   await page.getByRole("option", { name: "Other address" }).click();
   await page.getByTestId("live-address").fill("127.0.0.1");

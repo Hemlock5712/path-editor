@@ -31,6 +31,7 @@ async function openLive(page: import("@playwright/test").Page) {
   await page.goto(`${ORIGIN}/`, { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("path-stats")).toContainText("no path yet", SLOW); // the app is up (a new, empty path)
   await page.getByTestId("page-telemetry").click();
+  await page.getByTestId("review-live").click();
   await expect(page.getByTestId("live-target")).toBeVisible(SLOW);
 }
 

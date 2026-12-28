@@ -1,9 +1,9 @@
-// Telemetry: how well the robot tracks its path. The NT4 connection (it stays up on the other pages),
+// Review's live robot: how well it tracks its path. The NT4 connection (it stays up on the other pages),
 // every run recorded loop by loop, and for the chosen run: the field (plan, where it should be, where it
 // is, the trail coloured by error, events), a summary, and graphs over time or over the path, all on one
 // cursor that follows the live run or scrubs and replays a recorded one.
 
-import { Download, Pause, Play, Plug, Radio, Unplug, Upload } from "lucide-react";
+import { ArrowLeft, Download, Pause, Play, Plug, Radio, Unplug, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_LIVE, type LiveSettings } from "../../nt4/liveFeed.ts";
 import { localAccess, type LocalAccess } from "../../nt4/localAccess.ts";
@@ -242,7 +242,8 @@ function useReplay(run: RecordedRun | null): void {
   }, [playing, run]);
 }
 
-export function TelemetryPage() {
+/** The live robot, one path at a time; `back` goes to the matches. */
+export function TelemetryPage({ back }: { back: () => void }) {
   const status = useStore(live, (l) => l.status);
   const s = useStore(telemetry, (x) => x);
   const run = selectedRun(s);
@@ -251,6 +252,10 @@ export function TelemetryPage() {
   return (
     <div className="telemetry-page">
       <aside className="telemetry-side" aria-label="Connection and runs">
+        <Button onClick={back} testId="live-back">
+          <ArrowLeft size={16} />
+          Matches
+        </Button>
         <Connection />
         <RunList />
       </aside>
