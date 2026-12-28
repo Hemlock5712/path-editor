@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.FunctionalCommand;
 import org.wpilib.command2.Subsystem;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
@@ -86,6 +87,25 @@ final class Bot {
       scheduler.run();
     } while (t - t0 < maxSeconds && scheduler.isScheduled(c));
     return t - t0;
+  }
+
+  /** A command that takes {@code loops} loops and needs nothing. */
+  static Command takes(String name, int loops) {
+    int[] left = {0};
+    return new FunctionalCommand(() -> left[0] = loops, () -> left[0]--, interrupted -> {}, () -> left[0] <= 0)
+        .withName(name);
+  }
+
+  void cancel(Command c) {
+    scheduler.cancel(c);
+  }
+
+  /** The library on everything in {@code dir}, as a robot loads deploy/paths, wired to this robot. */
+  Myelin myelinWithField(File dir) {
+    return new Myelin(PathLibrary.loadAll(dir), drive, () -> pose, () -> velocity, v -> {
+      command = v;
+      sent.add(v);
+    }).withClock(() -> t).withAlliance(() -> red);
   }
 
   double distanceTo(Pose2d goal) {

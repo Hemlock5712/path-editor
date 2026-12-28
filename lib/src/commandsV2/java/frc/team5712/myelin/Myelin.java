@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.Commands;
 import org.wpilib.command2.FunctionalCommand;
 import org.wpilib.command2.Subsystem;
@@ -59,13 +60,17 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    */
   public static Myelin load(Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
       Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, fieldVelocity, fieldOutput);
   }
 
   /** {@link #load(Subsystem, Supplier, Supplier, Consumer)} from any folder laid out like deploy/paths. */
   public static Myelin load(File dir, Subsystem drive, Supplier<Pose2d> pose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(dir), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, fieldVelocity, fieldOutput);
+  }
+
+  private static PathLibrary warmedUp(PathLibrary library, Subsystem drive) {
+    return WarmUp.run(library, (l, pose, velocity, output) -> new Myelin(l, drive, pose, velocity, output));
   }
 
   @Override
@@ -78,11 +83,38 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
     return new PathCommand(this, run);
   }
 
-  /** A command can be in a v2 group only once and in no other, so each bound one is run through a stand-in. */
   @Override
-  Command sequence(String name, List<Command> steps) {
-    return Commands.sequence(steps.stream().map(c -> c instanceof PathCommand ? c
-        : new FunctionalCommand(c::initialize, c::execute, c::end, c::isFinished,
-            c.getRequirements().toArray(Subsystem[]::new))).toArray(Command[]::new)).withName(name);
+  void schedule(Command command) {
+    CommandScheduler.getInstance().schedule(command);
+  }
+
+  @Override
+  void unschedule(Command command) {
+    CommandScheduler.getInstance().cancel(command);
+  }
+
+  /**
+   * Each step is run through a stand-in, which tells the log. It also lets a bound command be in more than one auto, or in
+   * one twice: a v2 group takes a command once, and only if no other group has it.
+   */
+  @Override
+  Command sequence(String name, List<Command> steps, AutoTelemetry log) {
+    Command[] standIns = new Command[steps.size()];
+    for (int i = 0; i < standIns.length; i++) {
+      int step = i;
+      Command c = steps.get(i);
+      standIns[i] = new FunctionalCommand(() -> {
+        log.started(step);
+        c.initialize();
+      }, c::execute, interrupted -> {
+        c.end(interrupted);
+        if (interrupted) {
+          log.stopped();
+        } else {
+          log.ended(step);
+        }
+      }, c::isFinished, c.getRequirements().toArray(Subsystem[]::new));
+    }
+    return Commands.sequence(standIns).withName(name);
   }
 }

@@ -1,11 +1,15 @@
 package frc.team5712.myelin;
 
 import java.io.File;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.wpilib.command3.Command;
+import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
@@ -59,13 +63,34 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    */
   public static Myelin load(Mechanism drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
       Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, fieldVelocity, fieldOutput);
   }
 
   /** {@link #load(Mechanism, Supplier, Supplier, Consumer)} from any folder laid out like deploy/paths. */
   public static Myelin load(File dir, Mechanism drive, Supplier<Pose2d> pose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(dir), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, fieldVelocity, fieldOutput);
+  }
+
+  private static PathLibrary warmedUp(PathLibrary library, Mechanism drive) {
+    return WarmUp.run(library, (l, pose, velocity, output) -> {
+      forkAFew();
+      return new Myelin(l, drive, pose, velocity, output);
+    });
+  }
+
+  /** The first command an event forks is slow too, and that is the scheduler's: forks a few on one of our own. */
+  private static void forkAFew() {
+    Scheduler scheduler = Scheduler.createIndependentScheduler();
+    for (int i = 0; i < 10; i++) {
+      scheduler.schedule(Command.noRequirements(co -> {
+        co.fork(Command.noRequirements(event -> event.yield()).named("Myelin warm-up event"));
+        co.await(Command.noRequirements(step -> step.yield()).named("Myelin warm-up step"));
+      }).named("Myelin warm-up"));
+      for (int loop = 0; loop < 4; loop++) {
+        scheduler.run();
+      }
+    }
   }
 
   @Override
@@ -79,7 +104,50 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   }
 
   @Override
-  Command sequence(String name, List<Command> steps) {
-    return Command.sequence(steps.toArray(Command[]::new)).named(name);
+  void schedule(Command command) {
+    drive.getRegisteredScheduler().schedule(command);
+  }
+
+  @Override
+  void unschedule(Command command) {
+    drive.getRegisteredScheduler().cancel(command);
+  }
+
+  @Override
+  Command sequence(String name, List<Command> steps, AutoTelemetry log) {
+    // what Command.sequence does, with the log told between the steps
+    Set<Mechanism> requirements = new HashSet<>();
+    steps.forEach(c -> requirements.addAll(c.requirements()));
+    int priority = steps.stream().mapToInt(Command::priority).max().orElse(Command.DEFAULT_PRIORITY);
+    return new Command() {
+      @Override
+      public void run(Coroutine coroutine) {
+        for (int i = 0; i < steps.size(); i++) {
+          log.started(i);
+          coroutine.await(steps.get(i));
+          log.ended(i);
+        }
+      }
+
+      @Override
+      public void onCancel() {
+        log.stopped();
+      }
+
+      @Override
+      public String name() {
+        return name;
+      }
+
+      @Override
+      public Set<Mechanism> requirements() {
+        return requirements;
+      }
+
+      @Override
+      public int priority() {
+        return priority;
+      }
+    };
   }
 }

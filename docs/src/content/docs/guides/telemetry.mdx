@@ -37,13 +37,19 @@ For a path named `ToReef`, everything is under `/Telemetry/Path/ToReef/` once it
 | `Goal` | Pose2d | The end of the path, or the current moving goal |
 | `EventsFired` | | The events fired on this run, in order |
 
-### Once, when the path starts
+### Once, as the path starts
+
+These go out over the first few loops, so the first one stays short.
 
 | Entry | Meaning |
 | --- | --- |
-| `Plan` | The planned path every 5 cm, plus its end: `s, x, y, heading, t, v` for each sample, flattened into one list |
+| `Plan` | The planned path every 5 cm, plus its end. Each sample is a struct: `distance` (m), `pose`, `time` (s), `speed` (m/s) |
+| `PlanPoses` | The same samples' poses alone. Drag it onto AdvantageScope's field as a trajectory. |
 | `PlanEvents`, `PlanEventMeters` | The path's events and where each sits along it |
 | `PlanSeconds` | The plan's total time |
+| `PathHash` | Which version of the path file drove. In the robot project, `git show <hash>` prints that file, if it was committed. |
+| `RobotHash` | The same for `robot.json`. Empty without one. |
+| `FieldHash` | On an on-the-fly path only, in place of `PathHash`: the `field.json` it planned round. It has no path file, so its route is in `Plan`. |
 
 ### At each plan of an on-the-fly path
 
@@ -63,24 +69,75 @@ Under `/Telemetry/PathFollower/`:
 | Entry | Meaning |
 | --- | --- |
 | `Active` | The name of the running path, or an empty string |
+| `Runs` | How many paths have started since the robot code did. It tells apart two runs of the same name. |
 | `LastEvent` | The most recent event fired |
 | `EventsFired` | The events fired by the active path |
 
-## Log it your own way
+### While an auto runs
 
-The library publishes with WPILib's `Telemetry`. To log the same numbers through your own logger, for example as
-AdvantageKit outputs that a replay regenerates, take them each loop:
+Also under `/Telemetry/PathFollower/`, for an auto from `myelin.auto(...)`. Each changes only when a step does.
+
+| Entry | Meaning |
+| --- | --- |
+| `Auto` | The name of the running auto, or an empty string |
+| `AutoSteps` | Its steps in order, such as `path: ToReef` and `command: Shoot` |
+| `AutoStep` | The step running now, or an empty string |
+| `AutoStepsStarted`, `AutoStepsEnded` | How many steps have started, and how many have run to their end. A step cut short is started but never ended. |
+
+A step's time is from its number in `AutoStepsStarted` to its number in `AutoStepsEnded`. So you can tell a slow command
+from a path that waited at its end.
+
+## Put it in the match log
+
+### Plain WPILib
+
+Start WPILib's log in your robot's constructor. It saves everything above, under `NT:/Telemetry/`:
 
 ```java
-myelin.withStatusListener(status -> {
-  Logger.recordOutput("Path/" + status.path() + "/CrossTrack", status.crossTrackMeters());
-  Logger.recordOutput("Path/" + status.path() + "/Reference", status.reference());
-});
+DataLogManager.start();
 ```
 
-[`PathStatus`](/reference/myelin/myelin/#options) carries one loop: the path's name, the phase, progress, what is
-left, the cross-track, along-track and heading errors, the measured and planned speed and turn rate, the time
-since the start, and the reference and goal poses. The poses are in the frame your robot's own pose is in.
+### AdvantageKit
 
-The library keeps publishing under `/Telemetry/Path/` as well. The editor's live view reads it there.
+AdvantageKit doesn't record WPILib's `Telemetry` by itself, so its log has none of this until your robot code logs it. Myelin
+hands you the values, and you record them, once, where you load Myelin:
 
+```java
+myelin
+    .withStatusListener(s -> Logger.recordOutput("Path/Status", PathStatus.struct, s))
+    .withPlanListener(p -> {
+      Logger.recordOutput("Path/Name", p.name());
+      Logger.recordOutput("Path/Plan", PlanSample.struct, p.samples());
+      Logger.recordOutput("Path/PlanPoses", p.poses());
+      Logger.recordOutput("Path/Events", p.events());
+      Logger.recordOutput("Path/Files", p.files());
+      Logger.recordOutput("Path/Failure", p.failure());
+    })
+    .withAutoListener(a -> {
+      Logger.recordOutput("Path/Auto", a.name());
+      Logger.recordOutput("Path/AutoStep", a.step());
+      Logger.recordOutput("Path/AutoStepsEnded", a.ended());
+    });
+```
+
+Keep these names: they are the ones a log reader can expect. A replay works all of it out again. The entries above still go
+to NetworkTables, for the **Review** page.
+
+| Callback | When it is called | What it is handed |
+| --- | --- | --- |
+| `withStatusListener` | Every loop of a path | `PathStatus`: the run's number, the phase and every number under [Every loop](#every-loop), with how many events have fired. One struct holds it all. |
+| `withPlanListener` | When a path starts, is planned again, ends or can't be planned | `PathPlan`: its name, plan, events, files with their hashes, and why it failed. An empty one means no path is running. |
+| `withAutoListener` | When a step of an auto starts or ends | `AutoStatus`: the auto, the step running, and how many have started and ended |
+
+AdvantageKit keeps one value a loop, the last one. When a path starts in the loop another one ends, the log has the new
+path's first status and not the old one's last. The run's number says where one stops and the next begins.
+
+## Log it another way
+
+The same callbacks work with any logger:
+
+```java
+myelin.withStatusListener(status -> myLogger.log("CrossTrack", status.crossTrackMeters()));
+```
+
+Each callback has one listener: setting it again replaces the first. The poses are in the frame your robot's own pose is in.

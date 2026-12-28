@@ -60,7 +60,9 @@ Each returns the same `Myelin`, so they chain after `load`.
 | `withSettings(UnaryOperator<FollowerConfig.Builder> change)` | The defaults, with what the robot file's `"follower"` section sets. | Changes the follower's [settings](/reference/follow/followerconfig/), for example `s -> s.latencySeconds(0.07).easeInPerSecond(8)`. Applies to commands and driver assists made after the call. |
 | `withMirroredField()` | Blue is red turned half a turn. | For a field that is mirrored between the alliances: blue is red reflected. Call it before the first command. |
 | `withFootprint(Supplier<String> footprintName)` | `"bumpers"` | Planned paths plan with this [footprint](/concepts/on-the-fly/#keeping-clear) from `robot.json`. Read once, as each command starts. A name `robot.json` does not have throws `NoSuchElementException` then. |
-| `withStatusListener(Consumer<PathStatus> listener)` | None. | Hands every loop of every running path to `listener` as a `PathStatus` record (path, phase, progress, errors, speeds, reference and goal), for robot code that logs its own way. The library still publishes the same numbers. See [Telemetry](/guides/telemetry/#log-it-your-own-way). |
+| `withStatusListener(Consumer<PathStatus> listener)` | None. | Hands every loop of every running path to `listener` as a `PathStatus` record (run, phase, progress, errors, speeds, events fired, reference and goal), for robot code that logs its own way. `PathStatus.struct` logs it as one value. See [Log entries](/guides/telemetry/#advantagekit). |
+| `withPlanListener(Consumer<PathPlan> listener)` | None. | Hands `listener` each path as it starts or is planned again: its name, samples, events, files and hashes. When a path ends it gets an empty one, and when one can't be planned, an empty one with the reason in `failure`. |
+| `withAutoListener(Consumer<AutoStatus> listener)` | None. | Tells `listener` each time a step of an [auto](/guides/autos/) starts or ends. |
 | `withClock(DoubleSupplier seconds)` | `Timer.getTimestamp()` | Replaces the clock, in seconds. Read when a command starts and every loop. For tests and replay. |
 | `withAlliance(BooleanSupplier isRed)` | The driver station's alliance. Unknown counts as red. | Replaces the alliance lookup. Read as each command starts and when a driver assist is reset. |
 
@@ -76,7 +78,7 @@ The options may be set in any order, before or after you build commands. A goal 
 
 ## Commands
 
-Each call except `auto` builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build them at boot where you can.
+Each call except `auto` and `addAutos` builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build them at boot where you can.
 
 | Method | The goal is | What it does |
 | --- | --- | --- |
@@ -90,6 +92,7 @@ Each call except `auto` builds a new [`PathCommand`](/reference/myelin/pathcomma
 | `driveToThenFollow(String pathName)` | The same. | The same, by the path file's name. An unknown name throws `NoSuchElementException` when you call it. |
 | `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for red and turned for blue. | Returns a `Command` that runs the auto's paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
 | `auto(String autoName)` | The same. | The same, by the auto file's name. An unknown name throws `NoSuchElementException` when you call it. |
+| `addAutos(BiConsumer<String, Supplier<OpMode>> add, Consumer<Pose2d> setPose)` | Each auto's own. | Hands `add` every auto as an OpMode, to put on the [Driver Station's list](/guides/autos/#run-it-on-the-robot). As one starts, `setPose` gets its start pose. Throws `IllegalStateException` if a command has no binding yet. |
 
 ## Driving by hand
 
@@ -105,6 +108,8 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 | --- | --- | --- |
 | `isRed()` | `boolean` | True on red: `withAlliance`'s answer, or the driver station's. Unknown counts as red. |
 | `forAlliance(Pose2d redPose)` | `Pose2d` | A pose written for red, on the alliance now: turned for blue, or mirrored with `withMirroredField`, the way `driveTo` turns its goal. |
+| `startPose(AutoId auto)`, `autoStartPose(String autoName)` | `Pose2d` | Where the robot is put down for an auto: the start of its first path. Throws `IllegalStateException` if it has no path. |
+| `startPose(PathId path)`, `pathStartPose(String pathName)` | `Pose2d` | Where a drawn path starts, and which way the robot faces there. |
 | `driverForward()` | `Rotation2d` | The field heading the driver's forward faces, away from their own wall. 0 on red and 180° on blue. |
 
 ## What was loaded
@@ -136,6 +141,7 @@ The steps run in this order, and the first one that fails stops the load.
 | 3 | `robot.json` again | The bumper size, the on-the-fly speed limits and the [footprints](/concepts/on-the-fly/#keeping-clear) are read. | 0.85 m square bumpers, 4 m/s and 6 m/s², bumpers only. |
 | 4 | the paths | Every footprint a path starts with, or an event switches to, must be one that `robot.json` names. | |
 | 5 | `field.json` | The obstacles are read and the [pathfinders](/concepts/on-the-fly/#finding-a-route) are built. The bumpers' one is warmed up with 40 throwaway plans. | An open floor, 1000 m across, with no walls and no obstacles. |
+| 6 | | A pretend robot drives pretend paths, so the first real one starts quickly. Nothing of it reaches your drive, the log or your callbacks. A failure here is printed and does not stop the load. | |
 | 6 | `.pathproject.json` | The editor's named points and the Java package of the generated names are read. A named point from a project older than schema 2 is turned half a turn, `(x, y)` to `(-x, -y)`. | No named points and no names check. |
 | 7 | `PathEditorNames` | If that class is compiled into the robot program, every constant is checked against what was loaded. | No check. |
 

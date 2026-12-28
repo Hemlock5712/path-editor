@@ -467,7 +467,7 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 | `Myelin` | everything in `deploy/paths`, wired to the drivetrain: it builds the commands |
 | `PathCommand` | what `follow`, `driveTo`, `driveToMeasured` and `driveToThenFollow` return, with one set of options |
 | `DriverAssist` | teleop at the paths' limits: the sticks through the limiter |
-| `PathStatus` | one loop of a running path, for robot code that logs its own way (`myelin.withStatusListener`) |
+| `PathStatus`, `PathPlan`, `AutoStatus` | one loop of a running path, the path itself, and an auto's step, for robot code that logs its own way (`myelin.withStatusListener`, `withPlanListener`, `withAutoListener`) |
 | `WheelForceDrive` | the drivetrain's three-argument drive, for the feed-forward |
 | `PathId`, `AutoId`, `EventId`, `PointId` | what the editor's generated names implement |
 
@@ -507,7 +507,9 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 - **Telemetry** goes out under `/Telemetry/Path/<path>/` in NetworkTables: the phase, progress, the distance
   left, cross-track, the reference and goal (Pose2d structs, the library's field frame) and the events fired. The
   shared `/Telemetry/PathFollower/` table says which path is running (`Active`), its `EventsFired` and the
-  `LastEvent`. The editor's live view reads these.
+  `LastEvent`. The editor's live view reads these. Once a start: the plan as structs (`PlanSample`), and which files drove, as
+  the start of git's own id for each (`FileHash`). An auto logs its steps there too (`AutoTelemetry`). WPILib's
+  `DataLogManager` saves all of it. AdvantageKit needs a few lines in the robot code: see the docs' "Log entries" page.
 - **To write your own command**, use `frc.team5712.path.follow.PathFollower` (or `plan.OnTheFly`) directly, as
   the bench does: `start()`, `step()` each loop, `isFinished()`. `myelin.path(Paths.X)`, `myelin.robot()` and
   `myelin.planner()` hand over what was loaded.
@@ -640,6 +642,14 @@ WPILib itself uses this frame since 2027.1-1.0-beta, so robot code has nothing t
   2026 size.
 - The bumper size from `robot.json` (`bumperLengthMeters`, `bumperWidthMeters`).
 - The editor's named points (`namedPoints` in `.pathproject.json`).
+
+Last, `WarmUp` drives a pretend robot along pretend paths, so Java has compiled what a path's start runs. It adds about 150 ms
+to the load. A drawn path's logged plan is worked out when its command is built, and written over its first loops. On a laptop
+in a fresh JVM, the loop the first drawn path starts in went from 11-14 ms to 0.9 ms, and the first on-the-fly path's from
+3 ms to 1.0-1.4 ms. Once warm they are 0.1-0.2 and 0.5 ms. It hasn't been measured on a SystemCore.
+
+`myelin.addAutos` lists every editor auto on the Driver Station, and `startPose` gives where an auto or a path starts.
+WPILib keeps the list in a hash map, so the order they are added in doesn't reach the Driver Station.
 
 `Myelin` builds the commands:
 
