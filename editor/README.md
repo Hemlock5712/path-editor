@@ -86,8 +86,9 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   - **Path menu.** One card per path with a small preview: New (from the active path's end, ready to draw), Copy,
     Rename (F2), Mirror and Delete (undoable). A path whose checks found an error has a red dot, a warning an amber
     one. Beside them, the active path's speed limits, start and end speed and heading mode.
-  - **Tools (left).** Select, Draw, Event, Slow zone, Aim at, and **More**: turn partway, named point, obstacle,
-    measure.
+  - **Tools (left).** Select, Draw, Named Point, Event, Obstacle, Slow Zone, Heading, Aim At and Measure. Drag them, or press
+    Alt+Up and Alt+Down on one, into your own order; this browser remembers it. Right-click them to reset it
+    (`state/toolOrder.ts`).
   - **2D | 3D** (top right). 3D shows the simulated robot driving the path (below). It loads in the background once
     the editor is up; its button fills as it does, and opens when it is ready.
   - **Field.** Drawn by the editor: what the bumpers can't go through is lighter with a bright edge, and turns red
@@ -95,7 +96,7 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
     snap, robot outlines, the simulated robot, the lists, the charts and Fit.
   - **The card.** Whatever is selected has a card beside it: a point's shows Across, Up, Facing and whether the
     robot drives through or turns to face; the rest is folded under **Lock, name or shape this point**. It steps
-    aside during a drag, and stays away for a point just added by a double-click, until you click the point.
+    aside during a drag, and stays away for a point just added, until you click the point.
   - **Timeline (bottom).** Speed over time. Drag it to move the clock; drag an event along it; click a point, zone
     or event to open its card. Under it: the checks (the badge lists them), the clearance and what the current tool
     does. To its right: the time, the top speed and **Optimise path**.
@@ -162,25 +163,21 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
 
 **Drawing a swerve path.** A swerve's heading is its own, so a waypoint is a robot pose: a position and,
 optionally, a heading.
-- **Adding waypoints: Draw (W).** A new project, and every new path, opens in Draw. Each click on the field
-  adds a point right after the selected waypoint (between it and the next, or as the new end; with nothing
-  selected, at the end) and selects it, so clicks build the path forward. A dashed line and a ghost robot
-  show where the next click goes, with the distance. Clicking a robot selects it, so the next click goes in
-  after it; robots and knobs still drag, and pressing on the path and dragging inserts a point, all without
-  leaving Draw. Double-clicking another waypoint's robot puts the new point exactly there (a loop auto's
-  end back on its start). A double-click elsewhere counts as one click. **Enter** or right-clicking the
-  field finishes (back to Select, the last point still selected); **Esc** finishes and deselects. Each
-  point is its own undo step.
+- **Draw (W) adds points.** Each click on the empty field adds the next point to the path's end, whatever is selected.
+  A dashed line and a ghost robot show where it goes, with the distance. Robots and knobs still drag. Double-clicking
+  another waypoint's robot puts the next point exactly there (a loop auto's end back on its start). **Esc** or
+  right-clicking the field goes back to Select; **Enter** does too, with the last point's card open. A project with an
+  empty path, and every new path, opens in Draw.
+- **Select (V) never adds one on a click.** A click selects what is under it, or deselects. Drag a robot to move it.
+  To put a point in the middle of a path, press on the path and drag, or double-click the field to add one after the
+  selected waypoint. **Add after** on its card (halfway to the next point, or 1 m past the end) and right-clicking the
+  field do that too.
+- In both, dragging the empty field moves the view. Each point is its own undo step, and Delete or right-click removes
+  one. A new path (**+**) starts with just its start, at the last path's end.
 - **Place or select?** The ghost robot shows only where a click places a point. Over a robot or marker it goes, the
   thing lights up, and a label says what the click does ("Select 2"). Of points close together it is the nearest.
   Points on top of each other (within 4 px on screen) share a label ("0, 3"): click again for the one underneath.
   The selected one is the one that drags. Zoom in to take close points apart.
-- **In Select (V),** a single click never adds a point: it selects or deselects. Double-clicking the field
-  adds a point after the selected waypoint, as before. A new path (**+**) starts with just its start, at the
-  last path's end, selected. **Add after** on a waypoint's card does the same from the keyboard
-  (halfway to the next point, or 1 m past the end), and right-clicking the field offers it too.
-  Drag a robot to move it; Delete or right-click removes it. Pressing on the path and dragging inserts a
-  point there.
 - Drag the knob on a robot's ring to turn it. Headings snap to 15° (hold Alt to turn freely); the
   waypoint's **Heading** field takes a typed angle. Right-click a waypoint for **Set heading…**,
   pass-through, lock and delete.
@@ -193,13 +190,13 @@ optionally, a heading.
   lists' **+** buttons all start the same flows:
   - **Heading** (R): click the path, then turn the ghost robot there by its knob (letting go sets it) or
     type an angle. Afterwards, drag its robot along the path, or its knob to turn it.
-  - **Event marker** (M): click the path, then name it. The project's names are offered as
+  - **Event** (M): click the path, then name it. The project's names are offered as
     you type and as one-click chips.
-  - **Constraint zone** (Z): click where it starts on the path, then where it ends, then give its top speed
+  - **Slow Zone** (Z): click where it starts on the path, then where it ends, then give its top speed
     (and, optionally, its acceleration; blank is none).
-  - **Point-towards zone** (T): its start and end on the path, then the point to face. That click snaps to a
+  - **Aim At** (T): its start and end on the path, then the point to face. That click snaps to a
     named point or a field element's centre (a hub, say) when it's close; Shift doesn't.
-  - **Named point** (N): click the spot, then its name and (optionally) its heading.
+  - **Named Point** (N): click the spot, then its name and (optionally) its heading.
 - The path's **Heading between set headings** is *hold* (blend between them: the default) or *face
   travel*. Files from schemas 1 and 2 read as face travel, as they always behaved.
 - **=** in an x, y or heading field takes that value from another point, once: it isn't linked.
@@ -208,19 +205,18 @@ optionally, a heading.
   tabs row), and to 5 cm with Shift.
 - **+** starts a new path where the active one ends, facing the way the robot ends up. A named point's
   **Start a path here** starts one there, linked to it.
-- Travel direction is automatic, so double-clicks alone make a smooth path. In Select, the selected point has a line off each
+- Travel direction is automatic, so clicks alone make a smooth path. In Select, the selected point has a line off each
   side the path runs (one at the start and end, two between). Drag either square to bend the path by hand: its
   direction sets the travel direction, its length the `tangentScale`. The two sides stay in line and the same
   length. A filled square was set by hand and **Optimise path** keeps it; a hollow one is automatic. Double-click a
   square, or press **Reset to auto** in the card, to let it go.
 - **Obstacle** (O): click corners, then double-click or press Enter to finish.
-- **Select** (V): drag robots, knobs, face points, named points, events (they slide along the path) and
-  obstacles; press on the path and drag to insert a point. Each zone has a chip beside its middle (its
+- Face points, named points, events (they slide along the path) and obstacles drag too. Each zone has a chip beside its middle (its
   speed limit, or "faces n") that selects it.
 - **Removing things.** Hover an event, a heading, a zone's chip or a named point and a small × shows by it
   (the selected one keeps its ×): click it to delete. Right-click any of them for **Delete**; the Delete key
   deletes the selection; every row in the lists has a trash icon. All of them undo.
-- **Measure lengths** (L): drag between two points for the distance, direction and Δx, Δy. Its ends snap to
+- **Measure** (L): drag between two points for the distance, direction and Δx, Δy. Its ends snap to
   waypoints and named points, and to 5 cm with Shift.
 - Hovering the path shows the stretch under the pointer: which waypoints, its length and the plan's time
   on it.

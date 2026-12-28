@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { bench, loadSnapshot } from "./bench.ts";
 import { editor } from "./editor.ts";
 import { createStore } from "./store.ts";
+import { readToolOrder, TOOL_ORDER, type RailTool } from "./toolOrder.ts";
 
 export type Page = "editor" | "plan" | "telemetry" | "bench" | "settings";
 /** The lists panel's tabs. */
@@ -35,6 +36,8 @@ export interface UiState {
   readonly transformOpen: boolean;
   /** Draw the live robot (NT4) on the editor's field. */
   readonly liveOverlay: boolean;
+  /** The tools beside the field, top to bottom. */
+  readonly toolOrder: readonly RailTool[];
 }
 
 const LAYOUT_KEY = "pathEditor.layout";
@@ -51,6 +54,7 @@ function remembered(): Partial<UiState> {
       listsOpen: saved.listsCollapsed !== true,
       fieldPhoto: saved.fieldPhoto === true,
       liveOverlay: saved.liveOverlay !== false,
+      toolOrder: readToolOrder(saved.toolOrder),
     };
   } catch {
     return {};
@@ -71,6 +75,7 @@ export const ui = createStore<UiState>({
   helpOpen: false,
   transformOpen: false,
   liveOverlay: true,
+  toolOrder: TOOL_ORDER,
   ...Object.fromEntries(Object.entries(remembered()).filter(([, v]) => v !== undefined)),
 });
 
@@ -85,6 +90,8 @@ ui.subscribe(() => {
         inspectorTab: s.inspectorTab,
         chartsOpen: s.chartsOpen,
         liveOverlay: s.liveOverlay,
+        // only the user's own, so ours can still change
+        toolOrder: s.toolOrder.join() === TOOL_ORDER.join() ? undefined : s.toolOrder,
       }),
     );
   } catch {

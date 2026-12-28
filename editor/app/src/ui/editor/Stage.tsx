@@ -306,8 +306,8 @@ function Marks({ a, end }: { a: Analysis; end: number }) {
   };
   return (
     <>
-      {path.spec.constraintZones.map((z, i) => zone("constraint", z, i, "Slow zone"))}
-      {path.spec.facePointZones.map((z, i) => zone("face", z, i, "Aim at"))}
+      {path.spec.constraintZones.map((z, i) => zone("constraint", z, i, "Slow Zone"))}
+      {path.spec.facePointZones.map((z, i) => zone("face", z, i, "Aim At"))}
       {a.checks
         .filter((c) => c.severity !== "info")
         .map((c, i) => (

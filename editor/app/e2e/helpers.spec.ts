@@ -46,7 +46,8 @@ async function fieldSettled(page: Page): Promise<void> {
       const box = JSON.stringify(await page.getByTestId("field").boundingBox());
       const same = box === last;
       last = box;
-      return same;
+      // (a browser just started can take a while to draw it the first time)
+      return same && (await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): unknown } }).pathEditorTest.toCanvas(0, 0))) !== null;
     }, { intervals: [150] })
     .toBe(true);
 }

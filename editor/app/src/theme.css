@@ -2651,7 +2651,7 @@ dialog.transform legend {
 
 .tool-rail {
   flex: none;
-  width: 80px;
+  width: 92px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2663,20 +2663,22 @@ dialog.transform legend {
 }
 
 .tool-rail > div {
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s1);
 }
 
+/* a little shorter in a low window, so all of them show; below that the list scrolls */
 .tool {
-  flex: none;
+  flex: 0 1 60px;
+  min-height: 46px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  width: 68px;
-  height: 60px;
+  width: 82px;
   padding: 0;
   border: none;
   border-radius: var(--r2);
@@ -2684,6 +2686,7 @@ dialog.transform legend {
   color: var(--muted);
   font-size: var(--fs-xs);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .tool:hover {
@@ -2691,10 +2694,20 @@ dialog.transform legend {
   color: var(--text);
 }
 
-.tool[aria-checked="true"],
-.tool.on {
+.tool[aria-checked="true"] {
   background: #2f3a50;
   color: var(--text);
+}
+
+/* being dragged to another place */
+.tool.lifted {
+  background: var(--hover);
+  color: var(--text);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.tool-rail .dragging .tool {
+  cursor: grabbing;
 }
 
 /* the selected item's card */
