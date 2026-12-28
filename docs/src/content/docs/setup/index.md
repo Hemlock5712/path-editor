@@ -43,7 +43,7 @@ code has not driven a real robot.
 ## Good to know
 
 - **It is written for the WPILib 2027 beta**, Commands v3 and CTRE swerve.
-  The library also works on [Commands v2](/guides/commands-v2/), but these steps do not cover it.
+  Myelin also works [on Commands v2](/start/#on-commands-v2), but these steps do not cover it.
 - **No gains are given.** Measure your own robot's.
 - **Already have a swerve robot?** Start at [step 9](/setup/stick-limiter/), or go straight to
   [Get started](/start/).

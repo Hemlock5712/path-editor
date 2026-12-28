@@ -36,7 +36,7 @@ To run something while driving, put an [event](/guides/events/) on the path.
 An auto has no waits, branches or parallel steps. Write those as a command, and the auto runs it by name:
 
 ```java
-// Commands v3: shoot only if there is a piece
+// Shoot only if there is a piece
 myelin.on(Events.SHOOT, Command.noRequirements(co -> {
   if (intake.hasPiece()) {
     co.await(shooter.shoot());

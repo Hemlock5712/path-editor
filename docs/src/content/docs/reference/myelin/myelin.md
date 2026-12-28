@@ -7,7 +7,7 @@ sidebar:
 
 `Myelin` loads everything in `deploy/paths` once, when the robot program starts, wires it to your drivetrain, and builds every path command after that.
 
-You meet it in the drivetrain's constructor, and every other class in `frc.team5712.myelin` takes one or comes out of one. [Project files](/files/) describes the folder. On Commands v2 the class is `MyelinV2`, with the same methods: see [Commands v2](/guides/commands-v2/).
+You meet it in the drivetrain's constructor, and every other class in `frc.team5712.myelin` takes one or comes out of one. [Project files](/files/) describes the folder.
 
 ## Example
 

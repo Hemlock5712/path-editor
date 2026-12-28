@@ -139,8 +139,8 @@ The pattern is PathPlanner's docs: a sentence or two, then a commented code exam
   table of what happens and the likely cause. `guides/troubleshooting.md` links to those tables and does not repeat them.
 - Do not repeat the title as an `#` heading. Sections are `##`, sub-sections `###`.
 - Code blocks are fenced with a language (`java`, `json`, `text`, `bash`). Java examples are Commands v3 on
-  WPILib 2027: `Mechanism`, `Command`, `ChassisVelocities`, `Pose2d`. Commands v2 only on its own page,
-  `guides/commands-v2.md`. Never `RobotContainer`.
+  WPILib 2027: `Mechanism`, `Command`, `ChassisVelocities`, `Pose2d`. Commands v2 is a second file to install and
+  one section of `start/index.mdx`; no other page has v2 code. Never `RobotContainer`.
   Lambdas are written `() -> drive.getPose()`, not `drive::getPose`. The drivetrain variable is `drive` and the
   library object is `myelin`.
 - Asides are `:::note`, `:::tip`, `:::caution` and `:::danger`. Two per page, three at most. An aside is for

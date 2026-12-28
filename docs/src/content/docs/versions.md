@@ -3,9 +3,10 @@ title: Versions
 description: Which Myelin goes with which WPILib, how to update, and what changed in each version.
 ---
 
-To update, replace `Myelin.json` in the robot project's `vendordeps` folder with
-[the newest one](https://hemlock5712.github.io/path-editor/vendordep/Myelin.json) and build. A published version never
-changes, so a fix always has a new number.
+To update, replace Myelin's file in the robot project's `vendordeps` folder with the newest one and build:
+[Myelin.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin.json) on Commands v3, or
+[Myelin-CommandsV2.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json) on
+Commands v2. A published version never changes, so a fix always has a new number.
 
 | Myelin | WPILib |
 | --- | --- |
@@ -18,8 +19,9 @@ The number after `beta-` counts Myelin's own releases. It does not match WPILib'
 
 | Version | What changed |
 | --- | --- |
+| 2027.0.0-beta-4 | The code is the same on Commands v2 and v3. On v2, replace `Myelin.json` with [`Myelin-CommandsV2.json`](/start/#1-install-it), then rename `MyelinV2` to `Myelin` and `PathCommandV2` to `PathCommand`. Nothing changes on v3. |
 | 2027.0.0-beta-3 | Adds [autos](/guides/autos/): `myelin.auto(...)` runs one drawn in the editor. With `withWheelForces` or `withFeedforwards`, a robot whose goal moves mid-drive no longer stops about 8 cm short and waits there for seconds. Robot code needs no change. |
-| 2027.0.0-beta-2 | Adds `MyelinV2`, for robots on [Commands v2](/guides/commands-v2/). Nothing changes for code on Commands v3. |
+| 2027.0.0-beta-2 | Adds `MyelinV2`, for robots on Commands v2. Nothing changes for code on Commands v3. |
 | 2027.0.0-beta-1 | The first for WPILib 2027.1-1.0-beta. Poses start at the center of the field, so `withCornerOrigin` is gone. |
 | 2027.0.0-alpha-5 | The tag filter, the game-piece filter, the intake assist and the rail are no longer in the library: they are [robot code](/robot/tag-alignment/) a team owns and tunes, so code that calls `TagGoal`, `PieceMap`, `Rail`, `driveOnRail` or `driveTowardPiece` does not compile against it. The follower's settings are read from the [robot file](/files/robot-file/#follower)'s `"follower"` section, which the editor's preview reads too, and nine numbers that were fixed are now settings. `myelin.withStatusListener` hands each loop of a running path to robot code to log. |
 | 2027.0.0-alpha-4 | A robot file with no spin limits now plans to the limits the follower applies (540°/s, 720°/s²). Before, a turn that finished at the end of a path swung the heading about 28° past and back. No API change from alpha-3. |

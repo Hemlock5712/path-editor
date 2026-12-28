@@ -8,17 +8,19 @@ import Clip from '../../../components/Clip.astro';
 
 Four steps, from an existing swerve project to a robot driving a path you drew. You need:
 
-- WPILib 2027.1-1.0-beta, with the Commands v3 or Commands v2 vendordep
+- WPILib 2027.1-1.0-beta, with Commands v3 or Commands v2
 - A swerve drivetrain that knows its pose on the field
-
-The code here is Commands v3. [Commands v2](/guides/commands-v2/) has what differs.
 
 ## 1. Install it
 
 <Steps>
 
-1. Save [Myelin.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin.json) in the robot project's
-   `vendordeps` folder.
+1. Save one file in the robot project's `vendordeps` folder:
+
+   | Your code uses | Save |
+   | --- | --- |
+   | Commands v3 | [Myelin.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin.json) |
+   | Commands v2 | [Myelin-CommandsV2.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json) |
 
 2. Build, with a network connection the first time.
 
@@ -27,6 +29,9 @@ The code here is Commands v3. [Commands v2](/guides/commands-v2/) has what diffe
    ```
 
 </Steps>
+
+With the wrong file, or both, the build stops and says which to use. From here on, Myelin's code is the same for both.
+The examples are Commands v3. [On Commands v2](#on-commands-v2), a few of WPILib's own names differ.
 
 ## 2. Connect your drivetrain
 
@@ -133,11 +138,25 @@ follow the line, slow for the turns, and stop within 2 cm and 1° of the end.
 Myelin has not run on a real robot yet. Run the first paths slowly, with room around the robot.
 :::
 
+## On Commands v2
+
+Myelin's classes, methods and options are the same. These names are WPILib's:
+
+| Where an example says | Write |
+| --- | --- |
+| `Mechanism` | `Subsystem` |
+| `Scheduler.getDefault()` | `CommandScheduler.getInstance()` |
+| `.named("...")` at the end of a chain | Nothing. A v2 group does not need a name. |
+| `Command.noRequirements(co -> ...)` | A v2 command or group, such as `shooter.shoot().onlyIf(() -> intake.hasPiece())` |
+
+Bind your [events](/guides/events/) before you put a path in a group. A v2 group reads what its commands require when it
+is built, and a path also requires what its events' commands use.
+
 ## If it goes wrong
 
 | What happens | Likely cause |
 | --- | --- |
-| The `myelin` import is red | `Myelin.json` is not in `vendordeps`, or the build could not reach the network. |
+| The `myelin` import is red | Myelin's file is not in `vendordeps`, or the build could not reach the network. |
 | The code stops at boot with `path ...FirstPath.path.json: ...` | The file is damaged. Save it again from the editor. |
 | It stops with `PathEditorNames doesn't match deploy/paths` | Save, build and deploy again, in that order. |
 | The robot drives away from the path, or mirrors it | The pose is wrong. [Check the directions](#check-the-directions). |

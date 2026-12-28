@@ -11,7 +11,9 @@ The message names the file or the name at fault.
 
 | Message | Fix |
 | --- | --- |
-| `cannot access Mechanism`, when it compiles | The project uses Commands v2. Use [`MyelinV2`](/guides/commands-v2/). |
+| `Myelin.json is for Commands v3, which this project does not have`, when it builds | The project uses Commands v2. Replace `Myelin.json` with [`Myelin-CommandsV2.json`](/start/#1-install-it). |
+| `Myelin-CommandsV2.json is for Commands v2, which this project does not have`, when it builds | The project uses Commands v3. Replace it with [`Myelin.json`](/start/#1-install-it). |
+| `A robot project has one Myelin: ...`, when it builds | Both files are in `vendordeps`. Delete the one the message says you don't need. |
 | `path <file>: ...` or `named points in <file>: ...` | The file is damaged. Save it again from the editor. |
 | `field <file>: ...` | Save the field again from the editor's Robot page. |
 | `PathEditorNames doesn't match deploy/paths: ...` | Save in the editor, build, and deploy, in that order. |
