@@ -44,7 +44,7 @@ controller.leftTrigger().whileTrue(
 
 ## More
 
-- [Moving goals](/guides/moving-goals/): what `withMovingGoal` does.
+- [Line up on a tag](/guides/moving-goals/): what `withMovingGoal` does.
 - [Tag alignment](/robot/tag-alignment/): the idea in more depth.
 
 **Next:** [Ride a rail](/setup/rail/)

@@ -1,70 +1,42 @@
 ---
-title: Events
-description: Run a mechanism command at a point along a path.
-sidebar:
-  order: 2
+title: Do something along the way
+description: Run a command when the robot passes a point on a path.
 ---
 import Scene from '../../../components/Scene.astro';
 
-An **event** is a named mark on a path. When the robot passes it, the library runs the command you bound to that
-name.
+An **event** is a named mark on a path. When the robot passes it, the library runs the command you gave that name.
 
 <Scene name="events" caption="Three events on one path. Each diamond lights up on the loop the robot passes it. Real follower, simulated drivetrain." />
 
-## Add an event
-
-In the editor, open the path's **Events** tab and place an event at a waypoint or at a distance. Give it a name,
-such as `intakeDown`. Save.
-
-## Bind it to a command
-
-Do this once, in robot init. A binding covers every path that uses the name.
+In the editor, open the path's **Events** tab, add an event, name it and save. Then give the name a command, once, when
+the robot code starts:
 
 ```java
 import static frc.robot.PathEditorNames.*;
 
-myelin.on(Events.INTAKE_DOWN, intake.lower())   // Events.X is generated from the name
+myelin.on(Events.INTAKE_DOWN, intake.lower())   // covers every path that uses the name
       .on(Events.SHOOT, shooter.shoot())
       .requireAllEventsBound();                 // a forgotten event fails here, at boot
 ```
 
-Commands from `myelin.follow` and `myelin.driveToThenFollow` pick these up on their own. There is no binding
-for one path only.
+## When it runs
 
-:::tip
-Always end with `requireAllEventsBound()`. Without it, an event nobody bound does nothing, and you find out
-mid-match.
-:::
-
-## When it fires
-
-| Where the event is | When it fires |
+| Where the event is | When it runs |
 | --- | --- |
-| Along the path | The loop the robot passes it |
+| Along the path | As the robot passes it, in order, once each |
 | At the end of a path that stops | When the robot is within 2 cm and 1° |
-| Not reached before the path finishes | At the finish |
-| The command is canceled | Never. Unfired events are dropped. |
+| Not reached when the path finishes | At the finish |
+| Not reached when the path is canceled | Never |
 
-## Good to know
+The robot does not wait for the command. To stop and wait, [build an auto](/guides/autos/).
 
-- **The command runs alongside the path.** The robot does not wait for it. To stop and wait, use an
-  [auto](/guides/autos/).
-- **It ends when the path ends.** Start a long action from the autonomous routine, not from an event near the
-  end.
-- **Events fire in order** along the path, each once.
+## If it goes wrong
 
-:::caution
-An event's command must not require the drivetrain. The path already holds it.
-:::
-
-## Check what fired
-
-| Entry | Meaning |
+| What happens | Likely cause |
 | --- | --- |
-| `/Telemetry/Path/<name>/EventsFired` | The events fired this run, in order |
-| `/Telemetry/PathFollower/LastEvent` | The most recent event |
+| The command never runs | Nothing is bound to the name. `requireAllEventsBound()` catches it at boot. |
+| The command stops early | It ends when the path ends. Run a long action from the autonomous instead. |
+| The path stops when the event runs | The command requires the drivetrain, which the path is using. |
+| Every event runs at the end | The robot started near the end of the path. |
 
-## More
-
-- [Path events](/concepts/path-events/): the timing inside the follower.
-- [Myelin](/reference/myelin/myelin/): `on`, `eventNames`, `unboundEventNames`.
+The log entry `/Telemetry/Path/<name>/EventsFired` lists what ran.

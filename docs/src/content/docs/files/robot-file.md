@@ -44,7 +44,7 @@ Every key is optional, and a missing key keeps its default. The values here are 
 ```
 
 :::caution
-The library has not run on a real robot, and the defaults describe the bench robot it was developed against. Treat every default as a number to check, and follow the order in [Tuning](/guides/tuning/) when you first drive.
+The library has not run on a real robot, and the defaults describe the bench robot it was developed against. Treat every default as a number to check, and follow the order in [Tune it](/guides/tuning/) when you first drive.
 :::
 
 ## Who reads it
@@ -53,9 +53,9 @@ Each reader takes the keys it knows and ignores the rest.
 
 | Reader | Keys | Produces |
 | --- | --- | --- |
-| [RobotFile](/reference/core/robotfile/) | The mass, drivetrain, traction and `motor` keys | A [RobotConfig](/reference/core/robotconfig/) for the speed plan and the follower |
-| [PlannerConfig.fromRobotFile](/reference/plan/plannerconfig/) | The bumper size and the two `onTheFly` keys | Settings for the pathfinder |
-| [Footprint.fromRobotFile](/reference/core/footprint/) | The bumper size and `footprints` | The list of robot outlines |
+| `RobotFile` | The mass, drivetrain, traction and `motor` keys | A `RobotConfig` for the speed plan and the follower |
+| `PlannerConfig.fromRobotFile` | The bumper size and the two `onTheFly` keys | Settings for the pathfinder |
+| `Footprint.fromRobotFile` | The bumper size and `footprints` | The list of robot outlines |
 
 ## The robot
 
@@ -80,7 +80,7 @@ Read by `RobotFile`.
 
 ## Traction
 
-Read by `RobotFile`. These four keys set the traction limit, `tractionShare * min(μ * g, g * x / h)`, which is 12.8 m/s² with the defaults. See [Traction](/concepts/traction/).
+Read by `RobotFile`. These four keys set the traction limit, `tractionShare * min(μ * g, g * x / h)`, which is 12.8 m/s² with the defaults. See [Traction](/concepts/planning/#the-traction-limit).
 
 | Key | Unit | Default | Meaning |
 | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ An older file may contain a `tractionRule` key. It is ignored.
 
 ## motor
 
-Read by `RobotFile`. The `motor` object describes one drive motor as a [Motor](/reference/core/motor/), and the defaults are the Kraken X60 with FOC.
+Read by `RobotFile`. The `motor` object describes one drive motor, and the defaults are the Kraken X60 with FOC.
 
 | Key | Unit | Default | Meaning |
 | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ Read by `PlannerConfig.fromRobotFile`. The bumper keys are also read by `Footpri
 | `onTheFlyMaxMetersPerSecond` | m/s | 4 | Speed cap for paths planned during a match |
 | `onTheFlyMaxMetersPerSecondSquared` | m/s² | 6 | Acceleration and braking cap for those paths |
 
-- **The bumper size decides which gaps the robot is allowed through.** See [The pathfinder](/concepts/pathfinder/).
+- **The bumper size decides which gaps the robot is allowed through.** See [The pathfinder](/concepts/on-the-fly/#finding-a-route).
 - **The `onTheFly` keys do not apply to drawn paths.** A drawn path carries its own maxima in its [path file](/files/path-file/).
 - **The traction limit still applies to both.** An `onTheFlyMaxMetersPerSecondSquared` above it changes nothing.
 
@@ -136,7 +136,7 @@ An optional section that sets how the path follower drives: its gains, what fini
 
 ## footprints
 
-Read by `Footprint.fromRobotFile`. Each entry adds a [Footprint](/reference/core/footprint/) to the list, which always starts with `"bumpers"`: the bumpers plus how much further a mechanism reaches on each side. See [Footprints](/concepts/footprints/).
+Read by `Footprint.fromRobotFile`. Each entry adds a footprint to the list, which always starts with `"bumpers"`: the bumpers plus how much further a mechanism reaches on each side. See [Footprints](/concepts/on-the-fly/#keeping-clear).
 
 | Key | Unit | Default | Meaning |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ Names must be different from each other, and none may be `"bumpers"`. Every exte
 
 ## What to measure
 
-These numbers differ from robot to robot. [Tuning](/guides/tuning/) has ways to measure some of them.
+These numbers differ from robot to robot. [Tune it](/guides/tuning/) has ways to measure some of them.
 
 | Key | Note |
 | --- | --- |

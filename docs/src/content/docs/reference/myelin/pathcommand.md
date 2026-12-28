@@ -1,13 +1,13 @@
 ---
 title: PathCommand
-description: The one Commands v3 command that drives the robot along a drawn or planned path.
+description: The one command that drives the robot along a drawn or planned path.
 sidebar:
   order: 2
 ---
 
 `PathCommand` drives the robot along a path: one drawn in the editor, one planned around the field's obstacles when the command starts, or the second then the first.
 
-You do not construct one: `follow`, `driveTo`, `driveToMeasured` and `driveToThenFollow` on [`Myelin`](/reference/myelin/myelin/) each return one. The guides are [Follow a path](/guides/follow-a-path/) and [Pathfinding](/guides/pathfinding/). On Commands v2 it is `PathCommandV2`, with the same options: see [Commands v2](/guides/commands-v2/).
+You do not construct one: `follow`, `driveTo`, `driveToMeasured` and `driveToThenFollow` on [`Myelin`](/reference/myelin/myelin/) each return one. The guides are [Follow a path](/guides/follow-a-path/) and [Go around obstacles](/guides/drive-to-pose/#go-around-obstacles).
 
 ## Example
 
@@ -31,7 +31,7 @@ Each returns the same command, so they chain. Set them when you build the comman
 | `withMovingGoal(Supplier<Optional<Pose2d>> goal)` | none | The end of the path follows this goal: a pose as the robot measures it, in the frame of the robot's own pose, never turned for red. Read every loop, and an empty value keeps the last goal. Give it a goal that is already filtered, such as the one in [Aligning on a tag](/robot/tag-alignment/). |
 | `finishWhen(BooleanSupplier ready)` | none | The robot drives to the end and holds it, and the command does not finish until `ready` returns `true`. A path with a rolling end ignores it. |
 | `withTolerance(double meters, Rotation2d heading)` | 0.02 m and 1°, or what `withSettings` set | Finished only once the robot is within `meters` of the goal, within `heading` of its heading, and stopped. |
-| `withFootprint(Supplier<String> footprintName)` | `Myelin.withFootprint`, or `"bumpers"` | A planned path plans with this [footprint](/concepts/footprints/) from `robot.json`. Read once, when the command starts. An unknown name throws `NoSuchElementException` then. It changes nothing on a drawn path. |
+| `withFootprint(Supplier<String> footprintName)` | `Myelin.withFootprint`, or `"bumpers"` | A planned path plans with this [footprint](/concepts/on-the-fly/#keeping-clear) from `robot.json`. Read once, when the command starts. An unknown name throws `NoSuchElementException` then. It changes nothing on a drawn path. |
 
 ### On each kind of command
 
@@ -76,8 +76,8 @@ A **rolling end** is a drawn path whose end speed is above zero.
 
 | Method | Returns | What it gives |
 | --- | --- | --- |
-| `follower()` | [`PathFollower`](/reference/follow/pathfollower/) | The follower driving the robot. A drawn path has one from the moment the command is built. A planned path has one once it has started, and a new one after each re-plan. `null` before a planned path's first start and when no route was found. |
-| `onTheFly()` | [`OnTheFly`](/reference/plan/onthefly/) | A planned path's current run: its last plan, its re-plan count and why it failed. `null` on a drawn path and before the first start. |
+| `follower()` | `PathFollower` | The follower driving the robot. A drawn path has one from the moment the command is built. A planned path has one once it has started, and a new one after each re-plan. `null` before a planned path's first start and when no route was found. |
+| `onTheFly()` | `OnTheFly` | A planned path's current run: its last plan, its re-plan count and why it failed. `null` on a drawn path and before the first start. |
 
 ## Command methods
 
@@ -100,6 +100,6 @@ The scheduler calls `run` and `onCancel`. Robot code does not.
 
 ## More
 
-- [Chaining paths](/guides/chaining-paths/), [Moving goals](/guides/moving-goals/) and [Events](/guides/events/): the guides for each option.
-- [The follower](/concepts/the-follower/), [On-the-fly paths](/concepts/on-the-fly/) and [Path events](/concepts/path-events/): how it works.
-- [Telemetry](/guides/telemetry/): the entries under `/Telemetry/Path/<name>/`.
+- [Run one after another](/guides/follow-a-path/#run-one-after-another), [Line up on a tag](/guides/moving-goals/) and [Do something along the way](/guides/events/): the guides for each option.
+- [The follower](/concepts/following/), [On-the-fly paths](/concepts/on-the-fly/) and [Events](/guides/events/#when-it-runs): how it works.
+- [Log entries](/guides/telemetry/): the entries under `/Telemetry/Path/<name>/`.

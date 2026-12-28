@@ -38,7 +38,7 @@ A path file holds one drawn path. The editor writes `<name>.path.json` into `dep
 }
 ```
 
-Positions are in meters in the [field frame](/concepts/field-frame/): the origin at the center of the field, +X toward the blue alliance wall. Angles are in degrees.
+Positions are in meters in the [field frame](/concepts/planning/#the-field-frame): the origin at the center of the field, +X toward the blue alliance wall. Angles are in degrees.
 
 ## Places along the path
 
@@ -52,7 +52,7 @@ Positions are in meters in the [field frame](/concepts/field-frame/): the origin
 | Key | Type | Unit | Default | Read by |
 | --- | --- | --- | --- | --- |
 | `schema` | integer | | required | `PathFile`: the file's version, 1 to 4 |
-| `headingMode` | string | | `"hold"` | [HeadingMode](/reference/core/headingmode/): `"hold"` or `"faceTravel"` |
+| `headingMode` | string | | `"hold"` | What the heading does with no targets: `"hold"` or `"faceTravel"` |
 | `waypoints` | list | | required, at least two | The curve |
 | `rotationTargets` | list | | empty | The heading |
 | `facePointZones` | list | | empty | The heading |
@@ -65,11 +65,11 @@ Positions are in meters in the [field frame](/concepts/field-frame/): the origin
 | `endMetersPerSecond` | number | m/s | 0 | The speed plan and the follower |
 
 - The two maxima must be above zero if present. The start and end speeds must be zero or more.
-- An `endMetersPerSecond` above zero makes a rolling end. See [Chaining paths](/guides/chaining-paths/).
+- An `endMetersPerSecond` above zero makes a rolling end. See [Run one after another](/guides/follow-a-path/#run-one-after-another).
 
 ## waypoints
 
-Each entry is a point the path passes through. See [The curve](/concepts/the-curve/).
+Each entry is a point the path passes through. See [The curve](/concepts/planning/#the-curve).
 
 | Key | Type | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ Two neighboring waypoints may not be at the same place, except a path of exactly
 
 ## rotationTargets
 
-Each entry is a heading to reach at a place. See [Heading](/concepts/heading/).
+Each entry is a heading to reach at a place. See [Heading](/concepts/planning/#the-heading).
 
 | Key | Type | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ Each entry is a stretch where the robot faces a field point.
 
 ## constraintZones
 
-Each entry is a stretch with lower limits. See [The speed plan](/concepts/speed-plan/).
+Each entry is a stretch with lower limits. See [The speed plan](/concepts/planning/#the-speed).
 
 | Key | Type | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ Each entry is a stretch with lower limits. See [The speed plan](/concepts/speed-
 
 ## events
 
-Each entry is a named event the follower fires once as the robot passes. See [Events](/guides/events/).
+Each entry is a named event the follower fires once as the robot passes. See [Do something along the way](/guides/events/).
 
 | Key | Type | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -127,7 +127,7 @@ Each entry is a named event the follower fires once as the robot passes. See [Ev
 
 ## footprint and startFootprint
 
-A **footprint** is the robot's outline seen from above, named in [robot.json](/files/robot-file/). See [Footprints](/concepts/footprints/).
+A **footprint** is the robot's outline seen from above, named in [robot.json](/files/robot-file/). See [Footprints](/concepts/on-the-fly/#keeping-clear).
 
 - **`"bumpers"` always exists** and means the bumpers alone.
 - **`startFootprint`** is the outline at the start of the path. An event's `footprint` changes it from that event on.
@@ -168,5 +168,3 @@ A hand-edited file is not checked until something reads it. Open the path in the
 
 ## More
 
-- [PathFile](/reference/core/pathfile/): the reader and writer, and the full list of messages.
-- [PathSpec](/reference/core/pathspec/): what a file becomes when read.

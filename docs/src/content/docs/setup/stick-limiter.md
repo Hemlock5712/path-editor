@@ -10,7 +10,7 @@ sidebar:
 
 ## Add the library
 
-1. [Install the vendordep](/start/install/).
+1. [Install the vendordep](/start/).
 2. Write your robot's numbers in `deploy/paths/robot.json`. See [Robot file](/files/robot-file/).
 
 ## Give it the drivetrain
@@ -49,7 +49,7 @@ while (true) {
 
 ## More
 
-- [Teleop limiter](/guides/teleop-limiter/): what the assist limits.
-- [What your drivetrain provides](/start/drivetrain/): every method the library needs.
+- [Limit the sticks](/guides/teleop-limiter/): what the assist limits.
+- [Get started](/start/#2-connect-your-drivetrain): every method the library needs.
 
 **Next:** [Push by wheel weight](/setup/wheel-forces/)

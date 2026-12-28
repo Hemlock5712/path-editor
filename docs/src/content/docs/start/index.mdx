@@ -1,0 +1,171 @@
+---
+title: Get started
+description: Install Myelin, connect your swerve drivetrain, draw a path and drive it in the simulator.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import Clip from '../../../components/Clip.astro';
+
+Four steps, from an existing swerve project to a robot driving a path you drew. You need:
+
+- WPILib 2027.1-1.0-beta, with Commands v3 or Commands v2
+- A swerve drivetrain that knows its pose on the field
+
+## 1. Install it
+
+<Steps>
+
+1. Save one file in the robot project's `vendordeps` folder:
+
+   | Your code uses | Save |
+   | --- | --- |
+   | Commands v3 | [Myelin.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin.json) |
+   | Commands v2 | [Myelin-CommandsV2.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json) |
+
+2. Build, with a network connection the first time.
+
+   ```bash
+   ./gradlew build
+   ```
+
+</Steps>
+
+With the wrong file, or both, the build stops and says which to use. From here on, Myelin's code is the same for both.
+The examples are Commands v3. [On Commands v2](#on-commands-v2), a few of WPILib's own names differ.
+
+## 2. Connect your drivetrain
+
+Myelin never touches a motor. It asks your drivetrain for three things.
+
+```java title="DriveMechanism.java"
+import frc.team5712.myelin.*;
+
+public final Myelin myelin;
+
+public DriveMechanism() {
+  // Reads deploy/paths and plans every path. A bad file stops the robot here, with a message naming it.
+  myelin = Myelin.load(
+      this,                                       // the drivetrain, which every command requires
+      () -> getPose(),                            // where the robot is
+      () -> getFieldVelocity(),                   // how fast, field-relative
+      velocity -> driveFieldVelocity(velocity));  // drive at a field-relative velocity
+}
+```
+
+The last three are methods you write. On a CTRE drivetrain, where `drivetrain` is the class Tuner X generates:
+
+```java
+private final SwerveRequest.ApplyFieldVelocity fieldVelocityRequest =
+    new SwerveRequest.ApplyFieldVelocity()
+        // Myelin already turns paths round for red. This stops CTRE from doing it a second time.
+        .withForwardPerspective(SwerveRequest.ForwardPerspectiveValue.RedAlliance)
+        .withDriveRequestType(DriveRequestType.Velocity);
+
+public Pose2d getPose() {
+  return drivetrain.getState().Pose;
+}
+
+public ChassisVelocities getFieldVelocity() {
+  var state = drivetrain.getState();
+  return state.Velocity.toFieldRelative(state.Pose.getRotation());
+}
+
+public void driveFieldVelocity(ChassisVelocities velocity) {
+  drivetrain.setControl(fieldVelocityRequest.withVelocity(velocity));
+}
+```
+
+### Check the directions
+
+A wrong sign here looks like a broken path later. Drive by hand and watch the numbers. They are in the
+[field frame](/concepts/planning/#the-field-frame), which starts at the center of the field.
+
+| Move the robot | These go up |
+| --- | --- |
+| Toward the blue wall | The pose's `x`, and `vx` |
+| To the left, when facing the blue wall | The pose's `y`, and `vy` |
+| Counterclockwise, seen from above | The heading, and `omega` |
+
+Then call `driveFieldVelocity(new ChassisVelocities(0.5, 0, 0))`. The robot should move toward the blue wall at
+0.5 m/s, whichever way it faces and on either alliance.
+
+## 3. Draw a path
+
+<Steps>
+
+1. Open [paths.frc5712.com](https://paths.frc5712.com) in Chrome or Edge. Click **Myelin** and open your robot
+   project's folder, the one with `build.gradle` in it.
+
+2. On the **Robot** page, fill in at least the mass, the bumper size and the distance from the center to a wheel.
+
+3. Pick the **Draw** tool and click two or three points on the blue half of the field.
+
+4. Click the path's name at the top, rename it to `FirstPath`, and save.
+
+</Steps>
+
+<Clip name="draw-path" caption="Drawing a path in the editor, then the preview drives it. Recorded from the editor itself." />
+
+## 4. Drive it
+
+```java title="FirstPathAuto.java"
+import static frc.robot.PathEditorNames.*;   // the editor writes this file when you save
+
+@Autonomous(name = "First Path")
+public class FirstPathAuto extends PeriodicOpMode {
+  private final Command routine;
+
+  public FirstPathAuto(Robot robot) {
+    routine = robot.drive.myelin.follow(Paths.FIRST_PATH);
+  }
+
+  @Override
+  public void start() {
+    Scheduler.getDefault().schedule(routine);
+  }
+
+  @Override
+  public void end() {
+    Scheduler.getDefault().cancel(routine);
+  }
+}
+```
+
+Start the simulator, set the robot's pose to the start of the path, and enable **First Path**. The robot should
+follow the line, slow for the turns, and stop within 2 cm and 1° of the end.
+
+:::caution
+Myelin has not run on a real robot yet. Run the first paths slowly, with room around the robot.
+:::
+
+## On Commands v2
+
+Myelin's classes, methods and options are the same. These names are WPILib's:
+
+| Where an example says | Write |
+| --- | --- |
+| `Mechanism` | `Subsystem` |
+| `Scheduler.getDefault()` | `CommandScheduler.getInstance()` |
+| `.named("...")` at the end of a chain | Nothing. A v2 group does not need a name. |
+| `Command.noRequirements(co -> ...)` | A v2 command or group, such as `shooter.shoot().onlyIf(() -> intake.hasPiece())` |
+
+Bind your [events](/guides/events/) before you put a path in a group. A v2 group reads what its commands require when it
+is built, and a path also requires what its events' commands use.
+
+## If it goes wrong
+
+| What happens | Likely cause |
+| --- | --- |
+| The `myelin` import is red | Myelin's file is not in `vendordeps`, or the build could not reach the network. |
+| The code stops at boot with `path ...FirstPath.path.json: ...` | The file is damaged. Save it again from the editor. |
+| It stops with `PathEditorNames doesn't match deploy/paths` | Save, build and deploy again, in that order. |
+| The robot drives away from the path, or mirrors it | The pose is wrong. [Check the directions](#check-the-directions). |
+| Right on blue, wrong way on red | The drive method turns the velocity round for red a second time. |
+
+[Fix a problem](/guides/troubleshooting/) has the rest.
+
+## Next
+
+- [Follow a path](/guides/follow-a-path/): the options.
+- [Do something along the way](/guides/events/): run a command partway along the path.
+- [Autos](/guides/autos/): put paths and commands in order.

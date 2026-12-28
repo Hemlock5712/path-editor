@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-`field.json` gives the [pathfinder](/concepts/pathfinder/) the field's size and obstacles. The editor writes it to `src/main/deploy/paths/field.json`, and only on-the-fly paths use it.
+`field.json` gives the [pathfinder](/concepts/on-the-fly/#finding-a-route) the field's size and obstacles. The editor writes it to `src/main/deploy/paths/field.json`, and only on-the-fly paths use it.
 
 ## An example
 
@@ -31,7 +31,7 @@ sidebar:
 }
 ```
 
-Coordinates are in meters in the [field frame](/concepts/field-frame/): the origin is the center of the field and +X points toward the blue alliance wall.
+Coordinates are in meters in the [field frame](/concepts/planning/#the-field-frame): the origin is the center of the field and +X points toward the blue alliance wall.
 
 :::caution
 If you write a `field.json` by hand, include `"schema": 2`. Without it your obstacles are loaded on the opposite side of the field.
@@ -91,6 +91,5 @@ The bumps and the trench lanes are not obstacles. If your robot avoids the bumps
 
 ## More
 
-- [FieldMap](/reference/plan/fieldmap/) and [ConvexPolygon](/reference/plan/convexpolygon/): the classes this file becomes.
 - [Myelin](/reference/myelin/myelin/): loads it.
-- [Project files](/start/project-files/)
+- [Project files](/files/)

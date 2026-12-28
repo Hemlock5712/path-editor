@@ -1,65 +1,48 @@
 ---
-title: Goals from a camera
-description: Let the end of a drive follow what a camera sees, and stop on a spot measured from an AprilTag.
-sidebar:
-  order: 6
+title: Line up on a tag
+description: Stop at a spot a camera measures, not where the field map says it is.
 ---
 import Scene from '../../../components/Scene.astro';
 
-A **moving goal** ties the end of a drive to a pose your code supplies each loop. When that pose moves, the
-library re-plans to it.
+A field element can be a few centimeters from where the map says. A **moving goal** lets the camera correct where the
+robot stops while it drives.
 
-<Scene name="tag" caption="The faint tag is where the field map puts it. The robot sets off for the map's spot, then switches to the spot measured from the real tag and stops square to it. The gap is far larger than a real field is off, so that it shows. Run by the Java library on a simulated drivetrain." />
-
-## Bind a goal
+<Scene name="tag" caption="The faint tag is where the field map puts it. The robot sets off for the map's spot, then switches to the spot measured from the real tag. The gap is far larger than a real field is off, so that it shows. Simulated drivetrain." />
 
 ```java
-// The supplier returns the goal now, in the real field frame (not flipped on red),
-// or Optional.empty() to keep the last one.
-Command score = myelin.follow(Paths.TO_SCORE)            // a drawn path
-    .withMovingGoal(() -> vision.scoringPoseIfSeen());
-
-Command grab = myelin.driveTo(guess)                     // or an on-the-fly drive
-    .withMovingGoal(() -> vision.pieceIfSeen());
-```
-
-Filter the goal before you bind it. With a raw camera estimate the robot chases its noise.
-
-## Align on a tag
-
-A field element can be a few centimeters from where the field map says. Measure the stopping spot from the tag
-the camera sees. The filter that does it is robot code, because its numbers depend on your cameras:
-[Aligning on a tag](/robot/tag-alignment/) walks through one. The library's part is the command.
-
-```java
-// tracker is the robot's own tag filter. Set off for the map's spot, then follow the measured one.
-Command align = myelin.driveToMeasured(() -> mapGoal)
-    .withMovingGoal(tracker::getFieldGoal)             // empty until locked: the first goal is kept
-    .finishWhen(tracker::hasLock)                      // not done on the map's guess
+Command align = myelin.driveToMeasured(() -> mapGoal)   // set off for the map's spot
+    .withMovingGoal(tracker::getFieldGoal)              // then follow the measured one
+    .finishWhen(tracker::hasLock)                       // not done on the map's guess
     .withTolerance(0.02, Rotation2d.fromDegrees(1));
 ```
 
+`tracker` is your robot's own code, because its numbers depend on your cameras. It has two jobs:
+
+| Method | Returns |
+| --- | --- |
+| `getFieldGoal()` | An `Optional<Pose2d>`: where to stop, or empty to keep the last goal |
+| `hasLock()` | Whether it has seen the tag well enough to trust |
+
+[The tag filter](/robot/tag-alignment/) is one to copy. Write its goal in the real field frame: it is not flipped on red.
+
 :::caution
-A command with `finishWhen` never finishes if the condition never comes true. Give it a timeout.
+`finishWhen` waits forever if the camera never sees the tag. Give the command a timeout.
 :::
 
-## When it re-plans
+## Use it on a drawn path
 
-| When | What happens |
+```java
+Command score = myelin.follow(Paths.TO_SCORE)
+    .withMovingGoal(() -> vision.scoringPoseIfSeen());
+```
+
+A drawn path bends to the new goal without checking for obstacles. `driveTo` and `driveToMeasured` plan around them again
+when the goal moves more than 10 cm.
+
+## If it goes wrong
+
+| What happens | Likely cause |
 | --- | --- |
-| The goal moves more than 2 cm or 2° | The rest of the path is planned again, as one smooth piece to the goal. |
-| The last 30 cm | The follower drives straight at the latest goal. |
-| On an on-the-fly drive, the goal moves more than 10 cm | The whole route is planned again, round the obstacles, at most every 0.2 s. |
-
-## Good to know
-
-- **A drawn path's re-planned piece knows nothing about obstacles.** Use an on-the-fly drive for a goal that might
-  move round one.
-- **Your code keeps the camera and the filter.** It reads the frames, rejects the poor ones and decides when the
-  goal can be trusted.
-
-## More
-
-- [Moving goals](/concepts/moving-goals/): what happens inside the library.
-- [Aligning on a tag](/robot/tag-alignment/): the filter, in robot code.
-- [PathCommand](/reference/myelin/pathcommand/).
+| The robot twitches near the end | The goal is a raw camera estimate. Filter it first. |
+| It goes to the wrong end of the field on red | The measured pose was given to `driveTo`, which flips it. Use `driveToMeasured`. |
+| It stops at the map's spot | `finishWhen` is missing, or the tracker returned no goal. |

@@ -25,7 +25,7 @@ speed first, with the driver ready to let go of the button.
 Split the motion into two directions and give each a different job.
 
 1. **Across the rail is a position problem.** Get back onto the line and stop there. That is what the
-   library's [stopping law](/concepts/stopping-law/) does at the end of a path, so the rail uses it in one
+   library's [stopping law](/concepts/following/#the-stop) does at the end of a path, so the rail uses it in one
    dimension.
 2. **Along the rail is the driver's.** Take their stick velocity and keep only the part that points along the
    line.
@@ -188,7 +188,7 @@ Reading a log:
 ## More
 
 - [Ride a rail](/setup/rail/): the setup step that adds this.
-- [The stopping law](/concepts/stopping-law/) and [The output limiter](/concepts/output-limiter/): the library
+- [The stopping law](/concepts/following/#the-stop) and [The output limiter](/concepts/following/#the-limiter): the library
   pieces this is built from.
 - [Intake assist](/robot/intake-assist/): the gentler assist, which only nudges.
-- [Teleop at the paths' limits](/guides/teleop-limiter/): plain driving through the same limiter.
+- [Limit the sticks](/guides/teleop-limiter/): plain driving through the same limiter.

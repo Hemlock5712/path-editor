@@ -5,9 +5,9 @@ sidebar:
   order: 7
 ---
 
-`WheelForceDrive` is a drivetrain output that takes two things each loop: the velocity to drive at, and the force each wheel should push with, which is the [feed-forward](/concepts/feed-forward/).
+`WheelForceDrive` is a drivetrain output that takes two things each loop: the velocity to drive at, and the force each wheel should push with, which is the [feed-forward](/concepts/following/#wheel-forces).
 
-You meet it when you call `withWheelForces` on [`Myelin`](/reference/myelin/myelin/). [Wheel forces](/guides/wheel-forces/) is the guide.
+You meet it when you call `withWheelForces` on [`Myelin`](/reference/myelin/myelin/). [Tune it](/guides/tuning/#3-send-wheel-forces) shows how.
 
 ## Example
 
@@ -20,12 +20,9 @@ myelin.withWheelForces(
 ```
 
 ```java
-// The drivetrain's side with CTRE's swerve, from the source's own example
-private final SwerveRequest.ApplyFieldVelocity follow =
-    new SwerveRequest.ApplyFieldVelocity().withDriveRequestType(DriveRequestType.Velocity);
-
+// The drivetrain's side with CTRE's swerve. fieldVelocityRequest is the one from Get started.
 public void driveFieldVelocity(ChassisVelocities velocity, double[] forcesX, double[] forcesY) {
-  setControl(follow.withVelocity(velocity)
+  drivetrain.setControl(fieldVelocityRequest.withVelocity(velocity)
       .withWheelForceFeedforwardsX(forcesX)
       .withWheelForceFeedforwardsY(forcesY));
 }
@@ -49,12 +46,22 @@ public void driveFieldVelocity(ChassisVelocities velocity, double[] forcesX, dou
 - **Friction is not included.** It is left to the drive motors' static gain, kS, and their velocity loops.
 - **The module locations are treated as measured from the center of mass.** On a robot whose weight sits well off-center, each wheel's share will be off by that much.
 
+## Check it on the robot
+
+Put the robot on blocks and check the sign and the module order first. Then check what the forces rest on.
+
+| Assumption | How to check |
+| --- | --- |
+| The module positions are measured from the center of mass | Weigh the robot with a scale under each wheel in turn. Equal readings mean it is in the middle. |
+| `massKg` and `momentOfInertiaKgM2` in `robot.json` are right | Weigh the robot with battery and bumpers. |
+| The drive gains use the forces at all | Log the drive motors' output with the forces on and off, on the same move. |
+
 :::caution
-The bench simulator measured less wheel slip with the feed-forward on. It has not run on a real robot. Check the sign and the module order on blocks before driving with it.
+It has not run on a real robot. In CTRE's simulator (Phoenix 27.0.0-beta-1), 50 N on a wheel adds 0.46 V with voltage
+gains or 18.8 A with torque-current gains. Give the robot a switch that turns the forces off.
 :::
 
 ## More
 
-- [Feed-forward](/concepts/feed-forward/): what the forces are.
-- [`WheelForces`](/reference/follow/wheelforces/): the class that does the sum.
-- [The drivetrain](/start/drivetrain/): `getModuleLocations` and the three-argument `driveFieldVelocity`.
+- [Following a path](/concepts/following/#wheel-forces): what the forces are.
+- [Tune it](/guides/tuning/#3-send-wheel-forces): how to turn them on.

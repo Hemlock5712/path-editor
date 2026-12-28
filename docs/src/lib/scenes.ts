@@ -304,7 +304,7 @@ const TOUR = {
 };
 const TOUR_VIEW: Scene['view'] = [0.2, -3.8, 8.45, 0.95];
 
-function follow(withEvents: boolean, withChart: boolean): Scene {
+function follow(withEvents: boolean): Scene {
   const path = build(TOUR);
   const trace = driveOnField('follow', path);
   return {
@@ -321,7 +321,6 @@ function follow(withEvents: boolean, withChart: boolean): Scene {
         shapes: obstacleShapes(),
         marks: [...waypointMarks(path), ...(withEvents ? eventMarks(path, trace) : [])],
         tracks: [track(trace)],
-        chart: withChart ? speedChart(path, trace) : undefined,
         facts: [
           { label: 'Length', value: `${path.lengthMeters.toFixed(2)} m` },
           { label: 'Planned', value: seconds(path.totalTimeSeconds) },
@@ -381,71 +380,6 @@ function alliances(): Scene {
       };
     }),
   };
-}
-
-/** Two paths in a row: stopping between them, and handing over at speed. */
-function chain(): Scene {
-  const first = {
-    headingMode: 'hold',
-    waypoints: [
-      { x: 6.9, y: -3.0, tangentDegrees: 180 },
-      { x: 5.4, y: -1.7 },
-      { x: 3.65, y: -1.52, tangentDegrees: 180 },
-    ],
-    rotationTargets: [{ waypoint: 0, degrees: 180 }],
-    maxMetersPerSecond: 4,
-    maxMetersPerSecondSquared: 6,
-  };
-  const second = {
-    headingMode: 'hold',
-    waypoints: [
-      { x: 3.65, y: -1.52, tangentDegrees: 180 },
-      { x: 2.0, y: -1.52 },
-      { x: 1.2, y: -0.4, tangentDegrees: 90 },
-    ],
-    rotationTargets: [
-      { waypoint: 0, degrees: 180 },
-      { waypoint: 1, degrees: 180 },
-      { waypoint: 2, degrees: 90 },
-    ],
-    maxMetersPerSecond: 4,
-    maxMetersPerSecondSquared: 6,
-  };
-  const make = (label: string, handOver: number): Variant => {
-    const a = build({ ...first, endMetersPerSecond: handOver });
-    const b = build({ ...second, startMetersPerSecond: handOver });
-    const ta = driveOnField(`chain ${label}, first`, a);
-    const tb = driveOnField(`chain ${label}, second`, b);
-    // the first path's run up to its finish, then the second's from its start
-    const cut = ta.finishLoop >= 0 ? ta.finishLoop + 1 : ta.t.length;
-    const joined: FollowTrace = {
-      ...tb,
-      t: [...ta.t.slice(0, cut), ...tb.t.map((t) => t - tb.t[0]! + ta.t[cut - 1]! + 0.02)],
-      x: [...ta.x.slice(0, cut), ...tb.x],
-      y: [...ta.y.slice(0, cut), ...tb.y],
-      heading: [...ta.heading.slice(0, cut), ...tb.heading],
-      vx: [...ta.vx.slice(0, cut), ...tb.vx],
-      vy: [...ta.vy.slice(0, cut), ...tb.vy],
-    };
-    const speed: number[] = [];
-    for (let i = 0; i < joined.t.length; i += 2) speed.push(r3(Math.hypot(joined.vx[i]!, joined.vy[i]!)));
-    const total = finishSeconds(ta) + 0.02 + finishSeconds(tb);
-    return {
-      label,
-      seconds: joined.t[joined.t.length - 1]! - joined.t[0]!,
-      driveAt: 0,
-      lines: [planLine(a), planLine(b)],
-      shapes: obstacleShapes(),
-      marks: [...waypointMarks(a), ...waypointMarks(b).slice(1), { x: 3.65, y: -1.52, style: 'point', label: 'hand-over' }],
-      tracks: [track(joined)],
-      chart: { yLabel: 'm/s', yMax: 5, dt: 0.04, series: [{ label: 'Driven speed', style: 'actual', y: speed }] },
-      facts: [
-        { label: 'Hand-over speed', value: `${handOver} m/s` },
-        { label: 'Both paths', value: seconds(total) },
-      ],
-    };
-  };
-  return { view: TOUR_VIEW, robot: BUMPERS, field: FIELD, speedMax: 4, variants: [make('Stop between', 0), make('Rolling end', 2)] };
 }
 
 const SHOVE: Shove = { atSeconds: 1.1, dvx: 0.4, dvy: -2.2 };
@@ -599,8 +533,8 @@ function driveToPose(): Scene {
   return { view: [-3.6, -2.3, 3.6, 2.1], robot: BUMPERS, speedMax: 4, variants };
 }
 
-const scenes = { follow, limits, alliances, chain, shove, pathfind, driveToPose } as const;
-export type SceneName = 'follow' | 'events' | 'speed' | 'rail' | 'piece' | 'tag' | keyof typeof scenes;
+const scenes = { follow, limits, alliances, shove, pathfind, driveToPose } as const;
+export type SceneName = 'follow' | 'events' | 'rail' | 'piece' | 'tag' | keyof typeof scenes;
 
 const cache = new Map<string, Scene>();
 
@@ -608,9 +542,8 @@ const cache = new Map<string, Scene>();
 export function scene(name: SceneName): Scene {
   let s = cache.get(name);
   if (!s) {
-    if (name === 'follow') s = follow(false, false);
-    else if (name === 'events') s = follow(true, false);
-    else if (name === 'speed') s = follow(false, true);
+    if (name === 'follow') s = follow(false);
+    else if (name === 'events') s = follow(true);
     else if (name === 'rail' || name === 'piece' || name === 'tag') s = assists[name] as unknown as Scene;
     else s = scenes[name]();
     cache.set(name, s);

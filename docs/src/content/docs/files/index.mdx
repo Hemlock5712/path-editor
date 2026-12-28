@@ -1,0 +1,43 @@
+---
+title: Project files
+description: The folder the library reads at boot, and what each file in it is for.
+sidebar:
+  order: 0
+---
+
+import { FileTree } from '@astrojs/starlight/components';
+
+The editor writes these files into your robot project. The library reads them once, when the robot code starts.
+
+<FileTree>
+
+- src/main/
+  - deploy/paths/
+    - ToReef.path.json one file per path
+    - TwoShots.auto.json one file per auto
+    - robot.json the robot's physical numbers
+    - field.json the field's size and obstacles
+    - .pathproject.json the editor's settings, and the named points
+  - java/frc/robot/
+    - PathEditorNames.java every path, auto, event and point name as a constant
+
+</FileTree>
+
+You rarely edit these by hand. Each page below lists every key, for when you do.
+
+| File | If it is missing |
+| --- | --- |
+| [`<name>.path.json`](/files/path-file/) | There are no paths. Driving to a pose still works. |
+| [`<name>.auto.json`](/files/auto-file/) | There are no autos. |
+| [`robot.json`](/files/robot-file/) | The library plans for its default robot, which is not yours. |
+| [`field.json`](/files/field-file/) | The field is an open floor with no walls or obstacles. |
+| [`.pathproject.json`](/files/project-file/) | There are no named points. |
+| [`PathEditorNames.java`](/files/generated-names/) | Names are plain strings, and nothing checks them. |
+
+## Good to know
+
+- **Build and deploy after every save.** The robot reads its own copy of the folder.
+- **Only changed files are written.** `robot.json` and `field.json` appear the first time you edit them.
+- **Rename or delete a path and its constant goes too**, so code that used it stops compiling.
+- **No folder access in your browser?** **Upload** loads a folder, and **Save** downloads a zip to unpack over the
+  project.

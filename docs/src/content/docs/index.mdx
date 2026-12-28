@@ -4,13 +4,13 @@ description: Team 5712's path library for WPILib 2027. Draw a path, follow it, a
 tableOfContents: false
 hero:
   title: Draw a path. <em>Drive it.</em>
-  tagline: Myelin is team 5712's path library. It plans how fast the robot can take a path you drew, follows that plan, and plans a new path on the field when there is none.
+  tagline: Draw paths for your swerve robot in the browser, and drive them with one line of robot code.
   actions:
-    - text: Install
-      link: /start/install/
+    - text: Get started
+      link: /start/
       variant: primary
-    - text: The first path
-      link: /start/first-path/
+    - text: Plan with Claude
+      link: /guides/claude/
       variant: secondary
 ---
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -19,47 +19,29 @@ import Scene from '../../components/Scene.astro';
 
 <Scene name="events" caption="A path drawn in the editor, followed by the library. The line is colored by planned speed, orange where it is fast. The diamonds are events. Real follower, simulated drivetrain." />
 
-## What it does
+## How do I...
+
+New here? Do [Get started](/start/) first. After that, each page stands on its own.
+
+<CardGrid>
+  <LinkCard title="Follow a path" description="Drive a path you drew." href="/guides/follow-a-path/" />
+  <LinkCard title="Do something along the way" description="Run a command partway along a path." href="/guides/events/" />
+  <LinkCard title="Build an auto" description="Put paths and commands in order." href="/guides/autos/" />
+  <LinkCard title="Drive to a spot" description="No drawn path needed." href="/guides/drive-to-pose/" />
+  <LinkCard title="Line up on a tag" description="Stop where a camera says to." href="/guides/moving-goals/" />
+  <LinkCard title="Limit the sticks" description="Keep the driver inside what the tires hold. No paths needed." href="/guides/teleop-limiter/" />
+  <LinkCard title="Plan with Claude" description="Ask for your fastest cycle or best gearing. No code needed." href="/guides/claude/" />
+  <LinkCard title="Tune it" description="Measure your robot, then set the follower." href="/guides/tuning/" />
+  <LinkCard title="Fix a problem" description="Find the error message or what the robot did." href="/guides/troubleshooting/" />
+</CardGrid>
+
+Writing robot code from nothing? [Build a robot](/setup/) is a separate course: swerve and vision, one change at a
+time.
+
+## How it works
 
 <Pipeline />
 
-## Find your page
-
-Pick what you are writing. Each group stands on its own once the library is installed.
-
-<CardGrid>
-  <LinkCard
-    title="Autonomous paths"
-    description="Follow a path you drew, run commands at events, chain paths, handle both alliances."
-    href="/guides/follow-a-path/"
-  />
-  <LinkCard
-    title="Driving to a spot"
-    description="No drawn path: drive to a pose, route round the field, stop on a spot measured from a tag."
-    href="/guides/drive-to-pose/"
-  />
-  <LinkCard
-    title="Teleop"
-    description="Limit the sticks to what the tires hold."
-    href="/guides/teleop-limiter/"
-  />
-  <LinkCard
-    title="In your robot code"
-    description="Built on the library, owned and tuned by you: align on a tag, track pieces, nudge the intake, hold a line."
-    href="/robot/tag-alignment/"
-  />
-  <LinkCard
-    title="On the robot"
-    description="Read a run in the logs, measure the robot's numbers, find what went wrong."
-    href="/guides/telemetry/"
-  />
-</CardGrid>
-
-The teleop limiter does not need a path. A team can use only the limiter and never open the editor.
-
-## Before you rely on it
-
 :::caution[Not yet on a real robot]
-This is version 2027.0.0-alpha-5. Its tests pass in simulation, and it has not run on a real robot. Treat every
-default as a starting point.
+Myelin's tests pass in simulation, and it has not run on a real robot. Treat every default as a starting point.
 :::

@@ -23,11 +23,10 @@ function withBase() {
   return (tree) => visit(tree);
 }
 
-const group = (label, directory, collapsed = false) => ({
-  label,
-  collapsed,
-  items: [{ autogenerate: { directory } }],
-});
+/** Reference pages that are gone, by package and class, all sent to one page. */
+const to = (page, classes) => Object.fromEntries(classes.split(' ').map((c) => [`reference/${c}`, page]));
+
+const sub = (label, items) => ({ label, collapsed: true, items });
 
 export default defineConfig({
   site,
@@ -37,6 +36,44 @@ export default defineConfig({
   redirects: {
     '/start/overview/': `${base.replace(/\/$/, '')}/`,
     '/concepts/overview/': `${base.replace(/\/$/, '')}/`,
+    // four pages became Get started, and two went to where they are looked up
+    '/start/install/': `${base.replace(/\/$/, '')}/start/`,
+    '/start/drivetrain/': `${base.replace(/\/$/, '')}/start/`,
+    '/start/first-path/': `${base.replace(/\/$/, '')}/start/`,
+    '/start/project-files/': `${base.replace(/\/$/, '')}/files/`,
+    // the guides became one page for each thing to do, the concepts three pages, and the classes robot code never
+    // names are read in the source
+    ...Object.fromEntries(
+      Object.entries({
+        'guides/chaining-paths': 'guides/follow-a-path/#run-one-after-another',
+        'guides/alliances': 'guides/follow-a-path/#red-and-blue',
+        'guides/pathfinding': 'guides/drive-to-pose/#go-around-obstacles',
+        'guides/wheel-forces': 'guides/tuning/#3-send-wheel-forces',
+        'guides/commands-v2': 'start/#on-commands-v2',
+        'concepts/the-curve': 'concepts/planning/#the-curve',
+        'concepts/heading': 'concepts/planning/#the-heading',
+        'concepts/speed-plan': 'concepts/planning/#the-speed',
+        'concepts/traction': 'concepts/planning/#the-traction-limit',
+        'concepts/field-frame': 'concepts/planning/#the-field-frame',
+        'concepts/the-follower': 'concepts/following/',
+        'concepts/stopping-law': 'concepts/following/#the-stop',
+        'concepts/output-limiter': 'concepts/following/#the-limiter',
+        'concepts/feed-forward': 'concepts/following/#wheel-forces',
+        'concepts/path-events': 'concepts/following/#each-loop',
+        'concepts/moving-goals': 'concepts/following/#a-goal-that-moves',
+        'concepts/pathfinder': 'concepts/on-the-fly/#finding-a-route',
+        'concepts/footprints': 'concepts/on-the-fly/#keeping-clear',
+        ...to('files/robot-file/', 'core/robotconfig core/robotfile core/motor core/footprint'),
+        ...to('files/path-file/', 'core/pathfile core/pathspec core/waypoint core/constraintzone core/facepointzone core/rotationtarget core/headingmode core/pathevent'),
+        ...to('files/field-file/', 'plan/fieldmap plan/convexpolygon'),
+        ...to('concepts/planning/', 'core/fieldframe core/headingprofile core/pathgeometry core/quinticspline core/velocityprofile'),
+        ...to('concepts/on-the-fly/', 'plan/onthefly plan/plannerconfig plan/planresult plan/poseplanner'),
+        ...to(
+          'reference/myelin/myelin/#the-other-classes',
+          'core/json core/path core/samples core/small-types follow/outputlimiter follow/pathfollower follow/stoppinglaw follow/wheelforces sim/followersim sim/simdrivetrain',
+        ),
+      }).map(([from, page]) => [`/${from}/`, `${base.replace(/\/$/, '')}/${page}`]),
+    ),
     // the tag filter, the piece filter, the piece assist and the rail moved into robot code (lib/MIGRATION.md)
     ...Object.fromEntries(
       Object.entries({
@@ -93,6 +130,7 @@ export default defineConfig({
         '@fontsource-variable/jetbrains-mono/wght.css',
         './src/styles/theme.css',
       ],
+      routeMiddleware: './src/route-data.ts',
       components: {
         Footer: './src/components/Footer.astro',
         Hero: './src/components/Hero.astro',
@@ -133,80 +171,59 @@ export default defineConfig({
           },
         },
       },
-      // Grouped by what the reader is doing, not by kind of page: a student writing an autonomous never has
-      // to scroll past the teleop pages, and the other way round. The pages' addresses do not follow the
-      // groups (guides/ and concepts/ stay as they are), so regrouping never breaks a link.
+      // Four groups, by what the reader wants: get started, do one thing, look something up, know why. "How do
+      // I" has one entry for each question on the home page, in the same order. The pages' addresses do not
+      // follow the groups, so regrouping never breaks a link.
       sidebar: [
+        { label: 'Get started', slug: 'start' },
         {
-          label: 'Start here',
+          label: 'How do I...',
           items: [
-            { label: 'Home', slug: 'index' },
-            'start/install',
-            'start/project-files',
-            'start/drivetrain',
-            'start/first-path',
-            'guides/commands-v2',
+            'guides/follow-a-path',
+            'guides/events',
+            'guides/autos',
+            'guides/drive-to-pose',
+            'guides/moving-goals',
+            'guides/teleop-limiter',
+            'guides/claude',
+            'guides/tuning',
+            'guides/troubleshooting',
           ],
         },
-        group('Set up a robot', 'setup', true),
         {
-          label: 'Autonomous paths',
-          items: ['guides/follow-a-path', 'guides/events', 'guides/autos', 'guides/chaining-paths', 'guides/alliances'],
-        },
-        {
-          label: 'Driving to a spot',
-          items: ['guides/drive-to-pose', 'guides/pathfinding', 'guides/moving-goals'],
-        },
-        {
-          label: 'Teleop',
-          items: ['guides/teleop-limiter'],
-        },
-        {
-          label: 'In your robot code',
-          items: ['robot/tag-alignment', 'robot/piece-tracking', 'robot/intake-assist', 'robot/rails'],
-        },
-        {
-          label: 'On the robot',
-          items: ['guides/telemetry', 'guides/tuning', 'guides/wheel-forces', 'guides/troubleshooting'],
-        },
-        {
-          label: 'How it works',
+          label: 'Look it up',
           items: [
-            {
-              label: 'Planning a path',
-              collapsed: true,
-              items: ['concepts/the-curve', 'concepts/heading', 'concepts/speed-plan', 'concepts/traction', 'concepts/field-frame'],
-            },
-            {
-              label: 'Following it',
-              collapsed: true,
-              items: [
-                'concepts/the-follower',
-                'concepts/stopping-law',
-                'concepts/output-limiter',
-                'concepts/feed-forward',
-                'concepts/path-events',
-              ],
-            },
-            {
-              label: 'Planning on the field',
-              collapsed: true,
-              items: ['concepts/pathfinder', 'concepts/on-the-fly', 'concepts/footprints', 'concepts/moving-goals'],
-            },
+            { label: 'Robot settings', slug: 'files/robot-file' },
+            'reference/follow/followerconfig',
+            'guides/telemetry',
+            sub('Project files', [
+              { label: 'All the files', slug: 'files' },
+              'files/path-file',
+              'files/auto-file',
+              'files/field-file',
+              'files/project-file',
+              'files/generated-names',
+            ]),
+            sub('Robot code API', [
+              'reference/myelin/myelin',
+              'reference/myelin/pathcommand',
+              'reference/myelin/driverassist',
+              'reference/myelin/wheelforcedrive',
+              'reference/myelin/name-ids',
+            ]),
+            'versions',
+            'glossary',
           ],
         },
-        group('Files', 'files'),
+        { label: 'How it works', items: ['concepts/planning', 'concepts/following', 'concepts/on-the-fly'] },
+        // A course of its own: src/route-data.ts shows it only on its own pages, and finds it by this label.
         {
-          label: 'Reference',
+          label: 'Build a robot',
           items: [
-            group('myelin: robot code', 'reference/myelin', true),
-            group('follow: the follower', 'reference/follow', true),
-            group('plan: on the fly', 'reference/plan', true),
-            group('core: the path maths', 'reference/core', true),
-            group('sim: a test drivetrain', 'reference/sim', true),
+            { autogenerate: { directory: 'setup' } },
+            { label: 'Code to copy', items: ['robot/tag-alignment', 'robot/piece-tracking', 'robot/intake-assist', 'robot/rails'] },
           ],
         },
-        { label: 'Glossary', link: '/glossary/' },
       ],
     }),
   ],

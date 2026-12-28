@@ -7,7 +7,7 @@ sidebar:
 
 `Myelin` loads everything in `deploy/paths` once, when the robot program starts, wires it to your drivetrain, and builds every path command after that.
 
-You meet it in the drivetrain's constructor, and every other class in `frc.team5712.myelin` takes one or comes out of one. [Project files](/start/project-files/) describes the folder. On Commands v2 the class is `MyelinV2`, with the same methods: see [Commands v2](/guides/commands-v2/).
+You meet it in the drivetrain's constructor, and every other class in `frc.team5712.myelin` takes one or comes out of one. [Project files](/files/) describes the folder.
 
 ## Example
 
@@ -16,7 +16,7 @@ import static frc.robot.PathEditorNames.*;   // written by the editor on every s
 import frc.team5712.myelin.*;
 
 // Drivetrain constructor. getPose, getFieldVelocity and driveFieldVelocity are your own
-// drivetrain's methods. See /start/drivetrain/.
+// drivetrain's methods. See /start/.
 Myelin myelin = Myelin.load(
     drive,                                             // the mechanism every command requires
     () -> drive.getPose(),                             // where the robot is
@@ -59,7 +59,7 @@ Each returns the same `Myelin`, so they chain after `load`.
 | `withWheelForces(Translation2d[] moduleLocations, WheelForceDrive drive)` | Velocity only, through `fieldOutput`. | Each loop [`drive`](/reference/myelin/wheelforcedrive/) gets the velocity and each wheel's force in newtons, and `fieldOutput` is no longer called. `moduleLocations` are in meters, in the drivetrain's module order. It reaches commands that were already built. Throws `IllegalArgumentException` if the array is empty or every module is at the same place. |
 | `withSettings(UnaryOperator<FollowerConfig.Builder> change)` | The defaults, with what the robot file's `"follower"` section sets. | Changes the follower's [settings](/reference/follow/followerconfig/), for example `s -> s.latencySeconds(0.07).easeInPerSecond(8)`. Applies to commands and driver assists made after the call. |
 | `withMirroredField()` | Red is blue turned half a turn. | For a field that is mirrored between the alliances: red is blue reflected. Read as each command starts. |
-| `withFootprint(Supplier<String> footprintName)` | `"bumpers"` | Planned paths plan with this [footprint](/concepts/footprints/) from `robot.json`. Read once, as each command starts. A name `robot.json` does not have throws `NoSuchElementException` then. |
+| `withFootprint(Supplier<String> footprintName)` | `"bumpers"` | Planned paths plan with this [footprint](/concepts/on-the-fly/#keeping-clear) from `robot.json`. Read once, as each command starts. A name `robot.json` does not have throws `NoSuchElementException` then. |
 | `withStatusListener(Consumer<PathStatus> listener)` | None. | Hands every loop of every running path to `listener` as a `PathStatus` record (path, phase, progress, errors, speeds, reference and goal), for robot code that logs its own way. The library still publishes the same numbers. See [Telemetry](/guides/telemetry/#log-it-your-own-way). |
 | `withClock(DoubleSupplier seconds)` | `Timer.getTimestamp()` | Replaces the clock, in seconds. Read when a command starts and every loop. For tests and replay. |
 | `withAlliance(BooleanSupplier isRed)` | The driver station's alliance. Unknown counts as blue. | Replaces the alliance lookup. Read as each command starts and when a driver assist is reset. |
@@ -111,9 +111,9 @@ For robot code that needs the alliance's numbers itself, so it holds no field ma
 
 | Method | Returns | What it gives |
 | --- | --- | --- |
-| `path(PathId path)` | [`Path`](/reference/core/path/) | The built path, as drawn for blue, in the library's own types and frame. |
+| `path(PathId path)` | `Path` | The built path, as drawn for blue, in the library's own types and frame. |
 | `path(String pathName)` | `Path` | The same, by the path file's name. Throws `NoSuchElementException`, listing the names that exist, if there is none. |
-| `robot()` | [`RobotConfig`](/reference/core/robotconfig/) | The robot's numbers from `robot.json`, or `RobotConfig.DEFAULT` if the file is absent. |
+| `robot()` | `RobotConfig` | The robot's numbers from `robot.json`, or `RobotConfig.DEFAULT` if the file is absent. |
 | `settings()` | [`FollowerConfig`](/reference/follow/followerconfig/) | The follower's settings in use now. |
 | `pathNames()` | `Set<String>` | Every path loaded, by file name, sorted. |
 | `autoNames()` | `Set<String>` | Every auto loaded, by file name, sorted. |
@@ -131,11 +131,11 @@ The steps run in this order, and the first one that fails stops the load.
 
 | Step | File | What happens | If the file is absent |
 | --- | --- | --- | --- |
-| 1 | `robot.json` | Read as the robot model, a [`RobotConfig`](/reference/core/robotconfig/). | `RobotConfig.DEFAULT` is used. |
-| 2 | every `*.path.json` | Each is read and built into a [`Path`](/reference/core/path/). The path's name is the file name without `.path.json`. Then every `*.auto.json` is read: the paths it drives must be there. | The library has no paths, or no autos. |
-| 3 | `robot.json` again | The bumper size, the on-the-fly speed limits and the [footprints](/concepts/footprints/) are read. | 0.85 m square bumpers, 4 m/s and 6 m/s², bumpers only. |
+| 1 | `robot.json` | Read as the robot model, a `RobotConfig`. | `RobotConfig.DEFAULT` is used. |
+| 2 | every `*.path.json` | Each is read and built into a `Path`. The path's name is the file name without `.path.json`. Then every `*.auto.json` is read: the paths it drives must be there. | The library has no paths, or no autos. |
+| 3 | `robot.json` again | The bumper size, the on-the-fly speed limits and the [footprints](/concepts/on-the-fly/#keeping-clear) are read. | 0.85 m square bumpers, 4 m/s and 6 m/s², bumpers only. |
 | 4 | the paths | Every footprint a path starts with, or an event switches to, must be one that `robot.json` names. | |
-| 5 | `field.json` | The obstacles are read and the [pathfinders](/concepts/pathfinder/) are built. The bumpers' one is warmed up with 40 throwaway plans. | An open floor, 1000 m across, with no walls and no obstacles. |
+| 5 | `field.json` | The obstacles are read and the [pathfinders](/concepts/on-the-fly/#finding-a-route) are built. The bumpers' one is warmed up with 40 throwaway plans. | An open floor, 1000 m across, with no walls and no obstacles. |
 | 6 | `.pathproject.json` | The editor's named points and the Java package of the generated names are read. A named point from a project older than schema 2 is turned half a turn, `(x, y)` to `(-x, -y)`. | No named points and no names check. |
 | 7 | `PathEditorNames` | If that class is compiled into the robot program, every constant is checked against what was loaded. | No check. |
 
@@ -169,8 +169,22 @@ A `deploy/paths` folder that does not exist is not an error. The library loads w
 - **With no `field.json` the library knows no walls.** On a real field, deploy the field file so planned paths stay inside the walls and around the obstacles.
 - **On-the-fly paths are planned at 4 m/s and 6 m/s²** unless `robot.json` sets `onTheFlyMaxMetersPerSecond` and `onTheFlyMaxMetersPerSecondSquared`.
 
+## The other classes
+
+The rest of the library is documented in its source, which ships with the vendordep. Ctrl-click a class in VS Code to
+read it. These are the ones robot code is most likely to use on its own:
+
+| Class | Package | What it is for |
+| --- | --- | --- |
+| `Path` | `frc.team5712.path.core` | A built path: its length, its time, and where the robot is at any distance or time |
+| `RobotConfig` | `frc.team5712.path.core` | The numbers in `robot.json`, and the limits worked out from them |
+| `StoppingLaw` | `frc.team5712.path.follow` | The fastest speed that can still stop in time, for an assist of your own |
+| `OutputLimiter` | `frc.team5712.path.follow` | Holds a velocity to what the tires and motors can do |
+| `WheelForces` | `frc.team5712.path.follow` | Shares an acceleration out between the wheels |
+| `PathFollower` | `frc.team5712.path.follow` | One path being driven. Start here to read how it works. |
+
 ## More
 
-- [Follow a path](/guides/follow-a-path/), [Events](/guides/events/), [Driving to a pose](/guides/drive-to-pose/) and [Pathfinding](/guides/pathfinding/): the guides.
-- [Alliances](/guides/alliances/) and [The field frame](/concepts/field-frame/): written for blue, turned for red.
-- [The drivetrain](/start/drivetrain/): what the library needs from `drive`.
+- [Follow a path](/guides/follow-a-path/), [Do something along the way](/guides/events/), [Drive to a spot](/guides/drive-to-pose/) and [Go around obstacles](/guides/drive-to-pose/#go-around-obstacles): the guides.
+- [Red and blue](/guides/follow-a-path/#red-and-blue) and [The field frame](/concepts/planning/#the-field-frame): written for blue, turned for red.
+- [The drivetrain](/start/#2-connect-your-drivetrain): what the library needs from `drive`.
