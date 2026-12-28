@@ -11,18 +11,25 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.wpilib.backend.NetworkTablesTelemetryBackend;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.opmode.OpMode;
+import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.telemetry.TelemetryRegistry;
 
 /** Where paths and autos start, the autos' own OpModes, and the warm-up. On Commands v3 and v2. */
@@ -91,6 +98,21 @@ class StartsTest {
     list.get("Stay").get().start();
     bot.run(Bot.takes("wait", 10), 10.0);
     assertEquals(List.of(), bot.resets, "an auto with no path leaves the pose alone");
+  }
+
+  /** As in a robot's constructor: WPILib sent its list before the autos were added. */
+  @Test
+  void theDriverStationGetsTheAutos() {
+    HAL.initialize();
+    RobotState.clearOpModes();
+    try {
+      Myelin myelin = bot.myelinWithField(dir).on("shoot", Bot.takes("shoot", 3));
+      myelin.addAutos((name, auto) -> RobotState.addOpMode(RobotMode.AUTONOMOUS, name));
+      assertEquals(Set.of("Drive", "Stay"),
+          Arrays.stream(DriverStationSim.getOpModeOptions()).map(o -> o.name).collect(Collectors.toSet()));
+    } finally {
+      RobotState.clearOpModes();
+    }
   }
 
   /** The reset is the auto command's own, so it is there however the auto is started. */
