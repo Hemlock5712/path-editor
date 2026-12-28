@@ -32,7 +32,6 @@ and this file when it is empty.
 - [ ] **Bench, a goal that really moves** (a rolling piece at 0.5 to 1 m/s). This is the case that would justify
       the state-to-state generator in RESEARCH.md item 3.
 - [ ] **Predict the pose over the latency** (RESEARCH.md item 1, second half). Not tried.
-- [ ] **`Plan` in the telemetry is a plain list of numbers**, which AdvantageScope doesn't draw.
 - [ ] **The on-the-fly limit's default is still 6 m/s²** when a robot file has no
       `onTheFlyMaxMetersPerSecondSquared` (the bench's on-the-fly comparison and the plan fixtures are at 6;
       Precision-Drive sets 9). The editor keeps the key when it saves (checked 2026-12-09, `io.test.ts`), but has
@@ -52,6 +51,140 @@ The library is on it. Still to do:
 - [ ] Move the template and Precision-Drive to 2027.0.0-beta-5 and turn the poses typed in them to red
       (`lib/MIGRATION.md`). Until then, don't save their paths in the editor: beta-4 and older can't read them.
 
+## Match review, the pit check and tuning on the robot
+
+Planned with Joe on 2026-12-28. Parts 1 and 2 are being built, and part 3's page is. The parts are in the order to do them; the 2027
+field (below) still comes first. The rule for all of it: **a path is never lost or written over without asking.**
+
+The robot writes one log. Myelin reviews the paths in it, [frc-agent-toolkit](https://github.com/j0n5m1th/frc-agent-toolkit)
+reviews the robot's health (brownouts, CAN, loop time, swerve modules), and Claude uses both.
+
+### 1. Myelin's data in the match log
+
+Today a match log made by AdvantageKit has none of it: `PathTelemetry` logs through WPILib's `Telemetry`, which AdvantageKit
+27.0.0-beta-1 doesn't record. **Structs, not protobuf**: a plan is a list of same-size samples, which is what a struct array is,
+AdvantageScope and the toolkit read them, and AdvantageKit warns that the first protobuf or record of a type can take over 100 ms.
+
+- [ ] **`Plan` as a struct array**: distance, pose, time and speed for each sample. Write the `Struct` by hand, so it isn't a
+      record. Names can't go in a struct: `PlanEvents` stays a list of strings.
+- [ ] **`PlanPoses` as a `Pose2d[]`**, which AdvantageScope draws on its field as a trajectory.
+- [ ] **Which path it was**: a short hash of the path file and of `robot.json`, logged at each start, so a run is matched to
+      the exact version that drove it.
+- [ ] **What an auto is doing**: its name, and each step as it starts and ends. Without it a wait at a stop can't be told from a
+      slow command.
+- [ ] **Into AdvantageKit**: a `TelemetryBackend` for `Path/` and `PathFollower/` that hands each value to
+      `Logger.recordOutput` and still sends it to NetworkTables, for the Review page. It goes in robot code first, so the library
+      doesn't need AdvantageKit. `withStatusListener` alone isn't enough: it has no plan and no events.
+- [ ] **With plain WPILib**: `DataLogManager` saves every NetworkTables change by default, so it should already work. Check it.
+- [ ] Test in simulation: both kinds of log hold a whole run, and an AdvantageKit replay gives the same values.
+- [ ] Measure the log's size and the loop time with and without it, at Precision-Drive's 200 Hz.
+- [ ] The editor reads the old `Plan` list and the new one. Publish a new vendordep version, then Precision-Drive-2027 from
+      step 9 on.
+
+### 2. `.wpilogxz` in the toolkit (a pull request to it)
+
+AdvantageKit 27.0.0-beta-1 writes compressed `.wpilogxz` by default and we keep that. The toolkit opens only `.wpilog`.
+Tried on 2026-12-28 with its practice log: unpacked with Python's own `lzma`, its reader gave the same 9,035 records from a file
+a seventh of the size, and read one cut off at 60 % (a robot that lost power). Not tried on a real, large log.
+
+- [ ] Open an issue there first, as its CONTRIBUTING asks, then work on a fork. Joe has the owner's permission.
+- [ ] `servers/wpilog`: list and open `.wpilogxz` (`config.py`, and `load` in `logfile.py`, which already takes a log from memory).
+- [ ] Hold the unpacked size to `WPILOG_MAX_MB`, and stop unpacking there. Measure memory and time on a real match log.
+- [ ] `servers/systemcore/logs.py`: it calls a `.wpilogxz` "other", and looks in `/home/systemcore/logs`, while AdvantageKit writes
+      to the USB stick (`/U/logs`).
+- [ ] Tests (whole, cut short, not really xz, too big), its docs, then its pytest, mypy and ruff.
+- [ ] It is AGPL-3.0 and Canary is GPL-3.0: use them beside Myelin and don't copy their code in.
+
+### 3. Match review in Myelin
+
+It lives on the laptop with the robot code, and works on the log after the match: nothing is connected to the robot during one.
+The robot only writes the log, to a USB stick or an SD card. In the pit, take the card or copy the log over a cable, and put it
+in a `logs` folder. Claude reads it straight from there: Myelin's tools and the toolkit both run on that laptop. The Review page
+opens the same file in the browser. Neither uploads it, though what Claude reads of it goes to Claude. The page connected live
+to the robot stays for practice.
+
+Built (2026-12-28, `editor/app/src/match`, `ui/pages/ReviewPage.tsx`): the page opens a log, splits the match into cycles and says
+where the time went against the quickest drives Myelin finds. What it keeps to: few graphs, all readable, and none for the whole
+match (Joe: no Gantt chart); nothing on it names a game; and it says what happened, not whose fault it was, since defense and
+traffic aren't in the log. Tried on a made-up match with known losses and on real practice logs, none of which has a cycle in it.
+
+- [ ] **Try it on a real match, or a simulated one.** The limits it splits cycles by (`match/cycles.ts`: 0.9 m from a spot, slower than
+      0.6 m/s) are guesses until then.
+- [ ] **Precision-Drive logs what it is doing** as `Myelin/Step` ("pick up", "score", "climb"): it then decides where each step starts
+      and ends. Without it only stops at the project's spots count, so scoring on the move or from anywhere isn't seen.
+- [ ] **How far off the path, in cm**, for the parts Myelin drove: needs part 1's plan in the log. Those runs then open in the
+      live robot page's graphs.
+- [ ] More causes for a slow drive than the battery: wheel slip, and the path's own limits.
+- [ ] Several matches side by side: the same loss in more than one, and whether it got better.
+- [ ] The docs site and `editor/README.md` say nothing of it yet: after part 1's branch, which edits the same pages.
+- [ ] **Claude digs in with general tools**: find every moment something was true, compare cycles or matches, and put marks, a graph
+      or a jump on the page. Each finding opens the moment it came from.
+- [ ] **A `review_match` tool for Claude**, on the robot's own clock, so it lines up with what the toolkit finds.
+- [ ] **Claude shows it on the page**: Claude's review opens on the Review page, over the link the Plan page uses
+      (`editor/mcp/src/link.ts`).
+- [ ] **Replay a match through the code** (AdvantageKit): Claude changes the logic, replays the log and compares the new decisions
+      with the match's. Precision-Drive has a replay mode. Start from the code version the match ran, which its log records.
+      The robot in a replay drives where it drove, so replay tests decisions (vision, targeting, when to shoot) and
+      simulation tests new paths.
+- [ ] **Bad internet at events**: the editor is saved in the browser (`editor/app/sw-plugin.ts`), so opening a log must work with
+      none. Test that. Claude needs some.
+- [ ] Claude suggests a change only for something seen in more than one run, and saves it as a new path to try in simulation.
+- [ ] Real pickup, scoring and cycle times into the Plan page.
+- [ ] Try the whole loop on a simulated match before a real one.
+
+### 4. Alerts and the pit check
+
+Everything is a WPILib alert, so one list says what is wrong wherever it is shown. The Systemcore publishes active alerts under
+`/Netcomm/Alerts/` on port 6810, which is where [Canary](https://github.com/j0n5m1th/canary) reads them.
+
+- [ ] **Myelin's own alerts**, in a `Myelin` group: an event or auto command with nothing bound, or no `field.json`.
+      A bad path file stops the robot code at boot today: decide whether it
+      should be an alert instead. Make each alert once: ids must be unique.
+- [ ] **CTRE's, in Precision-Drive**: `new AlertableCollection("Drive").withAlertable(motor)` for each device and `report()` each
+      loop, for resets, disconnects and the main faults (Phoenix 6 27.0.0-beta-1 has it). Phoenix raises version mismatches,
+      CANivore disconnects, failed configs and low log space by itself.
+- [ ] **Get CTRE's alerts into the match log.** Team 2363 found that they skip WPILib's list, so AdvantageKit doesn't log them
+      ([their pull request](https://github.com/TripleHelixProgramming/Biocore/pull/54)). Check that, then try
+      `SignalLogger.enableAlertLogging()` with AdvantageKit's vendor log capture, which puts Phoenix's log inside ours
+      (on a real robot only, not in simulation).
+- [ ] **Start the checks from what exists.** Canary has no set of alarms: its Pre-Match page shows the auto, code running, the
+      Driver Station and FMS links and how many alerts are active. The checks with limits (battery, brownouts, loop time, CAN)
+      are the toolkit's (`docs/CHECKS.md`).
+- [ ] **The pit check page**: ready or not, then the alerts, the auto picked, the paths loaded and their version. It goes on the
+      Review page first, which needs no package.
+- [ ] See that our alerts show on a Canary with no change to it. Then ask whether a Myelin page on it is worth having.
+
+### 5. Paths that can't get lost
+
+- [ ] **Save never writes over a file that changed since it was read** (`saveTo` in `editor/app/src/io/projectIo.ts`). Today it
+      replaces any that differ, so saving after a `git pull`, a branch switch or Claude's own save puts the old copy back.
+      Leave alone what wasn't edited; where both changed, ask: yours, the folder's, or yours under a new name. The same
+      before deleting a file, and when saving into a folder that wasn't opened.
+- [ ] **A deploy check**: a deploy replaces every path file that differs from the laptop's. Before it copies, stop if the robot
+      has tuned paths the laptop doesn't.
+
+### 6. A Systemcore package (after the 2027 rules, 2027-01-09)
+
+- [ ] Read the rules on custom packages. If they aren't allowed at events, it is for practice only.
+- [ ] The pit check from the robot's own page, for a phone at home. **Not at events**: 2026's rules ban a team's own Wi-Fi in the
+      venue (E301), which the Systemcore's hotspot is, and limit wireless to the robot to the field's radio (R702, R707). There, use
+      the laptop on a cable, or a Canary screen on the robot. Check 2027's.
+- [ ] **Deployed and Tuned**: two whole sets of paths, autos, robot settings and field. Tuned is edited on the robot and kept where
+      a deploy never writes. Kept only for practice, never with the field connected. New path or event names still need a deploy.
+- [ ] **Swap sets without restarting the code** (Joe, 2026-12-28: a restart would lose the robot's pose). Build and check the whole new
+      set beside the old one, then switch while disabled, all at once. A set that doesn't build changes nothing. Today each command
+      builds its follower when it is made (`PathRun`), so commands have to look their path up when they start. `robot.json` also
+      sets up the drive's limits: swap those too, or refuse a set that changes them.
+- [ ] **Bring to laptop**: each change shown, chosen one by one, and saved into the project for git.
+- [ ] Measure its load beside the robot code, and how long a swap takes.
+
+### Decided (Joe, 2026-12-28)
+
+- Every match's log is kept on a USB stick or an SD card in the robot.
+- The auto starts from the same spot and sets the pose there, so there is no "robot not at its start" check. Look again if
+  starting spots vary: a camera that sees a tag could check it.
+- No restart of the robot code to change a path.
+
 ## Planning cycles, on the Plan page and with Claude (editor/app/src/plan, editor/mcp)
 
 It finds the fastest cycle, and the fastest route through several points of interest, plays them on the Plan page and in Claude, and saves them.
@@ -65,8 +198,6 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
 - [ ] **Claude on the web** (Joe, 2026-12-26: a goal, not an extra). It needs Myelin hosted online, as a remote MCP server a
       team adds by link. Each team's plans kept apart (today `~/.myelin/plans` is one person's), and a way to save with no
       folder to write to: download the paths, or GitHub. The viewer and the planner should carry over as they are.
-- [ ] **Match logs** (Joe, 2026-12-26, for after the above): read a match's log, split it into cycles, show where the
-      time went (driving, picking up, scoring, waiting) against the planned cycle, and say what to improve first.
 
 Smaller things, any time:
 
@@ -77,8 +208,6 @@ Smaller things, any time:
 - [ ] A team's own robot model in Claude's 3D view: today it is our 2026 robot, or a plain chassis of the right size.
 - [ ] In the Claude app's regular chat every conversation shares one server, so the project opened and the robot described
       in one carry into the next. Give the planning tools the folder and the robot themselves.
-- [ ] The editor doesn't notice a path Claude saves while it has the project open: saving from the editor then puts its
-      own copy back over a replaced one. Watch the folder, and ask.
 
 ## For Joe to decide
 
