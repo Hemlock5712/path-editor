@@ -164,14 +164,17 @@ The 20 with a turn, driven (3 seeds, perfect pose, total s to settle; in bracket
 | Choreo, read 0.07 s ahead | 40.35 (33.92) | |
 | Choreo, its gains tuned on these courses (2 seeds) | 38.88 | |
 
-What it costs:
+What looked like costs, checked again (2026-12-28; the robot's own modules, 200 Hz, wheel forces and Myelin's ramps sent):
 
-- **Wheel slip**, 3 to 7 % more.
-- **A floor with less grip than the robot file says** (1.2 for 1.5): at the default 90 % share 43.65 -> 45.64 s without wheel
-  forces, 42.85 -> 42.65 s with them. At a 95 % share with them, 42.51 -> 44.08 s.
-- **Wheel odometry alone**: on the fly it ends about 1 cm further off (median from rest 4.7 -> 5.5 cm).
-- **A long fast turn without wheel forces**: the spin while driving went from 2.05 to 2.24 s, as the robot arrives 5.6
-  degrees behind and has to finish the turn. With them it went from 2.15 to 2.07 s. Send the wheel forces.
+- **Odometry and sliding are the same as before**: 160 matched runs, +0.2 cm (95 %: 0.24 either way) and +0.2 cm a wheel (0.33
+  either way). Every one of the 20 courses is quicker.
+- **On the fly, odometry does end a little further off**, as the wheels work nearer their grip. 240 drives from rest with wheel
+  forces: +0.6 cm (95 %: 0.17 either way; median 4.9 -> 5.8 cm) at 50 Hz with no ramps and a 95 % share, 624.4 -> 616.4 s. As
+  Precision-Drive drives them (200 Hz, ramps, 90 %, 4 m/s and 9 m/s²): +0.13 cm (0.09 either way), 651.7 -> 646.0 s.
+- **The spin while driving without wheel forces** (5 seeds) is the read-ahead: at the default 0.05 s it went from 2.13 to
+  2.24 s, at 0.07 s from 2.08 to 2.00. With the forces, 2.14 -> 2.07 s at 0.05.
+- **A wrong friction number.** The plan uses more of the grip it is told of, so telling it 1.5 on a 1.2 floor slides each wheel
+  36 cm, against 25 before. Told 1.2 it is 23 against 17, and 0.85 s sooner. Measure the friction.
 
 The ten courses of the page: 23.60 -> 23.77 s with the defaults, all of it that one course; 23.74 -> 23.47 s with wheel
 forces. On the fly, 72 drives from rest: 182.2 -> 180.4 s.
@@ -192,13 +195,19 @@ request as the next one comes. Total s to settle, and in brackets how far odomet
 | grip 1.2 | 200 Hz | 42.04 (14.7) | 41.91 (19.3) | 41.85 (18.9) | 41.73 (18.6) |
 
 - **At 50 Hz Myelin's ramps are worth 1.5 %, at 200 Hz 0.3 %**: a request every 5 ms is already a small step.
-- **On the slick floor the wheels slide further than before**, 25 -> 38 cm each, whatever the ramp: that is the new plan.
+- The grip 1.2 rows plan for 1.5: a wrong friction number, not a cost of the change (above).
 - With the centre of mass 5 cm higher (50 Hz, 4 seeds, 4 ms ticks): 41.33 -> 39.74 s.
 - Taking two loops over each change in place of one: 39.05 -> 41.92 s at a 95 % share.
-- A module that scales its speed by the steering error changes it by more than Myelin knows. With no smallest ramp a wheel
-  was up to 63 cm/s behind on a slick floor; with a quarter of the grip limit, 41, for the same time.
-- **The read-ahead at 200 Hz**: 0.04 s in place of 0.05 is 40.01 -> 39.43 s, and 41.73 -> 41.51 at 1.2 grip. 0.02 is 37.99, and
-  46.30 at 1.2 grip.
+- A module that scales its speed by the steering error changes it by more than Myelin knows. So no ramp is
+  under a quarter of the grip limit, which costs no time.
+- **The read-ahead at 200 Hz**, 2 seeds, the robot file told the floor's real friction. In brackets, odometry, cm:
+
+  | | 0.01 s | 0.02 | 0.03 | 0.04 | 0.05 (default) |
+  |---|---|---|---|---|---|
+  | grip 1.5 | 37.89 (2.6) | 37.99 (2.6) | 38.60 (3.1) | 39.43 (3.5) | 40.01 (3.6) |
+  | grip 1.2 | | 43.62 | 40.82 | 40.61 | 40.94 (3 seeds) |
+
+  0.03 is 3.5 % sooner than the default at 1.5 and no later at 1.2.
 
 ## Braking feed-forward for the speed the robot has (2026-12-27)
 
