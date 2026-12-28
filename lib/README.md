@@ -649,7 +649,7 @@ in a fresh JVM, the loop the first drawn path starts in went from 11-14 ms to 0.
 3 ms to 1.0-1.4 ms. Once warm they are 0.1-0.2 and 0.5 ms. It hasn't been measured on a SystemCore.
 
 `myelin.addAutos` lists every editor auto on the Driver Station, and `startPose` gives where an auto or a path starts.
-WPILib keeps the list in a hash map, so the order they are added in doesn't reach the Driver Station.
+`buildAutoChooser` makes a dashboard's `Selectable` of them, as PathPlanner's does. WPILib keeps the Driver Station's list in a hash map, so the order they are added in doesn't reach the Driver Station.
 
 `Myelin` builds the commands:
 

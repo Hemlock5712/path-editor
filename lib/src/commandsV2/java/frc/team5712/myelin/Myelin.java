@@ -89,6 +89,16 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   }
 
   @Override
+  Command startingWith(String name, Runnable first, Command command) {
+    return Commands.runOnce(first).andThen(command).withName(name);
+  }
+
+  @Override
+  Command nothing(String name) {
+    return Commands.none().withName(name);
+  }
+
+  @Override
   void unschedule(Command command) {
     CommandScheduler.getInstance().cancel(command);
   }

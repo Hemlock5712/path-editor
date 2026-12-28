@@ -55,6 +55,50 @@ pose -> {
 
 An auto with no path in it leaves the pose alone.
 
+### Pick from a dashboard instead
+
+`buildAutoChooser` puts every editor auto in a `Selectable`, WPILib 2027's `SendableChooser`, with the one picked at first.
+Add the autos you write in code beside them:
+
+```java
+public final Selectable<Command> autoChooser;
+
+// at the end of Robot's constructor, after the on(...)s
+autoChooser = myelin.buildAutoChooser(Autos.TWO_SHOTS, drive::setPose);
+autoChooser.add("Depot if empty", AutoRoutines.depotIfEmpty(this));
+Tunables.publish("Auto", autoChooser);
+```
+
+One OpMode runs whichever is picked:
+
+```java
+@Autonomous(name = "Auto")
+public class AutoMode extends PeriodicOpMode {
+  private final Robot robot;
+  private Command routine;
+
+  public AutoMode(Robot robot) {
+    this.robot = robot;
+  }
+
+  @Override
+  public void start() {
+    routine = robot.autoChooser.getSelected();
+    Scheduler.getDefault().schedule(routine);
+  }
+
+  @Override
+  public void end() {
+    Scheduler.getDefault().cancel(routine);
+  }
+}
+```
+
+`None`, which does nothing, is always in it. The editor's autos set the start pose themselves. One you write sets its own.
+AdvantageKit logs and replays the pick with nothing to add.
+
+With this the driver sets two things: `Auto` on the Driver Station, and the auto on the dashboard. With `addAutos` it is one.
+
 ### Use one in your own code
 
 ```java

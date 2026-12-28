@@ -110,6 +110,7 @@ dependencies {
     wpilibImplementation "org.wpilib.wpiutil:wpiutil-java:$wpilibVersion"
     wpilibImplementation "org.wpilib.wpiunits:wpiunits-java:$wpilibVersion"
     wpilibImplementation "org.wpilib.wpilibj:wpilibj-java:$wpilibVersion"
+    wpilibImplementation "org.wpilib.tunables:tunables-java:$wpilibVersion"
     wpilibImplementation "org.wpilib.hal:hal-java:$wpilibVersion"
     wpilibImplementation "org.wpilib.ntcore:ntcore-java:$wpilibVersion"
     wpilibImplementation "org.wpilib.datalog:datalog-java:$wpilibVersion"

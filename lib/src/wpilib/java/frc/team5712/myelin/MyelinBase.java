@@ -26,6 +26,7 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.opmode.OpMode;
 import org.wpilib.system.Timer;
+import org.wpilib.tunable.Selectable;
 
 /**
  * Everything the two {@code Myelin} classes share, which is all but the drivetrain's type and the commands themselves:
@@ -80,6 +81,12 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /** Cancels {@code command}, if it is running. */
   abstract void unschedule(C command);
+
+  /** A command that calls {@code first}, then runs {@code command} in the same loop. */
+  abstract C startingWith(String name, Runnable first, C command);
+
+  /** A command that does nothing. */
+  abstract C nothing(String name);
 
   /** The framework's command that runs {@code steps} one after another, telling {@code log} as each starts and ends. */
   abstract C sequence(String name, List<C> steps, AutoTelemetry log);
@@ -317,7 +324,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   public void addAutos(BiConsumer<String, Supplier<OpMode>> add, Consumer<Pose2d> setPose) {
     for (String name : autoNames()) {
       C command = auto(name);
-      boolean drives = library.auto(name).steps().stream().anyMatch(s -> s.path() != null);
+      boolean drives = hasPath(name);
       add.accept(name, () -> new OpMode() {
         @Override
         public void start() {
@@ -333,6 +340,47 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
         }
       });
     }
+  }
+
+  /**
+   * A chooser with every auto made in the editor, and None, for a dashboard. {@code defaultAuto} ({@code Autos.X}) is
+   * picked until someone picks another. Each is the auto's command, and starts by giving {@code setPose} its start pose
+   * ({@link #startPose(AutoId)}), if it has a path in it. Call this once, in the robot's constructor, after {@link #on}: an
+   * auto with a command that isn't bound fails there.
+   *
+   * <pre>{@code
+   * autoChooser = myelin.buildAutoChooser(Autos.TWO_SHOTS, drive::setPose);
+   * autoChooser.add("Two piece", AutoRoutines.twoPiece(this)); // autos written in code go in too
+   * Tunables.publish("Auto", autoChooser);
+   * }</pre>
+   *
+   * Then schedule {@code autoChooser.getSelected()} as autonomous starts.
+   */
+  public Selectable<C> buildAutoChooser(AutoId defaultAuto, Consumer<Pose2d> setPose) {
+    return buildAutoChooser(defaultAuto.autoName(), setPose);
+  }
+
+  /** {@link #buildAutoChooser(AutoId, Consumer)} by the auto's name as the editor shows it. */
+  public Selectable<C> buildAutoChooser(String defaultAutoName, Consumer<Pose2d> setPose) {
+    library.auto(defaultAutoName); // a name that isn't there fails now, and doesn't leave the robot sitting still
+    Selectable<C> chooser = buildAutoChooser(setPose);
+    chooser.setDefault(defaultAutoName);
+    return chooser;
+  }
+
+  /** {@link #buildAutoChooser(AutoId, Consumer)} with None picked until someone picks an auto. */
+  public Selectable<C> buildAutoChooser(Consumer<Pose2d> setPose) {
+    Selectable<C> chooser = new Selectable<>();
+    chooser.addDefault("None", nothing("None"));
+    for (String name : autoNames()) {
+      C command = auto(name);
+      chooser.add(name, hasPath(name) ? startingWith(name, () -> setPose.accept(autoStartPose(name)), command) : command);
+    }
+    return chooser;
+  }
+
+  private boolean hasPath(String autoName) {
+    return library.auto(autoName).steps().stream().anyMatch(s -> s.path() != null);
   }
 
   // ------------------------------------------------------------------------------ where they start

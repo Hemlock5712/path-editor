@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,6 +96,39 @@ class StartsTest {
     set.clear();
     list.get("Stay").get().start();
     assertEquals(List.of(), set, "an auto with no path leaves the pose alone");
+  }
+
+  @Test
+  void theChooserHasEveryAutoAndADefault() {
+    Myelin myelin = bot.myelinWithField(dir).on("shoot", Bot.takes("shoot", 3));
+    Consumer<Pose2d> setPose = p -> {
+      set.add(p);
+      bot.pose = p;
+    };
+    assertEquals("None", myelin.buildAutoChooser(setPose).getSelectedName());
+    bot.run(myelin.buildAutoChooser(setPose).getSelected(), 1.0); // and it ends
+    assertThrows(NoSuchElementException.class, () -> myelin.buildAutoChooser("Drvie", setPose));
+
+    var chooser = myelin.buildAutoChooser(() -> "Drive", setPose);
+    assertEquals("Drive", chooser.getSelectedName());
+    assertEquals(List.of(), set, "nothing happens until one starts");
+    bot.red = false;
+    for (int again = 0; again < 2; again++) {
+      set.clear();
+      bot.run(chooser.getSelected(), 10.0);
+      assertEquals(1, set.size());
+      near(2, -0.5, 180, set.getFirst());
+      assertEquals(0.0, bot.pose.getX(), 0.05, "it drove the path from there");
+    }
+
+    set.clear();
+    chooser.setDefault("Stay");
+    bot.run(chooser.getSelected(), 10.0);
+    assertEquals(List.of(), set, "an auto with no path leaves the pose alone");
+
+    chooser.add("Mine", Bot.takes("mine", 2)); // one written in code
+    chooser.setDefault("Mine");
+    bot.run(chooser.getSelected(), 1.0);
   }
 
   @Test

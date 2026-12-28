@@ -109,6 +109,19 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   }
 
   @Override
+  Command startingWith(String name, Runnable first, Command command) {
+    return Command.noRequirements(co -> {
+      first.run();
+      co.await(command);
+    }).named(name);
+  }
+
+  @Override
+  Command nothing(String name) {
+    return Command.noRequirements(co -> {}).named(name);
+  }
+
+  @Override
   void unschedule(Command command) {
     drive.getRegisteredScheduler().cancel(command);
   }
