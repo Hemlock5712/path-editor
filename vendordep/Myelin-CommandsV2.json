@@ -1,7 +1,7 @@
 {
     "fileName": "Myelin-CommandsV2.json",
     "name": "Myelin (Commands v2)",
-    "version": "2027.0.0-beta-4",
+    "version": "2027.0.0-beta-5",
     "uuid": "5712a5e2-7a11-4d0e-9b2f-6d79656c696e",
     "wpilibVersion": "2027.1-1",
     "mavenUrls": [
@@ -26,14 +26,14 @@
         {
             "groupId": "frc.team5712",
             "artifactId": "myelin-commandsv2-java",
-            "version": "2027.0.0-beta-4"
+            "version": "2027.0.0-beta-5"
         }
     ],
     "jniDependencies": [
         {
             "groupId": "frc.team5712",
             "artifactId": "myelin-core",
-            "version": "2027.0.0-beta-4",
+            "version": "2027.0.0-beta-5",
             "skipInvalidPlatforms": true,
             "isJar": false,
             "validPlatforms": [
