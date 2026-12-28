@@ -25,6 +25,10 @@
   height: 128px;
 }
 
+.auto-field .strip-play {
+  padding-top: var(--s1);
+}
+
 /* two stops in a row are two things */
 .auto-field .v-stop {
   border-left: 2px solid var(--surface);
@@ -34,9 +38,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--s3);
-  padding: var(--s3) var(--s4);
+  /* everything under the timeline starts where it does: after the play button */
+  padding: var(--s3) 18px var(--s3) 96px;
   border-top: 1px solid var(--border);
   background: var(--surface);
+}
+
+@media (max-width: 1150px) {
+  .auto-steps {
+    padding-left: 90px;
+  }
 }
 
 .auto-row {
@@ -50,7 +61,8 @@
   flex-wrap: wrap;
   align-items: center;
   max-height: 124px;
-  margin: 0;
+  /* the gap before the first step hangs outside */
+  margin: 0 0 0 -26px;
   padding: 2px;
   overflow: auto;
   list-style: none;
@@ -195,7 +207,6 @@
 .auto-total {
   flex: none;
   margin-left: auto;
-  text-align: right;
 }
 
 .auto-total.over strong {

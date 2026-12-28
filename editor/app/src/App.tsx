@@ -16,7 +16,7 @@ import { AutoPage } from "./ui/pages/AutoPage.tsx";
 import { useEditor } from "./ui/panels/common.tsx";
 import { PlanPage } from "./ui/pages/PlanPage.tsx";
 import { SettingsPage } from "./ui/pages/SettingsPage.tsx";
-import { TelemetryPage } from "./ui/pages/TelemetryPage.tsx";
+import { ReviewPage } from "./ui/pages/ReviewPage.tsx";
 import { isTauri } from "./io/native.ts";
 import { reopenLastProject } from "./state/session.ts";
 import { listenToNativeMenu } from "./ui/nativeMenu.ts";
@@ -111,7 +111,7 @@ export function App() {
           </Suspense>
         )}
         {page === "plan" && <PlanPage />}
-        {page === "telemetry" && <TelemetryPage />}
+        {page === "telemetry" && <ReviewPage />}
         {page === "bench" && <BenchView />}
         {page === "settings" && <SettingsPage />}
       </div>

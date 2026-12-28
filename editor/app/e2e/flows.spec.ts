@@ -51,7 +51,8 @@ async function fieldSettled(page: Page): Promise<void> {
       const box = JSON.stringify(await page.getByTestId("field").boundingBox());
       const same = box === last;
       last = box;
-      return same;
+      // (a browser just started can take a while to draw it the first time)
+      return same && (await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): unknown } }).pathEditorTest.toCanvas(0, 0))) !== null;
     }, { intervals: [150] })
     .toBe(true);
 }
@@ -116,8 +117,7 @@ test("a speed zone in three steps (about five actions), and one undo takes it aw
 
 test("a heading: click the path, turn the ghost robot's knob or type an angle", async ({ page }) => {
   await drawRun(page);
-  await page.getByTestId("tool-more").click();
-  await page.getByRole("menuitem", { name: /Turn the robot/ }).click();
+  await page.getByTestId("flow-rotation").click();
   await clickField(page, -2, -1.5);
   await expect(page.getByTestId("flow-step")).toContainText("Step 2 of 2");
   await page.screenshot({ path: "test-results/flow-heading.png" });
@@ -230,6 +230,7 @@ test("mirror a path with a named point as a linked copy (four actions): the twin
   await clickField(page, 2, -2.5);
   await page.getByTestId("flow-name").fill("Score L");
   await page.getByTestId("flow-name").press("Enter");
+  await closeCard(page); // with the lists open it covers the run's end
   await clickField(page, 0, -1.5);
   await dblField(page, 2, -2.5);
   let d = await doc(page);

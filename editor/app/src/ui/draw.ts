@@ -109,8 +109,8 @@ export interface DrawModel {
   readonly measure?: { readonly a: readonly [number, number]; readonly b: readonly [number, number] } | null;
   /** What a click at the pointer does, beside it (canvas pixels). */
   readonly clickHint?: { readonly px: number; readonly py: number; readonly text: string } | null;
-  /** Draw: where the next click puts a point, from the waypoint it follows. */
-  readonly drawNext?: { readonly from: { readonly x: number; readonly y: number } | null; readonly to: { readonly x: number; readonly y: number } | null } | null;
+  /** Draw: where the next click puts a point, from the waypoint it follows, and the one it goes in before. */
+  readonly drawNext?: { readonly from: { readonly x: number; readonly y: number } | null; readonly to: { readonly x: number; readonly y: number } | null; readonly before: { readonly x: number; readonly y: number } | null } | null;
 }
 
 /** Linear interpolation of a station column at s. */
@@ -318,11 +318,11 @@ function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
       }
     }
     const [cx, cy] = o.polygon.reduce(([sx, sy], [x, y]) => [sx + x / o.polygon.length, sy + y / o.polygon.length], [0, 0]);
-    ctx.font = `11px ${FONT}`;
+    ctx.font = `13px ${FONT}`;
     const [lx, ly] = view.toCanvasRaw(cx, cy);
     const w = ctx.measureText(o.name).width;
     // the field's own labels give way: faded under a named point's label or a waypoint's robot
-    const box = { x0: lx - w / 2, x1: lx + w / 2, y0: ly - 10, y1: ly + 2 };
+    const box = { x0: lx - w / 2, x1: lx + w / 2, y0: ly - 12, y1: ly + 3 };
     ctx.fillStyle = busy.some((b) => b.x0 < box.x1 && b.x1 > box.x0 && b.y0 < box.y1 && b.y1 > box.y0) ? "rgba(254,202,202,0.18)" : "rgba(254,202,202,0.75)";
     ctx.textAlign = "center";
     ctx.fillText(o.name, lx, ly);
@@ -332,10 +332,10 @@ function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
 
 /** Where the active path's robots and the named points' labels are, canvas px (the field's labels avoid them). */
 function busyBoxes(ctx: CanvasRenderingContext2D, m: DrawModel): { x0: number; x1: number; y0: number; y1: number }[] {
-  ctx.font = `11px ${FONT}`;
+  ctx.font = `13px ${FONT}`;
   const out = m.project.namedPoints.map((p) => {
     const [x, y] = m.view.toCanvas(p.x, p.y);
-    return { x0: x - 10, x1: x + 11 + ctx.measureText(p.name).width, y0: y - 19, y1: y + 10 };
+    return { x0: x - 10, x1: x + 11 + ctx.measureText(p.name).width, y0: y - 21, y1: y + 10 };
   });
   const r = (Math.hypot(m.project.robot.bumperLengthMeters, m.project.robot.bumperWidthMeters) / 2) * m.view.scale;
   for (const w of m.active.spec.waypoints) {
@@ -572,7 +572,7 @@ function drawZones(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     line(ctx, px - 10, py, px + 10, py);
     line(ctx, px, py - 10, px, py + 10);
     ctx.fillStyle = COLOURS.face;
-    ctx.font = `11px ${FONT}`;
+    ctx.font = `13px ${FONT}`;
     ctx.fillText(`face ${i + 1}`, px + 9, py - 9);
   });
 }
@@ -845,7 +845,7 @@ function drawWaypoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = "#e2e8f0";
-    ctx.font = i === selected ? `600 13px ${FONT}` : `12px ${FONT}`;
+    ctx.font = i === selected ? `600 14px ${FONT}` : `13px ${FONT}`;
     ctx.strokeStyle = COLOURS.background;
     ctx.lineWidth = 3;
     ctx.lineJoin = "round";
@@ -905,7 +905,7 @@ function drawFieldSpots(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   ctx.globalAlpha = 0.65;
   ctx.fillStyle = ctx.strokeStyle = COLOURS.linked;
   ctx.lineWidth = 1.25;
-  ctx.font = `11px ${FONT}`;
+  ctx.font = `13px ${FONT}`;
   for (const p of m.fieldSpots ?? []) {
     if (m.active.spec.waypoints.some((w) => Math.hypot(w.xMeters - p.x, w.yMeters - p.y) < 0.01)) continue;
     const [x, y] = m.view.toCanvas(p.x, p.y);
@@ -935,7 +935,7 @@ function drawNamedPoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     ctx.lineWidth = sel ? 2.5 : 1.5;
     ctx.stroke();
     ctx.fillStyle = COLOURS.linked;
-    ctx.font = `11px ${FONT}`;
+    ctx.font = `13px ${FONT}`;
     pointName(ctx, p.name, x + 11, y - 8);
   }
 }
@@ -1034,7 +1034,7 @@ function drawMeasure(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   label(ctx, `${d.toFixed(2)} m · ${deg.toFixed(0)}° (Δx ${dx.toFixed(2)}, Δy ${dy.toFixed(2)})`, (ax + bx) / 2 + 10, (ay + by) / 2 - 8);
 }
 
-/** Draw: a dashed line from the waypoint being built on to the pointer, and the robot that a click puts there. */
+/** Draw: a dashed line from the waypoint being built on to the pointer (and on to the next one), and the robot that a click puts there. */
 function drawNextPoint(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   const d = m.drawNext;
   if (!d?.to) return;
@@ -1048,6 +1048,7 @@ function drawNextPoint(ctx: CanvasRenderingContext2D, m: DrawModel): void {
     const [ax, ay] = m.view.toCanvas(d.from.x, d.from.y);
     line(ctx, ax, ay, bx, by);
   }
+  if (d.before) line(ctx, bx, by, ...m.view.toCanvas(d.before.x, d.before.y));
   drawRobot(ctx, m, d.to.x, d.to.y, heading, "rgba(248,250,252,0.6)", "rgba(248,250,252,0.06)");
   ctx.restore();
   if (d.from) label(ctx, `${Math.hypot(d.to.x - d.from.x, d.to.y - d.from.y).toFixed(2)} m`, bx + 14, by - 10);

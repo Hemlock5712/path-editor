@@ -1,0 +1,644 @@
+/* The Review page. Three sizes of type (--big for what matters most, --fs-lg for names and times, --fs-md for the rest), 16 px
+   between things and 16 px inside them, and every number in figures of one width. The colours of a loss: words.ts. */
+
+.review-page {
+  --big: 24px;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  font-size: var(--fs-md);
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-page.empty {
+  display: flex;
+}
+
+.review-page.over {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.review-page :is(h1, h2, h3, p, ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-page :is(h2, h3, b) {
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.review-page :is(.btn, .icon-btn) {
+  flex: none;
+}
+
+.review-page button {
+  text-align: left;
+}
+
+/* ------------------------------------------------------------------ with nothing open */
+
+.review-welcome {
+  margin: auto;
+  padding: var(--s5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s3);
+  text-align: center;
+  color: var(--muted);
+}
+
+.review-welcome h2 {
+  font-size: var(--big);
+  line-height: 32px;
+  color: var(--text);
+}
+
+.review-welcome > div {
+  display: flex;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+
+/* ------------------------------------------------------------------ the matches */
+
+.review-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s4);
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.review-side ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin-bottom: var(--s2);
+}
+
+.review-side li {
+  position: relative;
+}
+
+.review-side li .icon-btn {
+  position: absolute;
+  top: 9px;
+  right: var(--s2);
+  opacity: 0;
+}
+
+.review-side li:hover .icon-btn,
+.review-side li .icon-btn:focus-visible {
+  opacity: 1;
+}
+
+.review-match {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid transparent;
+  border-radius: var(--r2);
+  background: transparent;
+  color: var(--muted);
+}
+
+.review-match b {
+  overflow: hidden;
+  padding-right: 20px;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-match:hover {
+  background: var(--hover);
+}
+
+.review-match[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.review-pose {
+  margin-top: auto;
+  padding-top: var(--s4);
+}
+
+/* ------------------------------------------------------------------ one match */
+
+.review-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+  padding: var(--s4) var(--s5) var(--s5);
+  overflow-y: auto;
+}
+
+.review-main > * {
+  flex: none;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-height: 52px;
+}
+
+.review-head h1 {
+  font-size: var(--big);
+  line-height: 32px;
+  font-weight: 600;
+}
+
+.review-head p,
+.review-rest {
+  color: var(--muted);
+}
+
+/* the field and what is beside it are one height: what the window has left over the row of cycles and, in a cycle, the
+   first lines of its graph, so it is seen to be there. The whole match keeps that height too, so nothing jumps. */
+.review-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side-w);
+  gap: var(--s4);
+  height: clamp(400px, calc(100vh - var(--topbar-h) - 292px), 760px);
+}
+
+.review-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+}
+
+.review-canvas {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+
+.review-canvas canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.review-key {
+  position: absolute;
+  top: var(--s3);
+  right: var(--s3);
+  display: flex;
+  gap: var(--s4);
+  padding: 6px var(--s3);
+  border-radius: var(--r2);
+  background: rgba(27, 28, 30, 0.88);
+}
+
+.review-key i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: var(--s2);
+  vertical-align: -2px;
+  border-radius: 3px;
+}
+
+.review-key .robot {
+  border: 2px solid #ec4899;
+  background: rgba(236, 72, 153, 0.28);
+}
+
+.review-key .quickest {
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+}
+
+.review-play {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  height: 56px;
+  padding: 0 var(--s3);
+  border-top: 1px solid var(--border);
+}
+
+.review-play .icon-btn {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.review-play .icon-btn:hover {
+  background: #fff;
+  color: var(--bg);
+}
+
+.review-play output {
+  width: 92px;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.review-play .segmented {
+  margin-left: var(--s2);
+}
+
+.review-play .segmented button {
+  min-width: 44px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ beside the field */
+
+.review-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.review-panel ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.review-panel p {
+  color: var(--muted);
+}
+
+.review-panel .review-rest {
+  padding: var(--s2) var(--s4);
+}
+
+:is(.review-loss, .review-step) {
+  display: grid;
+  column-gap: var(--s3);
+  width: 100%;
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+:is(.review-loss, .review-step, .review-cell):hover {
+  background: var(--raised);
+}
+
+:is(.review-loss, .review-step) b {
+  color: var(--text);
+}
+
+.review-loss {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+
+.review-loss > :not(.much) {
+  grid-column: 2;
+}
+
+.review-loss .much {
+  grid-row: 1 / span 3;
+  color: var(--colour);
+  font-size: var(--big);
+  line-height: 24px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.review-loss p {
+  margin-top: var(--s2);
+  color: var(--text);
+}
+
+.review-loss[aria-pressed="true"] {
+  border-color: var(--colour);
+}
+
+.review-step {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--s3) var(--s4);
+}
+
+.review-step .took {
+  justify-self: end;
+  color: var(--text);
+  font-size: var(--fs-lg);
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.review-step .lost {
+  grid-column: 2;
+}
+
+.review-step .lost,
+.review-cell .lost {
+  color: var(--colour, var(--muted));
+}
+
+.review-step .lost {
+  font-weight: 600;
+  text-align: right;
+}
+
+.review-step p {
+  grid-column: 1 / -1;
+  margin-top: var(--s1);
+}
+
+.review-step[aria-current] {
+  border-color: var(--text);
+}
+
+.review-none {
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+}
+
+.review-wait {
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+  animation: review-wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes review-wait {
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* ------------------------------------------------------------------ the cycles */
+
+/* one row: the whole match stays put, and the cycles scroll beside it */
+.review-cycles {
+  display: flex;
+  gap: var(--s2);
+}
+
+.review-strip {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+
+.review-row {
+  /* the cells are placed from here */
+  position: relative;
+  display: flex;
+  gap: var(--s2);
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-row {
+    scroll-behavior: auto;
+  }
+}
+
+/* faded where there is more, under the button that goes there */
+.review-row {
+  --before: 0px;
+  --after: 0px;
+  mask-image: linear-gradient(to right, transparent calc(var(--before) * 0.4), #000 var(--before), #000 calc(100% - var(--after)), transparent calc(100% - var(--after) * 0.4));
+}
+
+.review-row.before {
+  --before: 96px;
+}
+
+.review-row.after {
+  --after: 96px;
+}
+
+.review-cell {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 172px;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.review-cell b {
+  color: var(--text);
+  font-size: var(--big);
+  line-height: 32px;
+}
+
+.review-cell .lost {
+  font-weight: 600;
+}
+
+/* inside, as the row cuts off what is outside it */
+.review-cell:focus-visible {
+  outline-offset: -2px;
+}
+
+.review-cell[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.review-cell.playing {
+  border-color: var(--text);
+}
+
+.review-cell.other {
+  opacity: 0.4;
+}
+
+/* over the row's ends, while there is more that way */
+.review-strip > .icon-btn {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  border: 1px solid var(--border-strong);
+  background: var(--raised-2);
+  box-shadow: var(--shadow-float);
+}
+
+.review-strip > .earlier {
+  left: 0;
+}
+
+.review-strip > .later {
+  right: 0;
+}
+
+/* ------------------------------------------------------------------ graphs */
+
+.review-graphs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+
+.review-add {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.review-graph {
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+}
+
+.review-graph header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin-bottom: var(--s3);
+}
+
+.review-graph p {
+  color: var(--muted);
+}
+
+.review-plot {
+  height: 180px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.review-plot svg {
+  display: block;
+}
+
+.review-plot text {
+  fill: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.review-plot polyline {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.review-plot .line {
+  stroke: var(--accent);
+}
+
+.review-plot .quickest {
+  stroke: var(--muted);
+  stroke-dasharray: 5 5;
+}
+
+.review-plot .axis {
+  stroke: var(--border-strong);
+}
+
+.review-plot .now {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.review-signals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  max-height: 360px;
+}
+
+.review-signals input {
+  flex: none;
+  height: 36px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r1);
+  background: var(--bg);
+}
+
+.review-signals ul {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.review-signals button {
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: none;
+  border-radius: var(--r1);
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.review-signals button:hover {
+  background: var(--hover);
+}
+
+.review-signals .review-rest {
+  padding: var(--s2) var(--s3);
+}
+
+/* ------------------------------------------------------------------ a narrow window */
+
+@media (min-width: 1600px) {
+  .review-page {
+    --big: 28px;
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1150px) {
+  .review-page {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .review-main {
+    padding: var(--s4);
+  }
+
+  .review-stage {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .review-stage {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .review-field {
+    height: 440px;
+  }
+}

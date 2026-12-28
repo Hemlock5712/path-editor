@@ -1,4 +1,4 @@
-// Draw, the editor's page: the tools, the field with the selected item's card on it, and below them the timeline
+// Draw, the editor's page: the tools, the field with the selected item's card on it, the lists beside it, and below them the timeline
 // with the checks, the plan's numbers and Optimise path.
 
 import { ChevronDown, CircleAlert, CircleCheck, Eye, LoaderCircle, TriangleAlert, Wrench, X } from "lucide-react";
@@ -21,7 +21,7 @@ import { Charts } from "../Charts.tsx";
 import { formatNumber, IconButton, Popover, Portal, SelectField, Switch, useDismiss, usePopoverPosition } from "../controls.tsx";
 import { atS } from "../draw.ts";
 import { CanvasHint, FieldCanvas } from "../FieldCanvas.tsx";
-import { LinkedNote, ListsPanel } from "../inspector/Lists.tsx";
+import { LinkedNote, ListsEdge, ListsPanel } from "../inspector/Lists.tsx";
 import { Clearance, OptimiseBox } from "../panels/OptimisePanel.tsx";
 import { useActivePath, useAnalysis, useEditor } from "../panels/common.tsx";
 import { percent, PlayButton, Stat, TimeStrip } from "../TimeStrip.tsx";
@@ -198,7 +198,6 @@ function ViewMenu() {
           testId="footprints"
         />
         <div className="menu-sep" role="separator" />
-        <Switch label="Lists of everything" title="Every point, event and zone as rows, beside the field" checked={u.listsOpen} onChange={(listsOpen) => ui.set({ listsOpen })} testId="lists-toggle" />
         <Switch label="Charts" checked={u.chartsOpen} onChange={(chartsOpen) => ui.set({ chartsOpen })} testId="charts-toggle" />
         <button type="button" className="btn" onClick={fitView} data-tip="Show the whole field again|F" data-testid="fit">
           Fit the field ({Math.round(view.zoom * 100)} %)
@@ -307,8 +306,8 @@ function Marks({ a, end }: { a: Analysis; end: number }) {
   };
   return (
     <>
-      {path.spec.constraintZones.map((z, i) => zone("constraint", z, i, "Slow zone"))}
-      {path.spec.facePointZones.map((z, i) => zone("face", z, i, "Aim at"))}
+      {path.spec.constraintZones.map((z, i) => zone("constraint", z, i, "Slow Zone"))}
+      {path.spec.facePointZones.map((z, i) => zone("face", z, i, "Aim At"))}
       {a.checks
         .filter((c) => c.severity !== "info")
         .map((c, i) => (
@@ -418,6 +417,7 @@ export function EditorPage() {
           </div>
           <ItemCard area={area} />
         </section>
+        <ListsEdge />
         {lists && <ListsPanel />}
       </div>
       <ChartsDrawer />

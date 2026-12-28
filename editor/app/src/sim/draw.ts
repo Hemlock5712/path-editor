@@ -84,7 +84,7 @@ export function drawSim(ctx: CanvasRenderingContext2D, m: SimDrawModel): void {
   }
 
   // each event: a diamond where the robot was when it fired, tied to its authored point
-  ctx.font = `12px ${FONT}`;
+  ctx.font = `13px ${FONT}`;
   for (const e of p.events) {
     if (e.loop < 0) continue;
     const [ax, ay] = view.toCanvas(e.x, e.y);

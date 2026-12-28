@@ -274,7 +274,7 @@ export interface Legs {
 }
 
 /** One search: its planners, and every leg planned so far, so a leg driven twice is planned once. */
-class Planning implements Legs {
+export class Planning implements Legs {
   readonly failed: string[] = [];
   private readonly planners = new Planners();
   private readonly legs = new Map<string, Leg | null>();
