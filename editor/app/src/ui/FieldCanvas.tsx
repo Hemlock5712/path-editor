@@ -119,8 +119,8 @@ const DRAG_START_PX = 4;
 
 /** What each tool does, shown on the field. */
 export const TOOL_HINTS: Record<EditorState["tool"], string> = {
-  draw: "Click to add a point after the selected one; click a robot to build from it. Enter, Esc or right-click: done.",
-  select: "Drag a robot to move it, its knob to turn it (Alt: freely). Drag the path to insert a point. W draws.",
+  select: "Click a robot for its card, drag it to move it, or its knob to turn it (Alt: freely). Drag the path to insert a point.",
+  draw: "Click the field to add a point to the path's end, or after the selected robot. Esc or right-click: done.",
   obstacle: "Click the corners of an obstacle; double-click or Enter to finish.",
   measure: "Drag from one point to another to measure (ends snap to waypoints and named points; Shift: 5 cm grid).",
 };
@@ -139,17 +139,17 @@ const DOUBLE_CLICK_MS = 600;
 const DRAW_REPEAT_MS = 450;
 const DRAW_REPEAT_PX = 6;
 
-/** Draw: the waypoint the next click goes in after (the selected one, else the end), and the preview to the pointer. */
+/** Draw: the waypoint the next click goes in after (the selected one, else the end), the one it goes in before, and the preview at the pointer. */
 function drawNext(
   s: EditorState,
   hover: { x: number; y: number } | null,
-): { after: number; from: { x: number; y: number } | null; to: { x: number; y: number } | null } | null {
+): { after: number; from: { x: number; y: number } | null; to: { x: number; y: number } | null; before: { x: number; y: number } | null } | null {
   const path = activePath(s);
   if (path.mirrorOf) return null;
-  const n = path.spec.waypoints.length;
-  const after = s.selection?.kind === "waypoint" && s.selection.index < n ? s.selection.index : n - 1;
-  const w = after >= 0 ? path.spec.waypoints[after]! : null;
-  return { after, from: w ? { x: w.xMeters, y: w.yMeters } : null, to: hover };
+  const { waypoints } = path.spec;
+  const after = s.selection?.kind === "waypoint" ? s.selection.index : waypoints.length - 1;
+  const at = (i: number) => (waypoints[i] ? { x: waypoints[i].xMeters, y: waypoints[i].yMeters } : null);
+  return { after, from: at(after), to: hover, before: at(after + 1) };
 }
 
 /** The field fits the whole canvas: nothing floats over it for long. */
@@ -312,7 +312,9 @@ export function FieldCanvas() {
     const pb = playback.get();
     const view = makeView(s, width, height);
     shownView = view;
-    const at = dragRef.current ? null : pointerRef.current;
+    // a press on the empty field is still a click until it moves
+    const drag = dragRef.current;
+    const at = drag && !(drag.kind === "pan" && drag.button === 0 && !drag.moved) ? null : pointerRef.current;
     const under = at ? hitTest(at.px, at.py) : null;
     if (!dragRef.current) hoverRef.current = under && (under.kind === "waypoint" || under.kind === "turn" || under.kind === "rotation") ? { kind: under.kind, index: under.index } : null;
     // Draw previews the robot a click would place, and only then: over anything else the click selects it
@@ -847,8 +849,8 @@ export function FieldCanvas() {
         return;
       }
     }
-    if (clickTool(px, py, e.shiftKey)) return;
-    // select tool on empty field: pan, and deselect if it was just a click
+    if (s.tool === "obstacle" && clickTool(px, py, e.shiftKey)) return;
+    // on the empty field: pan, or if it was just a click, Draw adds a point and Select deselects
     dragRef.current = pan();
     canvasRef.current!.setPointerCapture(e.pointerId);
   };
@@ -1072,8 +1074,9 @@ export function FieldCanvas() {
     }
     if (drag.kind === "pan") {
       canvasRef.current!.style.cursor = "";
-      if (!drag.moved && drag.button === 0) select(null);
-      else if (!drag.moved && drag.button === 2) {
+      if (!drag.moved && drag.button === 0) {
+        if (!clickTool(drag.startX, drag.startY, e.shiftKey)) select(null);
+      } else if (!drag.moved && drag.button === 2) {
         if (editor.get().tool === "draw") setTool("select");
         else fieldMenu(e.clientX, e.clientY, pointer(e));
       }
@@ -1160,7 +1163,8 @@ export function FieldCanvas() {
     // waypoint selected when the double-click began
     if (hit?.kind === "waypoint") {
       const path = activePath(s);
-      const from = deselectedRef.current;
+      // (Draw goes on from the end when nothing was selected)
+      const from = deselectedRef.current ?? (s.tool === "draw" ? { index: path.spec.waypoints.length - 1, pathId: path.id } : null);
       deselectedRef.current = null;
       lastPressRef.current = -Infinity;
       if (!from || from.pathId !== path.id || hit.pile.includes(from.index)) return; // (in its own pile the clicks go through it)

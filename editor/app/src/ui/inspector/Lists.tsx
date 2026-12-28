@@ -1,7 +1,7 @@
 // The lists panel: every waypoint, turn, event, zone and named point as rows (click one to open its card on the
 // field), and the optimiser's and the sim's settings.
 
-import { Flag, Gauge, Link2, Lock, MapPin, Plus, RotateCw, Spline, Trash2, WandSparkles, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Flag, Gauge, Link2, Lock, MapPin, Plus, RotateCw, Spline, Trash2, WandSparkles } from "lucide-react";
 import { deleteItem, unlinkActivePath } from "../../state/actions.ts";
 import { TRANSFORM_LABELS } from "../../model/mirror.ts";
 import { openItem } from "../../state/editor.ts";
@@ -66,7 +66,7 @@ function RotationCard() {
           </li>
         ))}
       </ul>
-      <Button variant="ghost" onClick={() => startFlow("rotation")} label="Add a heading along the path" title="Click the path, then turn the robot there|R" testId="add-rotation">
+      <Button onClick={() => startFlow("rotation")} label="Add a heading along the path" title="Click the path, then turn the robot there|R" testId="add-rotation">
         <Plus size={14} />
         Heading
       </Button>
@@ -96,7 +96,7 @@ function EventsCard() {
           </li>
         ))}
       </ul>
-      <Button variant="ghost" onClick={() => startFlow("event")} label="Add an event" title="Click the path, then name it|M" testId="add-event">
+      <Button onClick={() => startFlow("event")} label="Add an event" title="Click the path, then name it|M" testId="add-event">
         <Plus size={14} />
         Event
       </Button>
@@ -122,7 +122,7 @@ function ConstraintZonesCard() {
           </li>
         ))}
       </ul>
-      <Button variant="ghost" label="Add a constraint zone" onClick={() => startFlow("constraint")} title="Click its start and end on the path, then set its speed limit|Z" testId="add-constraint">
+      <Button label="Add a constraint zone" onClick={() => startFlow("constraint")} title="Click its start and end on the path, then set its speed limit|Z" testId="add-constraint">
         <Plus size={14} />
         Constraint zone
       </Button>
@@ -150,7 +150,7 @@ function FaceZonesCard() {
           </li>
         ))}
       </ul>
-      <Button variant="ghost" label="Add a point-towards zone" onClick={() => startFlow("face")} title="Click its start and end on the path, then the point to face|T" testId="add-face">
+      <Button label="Add a point-towards zone" onClick={() => startFlow("face")} title="Click its start and end on the path, then the point to face|T" testId="add-face">
         <Plus size={14} />
         Point-towards zone
       </Button>
@@ -175,7 +175,7 @@ function PointsCard() {
           </li>
         ))}
       </ul>
-      <Button variant="ghost" label="Add a named point" onClick={() => startFlow("point")} title="Click the spot, then name it|N" testId="add-point">
+      <Button label="Add a named point" onClick={() => startFlow("point")} title="Click the spot, then name it|N" testId="add-point">
         <Plus size={14} />
         Point
       </Button>
@@ -257,16 +257,33 @@ function TabBar({ tab }: { tab: InspectorTab }) {
   );
 }
 
-/** Everything on this path as lists, and the optimiser's settings: off until asked for (View, or by Optimise). */
+/** The strip between the field and the lists: a click collapses them, and the same strip brings them back. */
+export function ListsEdge() {
+  const open = useStore(ui, (s) => s.listsOpen);
+  const Icon = open ? ChevronRight : ChevronLeft;
+  return (
+    <button
+      type="button"
+      className="lists-edge"
+      aria-label="Lists"
+      aria-expanded={open}
+      data-tip={open ? "Collapse the lists" : "Every point, event and zone on this path"}
+      onClick={() => ui.set({ listsOpen: !open })}
+      data-testid="lists-edge"
+    >
+      <Icon size={18} />
+      {!open && <span>Lists</span>}
+    </button>
+  );
+}
+
+/** Everything on this path as lists, and the optimiser's settings: open until collapsed (ListsEdge). */
 export function ListsPanel() {
   const tab = useStore(ui, (s) => s.inspectorTab);
   return (
     <aside className="lists" aria-label="Lists">
       <header>
         <h2>{TABS[tab].title}</h2>
-        <IconButton label="Close the lists" onClick={() => ui.set({ listsOpen: false })} testId="lists-close">
-          <X size={18} />
-        </IconButton>
       </header>
       <TabBar tab={tab} />
       <div className="pane-body" role="tabpanel" aria-label={TABS[tab].label}>

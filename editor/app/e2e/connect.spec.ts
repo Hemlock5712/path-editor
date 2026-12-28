@@ -6,6 +6,7 @@ test("the robot is picked from a list, only a team number is typed, and the choi
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
   await page.goto("/");
   await page.getByTestId("page-telemetry").click();
+  await page.getByTestId("review-live").click();
   const target = page.getByTestId("live-target");
   const choose = async (name: string) => {
     await target.click();
@@ -32,6 +33,7 @@ test("the robot is picked from a list, only a team number is typed, and the choi
 
   await page.reload();
   await page.getByTestId("page-telemetry").click();
+  await page.getByTestId("review-live").click();
   await expect(team).toHaveValue("254");
 
   // while it is connecting the choice is held

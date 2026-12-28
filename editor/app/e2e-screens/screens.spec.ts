@@ -80,6 +80,7 @@ for (const size of SIZES) {
     await shot("4-settings");
 
     await page.getByTestId("page-telemetry").click();
+    await page.getByTestId("review-live").click();
     await settle(page);
     await shot("5-telemetry");
 

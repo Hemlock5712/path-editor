@@ -28,12 +28,13 @@ const IDLE: FlowState = { kind: null, step: 0, picks: [], point: null, heading: 
 
 export const flow = createStore<FlowState>(IDLE);
 
+/** Their names, on the tools and over the field. */
 export const FLOW_TITLES: Record<FlowKind, string> = {
-  constraint: "Constraint zone",
+  constraint: "Slow Zone",
   rotation: "Heading",
   event: "Event",
-  face: "Point-towards zone",
-  point: "Named point",
+  face: "Aim At",
+  point: "Named Point",
 };
 
 /** Each step's instruction. */

@@ -9,7 +9,7 @@ import { playback } from "./analysis.ts";
 import { playbackEnd } from "./playbackEnd.ts";
 import { insertPath } from "./commands.ts";
 import { cancelFlow, flow } from "./flow.ts";
-import { activeAuto, activePath, editor, editPath, editProject, execute, notify, openAuto, refuseLinkedCopy, select, setActivePath, setTool, setView, type Selection } from "./editor.ts";
+import { activeAuto, activePath, editor, editPath, editProject, execute, notify, openAuto, refuseLinkedCopy, select, setActivePath, setTool, setView, stepBack, type Selection } from "./editor.ts";
 import { setPage } from "./ui.ts";
 import type { ItemRef } from "../ui/drawItems.ts";
 import { transformPath, unlinkPath, type Transform, type TransformMode } from "../model/mirror.ts";
@@ -30,7 +30,9 @@ export function deleteItem(sel: Selection): void {
   switch (sel.kind) {
     case "waypoint": {
       const { name, spec } = activePath(s);
-      if (!editPath("Delete waypoint", (p) => deleteWaypoint(p, sel.index), null) || spec.waypoints.length !== 2) return;
+      if (!editPath("Delete waypoint", (p) => deleteWaypoint(p, sel.index), null)) return;
+      stepBack(s);
+      if (spec.waypoints.length !== 2) return;
       // no longer a path: nothing can be placed along it
       if (flow.get().kind !== "point") cancelFlow();
       const lost = spec.rotationTargets.length + spec.facePointZones.length + spec.constraintZones.length + spec.events.length > 0;

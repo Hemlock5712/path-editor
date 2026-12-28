@@ -34,7 +34,8 @@ async function fieldSettled(page: Page): Promise<void> {
       const box = JSON.stringify(await page.getByTestId("field").boundingBox());
       const same = box === last;
       last = box;
-      return same;
+      // (a browser just started can take a while to draw it the first time)
+      return same && (await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): unknown } }).pathEditorTest.toCanvas(0, 0))) !== null;
     }, { intervals: [150] })
     .toBe(true);
 }
@@ -551,7 +552,7 @@ test("a two-point path into the wall: Optimise is on, reshapes the curve clear o
   await expect.poll(async () => (await poses(page)).collisions.map((c) => c.message).join()).toContain("field wall");
 });
 
-test("Draw: each click adds a point after the selected one; Enter, Esc and right-click finish", async ({ page }) => {
+test("Draw: each click adds a point after the selected one, or to the end; Enter, Esc and right-click finish", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("path-stats")).toContainText("no path yet");
   // a new project opens in Draw: four clicks, four points, the newest selected each time
@@ -573,8 +574,25 @@ test("Draw: each click adds a point after the selected one; Enter, Esc and right
   // each point is its own undo step
   await page.keyboard.press("Control+z");
   expect(await waypointCount(page)).toBe(4);
-  // clicking a robot builds from it: the next point goes in after it
+  // a drag on the empty field moves the view, and adds nothing
+  const before = await fieldPoint(page, 0, -3);
+  await page.mouse.move(before.x, before.y);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 60, before.y, { steps: 6 });
+  await page.waitForTimeout(150); // held still, so letting go doesn't glide on
+  await page.mouse.up();
+  await expect.poll(async () => (await fieldPoint(page, 0, -3)).x - before.x).toBeGreaterThan(50);
+  expect(await waypointCount(page)).toBe(4);
+  // clicking a robot builds from it: the next point goes in between it and the one after
   await clickField(page, -6.5, -1.5);
+  await shiftClickField(page, -5.5, 2);
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 1 });
+  // undone or deleted, the next one still goes there
+  await page.keyboard.press("Control+z");
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 0 });
+  await shiftClickField(page, -5, 2.5);
+  await page.keyboard.press("Delete");
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 0 });
   await shiftClickField(page, -5.5, 0.5);
   const p = await poses(page);
   expect(p.waypoints.map((w) => [Math.round(w.x * 10) / 10, Math.round(w.y * 10) / 10])).toEqual([
@@ -584,6 +602,12 @@ test("Draw: each click adds a point after the selected one; Enter, Esc and right
     [-2, 1.5],
     [1, 0.5],
   ]);
+  // with nothing selected, on the end
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("w");
+  await shiftClickField(page, 3, -0.5);
+  expect((await doc(page)).selection).toEqual({ kind: "waypoint", index: 5 });
+  await page.keyboard.press("Control+z");
   // Esc finishes (Select, nothing selected); W draws again; right-click on the field finishes too
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-checked", "true");
@@ -650,6 +674,10 @@ test("Select: double-click adds a waypoint after the selected one; a single clic
   expect(await listedWaypoints(page)).toBe(2);
   // with nothing selected a double-click only says how
   await page.keyboard.press("Escape");
+  await clickField(page, -4, -1.5); // the end's card
+  await clickField(page, 0, 2.5);
+  expect(await listedWaypoints(page)).toBe(2);
+  await page.waitForTimeout(700); // apart from a double-click
   await dblField(page, 0, 2.5);
   await expect(page.getByTestId("status")).toContainText("Select a waypoint, then double-click to add one after it");
   expect(await listedWaypoints(page)).toBe(2);

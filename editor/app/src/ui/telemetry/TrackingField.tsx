@@ -100,7 +100,7 @@ function draw(ctx: CanvasRenderingContext2D, width: number, height: number, imag
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = "13px 'Figtree Variable', system-ui, sans-serif";
     ctx.fillStyle = lit ? "#a7f3d0" : "#cbd5e1";
     ctx.fillText(e.name, px + 14, py - 14);
   }

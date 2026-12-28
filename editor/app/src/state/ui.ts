@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { bench, loadSnapshot } from "./bench.ts";
 import { editor } from "./editor.ts";
 import { createStore } from "./store.ts";
+import { readToolOrder, TOOL_ORDER, type RailTool } from "./toolOrder.ts";
 
 export type Page = "editor" | "plan" | "telemetry" | "bench" | "settings";
 /** The lists panel's tabs. */
@@ -19,7 +20,7 @@ export interface UiState {
   /** Draw shows the simulated run in 3D instead of the field to draw on. */
   readonly view3d: boolean;
   readonly settingsTab: SettingsTab;
-  /** The lists panel (every waypoint, event and zone, and the optimiser's settings), beside the field. */
+  /** The lists panel (every waypoint, event and zone, and the optimiser's settings), beside the field: open until collapsed. */
   readonly listsOpen: boolean;
   /** The real field's photo instead of the plain drawing. */
   readonly fieldPhoto: boolean;
@@ -35,19 +36,25 @@ export interface UiState {
   readonly transformOpen: boolean;
   /** Draw the live robot (NT4) on the editor's field. */
   readonly liveOverlay: boolean;
+  /** The tools beside the field, top to bottom. */
+  readonly toolOrder: readonly RailTool[];
 }
 
 const LAYOUT_KEY = "pathEditor.layout";
 
+type Saved = Partial<UiState> & { readonly listsCollapsed?: boolean };
+
 function remembered(): Partial<UiState> {
   try {
-    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Partial<UiState>;
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Saved;
     return {
       inspectorTab: INSPECTOR_TABS.includes(saved.inspectorTab as InspectorTab) ? saved.inspectorTab : undefined,
       chartsOpen: saved.chartsOpen === true,
-      listsOpen: saved.listsOpen === true,
+      // not the old `listsOpen`: it was saved as false for everyone who had never opened the lists
+      listsOpen: saved.listsCollapsed !== true,
       fieldPhoto: saved.fieldPhoto === true,
       liveOverlay: saved.liveOverlay !== false,
+      toolOrder: readToolOrder(saved.toolOrder),
     };
   } catch {
     return {};
@@ -58,7 +65,7 @@ export const ui = createStore<UiState>({
   page: "editor",
   view3d: false,
   settingsTab: "robot",
-  listsOpen: false,
+  listsOpen: true,
   fieldPhoto: false,
   dragging: false,
   cardMore: false,
@@ -68,6 +75,7 @@ export const ui = createStore<UiState>({
   helpOpen: false,
   transformOpen: false,
   liveOverlay: true,
+  toolOrder: TOOL_ORDER,
   ...Object.fromEntries(Object.entries(remembered()).filter(([, v]) => v !== undefined)),
 });
 
@@ -77,11 +85,13 @@ ui.subscribe(() => {
     localStorage.setItem(
       LAYOUT_KEY,
       JSON.stringify({
-        listsOpen: s.listsOpen,
+        listsCollapsed: !s.listsOpen,
         fieldPhoto: s.fieldPhoto,
         inspectorTab: s.inspectorTab,
         chartsOpen: s.chartsOpen,
         liveOverlay: s.liveOverlay,
+        // only the user's own, so ours can still change
+        toolOrder: s.toolOrder.join() === TOOL_ORDER.join() ? undefined : s.toolOrder,
       }),
     );
   } catch {

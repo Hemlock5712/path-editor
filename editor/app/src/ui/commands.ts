@@ -20,19 +20,19 @@ export interface Command {
 }
 
 export const TOOLS: readonly { readonly tool: Tool; readonly label: string; readonly key: string }[] = [
-  { tool: "draw", label: "Draw", key: "W" },
   { tool: "select", label: "Select", key: "V" },
+  { tool: "draw", label: "Draw", key: "W" },
   { tool: "obstacle", label: "Obstacle", key: "O" },
-  { tool: "measure", label: "Measure lengths", key: "L" },
+  { tool: "measure", label: "Measure", key: "L" },
 ];
 
-/** The guided flows, on the toolbar between Select and Obstacle. */
-export const FLOWS: readonly { readonly flow: FlowKind; readonly label: string; readonly key: string; readonly hint: string }[] = [
-  { flow: "rotation", label: "Heading along the path", key: "R", hint: "Click the path, then turn the robot there" },
-  { flow: "event", label: "Event marker", key: "M", hint: "Click the path, then name the event" },
-  { flow: "constraint", label: "Constraint zone (speed limit)", key: "Z", hint: "Click the zone's start and end on the path, then set its speed limit" },
-  { flow: "face", label: "Point-towards zone", key: "T", hint: "Click the zone's start and end on the path, then the point to face" },
-  { flow: "point", label: "Named point", key: "N", hint: "Click the spot, then name it" },
+/** The guided flows, among the tools beside the field (their names: FLOW_TITLES). */
+export const FLOWS: readonly { readonly flow: FlowKind; readonly key: string; readonly hint: string }[] = [
+  { flow: "rotation", key: "R", hint: "Set which way the robot faces at a spot between two points: click the path, then turn the robot there" },
+  { flow: "event", key: "M", hint: "Run a command partway along: click the path, then name the event" },
+  { flow: "constraint", key: "Z", hint: "Limit the speed on part of the path: click where it starts and ends, then set the limit" },
+  { flow: "face", key: "T", hint: "Keep the robot facing one spot along part of the path: click where it starts and ends, then the spot" },
+  { flow: "point", key: "N", hint: "Name a spot on the field, for paths and robot code to share: click it, then name it" },
 ];
 
 /** What works on the open path, or on Draw's own view of it: left out while an auto is open in its place. */
@@ -55,10 +55,10 @@ const ALL: readonly Command[] = [
   { id: "next-path", label: "Next path", group: "Path", shortcut: "]", run: () => cyclePath(1) },
   { id: "optimise", label: "Optimise path", group: "Path", run: () => startOptimise() },
   { id: "transform", label: "Flip or mirror path…", group: "Path", run: () => ui.set({ transformOpen: true }) },
-  { id: "flow-constraint", label: "Add a constraint zone (speed limit)…", group: "Add", shortcut: "Z", run: () => startFlow("constraint") },
+  { id: "flow-constraint", label: "Add a slow zone (speed limit)…", group: "Add", shortcut: "Z", run: () => startFlow("constraint") },
   { id: "flow-rotation", label: "Add a heading along the path…", group: "Add", shortcut: "R", run: () => startFlow("rotation") },
   { id: "flow-event", label: "Add an event marker…", group: "Add", shortcut: "M", run: () => startFlow("event") },
-  { id: "flow-face", label: "Add a point-towards zone…", group: "Add", shortcut: "T", run: () => startFlow("face") },
+  { id: "flow-face", label: "Add an aim-at zone (face a spot)…", group: "Add", shortcut: "T", run: () => startFlow("face") },
   { id: "flow-point", label: "Add a named point…", group: "Add", shortcut: "N", run: () => startFlow("point") },
   { id: "view-3d", label: "2D or 3D view", group: "View", run: () => preload.get().state === "ready" && setView3d(!ui.get().view3d) },
   { id: "play", label: "Play or pause", group: "View", shortcut: "Space", run: togglePlay },
@@ -73,7 +73,7 @@ const ALL: readonly Command[] = [
   { id: "charts", label: "Show or hide the charts", group: "View", run: () => ui.set({ chartsOpen: !ui.get().chartsOpen }) },
   { id: "page-editor", label: "Go to Draw", group: "Go", run: () => setPage("editor") },
   { id: "page-plan", label: "Go to Plan (fastest cycles and autos, Claude)", group: "Go", run: () => setPage("plan") },
-  { id: "page-telemetry", label: "Go to Review (live robot, telemetry)", group: "Go", run: () => setPage("telemetry") },
+  { id: "page-telemetry", label: "Go to Review (matches, live robot, telemetry)", group: "Go", run: () => setPage("telemetry") },
   { id: "page-bench", label: "Go to the bench comparison", group: "Go", run: () => setPage("bench") },
   { id: "settings", label: "Go to Robot (settings)", group: "Go", shortcut: "Ctrl+,", run: () => openSettings() },
   { id: "settings-robot", label: "Settings: robot", group: "Go", run: () => openSettings("robot") },

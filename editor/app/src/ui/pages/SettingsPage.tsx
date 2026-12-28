@@ -799,7 +799,7 @@ function FollowerTab() {
         {follower.latencySeconds === undefined && <> With no latency set, the Sim preview gives the follower its simulated drivetrain's own delay; the robot uses {formatNumber(defaults.latencySeconds, 2)} s.</>}
       </p>
       <div>
-        <Button variant="ghost" onClick={() => editProject("Follower defaults", (p) => ({ ...p, robot: { ...p.robot, follower: {} } }))}>
+        <Button onClick={() => editProject("Follower defaults", (p) => ({ ...p, robot: { ...p.robot, follower: {} } }))}>
           Follower defaults
         </Button>
       </div>
@@ -849,7 +849,7 @@ function SimTab() {
           )}
         </p>
         <div>
-          <Button variant="ghost" onClick={() => editProject("Sim preview", (p) => ({ ...p, settings: { ...p.settings, simPreview: DEFAULT_SIM_PREVIEW } }))}>
+          <Button onClick={() => editProject("Sim preview", (p) => ({ ...p, settings: { ...p.settings, simPreview: DEFAULT_SIM_PREVIEW } }))}>
             Sim defaults (the end-to-end suite's: 20 ms, 40 ms, no floor cap)
           </Button>
         </div>
@@ -893,7 +893,7 @@ function EditorTab() {
           >
             Show the quick start
           </Button>
-          <Button variant="ghost" onClick={() => ui.set({ helpOpen: true })}>
+          <Button onClick={() => ui.set({ helpOpen: true })}>
             Keyboard shortcuts
           </Button>
         </div>
