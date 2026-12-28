@@ -1,4 +1,4 @@
-# Everything is drawn for red (2026-12-28, not published yet)
+# Everything is drawn for red (2026-12-28, published as 2027.0.0-beta-5)
 
 Paths, named points and the poses given to `driveTo` and `forAlliance` are for red, on the left half of the field
 (x < 0), and turned for blue. They were for blue.
@@ -17,7 +17,7 @@ Paths, named points and the poses given to `driveTo` and `forAlliance` are for r
 as red's version, and the robot drives them as it did on both alliances. Saving in the editor writes them for red (path
 schema 5, project schema 3), which older versions of the library refuse to read: update `Myelin.json` first.
 
-# Each wheel's ramp for Motion Magic (2026-12-27, not published yet)
+# Each wheel's ramp for Motion Magic (2026-12-28, published as 2027.0.0-beta-5)
 
 Nothing to change. `DriveFeedforwards`, which `withFeedforwards` sends, gains `rampsMPSSq`: how hard each drive motor should
 ramp to the speed sent with it. To use it, give it to the Motion Magic velocity request as its acceleration, in the

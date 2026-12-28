@@ -184,7 +184,12 @@ Commands vendordep, and WPILib 2027.1-1.0-beta):
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
     https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json
 
-Version 2027.0.0-beta-4 is there since 2026-12-27. It gives Commands v2 its own file, with the same class names as v3
+Version 2027.0.0-beta-5 is there since 2026-12-28. Paths and poses are for red, turns are planned with all four wheels'
+grip, and `withFeedforwards` sends each wheel's ramp (lib/MIGRATION.md). It is the first that reads path schema 5. Clean
+Commands v2 and v3 projects build with it from the published address, and a test in each drives a path saved for red, one
+saved for blue and a planned one, on red, on blue and with no alliance. It has not run on a Systemcore.
+
+beta-4 (2026-12-27) gives Commands v2 its own file, with the same class names as v3
 (lib/MIGRATION.md). Clean Commands v2 and v3 projects build with it from the published address and drive a drawn path in
 simulation, and Precision-Drive-2027 (`step19-arm`) builds with it. It has not run on a Systemcore.
 

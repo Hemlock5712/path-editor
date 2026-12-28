@@ -49,8 +49,8 @@ The library is on it. Still to do:
 
 - [ ] Move the robot template (Precision-Drive's `step19-arm` is on it):
       delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
-- [ ] Publish the version that draws for red together with the site's editor: the editor now saves path schema 5, which
-      2027.0.0-beta-4 and older refuse. Then turn the poses typed in the template and Precision-Drive (`lib/MIGRATION.md`).
+- [ ] Move the template and Precision-Drive to 2027.0.0-beta-5 and turn the poses typed in them to red
+      (`lib/MIGRATION.md`). Until then, don't save their paths in the editor: beta-4 and older can't read them.
 
 ## Planning cycles, on the Plan page and with Claude (editor/app/src/plan, editor/mcp)
 
