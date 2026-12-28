@@ -1,6 +1,6 @@
 # The match log: `Plan` is structs, and more is logged (2026-12-28, not published yet)
 
-Robot code needs nothing. Anything of yours that reads the log or NetworkTables:
+Robot code needs nothing, unless it calls `withStatusListener` (below). Anything of yours that reads the log or NetworkTables:
 
 | Was | Now |
 |---|---|
@@ -9,8 +9,16 @@ Robot code needs nothing. Anything of yours that reads the log or NetworkTables:
 The editor's Review page reads both, so update the editor first: an older one doesn't draw the plan of a robot with this version.
 
 New beside it: `PlanPoses`, `PathHash`, `RobotHash` and `FieldHash`, and under `PathFollower/`, `Runs` and the auto's steps
-(`Auto`, `AutoSteps`, `AutoStep`, `AutoStepsStarted`, `AutoStepsEnded`). For AdvantageKit's log, add `TelemetryOutputs` to the
-robot code (the docs' "Log entries" page).
+(`Auto`, `AutoSteps`, `AutoStep`, `AutoStepsStarted`, `AutoStepsEnded`).
+
+For AdvantageKit's log, `withPlanListener` and `withAutoListener` join `withStatusListener`: the docs' "Log entries" page has
+the lines to add. For that, `PathStatus` has no text in it any more, so it logs as one struct:
+
+| Was | Now |
+|---|---|
+| `PathStatus.path()` | `PathPlan.name()`, from `withPlanListener`. `PathStatus.run()` says which run a loop belongs to |
+| `PathStatus.phase()`, a `String` | a `PathFollower.Phase`: `status.phase() == Phase.FINISHED`, or `.name()` for the text |
+| (new) | `PathStatus.eventsFired()`, `PathStatus.struct` |
 
 # Everything is drawn for red (2026-12-28, published as 2027.0.0-beta-5)
 

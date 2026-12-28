@@ -49,6 +49,8 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   BooleanSupplier isRed;
   Supplier<String> footprint;
   Consumer<PathStatus> statusListener;
+  Consumer<PathPlan> planListener;
+  Consumer<AutoStatus> autoListener;
   /** A path's last command where it ended still moving, for the path that starts next. */
   private FieldSpeeds handedCommand;
   private double handedAt = Double.NEGATIVE_INFINITY;
@@ -141,12 +143,27 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /**
    * Hands every loop of every running path to {@code listener}, for robot code that logs its own way: e.g.
-   * {@code withStatusListener(s -> Logger.recordOutput("Path/CrossTrack", s.crossTrackMeters()))} makes them
-   * AdvantageKit outputs that a replay regenerates. The library still publishes the same numbers under {@code
+   * {@code withStatusListener(s -> Logger.recordOutput("Path/Status", PathStatus.struct, s))} makes them an
+   * AdvantageKit output that a replay regenerates. The library still publishes the same numbers under {@code
    * /Telemetry/Path/<name>/} (the editor's live view reads them there).
    */
   public M withStatusListener(Consumer<PathStatus> listener) {
     this.statusListener = listener;
+    return self();
+  }
+
+  /**
+   * Hands {@code listener} the path the robot is to follow, when one starts and when one is planned again, and an empty
+   * one when it ends: what {@link #withStatusListener} is for the loops. See {@link PathPlan}.
+   */
+  public M withPlanListener(Consumer<PathPlan> listener) {
+    this.planListener = listener;
+    return self();
+  }
+
+  /** Tells {@code listener} each time a step of an {@link #auto} starts or ends. See {@link AutoStatus}. */
+  public M withAutoListener(Consumer<AutoStatus> listener) {
+    this.autoListener = listener;
     return self();
   }
 
@@ -271,7 +288,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
       }
       commands.add(c);
     }
-    return sequence(autoName, commands, new AutoTelemetry(autoName, steps));
+    return sequence(autoName, commands, new AutoTelemetry(autoName, steps, this));
   }
 
   /**

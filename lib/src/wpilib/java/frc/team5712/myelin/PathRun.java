@@ -54,7 +54,7 @@ final class PathRun {
     this.goal = goal;
     this.then = then;
     this.config = myelin.settings;
-    this.telemetry = new PathTelemetry(name, myelin.library, path != null);
+    this.telemetry = new PathTelemetry(name, myelin, path != null);
     if (path != null) {
       buildFollower();
     }
@@ -217,11 +217,9 @@ final class PathRun {
     Pose measuredPose = myelin.measuredPose();
     FieldSpeeds out = follower.step(myelin.clock.getAsDouble(), measuredPose, myelin.measuredVelocity());
     myelin.send(out, follower.commandedAcceleration(), measuredPose.headingRadians());
-    telemetry.log(follower, myelin);
-    for (String event : fired) {
-      telemetry.event(event);
-      onEvent.accept(event);
-    }
+    fired.forEach(telemetry::event);
+    telemetry.log(follower);
+    fired.forEach(onEvent);
     fired.clear();
     if (!follower.isFinished()) {
       return false;
@@ -271,7 +269,7 @@ final class PathRun {
     FieldSpeeds out = onTheFly.step(myelin.clock.getAsDouble(), measuredPose, myelin.measuredVelocity());
     myelin.send(out, onTheFly.commandedAcceleration(), measuredPose.headingRadians());
     if (onTheFly.follower() != null) {
-      telemetry.log(onTheFly.follower(), myelin);
+      telemetry.log(onTheFly.follower());
     }
     return onTheFly.isFinished() && endPlan();
   }

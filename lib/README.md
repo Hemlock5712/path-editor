@@ -467,7 +467,7 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 | `Myelin` | everything in `deploy/paths`, wired to the drivetrain: it builds the commands |
 | `PathCommand` | what `follow`, `driveTo`, `driveToMeasured` and `driveToThenFollow` return, with one set of options |
 | `DriverAssist` | teleop at the paths' limits: the sticks through the limiter |
-| `PathStatus` | one loop of a running path, for robot code that logs its own way (`myelin.withStatusListener`) |
+| `PathStatus`, `PathPlan`, `AutoStatus` | one loop of a running path, the path itself, and an auto's step, for robot code that logs its own way (`myelin.withStatusListener`, `withPlanListener`, `withAutoListener`) |
 | `WheelForceDrive` | the drivetrain's three-argument drive, for the feed-forward |
 | `PathId`, `AutoId`, `EventId`, `PointId` | what the editor's generated names implement |
 
@@ -509,7 +509,7 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   shared `/Telemetry/PathFollower/` table says which path is running (`Active`), its `EventsFired` and the
   `LastEvent`. The editor's live view reads these. Once a start: the plan as structs (`PlanSample`), and which files drove, as
   the start of git's own id for each (`FileHash`). An auto logs its steps there too (`AutoTelemetry`). WPILib's
-  `DataLogManager` saves all of it. AdvantageKit needs a small class in the robot code: see the docs' "Log entries" page.
+  `DataLogManager` saves all of it. AdvantageKit needs a few lines in the robot code: see the docs' "Log entries" page.
 - **To write your own command**, use `frc.team5712.path.follow.PathFollower` (or `plan.OnTheFly`) directly, as
   the bench does: `start()`, `step()` each loop, `isFinished()`. `myelin.path(Paths.X)`, `myelin.robot()` and
   `myelin.planner()` hand over what was loaded.

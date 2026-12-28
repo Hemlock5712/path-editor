@@ -38,19 +38,22 @@ final class PathTelemetry {
 
   private final TelemetryTable table;
   private final String pathName;
-  private final PathLibrary library;
+  private final MyelinBase<?, ?, ?> myelin;
   private final boolean drawn;
   private final List<String> fired = new ArrayList<>();
+  /** The last planning, for an on-the-fly path. */
+  private PlanResult planned;
+  private int replans;
 
   /**
    * Telemetry for the path named {@code pathName}, under Path/&lt;pathName&gt;.
    *
-   * @param library where its files' hashes come from
+   * @param myelin whose files' hashes are logged, and whose listeners are told
    * @param drawn true for a path file, false for a path planned on the fly
    */
-  public PathTelemetry(String pathName, PathLibrary library, boolean drawn) {
+  public PathTelemetry(String pathName, MyelinBase<?, ?, ?> myelin, boolean drawn) {
     this.pathName = pathName;
-    this.library = library;
+    this.myelin = myelin;
     this.drawn = drawn;
     this.table = Telemetry.getTable("Path/" + pathName);
   }
@@ -80,9 +83,11 @@ final class PathTelemetry {
     }
     table.log("Plan", plan, PlanSample.struct);
     table.log("PlanPoses", poses, Pose2d.struct);
-    table.log("PlanEvents", f.eventNames().toArray(String[]::new));
+    String[] events = f.eventNames().toArray(String[]::new);
+    table.log("PlanEvents", events);
     table.log("PlanEventMeters", f.eventMeters());
     table.log("PlanSeconds", path.totalTimeSeconds());
+    PathLibrary library = myelin.library;
     if (drawn) {
       table.log("PathHash", library.pathHash(pathName));
     } else {
@@ -90,6 +95,10 @@ final class PathTelemetry {
     }
     table.log("RobotHash", library.robotHash());
     begin();
+    if (myelin.planListener != null) {
+      myelin.planListener.accept(new PathPlan(pathName, plan, poses, events, f.eventMeters(), path.totalTimeSeconds(),
+          library.filesOf(drawn ? pathName : null), replans, planned == null ? Double.NaN : planned.minClearanceMeters(), ""));
+    }
   }
 
   /** The path started: it becomes the active one and its fired events start over. */
@@ -113,6 +122,9 @@ final class PathTelemetry {
   /** The path ended (finished or cancelled): no path is active. */
   public void end() {
     SHARED.log("Active", "");
+    if (myelin.planListener != null) {
+      myelin.planListener.accept(PathPlan.none(planned == null || planned.ok() ? "" : failure(planned)));
+    }
   }
 
   /**
@@ -120,14 +132,21 @@ final class PathTelemetry {
    * nearest obstacle or wall along the plan), PlanClear and PlanFailure ("" when it planned).
    */
   public void plan(PlanResult r, int replans) {
+    this.planned = r;
+    this.replans = replans;
     table.log("PlanOk", r.ok());
     table.log("PlanMicros", r.totalMicros());
     table.log("Replans", replans);
     table.log("MinClearance", r.ok() ? r.minClearanceMeters() : Double.NaN);
     table.log("PlanClear", r.ok() && r.clear());
-    table.log("PlanFailure", r.failure() == null ? "" : r.failure());
+    table.log("PlanFailure", failure(r));
   }
 
+  private static String failure(PlanResult r) {
+    return r.failure() == null ? "" : r.failure();
+  }
+
+  /** One loop. Call it after the loop's events ({@link #event}). */
   public void log(PathFollower f) {
     table.log("Phase", f.phase().name());
     table.log("Progress", f.progressMeters());
@@ -142,16 +161,11 @@ final class PathTelemetry {
     table.log("Elapsed", f.elapsedSeconds());
     table.log("Reference", Conversions.toPose2d(f.reference()), Pose2d.struct);
     table.log("Goal", Conversions.toPose2d(f.goal()), Pose2d.struct);
-  }
-
-  /** {@link #log(PathFollower)}, and the same loop handed to the robot's own listener, if it set one. */
-  public void log(PathFollower f, MyelinBase<?, ?, ?> myelin) {
-    log(f);
     if (myelin.statusListener != null) {
-      myelin.statusListener.accept(new PathStatus(pathName, f.phase().name(), f.progressMeters(),
-          f.remainingMeters(), f.crossTrackMeters(), f.alongTrackMeters(), f.headingErrorRadians(),
-          f.measuredMetersPerSecond(), f.plannedMetersPerSecond(), f.measuredOmegaRadPerSec(),
-          f.plannedOmegaRadPerSec(), f.elapsedSeconds(), Conversions.toPose2d(f.reference()), Conversions.toPose2d(f.goal())));
+      myelin.statusListener.accept(new PathStatus(runs, f.phase(), f.progressMeters(), f.remainingMeters(),
+          f.crossTrackMeters(), f.alongTrackMeters(), f.headingErrorRadians(), f.measuredMetersPerSecond(),
+          f.plannedMetersPerSecond(), f.measuredOmegaRadPerSec(), f.plannedOmegaRadPerSec(), f.elapsedSeconds(),
+          fired.size(), Conversions.toPose2d(f.reference()), Conversions.toPose2d(f.goal())));
     }
   }
 }

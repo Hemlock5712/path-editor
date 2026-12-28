@@ -28,6 +28,7 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.wpilib.system.Filesystem;
 
 /**
@@ -444,6 +445,12 @@ final class PathLibrary {
   /** {@link FileHash} of field.json, or "" with none (an open floor). */
   public String fieldHash() {
     return hashes.getOrDefault(FIELD_FILE, "");
+  }
+
+  /** The files a path came from, each as {@code "<file> <hash>"}: {@code path}'s, or field.json's when it is null, and robot.json's. */
+  String[] filesOf(String path) {
+    return Stream.of(path == null ? FIELD_FILE : path + SUFFIX, ROBOT_FILE).filter(hashes::containsKey)
+        .map(file -> file + " " + hashes.get(file)).toArray(String[]::new);
   }
 
   public Map<String, Path> all() {

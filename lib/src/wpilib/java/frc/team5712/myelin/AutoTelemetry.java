@@ -22,9 +22,13 @@ final class AutoTelemetry {
 
   private final String autoName;
   private final String[] steps;
+  private final MyelinBase<?, ?, ?> myelin;
+  private int started;
+  private int ended;
 
-  AutoTelemetry(String autoName, List<AutoFile.Step> steps) {
+  AutoTelemetry(String autoName, List<AutoFile.Step> steps, MyelinBase<?, ?, ?> myelin) {
     this.autoName = autoName;
+    this.myelin = myelin;
     this.steps = steps.stream().map(s -> s.path() != null ? "path: " + s.path() : "command: " + s.command())
         .toArray(String[]::new);
   }
@@ -38,20 +42,32 @@ final class AutoTelemetry {
     }
     TABLE.log("AutoStepsStarted", i + 1);
     TABLE.log("AutoStep", steps[i]);
+    tell(autoName, steps[i], i + 1, i);
   }
 
   /** Step {@code i} ran to its end. The last one ends the auto. */
   void ended(int i) {
     TABLE.log("AutoStepsEnded", i + 1);
     TABLE.log("AutoStep", "");
-    if (i + 1 == steps.length) {
+    boolean over = i + 1 == steps.length;
+    if (over) {
       TABLE.log("Auto", "");
     }
+    tell(over ? "" : autoName, "", i + 1, i + 1);
   }
 
   /** The auto was cut short. */
   void stopped() {
     TABLE.log("AutoStep", "");
     TABLE.log("Auto", "");
+    tell("", "", started, ended);
+  }
+
+  private void tell(String name, String step, int started, int ended) {
+    this.started = started;
+    this.ended = ended;
+    if (myelin.autoListener != null) {
+      myelin.autoListener.accept(new AutoStatus(name, steps, step, started, ended));
+    }
   }
 }
