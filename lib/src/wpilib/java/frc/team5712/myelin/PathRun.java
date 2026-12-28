@@ -208,6 +208,7 @@ final class PathRun {
     FieldSpeeds measured = myelin.measuredVelocity();
     FieldSpeeds from = handed != null ? handed : myelin.takeHandOver(now);
     follower.start(now, myelin.measuredPose(), measured, myelin.frame(), from == null ? measured : from);
+    telemetry.run();
     telemetry.begin(follower);
     return stepPath();
   }
@@ -239,6 +240,7 @@ final class PathRun {
     FieldFrame frame = myelin.frame();
     handedOver = false;
     thenStarted = false;
+    telemetry.run();
     Supplier<String> outlineSource = footprint != null ? footprint : myelin.footprint;
     String outline = outlineSource == null ? Footprint.BUMPERS : outlineSource.get();
     onTheFly = new OnTheFly(myelin.library.planner(outline), config, () -> goal.apply(frame))

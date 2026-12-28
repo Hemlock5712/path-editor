@@ -163,6 +163,8 @@ class MatchLogTest {
     assertEquals(1, log.get(OUT + "Plan").size());
     assertEquals("FINISHED", last(OUT + "Phase").value.getString());
 
+    assertEquals(2, log.get(SHARED + "Runs").size(), "one for each path");
+
     // the auto, step by step
     assertEquals(List.of("Cycle", ""), strings(SHARED + "Auto"));
     assertArrayEquals(new String[] {"command: shoot", "path: Out", "path: Back", "command: shoot"},

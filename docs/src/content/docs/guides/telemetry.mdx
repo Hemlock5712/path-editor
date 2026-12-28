@@ -41,9 +41,13 @@ For a path named `ToReef`, everything is under `/Telemetry/Path/ToReef/` once it
 
 | Entry | Meaning |
 | --- | --- |
-| `Plan` | The planned path every 5 cm, plus its end: `s, x, y, heading, t, v` for each sample, flattened into one list |
+| `Plan` | The planned path every 5 cm, plus its end. Each sample is a struct: `distance` (m), `pose`, `time` (s), `speed` (m/s) |
+| `PlanPoses` | The same samples' poses alone. Drag it onto AdvantageScope's field as a trajectory. |
 | `PlanEvents`, `PlanEventMeters` | The path's events and where each sits along it |
 | `PlanSeconds` | The plan's total time |
+| `PathHash` | Which version of the path file drove. In the robot project, `git show <hash>` prints that file, if it was committed. |
+| `RobotHash` | The same for `robot.json`. Empty without one. |
+| `FieldHash` | On an on-the-fly path only, in place of `PathHash`: the `field.json` it planned round. It has no path file, so its route is in `Plan`. |
 
 ### At each plan of an on-the-fly path
 
@@ -63,24 +67,221 @@ Under `/Telemetry/PathFollower/`:
 | Entry | Meaning |
 | --- | --- |
 | `Active` | The name of the running path, or an empty string |
+| `Runs` | How many paths have started since the robot code did. It tells apart two runs of the same name. |
 | `LastEvent` | The most recent event fired |
 | `EventsFired` | The events fired by the active path |
 
+### While an auto runs
+
+Also under `/Telemetry/PathFollower/`, for an auto from `myelin.auto(...)`. Each changes only when a step does.
+
+| Entry | Meaning |
+| --- | --- |
+| `Auto` | The name of the running auto, or an empty string |
+| `AutoSteps` | Its steps in order, such as `path: ToReef` and `command: Shoot` |
+| `AutoStep` | The step running now, or an empty string |
+| `AutoStepsStarted`, `AutoStepsEnded` | How many steps have started, and how many have run to their end. A step cut short is started but never ended. |
+
+A step's time is from its number in `AutoStepsStarted` to its number in `AutoStepsEnded`. So you can tell a slow command
+from a path that waited at its end.
+
+## Put it in the match log
+
+### Plain WPILib
+
+Start WPILib's log in your robot's constructor. It saves everything above, under `NT:/Telemetry/`:
+
+```java
+DataLogManager.start();
+```
+
+### AdvantageKit
+
+AdvantageKit doesn't record WPILib's `Telemetry` by itself, so its log has none of this until you add one class to your
+robot code. Then every value above is an output, such as `RealOutputs/Path/ToReef/Plan`, and a replay works it out again.
+It still goes to NetworkTables for the **Review** page.
+
+1. Add this as `TelemetryOutputs.java`, with your package at the top.
+
+   <details>
+   <summary>TelemetryOutputs.java</summary>
+
+   ```java
+   import java.util.Map;
+   import java.util.concurrent.ConcurrentHashMap;
+   import org.littletonrobotics.junction.Logger;
+   import org.wpilib.telemetry.MultiTelemetryBackend;
+   import org.wpilib.telemetry.TelemetryBackend;
+   import org.wpilib.telemetry.TelemetryEntry;
+   import org.wpilib.telemetry.TelemetryRegistry;
+   import org.wpilib.util.protobuf.Protobuf;
+   import org.wpilib.util.struct.Struct;
+
+   /**
+    * Puts what a library logs with WPILib's Telemetry into AdvantageKit's log too. AdvantageKit
+    * doesn't record Telemetry itself, so without this a match log has none of Myelin's values.
+    *
+    * <p>A value named {@code Path/ToReef/Plan} becomes the output {@code Path/ToReef/Plan}, and a
+    * replay works it out again like any other output. AdvantageKit keeps one value a loop: the last
+    * one logged. Like {@code Logger.recordOutput}, it is for values logged from the robot's main loop.
+    */
+   public final class TelemetryOutputs implements TelemetryBackend {
+     private final Map<String, TelemetryEntry> entries = new ConcurrentHashMap<>();
+
+     private TelemetryOutputs() {}
+
+     /**
+      * Records everything logged under each of these tables, such as {@code "Path"}. It still goes to
+      * NetworkTables as well, where Myelin's Review page reads it live.
+      */
+     public static void record(String... tables) {
+       for (String table : tables) {
+         TelemetryRegistry.registerBackend(
+             table,
+             new MultiTelemetryBackend(TelemetryRegistry.getBackend(""), new TelemetryOutputs()));
+       }
+     }
+
+     @Override
+     public TelemetryEntry getEntry(String path) {
+       return entries.computeIfAbsent(path, p -> new Output(p.startsWith("/") ? p.substring(1) : p));
+     }
+
+     @Override
+     public void removeEntry(String path) {
+       entries.remove(path);
+     }
+
+     @Override
+     public void close() {
+       entries.clear();
+     }
+
+     /** One value. AdvantageKit stamps it with the loop's time, so the timestamps here aren't used. */
+     private record Output(String key) implements TelemetryEntry {
+       @Override
+       public void keepDuplicates() {} // AdvantageKit logs a value when it changes
+
+       @Override
+       public void setProperty(String name, String value) {}
+
+       @Override
+       @SuppressWarnings("unchecked") // a struct for a type above T writes a T
+       public <T> void logStruct(T value, Struct<? super T> struct, long timestamp) {
+         Logger.recordOutput(key, (Struct<T>) struct, value);
+       }
+
+       @Override
+       @SuppressWarnings("unchecked")
+       public <T> void logStructArray(T[] value, Struct<? super T> struct, long timestamp) {
+         Logger.recordOutput(key, (Struct<T>) struct, value);
+       }
+
+       @Override
+       @SuppressWarnings("unchecked")
+       public <T> void logProtobuf(T value, Protobuf<? super T, ?> proto, long timestamp) {
+         Logger.recordOutput(key, (Protobuf<T, ?>) proto, value);
+       }
+
+       @Override
+       public void logBoolean(boolean value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logLong(long value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logFloat(float value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logDouble(double value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logString(String value, String type, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logBooleanArray(boolean[] value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logShortArray(short[] value, long timestamp) {
+         int[] ints = new int[value.length];
+         for (int i = 0; i < ints.length; i++) {
+           ints[i] = value[i];
+         }
+         Logger.recordOutput(key, ints);
+       }
+
+       @Override
+       public void logIntArray(int[] value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logLongArray(long[] value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logFloatArray(float[] value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logDoubleArray(double[] value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logStringArray(String[] value, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+
+       @Override
+       public void logRaw(byte[] value, String type, long timestamp) {
+         Logger.recordOutput(key, value);
+       }
+     }
+   }
+   ```
+
+   </details>
+
+2. Call it right after `Logger.start()`:
+
+   ```java
+   Logger.start();
+   TelemetryOutputs.record("Path", "PathFollower");
+   ```
+
+AdvantageKit keeps one value a loop, the last one. In a replay, `PlanMicros` differs: it is how long planning took on that
+computer.
+
 ## Log it your own way
 
-The library publishes with WPILib's `Telemetry`. To log the same numbers through your own logger, for example as
-AdvantageKit outputs that a replay regenerates, take them each loop:
+To log each loop's numbers through a logger of your own, take them as they come:
 
 ```java
 myelin.withStatusListener(status -> {
-  Logger.recordOutput("Path/" + status.path() + "/CrossTrack", status.crossTrackMeters());
-  Logger.recordOutput("Path/" + status.path() + "/Reference", status.reference());
+  myLogger.log("CrossTrack", status.crossTrackMeters());
+  myLogger.log("Reference", status.reference());
 });
 ```
 
 [`PathStatus`](/reference/myelin/myelin/#options) carries one loop: the path's name, the phase, progress, what is
 left, the cross-track, along-track and heading errors, the measured and planned speed and turn rate, the time
-since the start, and the reference and goal poses. The poses are in the frame your robot's own pose is in.
+since the start, and the reference and goal poses. The poses are in the frame your robot's own pose is in. It has no
+plan, events or auto steps: for those, use the match log above.
 
 The library keeps publishing under `/Telemetry/Path/` as well. The editor's live view reads it there.
 

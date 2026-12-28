@@ -492,8 +492,9 @@ floor), speed (time to finish all courses, and the planned time), when something
   - `/Telemetry/PathFollower/{Active, EventsFired, LastEvent}`.
   - Each loop, `/Telemetry/Path/<path>/{Phase, Progress, Remaining, CrossTrack, AlongTrack, HeadingError, Speed,
     PlannedSpeed, Omega, PlannedOmega, Elapsed, Reference, Goal}`.
-  - Once per start, `Plan`: the planned path every 5 cm as [s, x, y, heading, t, v] per sample, in the frame the
-    robot runs it in. About 1,100 doubles for a 9 m path. Also `PlanEvents`, `PlanEventMeters` and `PlanSeconds`.
+  - Once per start, `Plan`: the planned path every 5 cm as 48-byte structs (distance, pose, time, speed), in the frame the
+    robot runs it in. About 9 kB for a 9 m path. A Myelin up to 2027.0.0-beta-5 sends the same numbers as one list, which is read
+    too. Also `PlanEvents`, `PlanEventMeters` and `PlanSeconds`.
   - It subscribes with "all" so no loop is coalesced away.
 
 **Tested against the real thing.** `npm run test:nt4` starts lib's `Nt4TelemetryServer` with `gradlew nt4Server`.

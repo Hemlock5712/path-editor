@@ -26,12 +26,15 @@ import org.wpilib.telemetry.TelemetryTable;
  *   <li>{@code /Telemetry/Path/<name>/}, for an on-the-fly path, at each plan: PlanOk, PlanMicros, Replans,
  *       MinClearance, PlanClear, PlanFailure ({@link #plan}). It has no path file, so FieldHash (the field.json it
  *       planned round) goes out in place of PathHash, and the route itself is in Plan;
- *   <li>{@code /Telemetry/PathFollower/}: Active (the running path's name, "" when none), LastEvent and
- *       EventsFired, shared by every follow command. An auto's steps are there too ({@link AutoTelemetry}).
+ *   <li>{@code /Telemetry/PathFollower/}: Active (the running path's name, "" when none), Runs (how many
+ *       paths have been started since boot), LastEvent and EventsFired, shared by every follow command. An auto's
+ *       steps are there too ({@link AutoTelemetry}).
  * </ul>
  */
 final class PathTelemetry {
   private static final TelemetryTable SHARED = Telemetry.getTable("PathFollower");
+
+  private static int runs;
 
   private final TelemetryTable table;
   private final String pathName;
@@ -55,7 +58,15 @@ final class PathTelemetry {
   /** Plan samples every this many metres (a 5 m path is about 7 kB with its poses, once per start). */
   private static final double PLAN_STEP_METERS = 0.05;
 
-  /** The path started (call after the follower's start): publishes its plan, then {@link #begin()}. */
+  /**
+   * A path command started, before its plan goes out; a re-plan isn't a new run. AdvantageKit keeps only a loop's last
+   * value, so when one path ends and another of the same name starts in one loop, Active doesn't change and this does.
+   */
+  public void run() {
+    SHARED.log("Runs", ++runs);
+  }
+
+  /** The path started (call after the follower's start), or was planned again: publishes its plan, then {@link #begin()}. */
   public void begin(PathFollower f) {
     var path = f.path();
     var frame = f.frame();

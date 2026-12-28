@@ -507,7 +507,9 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 - **Telemetry** goes out under `/Telemetry/Path/<path>/` in NetworkTables: the phase, progress, the distance
   left, cross-track, the reference and goal (Pose2d structs, the library's field frame) and the events fired. The
   shared `/Telemetry/PathFollower/` table says which path is running (`Active`), its `EventsFired` and the
-  `LastEvent`. The editor's live view reads these.
+  `LastEvent`. The editor's live view reads these. Once a start: the plan as structs (`PlanSample`), and which files drove, as
+  the start of git's own id for each (`FileHash`). An auto logs its steps there too (`AutoTelemetry`). WPILib's
+  `DataLogManager` saves all of it. AdvantageKit needs a small class in the robot code: see the docs' "Log entries" page.
 - **To write your own command**, use `frc.team5712.path.follow.PathFollower` (or `plan.OnTheFly`) directly, as
   the bench does: `start()`, `step()` each loop, `isFinished()`. `myelin.path(Paths.X)`, `myelin.robot()` and
   `myelin.planner()` hand over what was loaded.

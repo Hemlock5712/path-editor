@@ -1,3 +1,17 @@
+# The match log: `Plan` is structs, and more is logged (2026-12-28, not published yet)
+
+Robot code needs nothing. Anything of yours that reads the log or NetworkTables:
+
+| Was | Now |
+|---|---|
+| `Path/<name>/Plan`, a `double[]` of `s, x, y, heading, t, v` for each sample | a `struct:MyelinPlanSample[]`: `distance`, `pose` (Pose2d), `time`, `speed`. The bytes are the same numbers in the same order |
+
+The editor's Review page reads both, so update the editor first: an older one doesn't draw the plan of a robot with this version.
+
+New beside it: `PlanPoses`, `PathHash`, `RobotHash` and `FieldHash`, and under `PathFollower/`, `Runs` and the auto's steps
+(`Auto`, `AutoSteps`, `AutoStep`, `AutoStepsStarted`, `AutoStepsEnded`). For AdvantageKit's log, add `TelemetryOutputs` to the
+robot code (the docs' "Log entries" page).
+
 # Everything is drawn for red (2026-12-28, published as 2027.0.0-beta-5)
 
 Paths, named points and the poses given to `driveTo` and `forAlliance` are for red, on the left half of the field
