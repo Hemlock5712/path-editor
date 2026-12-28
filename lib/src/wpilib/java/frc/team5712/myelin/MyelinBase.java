@@ -53,6 +53,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   Consumer<PathStatus> statusListener;
   Consumer<PathPlan> planListener;
   Consumer<AutoStatus> autoListener;
+  private Consumer<Pose2d> resetPose;
   /** What its Telemetry tables' names start with: nothing, but for {@link WarmUp}. */
   String tables = "";
   /** A path's last command where it ended still moving, for the path that starts next. */
@@ -189,6 +190,16 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
     return self();
   }
 
+  /**
+   * How to set the robot's pose, such as {@code drive::setPose}. The autos of {@link #addAutos} and
+   * {@link #buildAutoChooser} call it as they start, with where they start ({@link #startPose(AutoId)}). Without it they
+   * leave the pose alone, for a robot that always knows it from its cameras.
+   */
+  public M withResetPose(Consumer<Pose2d> resetPose) {
+    this.resetPose = resetPose;
+    return self();
+  }
+
   // ------------------------------------------------------------------------------ events
 
   /** Runs {@code command} whenever a path fires the event {@code event} ({@code Events.X}), or an auto gets to it. */
@@ -308,29 +319,24 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   }
 
   /**
-   * Puts every auto made in the editor on the Driver Station's list, by its name, so none needs a class of its own. Call it
-   * at the end of the robot's constructor, after {@link #on}: an auto with a command that isn't bound fails there. Then
-   * publish the list:
+   * Puts every auto made in the editor on the Driver Station's list, by its name, so none needs a class of its own. Each
+   * starts by setting the robot's pose, with {@link #withResetPose}. Call it at the end of the robot's constructor, after
+   * {@link #on}: an auto with a command that isn't bound fails there. Then publish the list:
    *
    * <pre>{@code
-   * myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto), drive::setPose);
+   * myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
    * publishOpModes();
    * }</pre>
    *
    * @param add adds one auto to the robot's list
-   * @param setPose given the auto's start pose ({@link #autoStartPose}) as it starts, to set the robot's pose to. An auto
-   *     with no path in it has none
    */
-  public void addAutos(BiConsumer<String, Supplier<OpMode>> add, Consumer<Pose2d> setPose) {
+  public void addAutos(BiConsumer<String, Supplier<OpMode>> add) {
     for (String name : autoNames()) {
       C command = auto(name);
-      boolean drives = hasPath(name);
       add.accept(name, () -> new OpMode() {
         @Override
         public void start() {
-          if (drives) {
-            setPose.accept(autoStartPose(name));
-          }
+          resetToStart(name);
           schedule(command);
         }
 
@@ -343,40 +349,32 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   }
 
   /**
-   * A chooser with every auto made in the editor, and None, for a dashboard. {@code defaultAuto} ({@code Autos.X}) is
-   * picked until someone picks another. Each is the auto's command, and starts by giving {@code setPose} its start pose
-   * ({@link #startPose(AutoId)}), if it has a path in it. Call this once, in the robot's constructor, after {@link #on}: an
-   * auto with a command that isn't bound fails there.
+   * A dashboard's chooser with every auto made in the editor, and None, which is picked at first. Each starts by setting the
+   * robot's pose, with {@link #withResetPose}. Call this once, in the robot's constructor, after {@link #on}: an auto with a
+   * command that isn't bound fails there.
    *
    * <pre>{@code
-   * autoChooser = myelin.buildAutoChooser(Autos.TWO_SHOTS, drive::setPose);
-   * autoChooser.add("Two piece", AutoRoutines.twoPiece(this)); // autos written in code go in too
+   * autoChooser = myelin.buildAutoChooser();
+   * autoChooser.setDefault(Autos.TWO_SHOTS.autoName());
    * Tunables.publish("Auto", autoChooser);
    * }</pre>
    *
    * Then schedule {@code autoChooser.getSelected()} as autonomous starts.
    */
-  public Selectable<C> buildAutoChooser(AutoId defaultAuto, Consumer<Pose2d> setPose) {
-    return buildAutoChooser(defaultAuto.autoName(), setPose);
-  }
-
-  /** {@link #buildAutoChooser(AutoId, Consumer)} by the auto's name as the editor shows it. */
-  public Selectable<C> buildAutoChooser(String defaultAutoName, Consumer<Pose2d> setPose) {
-    library.auto(defaultAutoName); // a name that isn't there fails now, and doesn't leave the robot sitting still
-    Selectable<C> chooser = buildAutoChooser(setPose);
-    chooser.setDefault(defaultAutoName);
-    return chooser;
-  }
-
-  /** {@link #buildAutoChooser(AutoId, Consumer)} with None picked until someone picks an auto. */
-  public Selectable<C> buildAutoChooser(Consumer<Pose2d> setPose) {
+  public Selectable<C> buildAutoChooser() {
     Selectable<C> chooser = new Selectable<>();
     chooser.addDefault("None", nothing("None"));
     for (String name : autoNames()) {
-      C command = auto(name);
-      chooser.add(name, hasPath(name) ? startingWith(name, () -> setPose.accept(autoStartPose(name)), command) : command);
+      chooser.add(name, startingWith(name, () -> resetToStart(name), auto(name)));
     }
     return chooser;
+  }
+
+  /** Sets the robot's pose to an auto's start, if it has a path in it and there is a way to. */
+  private void resetToStart(String autoName) {
+    if (resetPose != null && hasPath(autoName)) {
+      resetPose.accept(autoStartPose(autoName));
+    }
   }
 
   private boolean hasPath(String autoName) {

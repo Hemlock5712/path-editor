@@ -14,8 +14,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,10 +67,10 @@ class StartsTest {
   void everyAutoIsAnOpMode() {
     Map<String, Supplier<OpMode>> list = new LinkedHashMap<>();
     Myelin myelin = bot.myelinWithField(dir).on("shoot", Bot.takes("shoot", 3));
-    myelin.addAutos(list::put, p -> {
+    myelin.withResetPose(p -> {
       set.add(p);
       bot.pose = p;
-    });
+    }).addAutos(list::put);
     assertEquals(List.of("Drive", "Stay"), List.copyOf(list.keySet()));
     assertEquals(List.of(), set, "nothing happens until one starts");
 
@@ -101,16 +99,18 @@ class StartsTest {
   @Test
   void theChooserHasEveryAutoAndADefault() {
     Myelin myelin = bot.myelinWithField(dir).on("shoot", Bot.takes("shoot", 3));
-    Consumer<Pose2d> setPose = p -> {
+    var chooser = myelin.buildAutoChooser();
+    assertEquals("None", chooser.getSelectedName());
+    bot.run(chooser.getSelected(), 1.0); // and it ends
+
+    chooser.setDefault(((AutoId) () -> "Drive").autoName());
+    bot.pose = new Pose2d(-2, 0.5, Rotation2d.ZERO);
+    bot.run(chooser.getSelected(), 10.0);
+    assertEquals(0.0, bot.pose.getX(), 0.05, "it drives with no way to set the pose too");
+    myelin.withResetPose(p -> { // in any order
       set.add(p);
       bot.pose = p;
-    };
-    assertEquals("None", myelin.buildAutoChooser(setPose).getSelectedName());
-    bot.run(myelin.buildAutoChooser(setPose).getSelected(), 1.0); // and it ends
-    assertThrows(NoSuchElementException.class, () -> myelin.buildAutoChooser("Drvie", setPose));
-
-    var chooser = myelin.buildAutoChooser(() -> "Drive", setPose);
-    assertEquals("Drive", chooser.getSelectedName());
+    });
     assertEquals(List.of(), set, "nothing happens until one starts");
     bot.red = false;
     for (int again = 0; again < 2; again++) {
@@ -133,7 +133,8 @@ class StartsTest {
 
   @Test
   void anAutoWithAnUnboundCommandFailsWhenTheyAreAdded() {
-    assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir).addAutos((n, a) -> {}, p -> {}));
+    assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir).addAutos((n, a) -> {}));
+    assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir).buildAutoChooser());
   }
 
   /** The pretend drives work, and only the pretend robot hears of them. */

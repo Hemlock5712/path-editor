@@ -63,6 +63,7 @@ Each returns the same `Myelin`, so they chain after `load`.
 | `withStatusListener(Consumer<PathStatus> listener)` | None. | Hands every loop of every running path to `listener` as a `PathStatus` record (run, phase, progress, errors, speeds, events fired, reference and goal), for robot code that logs its own way. `PathStatus.struct` logs it as one value. See [Log entries](/guides/telemetry/#advantagekit). |
 | `withPlanListener(Consumer<PathPlan> listener)` | None. | Hands `listener` each path as it starts or is planned again: its name, samples, events, files and hashes. When a path ends it gets an empty one, and when one can't be planned, an empty one with the reason in `failure`. |
 | `withAutoListener(Consumer<AutoStatus> listener)` | None. | Tells `listener` each time a step of an [auto](/guides/autos/) starts or ends. |
+| `withResetPose(Consumer<Pose2d> resetPose)` | None: the pose is left alone. | How to set the robot's pose. The autos of `addAutos` and `buildAutoChooser` call it as they start, with where they start. |
 | `withClock(DoubleSupplier seconds)` | `Timer.getTimestamp()` | Replaces the clock, in seconds. Read when a command starts and every loop. For tests and replay. |
 | `withAlliance(BooleanSupplier isRed)` | The driver station's alliance. Unknown counts as red. | Replaces the alliance lookup. Read as each command starts and when a driver assist is reset. |
 
@@ -92,10 +93,8 @@ Each call except `auto`, `addAutos` and `buildAutoChooser` builds a new [`PathCo
 | `driveToThenFollow(String pathName)` | The same. | The same, by the path file's name. An unknown name throws `NoSuchElementException` when you call it. |
 | `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for red and turned for blue. | Returns a `Command` that runs the auto's paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
 | `auto(String autoName)` | The same. | The same, by the auto file's name. An unknown name throws `NoSuchElementException` when you call it. |
-| `addAutos(BiConsumer<String, Supplier<OpMode>> add, Consumer<Pose2d> setPose)` | Each auto's own. | Hands `add` every auto as an OpMode, to put on the [Driver Station's list](/guides/autos/#run-it-on-the-robot). As one starts, `setPose` gets its start pose. Throws `IllegalStateException` if a command has no binding yet. |
-| `buildAutoChooser(AutoId defaultAuto, Consumer<Pose2d> setPose)` | Each auto's own. | Returns a `Selectable<Command>` for a [dashboard](/guides/autos/#pick-from-a-dashboard-instead) with every auto and `None`. As one starts, `setPose` gets its start pose. Throws `IllegalStateException` if a command has no binding yet. |
-| `buildAutoChooser(String defaultAutoName, Consumer<Pose2d> setPose)` | The same. | The same, by the auto file's name. An unknown name throws `NoSuchElementException` when you call it. |
-| `buildAutoChooser(Consumer<Pose2d> setPose)` | The same. | The same, with `None` picked at first. |
+| `addAutos(BiConsumer<String, Supplier<OpMode>> add)` | Each auto's own. | Hands `add` every auto as an OpMode, to put on the [Driver Station's list](/guides/autos/#run-it-on-the-robot). Each starts by setting the pose, with `withResetPose`. Throws `IllegalStateException` if a command has no binding yet. |
+| `buildAutoChooser()` | Each auto's own. | Returns a `Selectable<Command>` for a [dashboard](/guides/autos/#pick-from-a-dashboard-instead) with every auto, and `None`, which is picked until you call its `setDefault`. Each starts by setting the pose, with `withResetPose`. Throws `IllegalStateException` if a command has no binding yet. |
 
 ## Driving by hand
 
