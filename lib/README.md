@@ -184,7 +184,13 @@ Commands vendordep, and WPILib 2027.1-1.0-beta):
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
     https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json
 
-Version 2027.0.0-beta-5 is there since 2026-12-28. Paths and poses are for red, turns are planned with all four wheels'
+Version 2027.0.0-beta-6 is there since 2026-12-28. `Myelin.load` takes how to set the pose, an auto sets it as it starts,
+`addAutos` and `buildAutoChooser` list the editor's autos, and more is logged (lib/MIGRATION.md). From the published
+address, every step of Precision-Drive-2027 that uses Myelin builds with it, and the last drives its autos, the rail and the
+hub tag in simulation on red, on blue and with no alliance; a Commands v2 `TimedRobot` drives an auto picked in the chooser.
+It has not run on a Systemcore.
+
+beta-5 (the same day): paths and poses are for red, turns are planned with all four wheels'
 grip, and `withFeedforwards` sends each wheel's ramp (lib/MIGRATION.md). It is the first that reads path schema 5. Clean
 Commands v2 and v3 projects build with it from the published address, and a test in each drives a path saved for red, one
 saved for blue and a planned one, on red, on blue and with no alliance. It has not run on a Systemcore.
