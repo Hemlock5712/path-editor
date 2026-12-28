@@ -10,7 +10,7 @@
 For an auto that shouldn't, turn off **Reset pose** beside its steps in the editor.
 
 An auto class whose only work is `myelin.auto(...)` can go: `myelin.addAutos` puts every auto made in the editor on the Driver
-Station's list. `startPose` gives the start of an auto or a path, for an auto you write yourself.
+Station's list. On Commands v2 with a `TimedRobot`, `myelin.buildAutoChooser()` gives a dashboard chooser with them instead. `startPose` gives the start of an auto or a path, for an auto you write yourself.
 
 `Myelin.load` takes longer (about 0.15 s on a laptop), because it now drives a pretend robot so the first real path starts quickly.
 `Path/<name>/Plan` and the other once-per-start entries reach the log over a path's first few loops, not all in the first.

@@ -80,7 +80,7 @@ The options may be set in any order, before or after you build commands. A goal 
 
 ## Commands
 
-Each call except `auto` and `addAutos` builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build them at boot where you can.
+Each call except `auto`, `addAutos` and `buildAutoChooser` builds a new [`PathCommand`](/reference/myelin/pathcommand/). Build them at boot where you can.
 
 | Method | The goal is | What it does |
 | --- | --- | --- |
@@ -95,6 +95,8 @@ Each call except `auto` and `addAutos` builds a new [`PathCommand`](/reference/m
 | `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for red and turned for blue. | Returns a `Command` that sets the pose to the auto's start, unless its **Reset pose** is off, then runs its paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
 | `auto(String autoName)` | The same. | The same, by the auto file's name. An unknown name throws `NoSuchElementException` when you call it. |
 | `addAutos(BiConsumer<String, Supplier<OpMode>> add)` | Each auto's own. | Hands `add` every auto as an OpMode, to put on the [Driver Station's list](/guides/autos/#run-it-on-the-robot), then sends the list. Throws `IllegalStateException` if a command has no binding yet. |
+| `buildAutoChooser()` | Each auto's own. | Commands v2 only. Returns a `Selectable<Command>` with every auto and "None", for [the dashboard](/guides/autos/#on-commands-v2). It starts on "None". Throws `IllegalStateException` if a command has no binding yet. |
+| `buildAutoChooser(AutoId defaultAuto)` | The same. | The same, starting on that auto. Also takes the auto file's name. |
 
 ## Driving by hand
 
