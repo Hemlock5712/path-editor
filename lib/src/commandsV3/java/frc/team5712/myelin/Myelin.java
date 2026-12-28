@@ -38,7 +38,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  * #withSettings} (the follower's few tuning numbers), {@link #withMirroredField} and
  * {@link #withFootprint}. {@link #driverAssist} gives teleop the same limits.
  *
- * <p>This is for robots on Commands v3. A robot on Commands v2 uses {@link MyelinV2}, which has the same methods.
+ * <p>This is the class in the Commands v3 vendordep. The Commands v2 one has a {@code Myelin} with the same methods.
  */
 public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   final Mechanism drive;

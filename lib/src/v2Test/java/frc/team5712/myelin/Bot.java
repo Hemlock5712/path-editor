@@ -14,7 +14,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.simulation.DriverStationSim;
 
 /** A robot for the Commands v2 tests: its velocity is the last command (one loop late), with its own clock. */
-final class BotV2 {
+final class Bot {
   static final double LOOP = 0.02;
 
   static {
@@ -39,15 +39,15 @@ final class BotV2 {
     DriverStationSim.notifyNewData();
   }
 
-  BotV2(Pose2d start) {
+  Bot(Pose2d start) {
     pose = start;
     scheduler.cancelAll(); // the scheduler is shared with the test before
     scheduler.unregisterAllSubsystems();
   }
 
   /** The library on {@code dir}'s paths alone (no field file: an empty field), wired to this robot. */
-  MyelinV2 myelin(File dir) {
-    return new MyelinV2(PathLibrary.loadAll(dir, RobotConfig.DEFAULT), drive, () -> pose, () -> velocity, v -> {
+  Myelin myelin(File dir) {
+    return new Myelin(PathLibrary.loadAll(dir, RobotConfig.DEFAULT), drive, () -> pose, () -> velocity, v -> {
       command = v;
       sent.add(v);
     }).withClock(() -> t).withAlliance(() -> red);

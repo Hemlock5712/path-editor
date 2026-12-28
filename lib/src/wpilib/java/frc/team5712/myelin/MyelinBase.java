@@ -27,10 +27,11 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.system.Timer;
 
 /**
- * Everything {@link Myelin} (Commands v3) and {@link MyelinV2} (Commands v2) share, which is all but the drivetrain's
- * type and the commands themselves. Robot code uses one of those two and never names this class.
+ * Everything the two {@code Myelin} classes share, which is all but the drivetrain's type and the commands themselves:
+ * one is in {@code src/commandsV3}, the other in {@code src/commandsV2}, and a robot's jar has one of them. Robot code
+ * uses {@code Myelin} and never names this class.
  *
- * <p>Nothing here may use a type of either framework: a robot project has only one of them installed.
+ * <p>Nothing in this folder may use a type of either framework: it is built without them.
  *
  * @param <M> the library object itself, so the options chain
  * @param <C> the framework's command, which events are bound to

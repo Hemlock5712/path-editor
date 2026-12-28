@@ -25,7 +25,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
 /** The editor's autos, run by Commands v2: the same tests as AutoTest, which runs them on v3. */
-class AutoV2Test {
+class AutoTest {
   private static final Pose2d START = new Pose2d(-2.0, 0.0, Rotation2d.ZERO);
 
   /** Out runs 2 m along x and Back returns; both fire "intake" half way. */
@@ -62,10 +62,10 @@ class AutoV2Test {
   void stepsRunOneAfterAnother(@TempDir File dir) throws IOException {
     paths(dir);
     auto(dir, "Cycle", "shoot", "Out", "Back", "shoot");
-    BotV2 bot = new BotV2(START);
+    Bot bot = new Bot(START);
     List<String> log = new ArrayList<>();
     Subsystem shooter = new Subsystem() {};
-    MyelinV2 myelin = bot.myelin(dir);
+    Myelin myelin = bot.myelin(dir);
     myelin.on("shoot", takes(shooter, log, "shoot", 25)).on("intake", takes(new Subsystem() {}, log, "intake", 3));
     assertEquals(Set.of("Cycle"), myelin.autoNames());
     Command auto = myelin.requireAllEventsBound().auto("Cycle");
@@ -97,10 +97,10 @@ class AutoV2Test {
   void anEventAndAStepCanUseTheSameMechanism(@TempDir File dir) throws IOException {
     paths(dir);
     auto(dir, "Cycle", "shoot", "Out", "shoot");
-    BotV2 bot = new BotV2(START);
+    Bot bot = new Bot(START);
     List<String> log = new ArrayList<>();
     Subsystem both = new Subsystem() {};
-    MyelinV2 myelin = bot.myelin(dir);
+    Myelin myelin = bot.myelin(dir);
     // the event's command never ends by itself: the path's end cuts it, and then the step has the mechanism
     myelin.on("shoot", takes(both, log, "shoot", 3)).on("intake", takes(both, log, "intake", 10_000));
     bot.run(myelin.auto("Cycle"), 20.0);
@@ -113,8 +113,8 @@ class AutoV2Test {
     path(dir, "In", -2, 0, 0, 2);
     path(dir, "On", 0, 2, 2, 0);
     auto(dir, "Rolling", "In", "On");
-    BotV2 bot = new BotV2(START);
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(START);
+    Myelin myelin = bot.myelin(dir);
     double[] slowest = {Double.POSITIVE_INFINITY};
     bot.run(myelin.auto("Rolling"), 20.0, () -> {
       if (Math.abs(bot.pose.getX()) < 0.3) {
@@ -132,9 +132,9 @@ class AutoV2Test {
     auto(dir, "ThenShoot", "In", "shoot");
     auto(dir, "Last", "In");
     for (String name : List.of("ThenShoot", "Last")) {
-      BotV2 bot = new BotV2(START);
+      Bot bot = new Bot(START);
       List<String> log = new ArrayList<>();
-      MyelinV2 myelin = bot.myelin(dir).on("shoot", takes(new Subsystem() {}, log, "shoot", 50));
+      Myelin myelin = bot.myelin(dir).on("shoot", takes(new Subsystem() {}, log, "shoot", 50));
       bot.run(myelin.auto(name), 20.0);
       assertEquals(0.0, bot.command.vx, 0.0, name);
       assertEquals(0.0, bot.pose.getX(), 0.1, name);
@@ -145,9 +145,9 @@ class AutoV2Test {
   void cancellingStopsTheStepAndTheRobot(@TempDir File dir) throws IOException {
     paths(dir);
     auto(dir, "Cycle", "Out", "shoot");
-    BotV2 bot = new BotV2(START);
+    Bot bot = new Bot(START);
     List<String> log = new ArrayList<>();
-    MyelinV2 myelin = bot.myelin(dir);
+    Myelin myelin = bot.myelin(dir);
     myelin.on("shoot", takes(new Subsystem() {}, log, "shoot", 3)).on("intake", takes(new Subsystem() {}, log, "intake", 10_000));
     Command auto = myelin.auto("Cycle");
     bot.run(auto, 20.0, () -> {
@@ -165,8 +165,8 @@ class AutoV2Test {
   void aStepWithNothingToRunFailsAtBoot(@TempDir File dir) throws IOException {
     paths(dir);
     auto(dir, "Cycle", "shoot", "Out");
-    BotV2 bot = new BotV2(START);
-    MyelinV2 myelin = bot.myelin(dir).on("intake", Commands.none());
+    Bot bot = new Bot(START);
+    Myelin myelin = bot.myelin(dir).on("intake", Commands.none());
     assertEquals(Set.of("shoot"), myelin.unboundEventNames());
     assertThrows(IllegalStateException.class, myelin::requireAllEventsBound);
     String said = assertThrows(IllegalStateException.class, () -> myelin.auto("Cycle")).getMessage();

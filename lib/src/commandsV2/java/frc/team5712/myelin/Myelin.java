@@ -12,11 +12,11 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /**
- * {@link Myelin} for a robot on Commands v2: the same paths, follower, options and methods, giving Commands v2
- * commands. Build it once, in the drivetrain subsystem's constructor:
+ * The path library, wired to one drivetrain, for a robot on Commands v2. The Commands v3 vendordep has a {@code Myelin}
+ * with the same paths, follower, options and methods. Build it once, in the drivetrain subsystem's constructor:
  *
  * <pre>
- * MyelinV2 myelin = MyelinV2.load(this, this::getPose, this::getFieldVelocity, this::driveFieldVelocity);
+ * Myelin myelin = Myelin.load(this, this::getPose, this::getFieldVelocity, this::driveFieldVelocity);
  *
  * myelin.on(Events.INTAKE_DOWN, intake.lower())       // an event drawn in the editor runs a command
  * myelin.follow(Paths.TO_REEF)                        // a drawn path
@@ -25,15 +25,25 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  * myelin.auto(Autos.TWO_CYCLES)                       // an auto built in the editor, paths and commands
  * </pre>
  *
- * The three that drive give a {@link PathCommandV2}. {@link Myelin} explains the rest.
+ * It loads everything in {@code deploy/paths} and builds it all there and then, so starting a command later does no path
+ * work. A bad file fails here, at boot. The three that drive give a {@link PathCommand}. Poses, named points and paths
+ * are written for the blue alliance and turned for red when the command starts; {@link #driveToMeasured} takes a pose as
+ * it is.
+ *
+ * <p>{@code Paths}, {@code Autos}, {@code Events} and {@code Points} are the editor's generated {@code PathEditorNames}: a
+ * misspelt or renamed name is a compile error. Every method that takes one also takes the plain name.
+ *
+ * <p>Options, all set once after {@code load}: {@link #withWheelForces} (send the feed-forward), {@link
+ * #withSettings} (the follower's few tuning numbers), {@link #withMirroredField} and
+ * {@link #withFootprint}. {@link #driverAssist} gives teleop the same limits.
  *
  * <p>Bind the events ({@link #on}) before building commands: a path command also requires what its events' commands
  * require, and a command group reads that when it is built.
  */
-public final class MyelinV2 extends MyelinBase<MyelinV2, Command, PathCommandV2> {
+public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   final Subsystem drive;
 
-  MyelinV2(PathLibrary library, Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
+  Myelin(PathLibrary library, Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
       Consumer<ChassisVelocities> fieldOutput) {
     super(library, pose, fieldVelocity, fieldOutput);
     this.drive = drive;
@@ -47,31 +57,31 @@ public final class MyelinV2 extends MyelinBase<MyelinV2, Command, PathCommandV2>
    * @param fieldVelocity the measured field-relative velocity
    * @param fieldOutput takes the field-relative velocity to drive at
    */
-  public static MyelinV2 load(Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
+  public static Myelin load(Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
       Consumer<ChassisVelocities> fieldOutput) {
-    return new MyelinV2(PathLibrary.loadAll(), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(PathLibrary.loadAll(), drive, pose, fieldVelocity, fieldOutput);
   }
 
   /** {@link #load(Subsystem, Supplier, Supplier, Consumer)} from any folder laid out like deploy/paths. */
-  public static MyelinV2 load(File dir, Subsystem drive, Supplier<Pose2d> pose,
+  public static Myelin load(File dir, Subsystem drive, Supplier<Pose2d> pose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new MyelinV2(PathLibrary.loadAll(dir), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(PathLibrary.loadAll(dir), drive, pose, fieldVelocity, fieldOutput);
   }
 
   @Override
-  MyelinV2 self() {
+  Myelin self() {
     return this;
   }
 
   @Override
-  PathCommandV2 command(PathRun run) {
-    return new PathCommandV2(this, run);
+  PathCommand command(PathRun run) {
+    return new PathCommand(this, run);
   }
 
   /** A command can be in a v2 group only once and in no other, so each bound one is run through a stand-in. */
   @Override
   Command sequence(String name, List<Command> steps) {
-    return Commands.sequence(steps.stream().map(c -> c instanceof PathCommandV2 ? c
+    return Commands.sequence(steps.stream().map(c -> c instanceof PathCommand ? c
         : new FunctionalCommand(c::initialize, c::execute, c::end, c::isFinished,
             c.getRequirements().toArray(Subsystem[]::new))).toArray(Command[]::new)).withName(name);
   }

@@ -132,7 +132,7 @@ The rest of this file is the detail and the measurements behind each piece.
 | `frc.team5712.path.follow` | `PathFollower`: one controller from path to pose | core |
 | `frc.team5712.path.plan` | `PosePlanner`: obstacle-avoiding paths during a match, in Rust (`../rust/README.md`); `OnTheFly`: plan, follow, re-plan | core |
 | `frc.team5712.path.tools` | `FixtureGen`, `ProfileCli`, `PlanCli`, `BenchServer` (the bench bridge), `DriveSurvey` (drives planned paths in the simulator), `ClearanceJudge` (measures gaps for the tests, on its own maths) | core, follow, plan |
-| `frc.team5712.myelin` (source set `src/wpilib`) | what robot code imports: `Myelin` and its Commands v3 commands, `MyelinV2` and its Commands v2 ones, the driver assist, telemetry | WPILib 2027 |
+| `frc.team5712.myelin` (source sets `src/wpilib`, `src/commandsV3`, `src/commandsV2`) | what robot code imports: `Myelin` and `PathCommand`, once for each command framework, and what they share: the driver assist, events, telemetry | WPILib 2027 |
 
 Rust (`rust/`) works out every path's curve, headings and speeds, on the robot and in the editor. `Path.build` sends it
 the path and the robot, and Java reads the arrays it sends back (`RustLibrary`). Building needs Rust installed
@@ -159,16 +159,31 @@ is wrong. A robot file is optional JSON with any of `RobotConfig`'s fields (see 
 
 ## The vendordep
 
-A robot project installs the library as a vendordep: a jar, `frc.team5712:myelin-java` (the library and its
-WPILib commands, without the bench's command-line tools), its sources jar so students can read the code, the Rust
-planner, `frc.team5712:myelin-core`, and `Myelin.json` for the robot project's `vendordeps` folder.
+A robot project installs the library as a vendordep: a jar (the library and its WPILib commands, without the bench's
+command-line tools), its sources jar so students can read the code, the Rust planner, `frc.team5712:myelin-core`, and a
+file for the robot project's `vendordeps` folder. There are two, because a robot has Commands v3 or v2 and never both:
 
-**To install it:** put this file in the robot project's `vendordeps` folder (it also needs the Commands v3
-or v2 vendordep, and WPILib 2027.1-1.0-beta):
+| Robot on | File | Jar |
+| --- | --- | --- |
+| Commands v3 | `Myelin.json` | `frc.team5712:myelin-java` |
+| Commands v2 | `Myelin-CommandsV2.json` | `frc.team5712:myelin-commandsv2-java` |
+
+The classes have the same names in both, so robot code does too. Each file `requires` WPILib's vendordep for its framework
+and `conflictsWith` the other file, so a wrong one stops the robot's build with a message that says which to use.
+Checked 2026-12-27 in clean projects from WPILib's v2 and v3 templates: both drive a drawn path in simulation, and the
+wrong file, or both files, stops the build.
+
+**To install it:** put the file for the robot's commands in the robot project's `vendordeps` folder (it also needs that
+Commands vendordep, and WPILib 2027.1-1.0-beta):
 
     https://hemlock5712.github.io/path-editor/vendordep/Myelin.json
+    https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json
 
-Version 2027.0.0-beta-3 is there since 2026-12-27. It adds autos (lib/MIGRATION.md), and the braking feed-forward no longer
+Version 2027.0.0-beta-4 is there since 2026-12-27. It gives Commands v2 its own file, with the same class names as v3
+(lib/MIGRATION.md). Clean Commands v2 and v3 projects build with it from the published address and drive a drawn path in
+simulation, and Precision-Drive-2027 (`step19-arm`) builds with it. It has not run on a Systemcore.
+
+beta-3 (the same day) adds autos (lib/MIGRATION.md), and the braking feed-forward no longer
 holds a stopped robot still. Clean Commands v2 and v3 projects build with it, and tests in each drive a drawn path, a planned
 one and an auto. Precision-Drive-2027 (`step19-arm`) builds with it and drives its "Drive To Pose" auto in simulation on both
 alliances. It has not run on a Systemcore.
@@ -202,8 +217,9 @@ heading swung about 28° past the end of a path that finished its turn there. al
 from this repository's `gh-pages` branch. None of them has run on a robot.
 
 **To publish a new version:** build it with a new `-PvendordepVersion`, add the new
-`lib/build/vendordep/maven/frc/team5712/myelin-java/<version>/` and `myelin-core/<version>/` folders to the `gh-pages` branch, and replace its
-`vendordep/Myelin.json` and `maven-metadata.xml`. Never change a version that is already published: robot
+`lib/build/vendordep/maven/frc/team5712/myelin-java/<version>/` and `myelin-core/<version>/` folders to the `gh-pages` branch, with
+`myelin-commandsv2-java/<version>/`, and replace its `vendordep/Myelin.json`, `vendordep/Myelin-CommandsV2.json` and each
+`maven-metadata.xml`. Never change a version that is already published: robot
 projects cache it.
 
 **A text file in the maven folder must be committed byte for byte.** Gradle writes the `.pom` with Windows line
@@ -218,8 +234,10 @@ lib/gradlew -p lib vendordep
 runs the tests and writes `lib/build/vendordep/`:
 
 ```
-Myelin.json                                   the file a robot project copies into vendordeps/
+Myelin.json                                   the file a robot project on Commands v3 copies into vendordeps/
+Myelin-CommandsV2.json                        the one for Commands v2
 maven/frc/team5712/myelin-java/<version>/     the jar, the sources jar and the pom
+maven/frc/team5712/myelin-commandsv2-java/<version>/   the same for Commands v2
 maven/frc/team5712/myelin-core/<version>/     the Rust planner, a zip for each platform
 ```
 
@@ -232,7 +250,7 @@ maven/frc/team5712/myelin-core/<version>/     the Rust planner, a zip for each p
 - `-PrustLibraries=<folder>` adds the planner for Mac and desktop Linux: download both artifacts of the "Rust library" workflow into
   that folder (`osxuniversal/`, `linuxx86-64/`), as alpha-9 was. Without it the
   version has only the Systemcore and Windows.
-- A robot project also needs the Commands v3 vendordep, or the v2 one for `MyelinV2` (WPILib doesn't allow both), and the WPILib release the
+- A robot project also needs WPILib's Commands v3 or v2 vendordep (WPILib doesn't allow both), and the WPILib release the
   library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibVersion` follows it: 2027.1-1.0-beta is `2027.1-1`).
 
 Checked 2026-11-27, first with a `file:///` URL and then from the published address: a clean copy of
@@ -409,7 +427,7 @@ in the robot code with it. On the bench's slippery floor (μ 0.91 under a plan f
 31 cm off; told the floor's μ, 10.6 cm (adaptive grip, removed 2026-10-23, got 7.2 cm). A camera fixes the pose
 either way.
 
-### The robot's side (`src/wpilib`, package `frc.team5712.myelin`)
+### The robot's side (`src/wpilib`, `src/commandsV3` and `src/commandsV2`, package `frc.team5712.myelin`)
 
 These are compiled against WPILib 2027.1-1.0-beta from WPILib's web maven repo (`-PwpilibMaven=<url>` points
 elsewhere). A disabled robot runs no path: since the beta, disabling cancels any command that needs the drivetrain.
@@ -467,9 +485,9 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   sends no zero: it leaves its last command, and a path that starts within 0.1 s carries on from it, so paths
   in a sequence hand over by themselves. Its options are `withMovingGoal`, `finishWhen`, `withTolerance` and
   `withFootprint`. `follower()` and `onTheFly()` give the library's own objects, for logging and tests.
-- **Commands v2:** `MyelinV2` and `PathCommandV2` are the same two classes for a robot on Commands v2. Everything but
-  the commands is in `MyelinBase`, and what a path command does each loop is in `PathRun`, so both frameworks drive the
-  same. A robot project has only one framework installed, so nothing shared may use a type of either. An event's command
+- **Commands v2:** `src/commandsV2` has its own `Myelin` and `PathCommand`, with the names `src/commandsV3` uses.
+  Everything but the commands is in `MyelinBase`, and what a path command does each loop is in `PathRun`, so both
+  frameworks drive the same. A robot project has only one framework installed, so `src/wpilib` is built with neither. An event's command
   runs inside the path command, which requires what the event's command does: scheduled on its own, an intake event
   would cancel an auto that uses the intake anywhere.
 - **Telemetry** goes out under `/Telemetry/Path/<path>/` in NetworkTables: the phase, progress, the distance
@@ -487,7 +505,9 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 - `wpilibTest` runs the commands for real, under an independent scheduler, with the
   desktop HAL natives extracted from the same repo. Commands v3 needs
   `--add-opens java.base/jdk.internal.vm` and `java.base/java.lang`, which GradleRIO adds on a robot. `v2Test` runs
-  `MyelinV2` with Commands v2 on the classpath and not v3, and checks a drawn path sends the same velocities, loop for loop.
+  with Commands v2 on the classpath and not v3, and checks a drawn path sends the same velocities, loop for loop.
+  `src/bothTest` is one robot's code compiled into both, so an option added to only one `PathCommand` fails there: use
+  each new one in it.
 
 ### Bench bridge protocol (`BenchServer`)
 

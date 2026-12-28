@@ -1,3 +1,15 @@
+# One name on Commands v2 and v3 (2026-12-27, published as 2027.0.0-beta-4)
+
+Nothing changes for robots on Commands v3. A robot on Commands v2 installs its own file, and its code is the same as on v3.
+
+| Was, on Commands v2 | Now |
+|---|---|
+| `Myelin.json` in `vendordeps` | `Myelin-CommandsV2.json`: add it and delete `Myelin.json` |
+| `MyelinV2` | `Myelin` |
+| `PathCommandV2` | `PathCommand` |
+
+With the wrong file, or both, the robot's build stops and says which to use.
+
 # Autos from the editor (2026-12-27, published as 2027.0.0-beta-3)
 
 Nothing to change. `Myelin` and `MyelinV2` gain `auto(...)` and `autoNames()`, and the generated `Autos` enum needs

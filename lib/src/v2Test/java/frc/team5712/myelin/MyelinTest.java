@@ -28,7 +28,7 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** Myelin in a robot project that has Commands v2 and not v3. */
-class MyelinV2Test {
+class MyelinTest {
   private static final Pose2d S_CURVE_START = new Pose2d(-4.0, -1.0, new Rotation2d(0.0));
   private static final Pose2d S_CURVE_END = new Pose2d(4.0, 1.0, new Rotation2d(0.0));
 
@@ -52,8 +52,8 @@ class MyelinV2Test {
   @Test
   void aDrawnPathSendsWhatThePathCodeSends(@TempDir File dir) throws IOException {
     write(dir, "SCurve", FixturePaths.sCurve());
-    BotV2 plain = new BotV2(S_CURVE_START);
-    MyelinV2 plainMyelin = plain.myelin(dir);
+    Bot plain = new Bot(S_CURVE_START);
+    Myelin plainMyelin = plain.myelin(dir);
     PathRun run = PathRun.following(plainMyelin, "SCurve", plainMyelin.path("SCurve"));
     boolean done = run.start(e -> {});
     while (!done && plain.t < 10.0) {
@@ -62,8 +62,8 @@ class MyelinV2Test {
     }
     assertTrue(done);
 
-    BotV2 bot = new BotV2(S_CURVE_START);
-    PathCommandV2 cmd = bot.myelin(dir).follow("SCurve");
+    Bot bot = new Bot(S_CURVE_START);
+    PathCommand cmd = bot.myelin(dir).follow("SCurve");
     assertEquals("SCurve", cmd.getName());
     assertEquals(Set.of(bot.drive), cmd.getRequirements());
     bot.run(cmd, 10.0);
@@ -82,8 +82,8 @@ class MyelinV2Test {
   @Test
   void aTriggerStartsItWithOneStepALoop(@TempDir File dir) throws IOException {
     write(dir, "SCurve", FixturePaths.sCurve());
-    BotV2 bot = new BotV2(S_CURVE_START);
-    PathCommandV2 cmd = bot.myelin(dir).follow("SCurve");
+    Bot bot = new Bot(S_CURVE_START);
+    PathCommand cmd = bot.myelin(dir).follow("SCurve");
     boolean[] pressed = {false};
     new Trigger(() -> pressed[0]).onTrue(cmd);
     bot.carryOn(cmd, 0.0);
@@ -98,8 +98,8 @@ class MyelinV2Test {
   @Test
   void eventsRunInPathOrder(@TempDir File dir) throws IOException {
     write(dir, "SCurve", sCurveWithEvents());
-    BotV2 bot = new BotV2(S_CURVE_START);
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(S_CURVE_START);
+    Myelin myelin = bot.myelin(dir);
     List<String> ran = new ArrayList<>();
     assertSame(myelin, myelin.on("intakeDown", Commands.runOnce(() -> ran.add("intakeDown"))));
     assertEquals(Set.of("shoot"), myelin.unboundEventNames());
@@ -114,8 +114,8 @@ class MyelinV2Test {
   void anEventAtTheEndRuns(@TempDir File dir) throws IOException {
     write(dir, "Short", PathSpec.of(List.of(Waypoint.at(-2, 0, 0), Waypoint.at(0, 0, 0))).withLimits(4, 6)
         .withEvents(List.of(PathEvent.atWaypoint("score", 1.0))));
-    BotV2 bot = new BotV2(new Pose2d(-2.0, 0.0, Rotation2d.ZERO));
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(new Pose2d(-2.0, 0.0, Rotation2d.ZERO));
+    Myelin myelin = bot.myelin(dir);
     List<String> ran = new ArrayList<>();
     myelin.on("score", Commands.runOnce(() -> ran.add("score")));
     bot.run(myelin.follow("Short"), 10.0);
@@ -126,13 +126,13 @@ class MyelinV2Test {
   @Test
   void anEventsCommandEndsWithThePathOrTheNextEvent(@TempDir File dir) throws IOException {
     write(dir, "SCurve", sCurveWithEvents());
-    BotV2 bot = new BotV2(S_CURVE_START);
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(S_CURVE_START);
+    Myelin myelin = bot.myelin(dir);
     Subsystem intake = new Subsystem() {};
     List<String> log = new ArrayList<>();
     myelin.on("intakeDown", Commands.startEnd(() -> log.add("down"), () -> log.add("down ended"), intake))
         .on("shoot", Commands.startEnd(() -> log.add("shoot"), () -> log.add("shoot ended"), intake));
-    PathCommandV2 cmd = myelin.follow("SCurve");
+    PathCommand cmd = myelin.follow("SCurve");
     assertEquals(Set.of(bot.drive, intake), cmd.getRequirements(), "it holds what its events use");
     assertEquals(Set.of(bot.drive), myelin.driveTo(S_CURVE_END).getRequirements(), "a path with no events doesn't");
     bot.run(cmd, 10.0);
@@ -143,8 +143,8 @@ class MyelinV2Test {
   @Test
   void anEventDoesNotEndTheAutoItIsIn(@TempDir File dir) throws IOException {
     write(dir, "SCurve", sCurveWithEvents());
-    BotV2 bot = new BotV2(S_CURVE_START);
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(S_CURVE_START);
+    Myelin myelin = bot.myelin(dir);
     Subsystem intake = new Subsystem() {};
     List<String> log = new ArrayList<>();
     myelin.on("intakeDown", Commands.runOnce(() -> log.add("down"), intake));
@@ -158,12 +158,12 @@ class MyelinV2Test {
   @Test
   void aScheduledEventCommandOutlastsThePath(@TempDir File dir) throws IOException {
     write(dir, "SCurve", sCurveWithEvents());
-    BotV2 bot = new BotV2(S_CURVE_START);
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(S_CURVE_START);
+    Myelin myelin = bot.myelin(dir);
     Subsystem intake = new Subsystem() {};
     Command lower = Commands.idle(intake);
     myelin.on("intakeDown", new ScheduleCommand(lower));
-    PathCommandV2 cmd = myelin.follow("SCurve");
+    PathCommand cmd = myelin.follow("SCurve");
     assertEquals(Set.of(bot.drive), cmd.getRequirements());
     bot.run(cmd, 10.0);
     assertTrue(cmd.follower().isFinished());
@@ -175,11 +175,11 @@ class MyelinV2Test {
   void cancellingOrDisablingStops(@TempDir File dir) throws IOException {
     write(dir, "SCurve", sCurveWithEvents());
     for (boolean disable : new boolean[] {false, true}) {
-      BotV2 bot = new BotV2(S_CURVE_START);
-      MyelinV2 myelin = bot.myelin(dir);
+      Bot bot = new Bot(S_CURVE_START);
+      Myelin myelin = bot.myelin(dir);
       boolean[] intakeOn = {false};
       myelin.on("intakeDown", Commands.startEnd(() -> intakeOn[0] = true, () -> intakeOn[0] = false));
-      PathCommandV2 cmd = myelin.follow("SCurve");
+      PathCommand cmd = myelin.follow("SCurve");
       bot.scheduler.schedule(cmd);
       while (!intakeOn[0] && bot.t < 5.0) {
         bot.move();
@@ -187,11 +187,11 @@ class MyelinV2Test {
       }
       assertTrue(intakeOn[0] && bot.command.vx > 0.5, "driving, with the intake on");
       if (disable) {
-        BotV2.setEnabled(false);
+        Bot.setEnabled(false);
         try {
           bot.scheduler.run();
         } finally {
-          BotV2.setEnabled(true);
+          Bot.setEnabled(true);
         }
       } else {
         cmd.cancel();
@@ -213,8 +213,8 @@ class MyelinV2Test {
         .withLimits(4, 6).withEndSpeeds(0, 1.5));
     write(dir, "Second", PathSpec.of(List.of(Waypoint.at(0, 0, 0), Waypoint.at(2, 1, 0)))
         .withLimits(4, 6).withEndSpeeds(1.5, 0));
-    BotV2 bot = new BotV2(new Pose2d(-2.0, 0.0, Rotation2d.ZERO));
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(new Pose2d(-2.0, 0.0, Rotation2d.ZERO));
+    Myelin myelin = bot.myelin(dir);
     bot.run(Commands.sequence(myelin.follow("First"), myelin.follow("Second")), 10.0);
     assertEquals(0.0, bot.distanceTo(new Pose2d(2.0, 1.0, Rotation2d.ZERO)), 0.02);
     double fastest = 0.0;
@@ -231,10 +231,10 @@ class MyelinV2Test {
   @Test
   void plannedPathsEndWhereTheySay(@TempDir File dir) throws IOException {
     write(dir, "SCurve", FixturePaths.sCurve());
-    BotV2 bot = new BotV2(new Pose2d(-5.5, 0.5, new Rotation2d(1.0)));
-    MyelinV2 myelin = bot.myelin(dir);
+    Bot bot = new Bot(new Pose2d(-5.5, 0.5, new Rotation2d(1.0)));
+    Myelin myelin = bot.myelin(dir);
     boolean[] ready = {false};
-    PathCommandV2 cmd = myelin.driveToThenFollow("SCurve").finishWhen(() -> ready[0]);
+    PathCommand cmd = myelin.driveToThenFollow("SCurve").finishWhen(() -> ready[0]);
     bot.run(cmd, 12.0);
     assertTrue(cmd.isScheduled(), "holds the path's end until its gate opens");
     assertEquals(0.0, bot.distanceTo(S_CURVE_END), 0.02);
@@ -256,7 +256,7 @@ class MyelinV2Test {
     write(dir, "SCurve", FixturePaths.sCurve());
     Subsystem drive = new Subsystem() {};
     double[] t = {0.0};
-    MyelinV2 myelin = MyelinV2.load(dir, drive, () -> new Pose2d(), () -> new ChassisVelocities(), v -> {})
+    Myelin myelin = Myelin.load(dir, drive, () -> new Pose2d(), () -> new ChassisVelocities(), v -> {})
         .withClock(() -> t[0]);
     assertEquals(Set.of(drive), myelin.follow("SCurve").getRequirements());
     DriverAssist assist = myelin.driverAssist();
@@ -264,7 +264,7 @@ class MyelinV2Test {
     t[0] = 0.02;
     double sent = assist.drive(new ChassisVelocities(4.0, 0.0, 0.0)).vx;
     assertTrue(sent > 0.0 && sent < 1.0, "a full stick is limited: " + sent);
-    MyelinV2 noDrive = MyelinV2.load(dir, null, () -> new Pose2d(), () -> new ChassisVelocities(), v -> {});
+    Myelin noDrive = Myelin.load(dir, null, () -> new Pose2d(), () -> new ChassisVelocities(), v -> {});
     assertTrue(noDrive.follow("SCurve").getRequirements().isEmpty());
   }
 }
