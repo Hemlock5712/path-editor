@@ -256,7 +256,7 @@ class MyelinTest {
     write(dir, "SCurve", FixturePaths.sCurve());
     Subsystem drive = new Subsystem() {};
     double[] t = {0.0};
-    Myelin myelin = Myelin.load(dir, drive, () -> new Pose2d(), () -> new ChassisVelocities(), v -> {})
+    Myelin myelin = Myelin.load(dir, drive, () -> new Pose2d(), p -> {}, () -> new ChassisVelocities(), v -> {})
         .withClock(() -> t[0]);
     assertEquals(Set.of(drive), myelin.follow("SCurve").getRequirements());
     DriverAssist assist = myelin.driverAssist();
@@ -264,7 +264,7 @@ class MyelinTest {
     t[0] = 0.02;
     double sent = assist.drive(new ChassisVelocities(4.0, 0.0, 0.0)).vx;
     assertTrue(sent > 0.0 && sent < 1.0, "a full stick is limited: " + sent);
-    Myelin noDrive = Myelin.load(dir, null, () -> new Pose2d(), () -> new ChassisVelocities(), v -> {});
+    Myelin noDrive = Myelin.load(dir, null, () -> new Pose2d(), p -> {}, () -> new ChassisVelocities(), v -> {});
     assertTrue(noDrive.follow("SCurve").getRequirements().isEmpty());
   }
 }

@@ -29,7 +29,7 @@ class TypedNamesEndToEndTest {
   void theGeneratedNamesMatchDeployAndWorkEverywhere() {
     File deploy = DIR.resolve("robot-project/src/main/deploy/paths").toFile();
     // load finds frc.robot.PathEditorNames (the project's package) and checks it: a stale class throws here
-    Myelin myelin = Myelin.load(deploy, null, () -> null, () -> null, v -> {});
+    Myelin myelin = Myelin.load(deploy, null, () -> null, p -> {}, () -> null, v -> {});
 
     assertEquals(myelin.pathNames(), Arrays.stream(Paths.values()).map(Paths::fileName).collect(Collectors.toSet()));
     for (Paths p : Paths.values()) {

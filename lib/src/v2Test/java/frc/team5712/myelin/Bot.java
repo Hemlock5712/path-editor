@@ -30,6 +30,8 @@ final class Bot {
   ChassisVelocities velocity = new ChassisVelocities();
   ChassisVelocities command = new ChassisVelocities();
   boolean red = true;
+  /** Every pose the robot was told it is at. */
+  final List<Pose2d> resets = new ArrayList<>();
   /** Every command sent. */
   final List<ChassisVelocities> sent = new ArrayList<>();
 
@@ -46,9 +48,15 @@ final class Bot {
     scheduler.unregisterAllSubsystems();
   }
 
+  private void resetPose(Pose2d to) {
+    resets.add(to);
+    pose = to;
+  }
+
   /** The library on {@code dir}'s paths alone (no field file: an empty field), wired to this robot. */
   Myelin myelin(File dir) {
-    return new Myelin(PathLibrary.loadAll(dir, RobotConfig.DEFAULT), drive, () -> pose, () -> velocity, v -> {
+    return new Myelin(PathLibrary.loadAll(dir, RobotConfig.DEFAULT), drive, () -> pose, this::resetPose,
+        () -> velocity, v -> {
       command = v;
       sent.add(v);
     }).withClock(() -> t).withAlliance(() -> red);
@@ -102,7 +110,7 @@ final class Bot {
 
   /** The library on everything in {@code dir}, as a robot loads deploy/paths, wired to this robot. */
   Myelin myelinWithField(File dir) {
-    return new Myelin(PathLibrary.loadAll(dir), drive, () -> pose, () -> velocity, v -> {
+    return new Myelin(PathLibrary.loadAll(dir), drive, () -> pose, this::resetPose, () -> velocity, v -> {
       command = v;
       sent.add(v);
     }).withClock(() -> t).withAlliance(() -> red);

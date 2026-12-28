@@ -94,8 +94,8 @@ The package is `frc.robot` unless you change it in the editor under Settings, Pr
 ```java
 import static frc.robot.PathEditorNames.*;   // all the enums
 
-Myelin myelin = Myelin.load(drive, () -> drive.getPose(), () -> drive.getFieldVelocity(),
-    v -> drive.driveFieldVelocity(v));
+Myelin myelin = Myelin.load(drive, () -> drive.getPose(), p -> drive.setPose(p),
+    () -> drive.getFieldVelocity(), v -> drive.driveFieldVelocity(v));
 
 // intake.lower() and shooter.shoot() stand for your own commands
 myelin.on(Events.INTAKE_DOWN, intake.lower())

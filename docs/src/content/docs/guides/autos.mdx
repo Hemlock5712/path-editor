@@ -13,8 +13,9 @@ An **auto** is a list of steps, run one after another. Each step drives a path, 
 
 1. Open the path menu at the top left and choose **New auto**.
 2. Press **Add** and pick a path, or a command. You can type a new command's name.
-3. Press play to see the whole auto, with its total out of 20 s.
-4. Save.
+3. Leave **Reset pose** on, so the robot [knows where it starts](#where-it-starts).
+4. Press play to see the whole auto, with its total out of 20 s.
+5. Save.
 
 Set how long each command **Takes about**. It is only for the preview. On the robot, the next step starts when the
 command finishes.
@@ -29,7 +30,7 @@ myelin.on(Events.SHOOT, shooter.shoot())       // the same names as events on a 
     .requireAllEventsBound();
 
 // Every auto on the Driver Station's list, by its name. Bind first, then add
-myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto), drive::setPose);
+myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
 publishOpModes();
 ```
 
@@ -38,33 +39,10 @@ no class to write.
 
 An auto with a command that has no binding stops the robot code there, and the error names the command.
 
-### Where it starts
-
-As an auto starts, `drive::setPose` gets the start of its first path, turned for the alliance. So the robot knows where it
-is in sim, and on a field where it sees no AprilTags. Put it down on that spot.
-
-If your cameras know better, keep their pose:
-
-```java
-pose -> {
-  if (!vision.hasSeenTag()) {   // your own check
-    drive.setPose(pose);
-  }
-}
-```
-
-An auto with no path in it leaves the pose alone.
-
-### Use one in your own code
-
-```java
-Command auto = myelin.auto(Autos.TWO_SHOTS);
-Pose2d start = myelin.startPose(Autos.TWO_SHOTS);  // on the alliance now, so read it when the auto starts
-```
-
 To run something while driving, put an [event](/guides/events/) on the path.
 
-An auto has no waits, branches or parallel steps. Write those as a command, and the auto runs it by name:
+An auto drawn in the editor has no waits, branches or parallel steps. A small one can go in a command, which the auto runs
+by name. For more than that, [write the auto](#write-an-advanced-auto).
 
 ```java
 // Shoot only if there is a piece
@@ -75,13 +53,67 @@ myelin.on(Events.SHOOT, Command.noRequirements(co -> {
 }).named("Shoot if loaded"));
 ```
 
+### Where it starts
+
+Each auto starts by setting the robot's pose to the start of its first path, turned for the alliance. So the robot knows
+where it is in sim, and on a field where it sees no AprilTags. Put it down on that spot.
+
+It does this with the `setPose` you give [`Myelin.load`](/start/). To leave the pose alone, for a robot whose cameras
+always know better, turn off **Reset pose** beside the auto's steps. An auto with no path in it leaves it alone too.
+
+## Write an advanced auto
+
+An auto that decides where to go next gets its own OpMode file. Draw its paths in the editor, and pick between them in code.
+WPILib puts it on the Driver Station's list beside the editor's autos.
+
+```java
+@Autonomous(name = "Two Piece")
+public class TwoPieceAuto extends PeriodicOpMode {
+  private final Robot robot;
+  private final Command routine;
+
+  public TwoPieceAuto(Robot robot) {
+    this.robot = robot;
+    Command toMiddle = robot.myelin.follow(Paths.TO_MIDDLE);
+    Command toScore = robot.myelin.follow(Paths.MIDDLE_TO_SCORE);
+    Command toDepot = robot.myelin.follow(Paths.MIDDLE_TO_DEPOT);
+    Command shoot = robot.shooter.shoot();
+
+    routine = Command.noRequirements(co -> {
+      co.await(toMiddle);
+      if (robot.intake.hasPiece()) {
+        co.await(toScore);
+        co.await(shoot);
+      } else {
+        co.await(toDepot);
+      }
+    }).named("Two Piece");
+  }
+
+  @Override
+  public void start() {
+    robot.drive.setPose(robot.myelin.startPose(Paths.TO_MIDDLE));  // a file of your own sets the pose itself
+    Scheduler.getDefault().schedule(routine);
+  }
+
+  @Override
+  public void end() {
+    Scheduler.getDefault().cancel(routine);
+  }
+}
+```
+
+The paths' events still run the commands you bound in `Robot`. To run a whole editor auto as part of it, use
+`myelin.auto(Autos.TWO_SHOTS)`. It sets the pose as it starts, so turn off its **Reset pose** if it isn't the first thing
+you run.
+
 ## If it goes wrong
 
 | What happens | Likely cause |
 | --- | --- |
 | `myelin.auto` does not compile | Autos need 2027.0.0-beta-3 or later. See [Versions](/versions/). |
 | The auto is not on the list | `publishOpModes()` is missing after `addAutos`, or the code was not deployed since you made it. |
-| The robot is not where it thinks it is | It was not put down on the auto's start. |
+| The robot is not where it thinks it is | It was not put down on the auto's start, or **Reset pose** is off and the cameras saw no tag. |
 | The editor warns about a gap | A path starts away from where the last one ended. The robot drives across with no plan around obstacles. |
 | The editor warns that a path ends moving | Only a path that starts at that speed can come next. |
 | The auto is cut off | It is over 20 s. |

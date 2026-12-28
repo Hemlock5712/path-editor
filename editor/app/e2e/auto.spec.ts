@@ -96,14 +96,21 @@ test("an auto is built from paths and stops, timed, played, saved and opened aga
     await page.screenshot({ path: `${process.env.AUTO_SHOTS}/narrow.png` });
     await page.setViewportSize({ width: 1280, height: 800 });
   }
+  // on until it is switched off, and that is saved
+  const reset = page.getByTestId("auto-reset-pose");
+  await expect(reset).toHaveAttribute("aria-checked", "true");
+  await reset.click();
+  await expect(reset).toHaveAttribute("aria-checked", "false");
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderFile(page, `${DIR}/Auto1.auto.json`)).toBeTruthy();
+  expect(JSON.parse((await folderFile(page, `${DIR}/Auto1.auto.json`))!).resetPose).toBe(false);
   expect(JSON.parse((await folderFile(page, `${DIR}/Auto1.auto.json`))!).steps).toEqual([{ command: "shoot" }, { path: "ToMiddle" }, { path: "MiddleToScore" }, { command: "shoot" }]);
 
   await page.reload();
   await clickIn(page, "project-menu", "open-folder").catch(() => undefined);
   await clickIn(page, "path-menu", "auto-Auto1");
   await expect.poll(() => seconds(page)).toBeCloseTo(total, 2);
+  await expect(reset).toHaveAttribute("aria-checked", "false");
   expect(errors).toEqual([]);
 });
 

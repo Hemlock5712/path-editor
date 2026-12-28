@@ -17,7 +17,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  * The path library, wired to one drivetrain. Build it once, in the drivetrain's constructor:
  *
  * <pre>
- * Myelin myelin = Myelin.load(this, this::getPose, this::getFieldVelocity, this::driveFieldVelocity);
+ * Myelin myelin = Myelin.load(this, this::getPose, this::setPose, this::getFieldVelocity, this::driveFieldVelocity);
  * </pre>
  *
  * It loads everything in {@code deploy/paths} (the paths drawn in the editor, robot.json, field.json and the
@@ -47,9 +47,9 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   final Mechanism drive;
 
-  Myelin(PathLibrary library, Mechanism drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
-      Consumer<ChassisVelocities> fieldOutput) {
-    super(library, pose, fieldVelocity, fieldOutput);
+  Myelin(PathLibrary library, Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
+    super(library, pose, resetPose, fieldVelocity, fieldOutput);
     this.drive = drive;
   }
 
@@ -58,24 +58,25 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    *
    * @param drive the drivetrain mechanism every command will require
    * @param pose the measured field pose
+   * @param resetPose sets the field pose: an {@link #auto} calls it with where it starts
    * @param fieldVelocity the measured field-relative velocity
    * @param fieldOutput takes the field-relative velocity to drive at
    */
-  public static Myelin load(Mechanism drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
-      Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, fieldVelocity, fieldOutput);
+  public static Myelin load(Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
+    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, resetPose, fieldVelocity, fieldOutput);
   }
 
-  /** {@link #load(Mechanism, Supplier, Supplier, Consumer)} from any folder laid out like deploy/paths. */
-  public static Myelin load(File dir, Mechanism drive, Supplier<Pose2d> pose,
+  /** {@link #load(Mechanism, Supplier, Consumer, Supplier, Consumer)} from any folder laid out like deploy/paths. */
+  public static Myelin load(File dir, Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, resetPose, fieldVelocity, fieldOutput);
   }
 
   private static PathLibrary warmedUp(PathLibrary library, Mechanism drive) {
     return WarmUp.run(library, (l, pose, velocity, output) -> {
       forkAFew();
-      return new Myelin(l, drive, pose, velocity, output);
+      return new Myelin(l, drive, pose, p -> {}, velocity, output);
     });
   }
 
@@ -114,7 +115,7 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   }
 
   @Override
-  Command sequence(String name, List<Command> steps, AutoTelemetry log) {
+  Command sequence(String name, Runnable first, List<Command> steps, AutoTelemetry log) {
     // what Command.sequence does, with the log told between the steps
     Set<Mechanism> requirements = new HashSet<>();
     steps.forEach(c -> requirements.addAll(c.requirements()));
@@ -122,6 +123,7 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
     return new Command() {
       @Override
       public void run(Coroutine coroutine) {
+        first.run();
         for (int i = 0; i < steps.size(); i++) {
           log.started(i);
           coroutine.await(steps.get(i));

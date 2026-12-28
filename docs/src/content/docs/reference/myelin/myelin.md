@@ -20,6 +20,7 @@ import frc.team5712.myelin.*;
 Myelin myelin = Myelin.load(
     drive,                                             // the mechanism every command requires
     () -> drive.getPose(),                             // where the robot is
+    pose -> drive.setPose(pose),                       // tell it where it is, as an auto starts
     () -> drive.getFieldVelocity(),                    // how fast, field-relative
     velocity -> drive.driveFieldVelocity(velocity));   // how to drive
 
@@ -40,13 +41,14 @@ Call one of these once, at boot. A bad file fails here and not on the field.
 
 | Method | Returns | What it does |
 | --- | --- | --- |
-| `static load(Mechanism drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput)` | `Myelin` | Loads the deploy directory's `paths` folder, builds everything in it, and keeps the four arguments for every command. |
-| `static load(File dir, Mechanism drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput)` | `Myelin` | The same, from any folder laid out like `deploy/paths`. |
+| `static load(Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose, Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput)` | `Myelin` | Loads the deploy directory's `paths` folder, builds everything in it, and keeps the arguments for every command. |
+| `static load(File dir, Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose, Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput)` | `Myelin` | The same, from any folder laid out like `deploy/paths`. |
 
 | Argument | Meaning | When it is used |
 | --- | --- | --- |
 | `drive` | The drivetrain mechanism. Every [`PathCommand`](/reference/myelin/pathcommand/) requires it. | When the scheduler asks a command for its requirements. |
 | `pose` | The robot's measured field pose, in meters, as the robot measures it. It is not turned for blue. | Read when a command starts and every loop it runs. |
+| `resetPose` | Sets the robot's pose, in the same frame as `pose`. | Called as an [auto](/guides/autos/#where-it-starts) starts, unless its **Reset pose** is off. |
 | `fieldVelocity` | The robot's measured velocity, field-relative, in m/s and rad/s, in the same frame as `pose`. | Read when a command starts and every loop it runs. |
 | `fieldOutput` | Takes the velocity to drive at, field-relative, in the same frame as `pose`. | Called every loop a command runs, and with zero when it stops. Not called once `withWheelForces` is set. |
 
@@ -90,9 +92,9 @@ Each call except `auto` and `addAutos` builds a new [`PathCommand`](/reference/m
 | `driveToMeasured(Supplier<Pose2d> goal)` | A pose as the robot measures it, in the frame of the robot's own pose. Never turned for blue. | Plans to a pose that was measured, for example by a camera. The supplier is read when the command starts and again at each re-plan, and must return a pose every time. |
 | `driveToThenFollow(PathId path)` | The drawn path's start, written for red and turned for blue. | Plans to the start of the path, arriving along its first direction at its start speed, then follows the path. |
 | `driveToThenFollow(String pathName)` | The same. | The same, by the path file's name. An unknown name throws `NoSuchElementException` when you call it. |
-| `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for red and turned for blue. | Returns a `Command` that runs the auto's paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
+| `auto(AutoId auto)` | The [auto](/guides/autos/)'s paths, written for red and turned for blue. | Returns a `Command` that sets the pose to the auto's start, unless its **Reset pose** is off, then runs its paths and commands one after another. Throws `IllegalStateException` if one of its commands has no binding yet, so call it after the last `on`. |
 | `auto(String autoName)` | The same. | The same, by the auto file's name. An unknown name throws `NoSuchElementException` when you call it. |
-| `addAutos(BiConsumer<String, Supplier<OpMode>> add, Consumer<Pose2d> setPose)` | Each auto's own. | Hands `add` every auto as an OpMode, to put on the [Driver Station's list](/guides/autos/#run-it-on-the-robot). As one starts, `setPose` gets its start pose. Throws `IllegalStateException` if a command has no binding yet. |
+| `addAutos(BiConsumer<String, Supplier<OpMode>> add)` | Each auto's own. | Hands `add` every auto as an OpMode, to put on the [Driver Station's list](/guides/autos/#run-it-on-the-robot). Throws `IllegalStateException` if a command has no binding yet. |
 
 ## Driving by hand
 

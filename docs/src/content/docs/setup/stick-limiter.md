@@ -29,7 +29,7 @@ public ChassisVelocities getFieldVelocity() {
 ```java
 // Robot.java
 myelin =
-    Myelin.load(drive, drive::getPose, drive::getFieldVelocity, drive::runFieldVelocity);
+    Myelin.load(drive, drive::getPose, drive::setPose, drive::getFieldVelocity, drive::runFieldVelocity);
 ```
 
 ## Send the sticks through it

@@ -158,7 +158,7 @@ export function newAuto(): void {
 export function duplicateAuto(): void {
   const auto = activeAuto();
   if (!auto) return;
-  const copy = makeAuto(uniqueAutoName(editor.get().project, auto.name), auto.steps);
+  const copy = makeAuto(uniqueAutoName(editor.get().project, auto.name), auto.steps, auto.resetPose);
   editProject("Duplicate auto", (p) => ({ ...p, autos: [...p.autos, copy] }));
   openAuto(copy.id);
 }

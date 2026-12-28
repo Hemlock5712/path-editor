@@ -81,7 +81,7 @@ public final class Nt4TelemetryServer {
 
     SimDrive[] sim = {null};
     double[] clock = {0.0};
-    Myelin myelin = EndToEndRun.withSuiteSettings(Myelin.load(dir, drivetrain, () -> sim[0].measuredPose(),
+    Myelin myelin = EndToEndRun.withSuiteSettings(Myelin.load(dir, drivetrain, () -> sim[0].measuredPose(), p -> {},
             () -> sim[0].measuredVelocity(), v -> sim[0].command(v)))
         .withClock(() -> clock[0])
         .withAlliance(() -> false);

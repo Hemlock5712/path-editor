@@ -1,7 +1,16 @@
 # Autos on the Driver Station's list, and start poses (2026-12-28, not published yet)
 
-Nothing to change. An auto class whose only work is `setPose` and `myelin.auto(...)` can go: `myelin.addAutos` puts every auto
-made in the editor on the list and sets the pose to its start. `startPose` gives the start of an auto or a path.
+`Myelin.load` takes how to set the robot's pose, after how to read it:
+
+| Was | Now |
+|---|---|
+| `Myelin.load(drive, drive::getPose, drive::getFieldVelocity, drive::runFieldVelocity)` | `Myelin.load(drive, drive::getPose, drive::setPose, drive::getFieldVelocity, drive::runFieldVelocity)` |
+
+**`myelin.auto(...)` now sets the pose** to its first path's start as it starts, so take out a `setPose` of your own before it.
+For an auto that shouldn't, turn off **Reset pose** beside its steps in the editor.
+
+An auto class whose only work is `myelin.auto(...)` can go: `myelin.addAutos` puts every auto made in the editor on the Driver
+Station's list. `startPose` gives the start of an auto or a path, for an auto you write yourself.
 
 `Myelin.load` takes longer (about 0.15 s on a laptop), because it now drives a pretend robot so the first real path starts quickly.
 `Path/<name>/Plan` and the other once-per-start entries reach the log over a path's first few loops, not all in the first.

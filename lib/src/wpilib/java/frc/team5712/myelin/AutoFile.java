@@ -9,8 +9,10 @@ import java.util.Map;
 /**
  * An auto as the editor saves it ({@code <name>.auto.json}, beside the paths): paths and commands, run one after
  * another. How long the editor takes a command to be isn't in it: on the robot the command decides when it is done.
+ *
+ * @param resetPose whether it starts by setting the robot's pose to its first path's start. A file that doesn't say does
  */
-record AutoFile(List<Step> steps) {
+record AutoFile(List<Step> steps, boolean resetPose) {
   static final int SCHEMA = 1;
 
   /** One step: a path's file name, or the name of a command bound with {@link MyelinBase#on}. The other is null. */
@@ -40,6 +42,9 @@ record AutoFile(List<Step> steps) {
         throw new IllegalArgumentException("step " + (steps.size() + 1) + " is neither a path nor a command");
       }
     }
-    return new AutoFile(List.copyOf(steps));
+    if (!(root.getOrDefault("resetPose", true) instanceof Boolean resetPose)) {
+      throw new IllegalArgumentException("'resetPose' must be true or false");
+    }
+    return new AutoFile(List.copyOf(steps), resetPose);
   }
 }
