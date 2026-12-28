@@ -31,7 +31,8 @@ async function draw(page: Page, points: [number, number][]): Promise<void> {
       const box = JSON.stringify(await page.getByTestId("field").boundingBox());
       const same = box === last;
       last = box;
-      return same;
+      // (a browser just started can take a while to draw it the first time)
+      return same && (await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): unknown } }).pathEditorTest.toCanvas(0, 0))) !== null;
     }, { intervals: [150] })
     .toBe(true);
   for (const [x, y] of points) await dblField(page, x, y);
@@ -169,6 +170,44 @@ test("Draw: over a robot the ghost goes and a label says the click selects; it d
   expect((await doc(page)).file!.waypoints).toHaveLength(3);
   await page.mouse.move(empty.x, empty.y);
   expect((await click(page)).places).toBe(true);
+});
+
+test("the tools: all of them by name, dragged into another order that is remembered, and reset", async ({ page }) => {
+  await page.goto("/");
+  const names = () => page.getByRole("radiogroup", { name: "Tool", exact: true }).getByRole("radio").allTextContents();
+  const ours = ["Select", "Draw", "Named Point", "Event", "Obstacle", "Slow Zone", "Heading", "Aim At", "Measure"];
+  await expect.poll(names).toEqual(ours);
+  // all of them fit without scrolling
+  const measure = (await page.getByTestId("tool-measure").boundingBox())!;
+  const rail = (await page.getByRole("toolbar", { name: "Tools" }).boundingBox())!;
+  expect(measure.y + measure.height).toBeLessThanOrEqual(rail.y + rail.height);
+  const event = (await page.getByTestId("flow-event").boundingBox())!;
+  await page.mouse.move(measure.x + 30, measure.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(event.x + 30, event.y + 30, { steps: 8 });
+  await page.screenshot({ path: "test-results/tools-dragging.png" });
+  await page.mouse.up();
+  const mine = ["Select", "Draw", "Named Point", "Measure", "Event", "Obstacle", "Slow Zone", "Heading", "Aim At"];
+  expect(await names()).toEqual(mine);
+  // the drag picked nothing; a click still does
+  await expect(page.getByTestId("tool-draw")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("tool-measure").click();
+  await expect(page.getByTestId("tool-measure")).toHaveAttribute("aria-checked", "true");
+  await page.reload();
+  await expect.poll(names).toEqual(mine);
+  // from the keyboard, and Esc drops a drag where it started
+  await page.getByTestId("tool-measure").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Alt+ArrowUp");
+  expect((await names())[0]).toBe("Measure");
+  await page.mouse.move(event.x + 30, event.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(measure.x + 30, measure.y + 30, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect((await names())[0]).toBe("Measure");
+  await page.getByTestId("tool-draw").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Reset the order" }).click();
+  expect(await names()).toEqual(ours);
 });
 
 test("points on top of each other: the label names them, and clicks go through them without moving any", async ({ page }) => {

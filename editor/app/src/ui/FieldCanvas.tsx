@@ -119,8 +119,8 @@ const DRAG_START_PX = 4;
 
 /** What each tool does, shown on the field. */
 export const TOOL_HINTS: Record<EditorState["tool"], string> = {
-  draw: "Click to add a point after the selected one; click a robot to build from it. Enter, Esc or right-click: done.",
-  select: "Drag a robot to move it, its knob to turn it (Alt: freely). Drag the path to insert a point. W draws.",
+  select: "Click a robot for its card, drag it to move it, or its knob to turn it (Alt: freely). Drag the path to insert a point.",
+  draw: "Click the field to add the next point to the path. Esc or right-click: done.",
   obstacle: "Click the corners of an obstacle; double-click or Enter to finish.",
   measure: "Drag from one point to another to measure (ends snap to waypoints and named points; Shift: 5 cm grid).",
 };
@@ -132,22 +132,21 @@ function drawingHint(n: number, tool: EditorState["tool"]): string | null {
 }
 
 /** What a double-click on the field says when it can't add a waypoint. */
-export const ADD_HINT = "Select a waypoint, then double-click to add one after it (or press W and click)";
+export const ADD_HINT = "Select a waypoint, then double-click to add one after it (W adds points to the end)";
 /** Presses closer together than this are one click sequence (a double-click), ms. */
 const DOUBLE_CLICK_MS = 600;
 /** In Draw, a click this soon and this close to the last added point is the same click (a double-click), ms and px. */
 const DRAW_REPEAT_MS = 450;
 const DRAW_REPEAT_PX = 6;
 
-/** Draw: the waypoint the next click goes in after (the selected one, else the end), and the preview to the pointer. */
+/** Draw: the next click adds a point after the path's end. Where from, and the preview to the pointer. */
 function drawNext(
   s: EditorState,
   hover: { x: number; y: number } | null,
 ): { after: number; from: { x: number; y: number } | null; to: { x: number; y: number } | null } | null {
   const path = activePath(s);
   if (path.mirrorOf) return null;
-  const n = path.spec.waypoints.length;
-  const after = s.selection?.kind === "waypoint" && s.selection.index < n ? s.selection.index : n - 1;
+  const after = path.spec.waypoints.length - 1;
   const w = after >= 0 ? path.spec.waypoints[after]! : null;
   return { after, from: w ? { x: w.xMeters, y: w.yMeters } : null, to: hover };
 }
@@ -293,7 +292,7 @@ export function FieldCanvas() {
    *  click, an undo or a zoom under a still pointer never leaves a stale preview. */
   const pointerRef = useRef<{ px: number; py: number; shift: boolean } | null>(null);
   /** Draw: the last click that added a point. */
-  const lastDrawRef = useRef({ t: -Infinity, px: 0, py: 0, index: -1 });
+  const lastDrawRef = useRef({ t: -Infinity, px: 0, py: 0 });
 
   // ---------------------------------------------------------------------------- drawing
 
@@ -312,7 +311,9 @@ export function FieldCanvas() {
     const pb = playback.get();
     const view = makeView(s, width, height);
     shownView = view;
-    const at = dragRef.current ? null : pointerRef.current;
+    // a press on the empty field is still a click until it moves
+    const drag = dragRef.current;
+    const at = drag && !(drag.kind === "pan" && drag.button === 0 && !drag.moved) ? null : pointerRef.current;
     const under = at ? hitTest(at.px, at.py) : null;
     if (!dragRef.current) hoverRef.current = under && (under.kind === "waypoint" || under.kind === "turn" || under.kind === "rotation") ? { kind: under.kind, index: under.index } : null;
     // Draw previews the robot a click would place, and only then: over anything else the click selects it
@@ -623,7 +624,7 @@ export function FieldCanvas() {
         const now = performance.now();
         const last = lastDrawRef.current;
         if (now - last.t < DRAW_REPEAT_MS && Math.hypot(px - last.px, py - last.py) < DRAW_REPEAT_PX) return true;
-        lastDrawRef.current = { t: now, px, py, index: -1 };
+        lastDrawRef.current = { t: now, px, py };
         const next = drawNext(s, null);
         if (!next) {
           refuseLinkedCopy();
@@ -631,8 +632,6 @@ export function FieldCanvas() {
         }
         const [fx, fy] = v.toField(px, py);
         addAfter(next.after, snapMeters(fx, shift, s.view.gridSnap), snapMeters(fy, shift, s.view.gridSnap));
-        const added = editor.get().selection;
-        lastDrawRef.current.index = added?.kind === "waypoint" ? added.index : -1;
         return true;
       }
       case "select":
@@ -847,8 +846,8 @@ export function FieldCanvas() {
         return;
       }
     }
-    if (clickTool(px, py, e.shiftKey)) return;
-    // select tool on empty field: pan, and deselect if it was just a click
+    if (s.tool === "obstacle" && clickTool(px, py, e.shiftKey)) return;
+    // on the empty field: pan, or if it was just a click, Draw adds a point and Select deselects
     dragRef.current = pan();
     canvasRef.current!.setPointerCapture(e.pointerId);
   };
@@ -1072,8 +1071,9 @@ export function FieldCanvas() {
     }
     if (drag.kind === "pan") {
       canvasRef.current!.style.cursor = "";
-      if (!drag.moved && drag.button === 0) select(null);
-      else if (!drag.moved && drag.button === 2) {
+      if (!drag.moved && drag.button === 0) {
+        if (!clickTool(drag.startX, drag.startY, e.shiftKey)) select(null);
+      } else if (!drag.moved && drag.button === 2) {
         if (editor.get().tool === "draw") setTool("select");
         else fieldMenu(e.clientX, e.clientY, pointer(e));
       }
@@ -1148,10 +1148,14 @@ export function FieldCanvas() {
     }
     if (s.tool !== "select" && s.tool !== "draw") return;
     const hit = hitTest(px, py);
-    // Draw adds on single clicks; its double-click only puts a point on another robot (closing a loop),
-    // not on the robot its own first click just added
-    const justAdded = performance.now() - lastDrawRef.current.t < DOUBLE_CLICK_MS && hit?.kind === "waypoint" && hit.index === lastDrawRef.current.index;
-    if (s.tool === "draw" && (hit?.kind !== "waypoint" || justAdded)) return;
+    // Draw adds on single clicks; its double-click only puts the next point on another robot (closing a loop)
+    if (s.tool === "draw") {
+      const { waypoints } = activePath(s).spec;
+      const end = waypoints.length - 1;
+      if (hit?.kind !== "waypoint" || hit.pile.includes(end)) return;
+      addAfter(end, waypoints[hit.index]!.xMeters, waypoints[hit.index]!.yMeters);
+      return;
+    }
     if (hit?.kind === "tangent") {
       editPath("Automatic tangent", (p) => setTangent(p, hit.index, Number.NaN, 1.0));
       return;

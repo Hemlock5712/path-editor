@@ -18,10 +18,12 @@ export const SHORTCUTS: [string, string][] = [
   ["Ctrl+K", "Command palette: every command, by name"],
   ["Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z)", "Undo / redo"],
   ["Ctrl+S / Ctrl+O", "Save / open a folder"],
-  ["W", "Draw: each click on the field adds a waypoint after the selected one (Enter, Esc or right-click: done)"],
+  ["V", "Select: click, drag and turn things; a click never adds a point"],
+  ["W", "Draw: each click on the field adds the next point to the path (Esc or right-click: done)"],
   ["Double-click the field", "In Select: add a waypoint after the selected one"],
-  ["V O", "Select and Obstacle tools"],
-  ["R M Z T N", "Add a heading, an event marker, a constraint zone, a point-towards zone or a named point, step by step (Esc cancels)"],
+  ["N M Z T R", "Named Point, Event, Slow Zone, Aim At and Heading, step by step (Esc cancels)"],
+  ["O", "Obstacle: click its corners, then Enter"],
+  ["Drag a tool (Alt+Up / Alt+Down)", "Put the tools in your own order; right-click them to reset it"],
   ["Alt while turning", "Turn freely (headings snap to 15° otherwise)"],
   ["Right-click a waypoint", "Set heading, pass-through, lock, delete"],
   ["Delete", "Delete the selected item"],
@@ -36,7 +38,7 @@ export const SHORTCUTS: [string, string][] = [
   ["[ and ]", "Previous and next path"],
   ["A", "Red or blue view"],
   ["F", "Fit the field"],
-  ["Enter / Esc", "Finish / cancel an obstacle or drawing; Esc also deselects"],
+  ["Enter / Esc", "Finish / cancel an obstacle; while drawing, stop with the last point's card open / stop. Esc also deselects"],
   ["Shift while dragging", "Snap to 5 cm"],
   ["Double-click a tangent handle", "Back to the automatic tangent"],
   ["Wheel, right or middle drag", "Zoom, pan"],
@@ -157,16 +159,15 @@ export function onKeyDown(e: KeyboardEvent): void {
       if (inGesture()) cancelGesture();
       else if (flow.get().kind) cancelFlow();
       else if (editor.get().draftObstacle) setDraftObstacle(null);
-      else if (editor.get().tool === "draw") {
-        // done drawing: back to Select, with the path's overview
+      else {
+        // out of the tool, back to Select
         setTool("select");
         select(null);
-      } else if (editor.get().selection) select(null);
-      else setTool("select");
+      }
       return;
     case "Enter":
       if (editor.get().draftObstacle) finishObstacle();
-      else if (editor.get().tool === "draw") setTool("select");
+      else if (editor.get().tool === "draw") setTool("select"); // the last point's card shows
       return;
     case "ArrowLeft":
     case "ArrowRight":
@@ -192,6 +193,7 @@ export function onKeyDown(e: KeyboardEvent): void {
   }
   switch (key) {
     case "v":
+      cancelFlow();
       setTool("select");
       return;
     case "w":

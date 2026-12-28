@@ -437,13 +437,13 @@ export function selectionTitle(sel: Selection, names: { events: readonly { name:
     case "event":
       return `Event: ${names.events[sel.index]?.name ?? ""}`;
     case "face":
-      return `Aim at ${sel.index + 1}`;
+      return `Aim At ${sel.index + 1}`;
     case "constraint":
-      return `Slow zone ${sel.index + 1}`;
+      return `Slow Zone ${sel.index + 1}`;
     case "obstacle":
       return `Obstacle: ${names.obstacles[sel.index]?.name ?? ""}`;
     case "point":
-      return `Named point: ${names.points.find((p) => p.id === sel.id)?.name ?? ""}`;
+      return `Named Point: ${names.points.find((p) => p.id === sel.id)?.name ?? ""}`;
   }
 }
 
