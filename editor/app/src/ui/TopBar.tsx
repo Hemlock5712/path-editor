@@ -1,5 +1,5 @@
 // The window's top bar: the project menu (files, help, docs), the path being worked on, the pages, and undo,
-// search and Save. What the app last did is read out to screen readers here; everyone else sees it as a toast.
+// search, the docs and Save. What the app last did is read out to screen readers here; everyone else sees it as a toast.
 
 import { BarChart3, BookOpen, CircleHelp, Download, FilePlus2, FolderOpen, Redo2, Search, Undo2, Upload } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -110,6 +110,10 @@ export function TopBar() {
         <IconButton label="Search commands" shortcut="Ctrl+K" onClick={() => ui.set({ paletteOpen: true })} testId="open-palette">
           <Search size={18} />
         </IconButton>
+        <button type="button" className="btn ghost docs" aria-label="Docs" data-tip="How to use Myelin and its robot code (opens in a new tab)" onClick={openDocs} data-testid="open-docs">
+          <BookOpen size={18} />
+          <span>Docs</span>
+        </button>
         {newer && (
           <button type="button" className="btn update" data-tip="A newer Myelin is out: load it" onClick={loadUpdate} data-testid="update">
             Update
