@@ -31,7 +31,7 @@ driveConfig.MotionMagic.MotionMagicAcceleration =
 
 ## Let each path set its own ramp
 
-Needs a Myelin newer than 2027.0.0-beta-4. `DriveFeedforwards` also carries `rampsMPSSq`: the ramp that gets each wheel to
+Needs Myelin 2027.0.0-beta-5 or later. `DriveFeedforwards` also carries `rampsMPSSq`: the ramp that gets each wheel to
 its new speed just as the next one arrives. Pass it down with the current, and give it to the request:
 
 ```java
