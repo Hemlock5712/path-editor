@@ -47,8 +47,9 @@ tasks.named('test') {
 }
 
 // ---------------------------------------------------------------------------------- WPILib adapters
-// src/wpilib/java: Pose2d/ChassisVelocities conversion, the Commands v3 and v2 adapters, PathLibrary and
-// telemetry. Built against WPILib 2027 from its maven server, so no WPILib install is needed (-PwpilibMaven=<url>
+// src/wpilib/java: Pose2d/ChassisVelocities conversion, PathLibrary, telemetry and what every command does.
+// src/commandsV3/java and src/commandsV2/java: Myelin and PathCommand, the same two names in each, for the command
+// framework a robot project has. Built against WPILib 2027 from its maven server, so no WPILib install is needed (-PwpilibMaven=<url>
 // points elsewhere). The core above never depends on it.
 def wpilibVersion = '2027.1-1.0-beta'
 def wpilibMaven = project.findProperty('wpilibMaven') ?: 'https://frcmaven.wpi.edu/artifactory/release'
@@ -58,19 +59,28 @@ sourceSets {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
-    wpilibTest {
+    commandsV3 {
         compileClasspath += sourceSets.main.output + sourceSets.wpilib.output
-        runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output
     }
-    // Commands v2 (MyelinV2), with no Commands v3 on the classpath: a robot project can only have one of them
-    v2Test {
+    commandsV2 {
         compileClasspath += sourceSets.main.output + sourceSets.wpilib.output
-        runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output
+    }
+    // src/bothTest is compiled into both sets of tests: robot code that has to be the same on v3 and v2
+    wpilibTest {
+        java.srcDir 'src/bothTest/java'
+        compileClasspath += sourceSets.main.output + sourceSets.wpilib.output + sourceSets.commandsV3.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output + sourceSets.commandsV3.output
+    }
+    // Commands v2, with no Commands v3 on the classpath: a robot project can only have one of them
+    v2Test {
+        java.srcDir 'src/bothTest/java'
+        compileClasspath += sourceSets.main.output + sourceSets.wpilib.output + sourceSets.commandsV2.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output + sourceSets.commandsV2.output
     }
     // Phase 6: every path authored in the editor (e2e/out), run through the WPILib adapters in simulation
     e2eTest {
-        compileClasspath += sourceSets.main.output + sourceSets.wpilib.output
-        runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output
+        compileClasspath += sourceSets.main.output + sourceSets.wpilib.output + sourceSets.commandsV3.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.wpilib.output + sourceSets.commandsV3.output
         // the editor's generated names for that project, and the test that uses them, once it has been
         // authored (a fresh clone compiles without them)
         if (file('../e2e/out/robot-project/src/main/java/frc/robot/PathEditorNames.java').isFile()) {
@@ -81,6 +91,8 @@ sourceSets {
 }
 
 configurations {
+    commandsV3Implementation.extendsFrom wpilibImplementation
+    commandsV2Implementation.extendsFrom wpilibImplementation
     wpilibTestImplementation.extendsFrom wpilibImplementation, testImplementation
     wpilibTestRuntimeOnly.extendsFrom wpilibRuntimeOnly, testRuntimeOnly
     v2TestImplementation.extendsFrom wpilibImplementation, testImplementation
@@ -104,14 +116,14 @@ dependencies {
     wpilibImplementation "org.wpilib.telemetry:telemetry-java:$wpilibVersion"
     wpilibImplementation "org.wpilib.tunables:tunables-java:$wpilibVersion"
     wpilibImplementation "org.wpilib:annotations-java:$wpilibVersion"
-    // the adapters compile against both command frameworks; each set of tests runs with one, as a robot does
-    def commandsV3 = "org.wpilib:commandsv3-java:$wpilibVersion"
-    def commandsV2 = "org.wpilib.commandsv2:commandsv2-java:$wpilibVersion"
-    wpilibCompileOnly commandsV3
-    wpilibCompileOnly commandsV2
-    wpilibTestImplementation commandsV3
-    e2eTestImplementation commandsV3
-    v2TestImplementation commandsV2
+    // each command framework is seen only by its own adapters and their tests, as a robot has only one
+    def commandsV3Jar = "org.wpilib:commandsv3-java:$wpilibVersion"
+    def commandsV2Jar = "org.wpilib.commandsv2:commandsv2-java:$wpilibVersion"
+    commandsV3Implementation commandsV3Jar
+    wpilibTestImplementation commandsV3Jar
+    e2eTestImplementation commandsV3Jar
+    commandsV2Implementation commandsV2Jar
+    v2TestImplementation commandsV2Jar
     // third-party jars WPILib loads at run time (the versions in allwpilib's gradle/libs.versions.toml)
     wpilibRuntimeOnly "us.hebi.quickbuf:quickbuf-runtime:1.4"
     wpilibRuntimeOnly "org.ejml:ejml-simple:0.46.0"
@@ -215,17 +227,19 @@ tasks.register('e2eTest', Test) {
     }
 }
 tasks.register('wpilibJar', Jar) {
-    description = 'The WPILib adapters, for a robot project that also depends on pathcore.jar.'
+    description = 'The WPILib adapters for Commands v3, for a robot project that also depends on pathcore.jar.'
     archiveFileName = 'pathcore-wpilib.jar'
-    from sourceSets.wpilib.output
+    from sourceSets.wpilib.output, sourceSets.commandsV3.output
 }
 
 // ------------------------------------------------------------------------------ the vendordep
-// What a robot project installs: one jar (the library and its WPILib commands), its sources so students
-// can read them, the Rust library, and Myelin.json, the file that goes in the robot project's vendordeps folder.
-//   gradlew -p lib vendordep                      -> lib/build/vendordep/{maven/..., Myelin.json}
+// What a robot project installs: one jar (the library and its WPILib commands), its sources so students can read them,
+// the Rust library, and a file for its vendordeps folder. Myelin.json is for Commands v3 and Myelin-CommandsV2.json for
+// Commands v2: the classes in the two jars have the same names, so robot code does too. Each file says which Commands
+// it needs, and the robot's build stops with that message if it isn't there.
+//   gradlew -p lib vendordep                      -> lib/build/vendordep/{maven/..., Myelin.json, Myelin-CommandsV2.json}
 //   -PvendordepVersion=2027.0.0-alpha-2           the version to publish
-//   -PvendordepMavenUrl=<where maven/ is served>  written into Myelin.json (a file:/// URL to try it locally)
+//   -PvendordepMavenUrl=<where maven/ is served>  written into both files (a file:/// URL to try it locally)
 // Publishing is copying lib/build/vendordep to a web server. Nothing here uploads anything.
 def vendordepVersion = (project.findProperty('vendordepVersion') ?: '2027.0.0-alpha-1').toString()
 def vendordepMavenUrl = (project.findProperty('vendordepMavenUrl')
@@ -234,18 +248,37 @@ def vendordepDir = layout.buildDirectory.dir('vendordep')
 // the bench's and the fixtures' command-line tools stay out of the robot's jar
 def notForRobots = ['frc/team5712/path/tools/**']
 
-tasks.register('vendordepJar', Jar) {
-    archiveBaseName = 'myelin-java'
-    archiveVersion = vendordepVersion
-    from sourceSets.main.output, sourceSets.wpilib.output
-    exclude notForRobots
-}
-tasks.register('vendordepSourcesJar', Jar) {
-    archiveBaseName = 'myelin-java'
-    archiveVersion = vendordepVersion
-    archiveClassifier = 'sources'
-    from sourceSets.main.allJava, sourceSets.wpilib.allJava
-    exclude notForRobots
+// WPILib's own ids for its two Commands vendordeps, from their json files
+def commandsV3Uuid = '4decdc05-a056-46cf-9561-39449bbb0130'
+def commandsV2Uuid = '111e20f7-815e-48f8-9dd6-e675ce75b266'
+def myelinV3Uuid = '5712a5e1-7a11-4d0e-9b2f-6d79656c696e'
+def myelinV2Uuid = '5712a5e2-7a11-4d0e-9b2f-6d79656c696e'
+def onlyOneMyelin = 'A robot project has one Myelin: keep Myelin.json for Commands v3, or Myelin-CommandsV2.json for Commands v2, and delete the other.'
+def flavours = [
+    V3: [artifact: 'myelin-java', adapters: sourceSets.commandsV3, name: 'Myelin', file: 'Myelin.json', uuid: myelinV3Uuid,
+         requires: [uuid: commandsV3Uuid, offlineFileName: 'CommandsV3.json', errorMessage:
+             'Myelin.json is for Commands v3, which this project does not have. On Commands v2, delete it and use Myelin-CommandsV2.json.'],
+         conflicts: [uuid: myelinV2Uuid, offlineFileName: 'Myelin-CommandsV2.json', errorMessage: onlyOneMyelin]],
+    V2: [artifact: 'myelin-commandsv2-java', adapters: sourceSets.commandsV2, name: 'Myelin (Commands v2)',
+         file: 'Myelin-CommandsV2.json', uuid: myelinV2Uuid,
+         requires: [uuid: commandsV2Uuid, offlineFileName: 'CommandsV2.json', errorMessage:
+             'Myelin-CommandsV2.json is for Commands v2, which this project does not have. On Commands v3, delete it and use Myelin.json.'],
+         conflicts: [uuid: myelinV3Uuid, offlineFileName: 'Myelin.json', errorMessage: onlyOneMyelin]],
+]
+flavours.each { v, f ->
+    f.jar = tasks.register("vendordepJar$v", Jar) {
+        archiveBaseName = f.artifact
+        archiveVersion = vendordepVersion
+        from sourceSets.main.output, sourceSets.wpilib.output, f.adapters.output
+        exclude notForRobots
+    }
+    f.sourcesJar = tasks.register("vendordepSourcesJar$v", Jar) {
+        archiveBaseName = f.artifact
+        archiveVersion = vendordepVersion
+        archiveClassifier = 'sources'
+        from sourceSets.main.allJava, sourceSets.wpilib.allJava, f.adapters.allJava
+        exclude notForRobots
+    }
 }
 // GradleRIO puts these on the robot and beside a simulation: a zip a platform, <os>/<arch>/shared/<file> inside.
 // It asks for the debug ones too, so each is there twice. Needs cargo, and `rustup target add aarch64-unknown-linux-gnu`.
@@ -295,20 +328,22 @@ publishing {
             rustZips.values().each { artifact it }
             pom {
                 name = 'Myelin core'
-                description = 'The Rust path maths and planner that myelin-java calls.'
+                description = 'The Rust path maths and planner that the Myelin jars call.'
                 url = 'https://github.com/Hemlock5712/path-editor'
             }
         }
-        myelin(MavenPublication) {
-            groupId = 'frc.team5712'
-            artifactId = 'myelin-java'
-            version = vendordepVersion
-            artifact tasks.named('vendordepJar')
-            artifact tasks.named('vendordepSourcesJar')
-            pom {
-                name = 'Myelin'
-                description = 'Team 5712 path library: limits from one robot file, paths, drive-to-pose, driver assists.'
-                url = 'https://github.com/Hemlock5712/path-editor'
+        flavours.each { v, f ->
+            create("myelin$v", MavenPublication) {
+                groupId = 'frc.team5712'
+                artifactId = f.artifact
+                version = vendordepVersion
+                artifact f.jar
+                artifact f.sourcesJar
+                pom {
+                    name = f.name
+                    description = "Team 5712 path library, for Commands ${v.toLowerCase()}: limits from one robot file, paths, drive-to-pose, driver assists."
+                    url = 'https://github.com/Hemlock5712/path-editor'
+                }
             }
         }
     }
@@ -320,36 +355,38 @@ publishing {
     }
 }
 tasks.register('vendordepJson') {
-    description = 'Writes Myelin.json, the file a robot project puts in its vendordeps folder.'
-    def out = vendordepDir.map { it.file('Myelin.json') }
+    description = 'Writes Myelin.json and Myelin-CommandsV2.json, one of which goes in a robot project\'s vendordeps folder.'
     // the image and breaking versions it works with, which GradleRIO compares: 2027.1-1.0-beta -> 2027.1-1
     def compatible = wpilibVersion.replaceAll(/^(\d+\.\d+-\d+)\..*/, '$1')
     inputs.property('version', vendordepVersion)
     inputs.property('url', vendordepMavenUrl)
     inputs.property('wpilibVersion', compatible)
-    outputs.file(out)
-    doLast {
+    inputs.property('flavours', flavours.collectEntries { v, f -> [v, [f.artifact, f.name, f.file, f.uuid, f.requires, f.conflicts].toString()] })
+    outputs.files(flavours.values().collect { f -> vendordepDir.map { it.file(f.file) } })
+    doLast { flavours.values().each { f ->
         def json = [
-            fileName: 'Myelin.json',
-            name: 'Myelin',
+            fileName: f.file,
+            name: f.name,
             version: vendordepVersion,
-            uuid: '5712a5e1-7a11-4d0e-9b2f-6d79656c696e',
+            uuid: f.uuid,
             wpilibVersion: compatible,
             mavenUrls: [vendordepMavenUrl],
-            jsonUrl: vendordepMavenUrl.replaceAll('maven/?$', '') + 'Myelin.json',
-            javaDependencies: [[groupId: 'frc.team5712', artifactId: 'myelin-java', version: vendordepVersion]],
+            jsonUrl: vendordepMavenUrl.replaceAll('maven/?$', '') + f.file,
+            requires: [f.requires],
+            conflictsWith: [f.conflicts],
+            javaDependencies: [[groupId: 'frc.team5712', artifactId: f.artifact, version: vendordepVersion]],
             // on other platforms a robot project builds, but Myelin.load stops with a message
             jniDependencies: [[groupId: 'frc.team5712', artifactId: 'myelin-core', version: vendordepVersion,
                                skipInvalidPlatforms: true, isJar: false, validPlatforms: rustPlatforms.keySet() as List]],
             cppDependencies: [],
         ]
-        out.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)) + '\n'
-    }
+        vendordepDir.get().file(f.file).asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)) + '\n'
+    } }
 }
 tasks.register('vendordep') {
     group = 'publishing'
-    description = 'Builds the vendordep: the maven folder and Myelin.json under build/vendordep.'
-    dependsOn 'check', 'publishMyelinPublicationToVendordepRepository',
+    description = 'Builds the vendordep: the maven folder and the two json files under build/vendordep.'
+    dependsOn 'check', 'publishMyelinV3PublicationToVendordepRepository', 'publishMyelinV2PublicationToVendordepRepository',
         'publishCorePublicationToVendordepRepository', 'vendordepJson'
 }
 

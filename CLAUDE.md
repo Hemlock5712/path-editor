@@ -7,7 +7,7 @@ is the design as built, `TODO.md` is the open work, `RESEARCH.md` is what to try
 
 | Folder | What | Check it with |
 | --- | --- | --- |
-| `lib/` | Java library (WPILib 2027.1-1.0-beta, JDK 25): the follower, the files, and reading a built path. `rust/` builds the paths, so nothing runs without its library. `src/wpilib` is what robot code imports | `lib/gradlew -p lib check` |
+| `lib/` | Java library (WPILib 2027.1-1.0-beta, JDK 25): the follower, the files, and reading a built path. `rust/` builds the paths, so nothing runs without its library. Robot code imports `src/commandsV3` or `src/commandsV2` (the same class names, one jar each) and what they share, `src/wpilib` | `lib/gradlew -p lib check` |
 | `editor/core/` | What the editor is built on: `rust/`'s path maths in the browser (`src/rust.ts`; the TypeScript only reads its arrays), and TypeScript ports of the path files, the follower and its simulator. Must reproduce `fixtures/` exactly | `cd editor/core && npm test` |
 | `editor/app/` | The editor (React + Vite) | `cd editor/app && npm test` (`npm run e2e` drives Edge) |
 | `editor/mcp/` | Myelin in Claude: an MCP server that finds cycles with the editor's own code (`editor/app/src/plan/`, shared with the Plan page), a live link to that page, a viewer, and saving that asks before replacing | `cd editor/mcp && npm test` (drives Edge) |

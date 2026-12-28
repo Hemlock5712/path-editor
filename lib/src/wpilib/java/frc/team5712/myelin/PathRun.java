@@ -20,9 +20,8 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
 /**
- * What a path command does, with no command framework in it: {@link PathCommand} (Commands v3) and {@link
- * PathCommandV2} each run one of these, so a path drives the same under both. {@link #start} takes the first step at
- * once, then {@link #step} is called each loop until one of them returns true.
+ * What a path command does, with no command framework in it: the Commands v3 {@code PathCommand} and the Commands v2 one
+ * each run one of these, so a path drives the same under both. {@link #start} takes the first step at once, then {@link #step} is called each loop until one of them returns true.
  */
 final class PathRun {
   private final MyelinBase<?, ?, ?> myelin;
