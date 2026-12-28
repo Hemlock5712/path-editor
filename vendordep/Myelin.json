@@ -1,7 +1,7 @@
 {
     "fileName": "Myelin.json",
     "name": "Myelin",
-    "version": "2027.0.0-beta-5",
+    "version": "2027.0.0-beta-6",
     "uuid": "5712a5e1-7a11-4d0e-9b2f-6d79656c696e",
     "wpilibVersion": "2027.1-1",
     "mavenUrls": [
@@ -26,14 +26,14 @@
         {
             "groupId": "frc.team5712",
             "artifactId": "myelin-java",
-            "version": "2027.0.0-beta-5"
+            "version": "2027.0.0-beta-6"
         }
     ],
     "jniDependencies": [
         {
             "groupId": "frc.team5712",
             "artifactId": "myelin-core",
-            "version": "2027.0.0-beta-5",
+            "version": "2027.0.0-beta-6",
             "skipInvalidPlatforms": true,
             "isJar": false,
             "validPlatforms": [
