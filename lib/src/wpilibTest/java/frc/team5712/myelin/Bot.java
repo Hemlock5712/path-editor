@@ -38,6 +38,8 @@ final class Bot {
   ChassisVelocities velocity = new ChassisVelocities();
   ChassisVelocities command = new ChassisVelocities();
   boolean red = true;
+  /** Every pose the robot was told it is at. */
+  final List<Pose2d> resets = new ArrayList<>();
   /** Every command sent through the velocity-only output. */
   final List<ChassisVelocities> sent = new ArrayList<>();
   Pose2d sticksNear; // creeping in to this spot (under 0.5 m/s in its last 30 cm) the robot doesn't move
@@ -53,6 +55,11 @@ final class Bot {
     pose = start;
   }
 
+  private void resetPose(Pose2d to) {
+    resets.add(to);
+    pose = to;
+  }
+
   /** The library on {@code dir}'s paths alone (no field file: an empty field), wired to this robot. */
   Myelin myelin(File dir) {
     return wire(PathLibrary.loadAll(dir, RobotConfig.DEFAULT));
@@ -64,7 +71,7 @@ final class Bot {
   }
 
   private Myelin wire(PathLibrary library) {
-    return new Myelin(library, drive, () -> pose, () -> velocity, v -> {
+    return new Myelin(library, drive, () -> pose, this::resetPose, () -> velocity, v -> {
       command = v;
       sent.add(v);
     }).withClock(() -> t).withAlliance(() -> red);

@@ -212,7 +212,7 @@ export function toFiles(
   for (const p of paths) out.set(`${PATHS_DIR}/${p.name}${PATH_SUFFIX}`, writePath(p.spec));
   for (const a of project.autos) {
     const steps = a.steps.flatMap((s): FileStep[] => (s.kind === "command" ? [{ command: s.name }] : paths.filter((p) => p.id === s.id).map((p) => ({ path: p.name }))));
-    out.set(`${PATHS_DIR}/${a.name}${AUTO_SUFFIX}`, writeAuto(steps));
+    out.set(`${PATHS_DIR}/${a.name}${AUTO_SUFFIX}`, writeAuto({ steps, resetPose: a.resetPose }));
   }
   // always: the robot's FieldMap must load the obstacles the editor planned around (the 2026 field's by
   // default; a project's own field.json stays as it is)
@@ -311,13 +311,14 @@ export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | n
     if (!file.startsWith(`${PATHS_DIR}/`) || !file.endsWith(AUTO_SUFFIX)) continue;
     const name = file.slice(PATHS_DIR.length + 1, -AUTO_SUFFIX.length);
     try {
-      const steps = readAuto(text).map((s): AutoStep => {
+      const read = readAuto(text);
+      const steps = read.steps.map((s): AutoStep => {
         if ("command" in s) return { kind: "command", name: s.command };
         const id = idOf.get(s.path);
         if (!id) throw new RangeError(`no path ${s.path}`);
         return { kind: "path", id };
       });
-      autos.push(makeAuto(name, steps));
+      autos.push(makeAuto(name, steps, read.resetPose));
     } catch (e) {
       problems.push(`${name}${AUTO_SUFFIX}: ${(e as Error).message}`);
     }

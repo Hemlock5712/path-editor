@@ -192,9 +192,13 @@
   flex: none;
 }
 
-.auto-total {
+.auto-row > .switch {
   flex: none;
   margin-left: auto;
+}
+
+.auto-total {
+  flex: none;
   text-align: right;
 }
 

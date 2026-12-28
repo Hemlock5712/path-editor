@@ -13,8 +13,9 @@ An **auto** is a list of steps, run one after another. Each step drives a path, 
 
 1. Open the path menu at the top left and choose **New auto**.
 2. Press **Add** and pick a path, or a command. You can type a new command's name.
-3. Press play to see the whole auto, with its total out of 20 s.
-4. Save.
+3. Leave **Reset pose** on, so the robot [knows where it starts](#where-it-starts).
+4. Press play to see the whole auto, with its total out of 20 s.
+5. Save.
 
 Set how long each command **Takes about**. It is only for the preview. On the robot, the next step starts when the
 command finishes.
@@ -54,70 +55,11 @@ myelin.on(Events.SHOOT, Command.noRequirements(co -> {
 
 ### Where it starts
 
-Tell Myelin once how to set the robot's pose, where you load it:
+Each auto starts by setting the robot's pose to the start of its first path, turned for the alliance. So the robot knows
+where it is in sim, and on a field where it sees no AprilTags. Put it down on that spot.
 
-```java
-myelin = Myelin.load(drive, drive::getPose, drive::getFieldVelocity, drive::runFieldVelocity)
-    .withResetPose(drive::setPose);
-```
-
-Each auto then starts by setting the pose to the start of its first path, turned for the alliance. So the robot knows where
-it is in sim, and on a field where it sees no AprilTags. Put it down on that spot.
-
-Leave `withResetPose` out if your cameras always know better. To use it only until they see a tag:
-
-```java
-.withResetPose(pose -> {
-  if (!vision.hasSeenTag()) {   // your own check
-    drive.setPose(pose);
-  }
-})
-```
-
-An auto with no path in it leaves the pose alone.
-
-### Pick from a dashboard instead
-
-`buildAutoChooser` puts every editor auto in a `Selectable`, WPILib 2027's `SendableChooser`. Set the one picked at first:
-
-```java
-public final Selectable<Command> autoChooser;
-
-// at the end of Robot's constructor, after the on(...)s
-autoChooser = myelin.buildAutoChooser();
-autoChooser.setDefault(Autos.TWO_SHOTS.autoName());
-Tunables.publish("Auto", autoChooser);
-```
-
-One OpMode runs whichever is picked:
-
-```java
-@Autonomous(name = "Auto")
-public class AutoMode extends PeriodicOpMode {
-  private final Robot robot;
-  private Command routine;
-
-  public AutoMode(Robot robot) {
-    this.robot = robot;
-  }
-
-  @Override
-  public void start() {
-    routine = robot.autoChooser.getSelected();
-    Scheduler.getDefault().schedule(routine);
-  }
-
-  @Override
-  public void end() {
-    Scheduler.getDefault().cancel(routine);
-  }
-}
-```
-
-`None`, which does nothing, is always in it, and is picked if you set no default. AdvantageKit logs and replays the pick
-with nothing to add.
-
-With this the driver sets two things: `Auto` on the Driver Station, and the auto on the dashboard. With `addAutos` it is one.
+It does this with the `setPose` you give [`Myelin.load`](/start/). To leave the pose alone, for a robot whose cameras
+always know better, turn off **Reset pose** beside the auto's steps. An auto with no path in it leaves it alone too.
 
 ## Write an advanced auto
 
@@ -150,7 +92,7 @@ public class TwoPieceAuto extends PeriodicOpMode {
 
   @Override
   public void start() {
-    robot.drive.setPose(robot.myelin.startPose(Paths.TO_MIDDLE));  // your own file sets the pose itself
+    robot.drive.setPose(robot.myelin.startPose(Paths.TO_MIDDLE));  // a file of your own sets the pose itself
     Scheduler.getDefault().schedule(routine);
   }
 
@@ -162,7 +104,8 @@ public class TwoPieceAuto extends PeriodicOpMode {
 ```
 
 The paths' events still run the commands you bound in `Robot`. To run a whole editor auto as part of it, use
-`myelin.auto(Autos.TWO_SHOTS)`, and `myelin.startPose(Autos.TWO_SHOTS)` for where that starts.
+`myelin.auto(Autos.TWO_SHOTS)`. It sets the pose as it starts, so turn off its **Reset pose** if it isn't the first thing
+you run.
 
 ## If it goes wrong
 
@@ -170,7 +113,7 @@ The paths' events still run the commands you bound in `Robot`. To run a whole ed
 | --- | --- |
 | `myelin.auto` does not compile | Autos need 2027.0.0-beta-3 or later. See [Versions](/versions/). |
 | The auto is not on the list | `publishOpModes()` is missing after `addAutos`, or the code was not deployed since you made it. |
-| The robot is not where it thinks it is | It was not put down on the auto's start. |
+| The robot is not where it thinks it is | It was not put down on the auto's start, or **Reset pose** is off and the cameras saw no tag. |
 | The editor warns about a gap | A path starts away from where the last one ended. The robot drives across with no plan around obstacles. |
 | The editor warns that a path ends moving | Only a path that starts at that speed can come next. |
 | The auto is cut off | It is over 20 s. |

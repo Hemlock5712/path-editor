@@ -43,7 +43,7 @@ class SetupOrderTest {
   void aLibraryWithNoDrivetrainRequiresNothing(@TempDir File dir) throws IOException {
     PathFile.write(PathSpec.of(List.of(Waypoint.at(-2, 0, 0), Waypoint.at(0, 0, 0))).withLimits(4, 6),
         dir.toPath().resolve("Any.path.json"));
-    Myelin myelin = Myelin.load(dir, null, () -> new Pose2d(), () -> new org.wpilib.math.kinematics.ChassisVelocities(),
+    Myelin myelin = Myelin.load(dir, null, () -> new Pose2d(), p -> {}, () -> new org.wpilib.math.kinematics.ChassisVelocities(),
         v -> {});
     assertTrue(myelin.follow("Any").requirements().isEmpty());
     assertTrue(myelin.driveTo(new Pose2d()).requirements().isEmpty());

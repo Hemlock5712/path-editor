@@ -17,7 +17,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  * with the same paths, follower, options and methods. Build it once, in the drivetrain subsystem's constructor:
  *
  * <pre>
- * Myelin myelin = Myelin.load(this, this::getPose, this::getFieldVelocity, this::driveFieldVelocity);
+ * Myelin myelin = Myelin.load(this, this::getPose, this::setPose, this::getFieldVelocity, this::driveFieldVelocity);
  *
  * myelin.on(Events.INTAKE_DOWN, intake.lower())       // an event drawn in the editor runs a command
  * myelin.follow(Paths.TO_REEF)                        // a drawn path
@@ -44,9 +44,9 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   final Subsystem drive;
 
-  Myelin(PathLibrary library, Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
-      Consumer<ChassisVelocities> fieldOutput) {
-    super(library, pose, fieldVelocity, fieldOutput);
+  Myelin(PathLibrary library, Subsystem drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
+    super(library, pose, resetPose, fieldVelocity, fieldOutput);
     this.drive = drive;
   }
 
@@ -55,22 +55,23 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    *
    * @param drive the drivetrain subsystem every command will require
    * @param pose the measured field pose
+   * @param resetPose sets the field pose: an {@link #auto} calls it with where it starts
    * @param fieldVelocity the measured field-relative velocity
    * @param fieldOutput takes the field-relative velocity to drive at
    */
-  public static Myelin load(Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
-      Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, fieldVelocity, fieldOutput);
+  public static Myelin load(Subsystem drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
+    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, resetPose, fieldVelocity, fieldOutput);
   }
 
-  /** {@link #load(Subsystem, Supplier, Supplier, Consumer)} from any folder laid out like deploy/paths. */
-  public static Myelin load(File dir, Subsystem drive, Supplier<Pose2d> pose,
+  /** {@link #load(Subsystem, Supplier, Consumer, Supplier, Consumer)} from any folder laid out like deploy/paths. */
+  public static Myelin load(File dir, Subsystem drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, resetPose, fieldVelocity, fieldOutput);
   }
 
   private static PathLibrary warmedUp(PathLibrary library, Subsystem drive) {
-    return WarmUp.run(library, (l, pose, velocity, output) -> new Myelin(l, drive, pose, velocity, output));
+    return WarmUp.run(library, (l, pose, velocity, output) -> new Myelin(l, drive, pose, p -> {}, velocity, output));
   }
 
   @Override
@@ -89,16 +90,6 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   }
 
   @Override
-  Command startingWith(String name, Runnable first, Command command) {
-    return Commands.runOnce(first).andThen(command).withName(name);
-  }
-
-  @Override
-  Command nothing(String name) {
-    return Commands.none().withName(name);
-  }
-
-  @Override
   void unschedule(Command command) {
     CommandScheduler.getInstance().cancel(command);
   }
@@ -108,12 +99,15 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    * one twice: a v2 group takes a command once, and only if no other group has it.
    */
   @Override
-  Command sequence(String name, List<Command> steps, AutoTelemetry log) {
+  Command sequence(String name, Runnable first, List<Command> steps, AutoTelemetry log) {
     Command[] standIns = new Command[steps.size()];
     for (int i = 0; i < standIns.length; i++) {
       int step = i;
       Command c = steps.get(i);
       standIns[i] = new FunctionalCommand(() -> {
+        if (step == 0) {
+          first.run();
+        }
         log.started(step);
         c.initialize();
       }, c::execute, interrupted -> {

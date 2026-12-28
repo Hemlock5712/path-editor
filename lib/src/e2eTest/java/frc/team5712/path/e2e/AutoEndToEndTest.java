@@ -53,7 +53,7 @@ class AutoEndToEndTest {
     List<String> ran = new ArrayList<>();
     List<Double> fastest = new ArrayList<>();
     File paths = DIR.resolve("robot-project/src/main/deploy/paths").toFile();
-    Myelin loaded = EndToEndRun.withSuiteSettings(Myelin.load(paths, mechanism, () -> drive[0].measuredPose(),
+    Myelin loaded = EndToEndRun.withSuiteSettings(Myelin.load(paths, mechanism, () -> drive[0].measuredPose(), p -> {},
             () -> drive[0].measuredVelocity(), v -> drive[0].command(v)))
         .withClock(() -> clock[0])
         .withAlliance(() -> frame == FieldFrame.RED);

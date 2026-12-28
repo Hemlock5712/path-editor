@@ -31,7 +31,6 @@ class StartsTest {
 
   @TempDir File dir;
   private final Bot bot = new Bot(ELSEWHERE);
-  private final List<Pose2d> set = new ArrayList<>();
 
   @BeforeEach
   void files() throws IOException {
@@ -67,18 +66,15 @@ class StartsTest {
   void everyAutoIsAnOpMode() {
     Map<String, Supplier<OpMode>> list = new LinkedHashMap<>();
     Myelin myelin = bot.myelinWithField(dir).on("shoot", Bot.takes("shoot", 3));
-    myelin.withResetPose(p -> {
-      set.add(p);
-      bot.pose = p;
-    }).addAutos(list::put);
+    myelin.addAutos(list::put);
     assertEquals(List.of("Drive", "Stay"), List.copyOf(list.keySet()));
-    assertEquals(List.of(), set, "nothing happens until one starts");
+    assertEquals(List.of(), bot.resets, "nothing happens until one starts");
 
     OpMode drive = list.get("Drive").get();
     bot.red = false; // the alliance is only known by the time it starts
     drive.start();
-    near(2, -0.5, 180, set.getFirst());
     bot.run(Bot.takes("wait", 200), 10.0);
+    near(2, -0.5, 180, bot.resets.getFirst());
     near(0, -0.5, 180, new Pose2d(Math.round(bot.pose.getX() * 20) / 20.0, Math.round(bot.pose.getY() * 20) / 20.0,
         Rotation2d.fromDegrees(Math.round(bot.pose.getRotation().getDegrees()))));
     drive.end();
@@ -91,50 +87,44 @@ class StartsTest {
     bot.run(Bot.takes("wait", 3), 10.0);
     assertEquals(0.0, bot.command.vx);
 
-    set.clear();
+    bot.resets.clear();
     list.get("Stay").get().start();
-    assertEquals(List.of(), set, "an auto with no path leaves the pose alone");
+    bot.run(Bot.takes("wait", 10), 10.0);
+    assertEquals(List.of(), bot.resets, "an auto with no path leaves the pose alone");
   }
 
+  /** The reset is the auto command's own, so it is there however the auto is started. */
   @Test
-  void theChooserHasEveryAutoAndADefault() {
+  void anAutoSetsThePoseUnlessItsFileSaysNot() throws IOException {
+    String steps = "{\"schema\": 1, \"resetPose\": %s, \"steps\": [{\"path\": \"Out\"}]}";
+    Files.writeString(dir.toPath().resolve("Resets.auto.json"), steps.formatted("true"));
+    Files.writeString(dir.toPath().resolve("Keeps.auto.json"), steps.formatted("false"));
     Myelin myelin = bot.myelinWithField(dir).on("shoot", Bot.takes("shoot", 3));
-    var chooser = myelin.buildAutoChooser();
-    assertEquals("None", chooser.getSelectedName());
-    bot.run(chooser.getSelected(), 1.0); // and it ends
-
-    chooser.setDefault(((AutoId) () -> "Drive").autoName());
-    bot.pose = new Pose2d(-2, 0.5, Rotation2d.ZERO);
-    bot.run(chooser.getSelected(), 10.0);
-    assertEquals(0.0, bot.pose.getX(), 0.05, "it drives with no way to set the pose too");
-    myelin.withResetPose(p -> { // in any order
-      set.add(p);
-      bot.pose = p;
-    });
-    assertEquals(List.of(), set, "nothing happens until one starts");
-    bot.red = false;
+    var resets = myelin.auto("Resets");
+    bot.red = false; // the alliance is only known by the time it starts
     for (int again = 0; again < 2; again++) {
-      set.clear();
-      bot.run(chooser.getSelected(), 10.0);
-      assertEquals(1, set.size());
-      near(2, -0.5, 180, set.getFirst());
+      bot.resets.clear();
+      bot.pose = ELSEWHERE;
+      bot.run(resets, 10.0);
+      assertEquals(1, bot.resets.size());
+      near(2, -0.5, 180, bot.resets.getFirst());
       assertEquals(0.0, bot.pose.getX(), 0.05, "it drove the path from there");
     }
 
-    set.clear();
-    chooser.setDefault("Stay");
-    bot.run(chooser.getSelected(), 10.0);
-    assertEquals(List.of(), set, "an auto with no path leaves the pose alone");
+    bot.resets.clear();
+    bot.pose = new Pose2d(2.1, -0.5, Rotation2d.k180deg);
+    bot.run(myelin.auto("Keeps"), 10.0);
+    bot.run(myelin.auto("Stay"), 10.0); // no path in it
+    assertEquals(List.of(), bot.resets);
+    assertEquals(0.0, bot.pose.getX(), 0.05);
 
-    chooser.add("Mine", Bot.takes("mine", 2)); // one written in code
-    chooser.setDefault("Mine");
-    bot.run(chooser.getSelected(), 1.0);
+    Files.writeString(dir.toPath().resolve("Keeps.auto.json"), steps.formatted("\"no\""));
+    assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir));
   }
 
   @Test
   void anAutoWithAnUnboundCommandFailsWhenTheyAreAdded() {
     assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir).addAutos((n, a) -> {}));
-    assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir).buildAutoChooser());
   }
 
   /** The pretend drives work, and only the pretend robot hears of them. */
@@ -146,6 +136,8 @@ class StartsTest {
       List<Object> sent = new ArrayList<>();
       Myelin.load(dir, bot.drive, () -> {
         throw new AssertionError("the real robot's pose was read");
+      }, p -> {
+        throw new AssertionError("the real robot's pose was set");
       }, () -> {
         throw new AssertionError("the real robot's velocity was read");
       }, sent::add);
@@ -157,6 +149,6 @@ class StartsTest {
     }
     // load() reports a failure and carries on: here it would be thrown
     new WarmUp().drive(PathLibrary.loadAll(dir),
-        (library, pose, velocity, output) -> new Myelin(library, bot.drive, pose, velocity, output));
+        (library, pose, velocity, output) -> new Myelin(library, bot.drive, pose, p -> {}, velocity, output));
   }
 }

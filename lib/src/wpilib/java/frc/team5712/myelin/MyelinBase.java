@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -26,7 +27,6 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.opmode.OpMode;
 import org.wpilib.system.Timer;
-import org.wpilib.tunable.Selectable;
 
 /**
  * Everything the two {@code Myelin} classes share, which is all but the drivetrain's type and the commands themselves:
@@ -42,6 +42,7 @@ import org.wpilib.tunable.Selectable;
 public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> {
   final PathLibrary library;
   final Supplier<Pose2d> pose;
+  private final Consumer<Pose2d> resetPose;
   final Supplier<ChassisVelocities> fieldVelocity;
   final DriveOutput output;
   private final Map<String, C> eventCommands = new HashMap<>();
@@ -53,7 +54,6 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   Consumer<PathStatus> statusListener;
   Consumer<PathPlan> planListener;
   Consumer<AutoStatus> autoListener;
-  private Consumer<Pose2d> resetPose;
   /** What its Telemetry tables' names start with: nothing, but for {@link WarmUp}. */
   String tables = "";
   /** A path's last command where it ended still moving, for the path that starts next. */
@@ -62,10 +62,11 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   /** A path that starts within this long of a rolling end carries on from its command. */
   static final double HAND_OVER_SECONDS = 0.1;
 
-  MyelinBase(PathLibrary library, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
-      Consumer<ChassisVelocities> fieldOutput) {
+  MyelinBase(PathLibrary library, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
     this.library = library;
     this.pose = pose;
+    this.resetPose = Objects.requireNonNull(resetPose, "resetPose: how to set the robot's pose");
     this.fieldVelocity = fieldVelocity;
     this.output = new DriveOutput(fieldOutput);
     this.settings = library.followerSettings();
@@ -83,14 +84,11 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   /** Cancels {@code command}, if it is running. */
   abstract void unschedule(C command);
 
-  /** A command that calls {@code first}, then runs {@code command} in the same loop. */
-  abstract C startingWith(String name, Runnable first, C command);
-
-  /** A command that does nothing. */
-  abstract C nothing(String name);
-
-  /** The framework's command that runs {@code steps} one after another, telling {@code log} as each starts and ends. */
-  abstract C sequence(String name, List<C> steps, AutoTelemetry log);
+  /**
+   * The framework's command that calls {@code first} as it starts and runs {@code steps} one after another, telling
+   * {@code log} as each starts and ends.
+   */
+  abstract C sequence(String name, Runnable first, List<C> steps, AutoTelemetry log);
 
   // ------------------------------------------------------------------------------ options
 
@@ -190,16 +188,6 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
     return self();
   }
 
-  /**
-   * How to set the robot's pose, such as {@code drive::setPose}. The autos of {@link #addAutos} and
-   * {@link #buildAutoChooser} call it as they start, with where they start ({@link #startPose(AutoId)}). Without it they
-   * leave the pose alone, for a robot that always knows it from its cameras.
-   */
-  public M withResetPose(Consumer<Pose2d> resetPose) {
-    this.resetPose = resetPose;
-    return self();
-  }
-
   // ------------------------------------------------------------------------------ events
 
   /** Runs {@code command} whenever a path fires the event {@code event} ({@code Events.X}), or an auto gets to it. */
@@ -287,6 +275,9 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
    * each starting when the one before it has finished. The commands are the ones bound with {@link #on}, so bind them
    * first. It holds what every step requires from start to end, as any sequence of commands does.
    *
+   * <p>It first sets the robot's pose to where the auto starts ({@link #startPose(AutoId)}), with {@code load}'s
+   * {@code resetPose}. An auto with Reset pose off in the editor, or with no path in it, leaves the pose alone.
+   *
    * <p>A path that ends moving hands its speed to a path right after it. Before a command, or at the auto's end, the
    * robot is told to stop instead.
    */
@@ -296,7 +287,8 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /** {@link #auto(AutoId)} by the auto's name as the editor shows it. */
   public C auto(String autoName) {
-    List<AutoFile.Step> steps = library.auto(autoName).steps();
+    AutoFile file = library.auto(autoName);
+    List<AutoFile.Step> steps = file.steps();
     List<C> commands = new ArrayList<>();
     for (int i = 0; i < steps.size(); i++) {
       AutoFile.Step step = steps.get(i);
@@ -315,13 +307,15 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
       }
       commands.add(c);
     }
-    return sequence(autoName, commands, new AutoTelemetry(autoName, steps, this));
+    boolean resets = file.resetPose() && steps.stream().anyMatch(s -> s.path() != null);
+    Runnable first = resets ? () -> resetPose.accept(autoStartPose(autoName)) : () -> {};
+    return sequence(autoName, first, commands, new AutoTelemetry(autoName, steps, this));
   }
 
   /**
-   * Puts every auto made in the editor on the Driver Station's list, by its name, so none needs a class of its own. Each
-   * starts by setting the robot's pose, with {@link #withResetPose}. Call it at the end of the robot's constructor, after
-   * {@link #on}: an auto with a command that isn't bound fails there. Then publish the list:
+   * Puts every auto made in the editor on the Driver Station's list, by its name, so none needs a class of its own.
+   * Call it at the end of the robot's constructor, after {@link #on}: an auto with a command that isn't bound fails there.
+   * Then publish the list:
    *
    * <pre>{@code
    * myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
@@ -336,7 +330,6 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
       add.accept(name, () -> new OpMode() {
         @Override
         public void start() {
-          resetToStart(name);
           schedule(command);
         }
 
@@ -346,39 +339,6 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
         }
       });
     }
-  }
-
-  /**
-   * A dashboard's chooser with every auto made in the editor, and None, which is picked at first. Each starts by setting the
-   * robot's pose, with {@link #withResetPose}. Call this once, in the robot's constructor, after {@link #on}: an auto with a
-   * command that isn't bound fails there.
-   *
-   * <pre>{@code
-   * autoChooser = myelin.buildAutoChooser();
-   * autoChooser.setDefault(Autos.TWO_SHOTS.autoName());
-   * Tunables.publish("Auto", autoChooser);
-   * }</pre>
-   *
-   * Then schedule {@code autoChooser.getSelected()} as autonomous starts.
-   */
-  public Selectable<C> buildAutoChooser() {
-    Selectable<C> chooser = new Selectable<>();
-    chooser.addDefault("None", nothing("None"));
-    for (String name : autoNames()) {
-      chooser.add(name, startingWith(name, () -> resetToStart(name), auto(name)));
-    }
-    return chooser;
-  }
-
-  /** Sets the robot's pose to an auto's start, if it has a path in it and there is a way to. */
-  private void resetToStart(String autoName) {
-    if (resetPose != null && hasPath(autoName)) {
-      resetPose.accept(autoStartPose(autoName));
-    }
-  }
-
-  private boolean hasPath(String autoName) {
-    return library.auto(autoName).steps().stream().anyMatch(s -> s.path() != null);
   }
 
   // ------------------------------------------------------------------------------ where they start

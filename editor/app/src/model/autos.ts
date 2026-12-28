@@ -11,6 +11,8 @@ export interface Auto {
   /** File name without .auto.json; also its constant in the generated names. */
   readonly name: string;
   readonly steps: readonly AutoStep[];
+  /** On the robot, it starts by setting the pose to its first path's start. */
+  readonly resetPose: boolean;
 }
 
 /** The autonomous period, seconds. */
@@ -23,8 +25,8 @@ const GAP_METERS = 0.1;
 const GAP_RADIANS = (5 * Math.PI) / 180;
 const GAP_SPEED = 0.1;
 
-export function makeAuto(name: string, steps: readonly AutoStep[] = []): Auto {
-  return { id: newId("auto"), name, steps };
+export function makeAuto(name: string, steps: readonly AutoStep[] = [], resetPose = true): Auto {
+  return { id: newId("auto"), name, steps, resetPose };
 }
 
 export function uniqueAutoName(project: Pick<Project, "autos">, base = "Auto"): string {
@@ -48,6 +50,8 @@ const withSteps = (project: Project, id: string, change: (steps: AutoStep[]) => 
     return { ...a, steps };
   }),
 });
+
+export const setResetPose = (project: Project, id: string, resetPose: boolean): Project => ({ ...project, autos: project.autos.map((a) => (a.id === id ? { ...a, resetPose } : a)) });
 
 export const insertStep = (project: Project, id: string, at: number, step: AutoStep) => withSteps(project, id, (s) => void s.splice(at, 0, step));
 export const replaceStep = (project: Project, id: string, at: number, step: AutoStep) => withSteps(project, id, (s) => void s.splice(at, 1, step));

@@ -100,7 +100,7 @@ class PathfindEndToEndTest {
         .withEndSpeeds(1.5, 0.0);
     Files.writeString(dir.resolve("Sweep.path.json"), PathFile.write(sweep), StandardCharsets.UTF_8);
     long t0 = System.nanoTime();
-    myelin = Myelin.load(dir.toFile(), MECHANISM, () -> currentDrive.measuredPose(),
+    myelin = Myelin.load(dir.toFile(), MECHANISM, () -> currentDrive.measuredPose(), p -> {},
             () -> currentDrive.measuredVelocity(), v -> currentDrive.command(v))
         .withClock(() -> CLOCK[0])
         .withAlliance(() -> currentFrame == FieldFrame.RED)
