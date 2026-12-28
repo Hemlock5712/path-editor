@@ -599,6 +599,43 @@ test("Draw: each click adds a point after the selected one; Enter, Esc and right
   await expect(page.getByTestId("tool-draw")).toHaveAttribute("aria-checked", "true");
 });
 
+test("every point can be deleted, down to an empty field; saving removes the file, and undo brings the path back", async ({ page }) => {
+  await page.addInitScript(installMockFolder);
+  await page.goto("/");
+  await drawStarter(page);
+  await page.getByTestId("save").click();
+  await expect(page.getByTestId("status")).toContainText("Saved to robot-project");
+  expect(await folderFile(page, PATH_FILE)).toBeDefined();
+
+  // the end, with the Delete key
+  await page.keyboard.press("Delete");
+  await expect(page.getByTestId("status")).toContainText("Path1 needs a start and an end to be a path");
+  await expect(page.getByTestId("canvas-hint")).toContainText("Double-click the field to place the end");
+  await expect(page.getByTestId("path-stats")).toContainText("no path yet");
+  // the start, from its menu
+  const start = await fieldPoint(page, -6.5, -1.5);
+  await page.mouse.click(start.x, start.y, { button: "right" });
+  await page.getByRole("menuitem", { name: "Delete waypoint" }).click();
+  expect(await waypointCount(page)).toBe(0);
+  await expect(page.getByTestId("canvas-hint")).toContainText("Double-click the field to place the start");
+  await page.screenshot({ path: "test-results/deleted.png" });
+  await page.getByTestId("save").click();
+  await expect(page.getByTestId("status")).toContainText("1 removed");
+  expect(await folderFile(page, PATH_FILE)).toBeUndefined();
+
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  expect(await waypointCount(page)).toBe(2);
+  // the card's button does it too
+  await clickField(page, -4, -1.5);
+  await page.getByTestId("delete-item").click();
+  expect(await waypointCount(page)).toBe(1);
+  // and it draws again from what is left
+  await dblField(page, -3, -1);
+  expect(await waypointCount(page)).toBe(2);
+  await expect(page.getByTestId("path-stats")).toContainText("top speed");
+});
+
 test("Select: double-click adds a waypoint after the selected one; a single click never adds one", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("path-stats")).toContainText("no path yet");

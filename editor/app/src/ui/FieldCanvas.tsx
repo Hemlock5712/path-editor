@@ -17,7 +17,6 @@ import { useEffect, useRef } from "react";
 import { eventMeters, makePathEvent, makeRotationTarget, type PathGeometry } from "../../../core/src/index.ts";
 import {
   addWaypointAfter,
-  deleteWaypoint,
   insertWaypoint,
   moveWaypoint,
   setHeading,
@@ -127,8 +126,9 @@ export const TOOL_HINTS: Record<EditorState["tool"], string> = {
 };
 
 /** The hint on a path still being drawn. */
-function drawingHint(n: number): string | null {
-  return n === 0 ? "Click the field to place the start." : n === 1 ? "Click the field to place the end." : null;
+function drawingHint(n: number, tool: EditorState["tool"]): string | null {
+  if (n >= 2 || (tool !== "select" && tool !== "draw")) return null;
+  return `${tool === "draw" ? "Click" : "Double-click"} the field to place the ${n === 0 ? "start" : "end"}.`;
 }
 
 /** What a double-click on the field says when it can't add a waypoint. */
@@ -158,10 +158,10 @@ const EDITOR_INSETS = { top: 6, right: 6, bottom: 6, left: 6 };
 /** What the current tool does, one line (shown under the timeline; a running flow has its own bar). */
 export function CanvasHint() {
   const tool = useStore(editor, (s) => s.tool);
-  const drawing = useStore(editor, (s) => drawingHint(activePath(s).spec.waypoints.length));
+  const drawing = useStore(editor, (s) => drawingHint(activePath(s).spec.waypoints.length, s.tool));
   const flowing = useStore(flow, (f) => f.kind !== null);
   if (flowing) return null;
-  const text = ((tool === "select" || tool === "draw") && drawing) || TOOL_HINTS[tool];
+  const text = drawing ?? TOOL_HINTS[tool];
   return (
     <div className="canvas-hint" data-testid="canvas-hint" aria-live="polite" data-tip={text}>
       {text}
@@ -1335,8 +1335,7 @@ function waypointMenu(index: number, x: number, y: number): void {
       icon: <Trash2 size={14} />,
       shortcut: "Del",
       danger: true,
-      disabled: n <= 2,
-      run: () => editPath("Delete waypoint", (p) => deleteWaypoint(p, index), null),
+      run: () => deleteItem({ kind: "waypoint", index }),
     },
   );
   openContextMenu(x, y, `Waypoint ${index}`, items);

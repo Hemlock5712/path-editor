@@ -10,7 +10,7 @@ import { driveSeconds, totalSeconds } from "../src/plan/player.ts";
 import { simulate } from "../src/sim/preview.ts";
 import { DEFAULT_SIM_SETTINGS, simInput } from "../src/sim/state.ts";
 import { activeAuto, editor, editProject, loadProject, openAuto, redo, setActivePath, undo, DEFAULT_VIEW } from "../src/state/editor.ts";
-import { newAuto, removeActivePath } from "../src/state/actions.ts";
+import { deleteItem, newAuto, removeActivePath } from "../src/state/actions.ts";
 import { gapAt } from "../src/ui/pages/AutoSteps.tsx";
 import { analysisInput } from "../src/state/analysis.ts";
 import { autoRuns, startAutoRuns } from "../src/state/autoRuns.ts";
@@ -119,6 +119,19 @@ describe("an auto's steps", () => {
     undo();
     expect(stepNames(editor.get().project)).toEqual(["shoot", "Away", "Back", "shoot"]);
     expect(removePath(sample(), "nothing").autos[0]!.steps).toHaveLength(4);
+  });
+
+  it("say so when a path's points are deleted, and have it back once undone", () => {
+    loadProject(sample());
+    deleteItem({ kind: "waypoint", index: 1 });
+    expect(editor.get().status!.text).toBe("Out needs a start and an end to be a path, so what was on it is gone too: Ctrl+Z brings it back (saving removes its file).");
+    deleteItem({ kind: "waypoint", index: 0 });
+    expect(editor.get().project.paths[0]!.spec.waypoints).toEqual([]);
+    expect(problems(editor.get().project)).toContain("Out isn't drawn yet, so it won't be saved in the auto.");
+    undo();
+    undo();
+    expect(problems(editor.get().project)).toEqual([]);
+    expect(editor.get().project.paths[0]!.spec.events).toHaveLength(1);
   });
 
   it("start with the open path, and undoing the new auto closes it", () => {

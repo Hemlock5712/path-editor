@@ -42,7 +42,7 @@ function WaypointsCard() {
         {n === 0
           ? "Draw (W): click the field to place the start, then the end."
           : n === 1
-            ? "Click the field to place the end."
+            ? "Draw (W): click the field to place the end."
             : "Draw (W): click the field to add a point after the selected one, or at the end."}
       </p>
     </Card>

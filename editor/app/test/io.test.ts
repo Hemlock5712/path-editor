@@ -354,6 +354,21 @@ describe("saving to a folder", () => {
     expect(await files.read(javaPath("frc.robot"))).toContain('RENAMED("Renamed")');
   });
 
+  it("with its only path's points deleted, the project opens empty and keeps its field, robot and points", async () => {
+    const files = new MemoryFiles("robot");
+    const project = sampleProject();
+    await saveTo(files, project, DEFAULT_VIEW);
+    const undrawn = { ...project, paths: [{ ...project.paths[1]!, spec: { ...project.paths[1]!.spec, waypoints: [] } }] };
+    const known = project.paths.map((p) => `${PATHS_DIR}/${p.name}${PATH_SUFFIX}`);
+    expect((await saveTo(files, undrawn, DEFAULT_VIEW, { hadRobot: true, knownPathFiles: known })).removed).toEqual(known);
+    const loaded = (await loadFrom(files))!;
+    expect(loaded.project.paths.map((p) => p.spec.waypoints)).toEqual([[]]);
+    expect(loaded.project.namedPoints.map((p) => p.name)).toEqual(project.namedPoints.map((p) => p.name));
+    expect(loaded.project.robot.bumperLengthMeters).toBe(0.9);
+    expect((await saveTo(files, loaded.project, loaded.view, { hadField: true, hadRobot: true })).written).toEqual([]);
+    expect(await loadFrom(new MemoryFiles("empty"))).toBeNull();
+  });
+
   it("an event added in the editor survives the round trip", async () => {
     const files = new MemoryFiles("robot");
     const project = starterProject();
