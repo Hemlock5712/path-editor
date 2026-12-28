@@ -902,3 +902,18 @@ test("spots made on Plan with no project open go into the one opened, when asked
   const saved = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("mockFolder")!)["src/main/deploy/paths/.pathproject.json"]));
   expect(saved.namedPoints).toMatchObject([{ name: "Steal 1", kind: "pickup" }]);
 });
+
+test("the Docs button opens the documentation in a new tab, and fits beside the pages in a narrow window", async ({ page, context }) => {
+  await context.route("https://paths.frc5712.com/**", (route) => route.fulfill({ contentType: "text/html", body: "docs" }));
+  await page.goto("/");
+  const docs = page.getByTestId("open-docs");
+  for (const width of [1280, 860]) {
+    await page.setViewportSize({ width, height: 800 });
+    const tabs = (await page.getByRole("tablist", { name: "Pages" }).boundingBox())!;
+    const undo = (await page.getByTestId("undo").boundingBox())!;
+    expect(undo.x).toBeGreaterThanOrEqual(tabs.x + tabs.width);
+  }
+  const opened = context.waitForEvent("page");
+  await docs.click();
+  await expect(await opened).toHaveURL("https://paths.frc5712.com/docs/");
+});

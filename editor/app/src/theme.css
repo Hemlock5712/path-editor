@@ -2521,6 +2521,10 @@ dialog.transform legend {
   font-weight: 600;
 }
 
+.btn.docs {
+  padding: 0 var(--s2);
+}
+
 .btn.save {
   height: 36px;
   margin-left: var(--s2);
@@ -3418,6 +3422,10 @@ button.mark-event:not(.selected):hover > span {
 
   .page-tab {
     padding: 0 12px;
+  }
+
+  .btn.docs > span {
+    display: none;
   }
 
   .bottom-foot .clearance:not(.bad),
