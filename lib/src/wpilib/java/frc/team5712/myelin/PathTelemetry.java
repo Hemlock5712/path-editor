@@ -1,11 +1,16 @@
 package frc.team5712.myelin;
 
+import frc.team5712.path.core.FieldFrame;
+import frc.team5712.path.core.Path;
 import frc.team5712.path.core.PathSample;
 import frc.team5712.path.core.Pose;
 import frc.team5712.path.follow.PathFollower;
 import frc.team5712.path.plan.PlanResult;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.telemetry.Telemetry;
 import org.wpilib.telemetry.TelemetryTable;
@@ -19,9 +24,9 @@ import org.wpilib.telemetry.TelemetryTable;
  *       AlongTrack (m, ahead of the plan's schedule), HeadingError (rad), Speed and PlannedSpeed (m/s),
  *       Omega and PlannedOmega (rad/s), Elapsed (s), Reference and Goal (Pose2d structs, field frame);
  *       EventsFired (this run, in order) as they fire;
- *   <li>{@code /Telemetry/Path/ToReef/}, once per start: Plan (the planned path every 5 cm and its end, as
- *       {@link PlanSample} structs, in the field frame the robot runs it in), PlanPoses (its poses alone, which
- *       AdvantageScope draws as a trajectory), PlanEvents and PlanEventMeters (the path's events and where they
+ *   <li>{@code /Telemetry/Path/ToReef/}, once per start, over its first few loops: Plan (the planned path every
+ *       5 cm and its end, as {@link PlanSample} structs, in the field frame the robot runs it in), PlanPoses (its
+ *       poses alone, which AdvantageScope draws as a trajectory), PlanEvents and PlanEventMeters (the path's events and where they
  *       are), PlanSeconds, and PathHash and RobotHash (which version of the files drove, {@link FileHash});
  *   <li>{@code /Telemetry/Path/<name>/}, for an on-the-fly path, at each plan: PlanOk, PlanMicros, Replans,
  *       MinClearance, PlanClear, PlanFailure ({@link #plan}). It has no path file, so FieldHash (the field.json it
@@ -32,11 +37,10 @@ import org.wpilib.telemetry.TelemetryTable;
  * </ul>
  */
 final class PathTelemetry {
-  private static final TelemetryTable SHARED = Telemetry.getTable("PathFollower");
-
   private static int runs;
 
   private final TelemetryTable table;
+  private final TelemetryTable shared;
   private final String pathName;
   private final MyelinBase<?, ?, ?> myelin;
   private final boolean drawn;
@@ -44,6 +48,11 @@ final class PathTelemetry {
   /** The last planning, for an on-the-fly path. */
   private PlanResult planned;
   private int replans;
+  /** A drawn path's plan in each frame it can run in. */
+  private final Map<FieldFrame, Plan> ready = new EnumMap<>(FieldFrame.class);
+  /** What the last start has yet to log, one part a loop. */
+  private final ArrayDeque<Runnable> later = new ArrayDeque<>();
+  private boolean startedThisLoop;
 
   /**
    * Telemetry for the path named {@code pathName}, under Path/&lt;pathName&gt;.
@@ -55,7 +64,8 @@ final class PathTelemetry {
     this.pathName = pathName;
     this.myelin = myelin;
     this.drawn = drawn;
-    this.table = Telemetry.getTable("Path/" + pathName);
+    this.table = Telemetry.getTable(myelin.tables + "Path/" + pathName);
+    this.shared = Telemetry.getTable(myelin.tables + "PathFollower");
   }
 
   /** Plan samples every this many metres (a 5 m path is about 7 kB with its poses, once per start). */
@@ -66,38 +76,63 @@ final class PathTelemetry {
    * value, so when one path ends and another of the same name starts in one loop, Active doesn't change and this does.
    */
   public void run() {
-    SHARED.log("Runs", ++runs);
+    if (!myelin.tables.equals(WarmUp.TABLES)) {
+      runs++;
+    }
+    shared.log("Runs", runs);
   }
 
-  /** The path started (call after the follower's start), or was planned again: publishes its plan, then {@link #begin()}. */
+  /** What a start logs once, worked out for one alliance's frame. */
+  private record Plan(PlanSample[] samples, Pose2d[] poses, String[] events, double[] eventMeters, double seconds) {
+    static Plan of(PathFollower f, FieldFrame frame) {
+      Path path = f.path();
+      int n = Math.max(1, (int) Math.ceil(path.lengthMeters() / PLAN_STEP_METERS));
+      PlanSample[] samples = new PlanSample[n + 1];
+      Pose2d[] poses = new Pose2d[n + 1];
+      for (int i = 0; i <= n; i++) {
+        PathSample p = path.sample(Math.min(path.lengthMeters(), i * PLAN_STEP_METERS));
+        poses[i] = Conversions.toPose2d(frame.fromRed(new Pose(p.xMeters(), p.yMeters(), p.headingRadians())));
+        samples[i] = new PlanSample(p.s(), poses[i], p.seconds(), p.metersPerSecond());
+      }
+      return new Plan(samples, poses, f.eventNames().toArray(String[]::new), f.eventMeters(), path.totalTimeSeconds());
+    }
+  }
+
+  /** A drawn path's command was built: works out what its start logs, for both alliances, so the start doesn't have to. */
+  public void prepare(PathFollower f) {
+    ready.clear();
+    for (FieldFrame frame : List.of(FieldFrame.RED, myelin.blueFrame)) {
+      ready.put(frame, Plan.of(f, frame));
+    }
+  }
+
+  /**
+   * The path started (call after the follower's start), or was planned again. Robot code's listener gets the plan now. The
+   * log gets it over the next three loops: opening a path's entries all at once was most of a start's time.
+   */
   public void begin(PathFollower f) {
-    var path = f.path();
-    var frame = f.frame();
-    int n = Math.max(1, (int) Math.ceil(path.lengthMeters() / PLAN_STEP_METERS));
-    PlanSample[] plan = new PlanSample[n + 1];
-    Pose2d[] poses = new Pose2d[n + 1];
-    for (int i = 0; i <= n; i++) {
-      PathSample p = path.sample(Math.min(path.lengthMeters(), i * PLAN_STEP_METERS));
-      poses[i] = Conversions.toPose2d(frame.fromRed(new Pose(p.xMeters(), p.yMeters(), p.headingRadians())));
-      plan[i] = new PlanSample(p.s(), poses[i], p.seconds(), p.metersPerSecond());
-    }
-    table.log("Plan", plan, PlanSample.struct);
-    table.log("PlanPoses", poses, Pose2d.struct);
-    String[] events = f.eventNames().toArray(String[]::new);
-    table.log("PlanEvents", events);
-    table.log("PlanEventMeters", f.eventMeters());
-    table.log("PlanSeconds", path.totalTimeSeconds());
-    PathLibrary library = myelin.library;
-    if (drawn) {
-      table.log("PathHash", library.pathHash(pathName));
-    } else {
-      table.log("FieldHash", library.fieldHash());
-    }
-    table.log("RobotHash", library.robotHash());
+    Plan known = drawn ? ready.get(f.frame()) : null; // none if the field was mirrored since the command was built
+    Plan plan = known != null ? known : Plan.of(f, f.frame());
     begin();
+    later.clear();
+    later.add(() -> table.log("Plan", plan.samples, PlanSample.struct));
+    later.add(() -> table.log("PlanPoses", plan.poses, Pose2d.struct));
+    later.add(() -> {
+      table.log("PlanEvents", plan.events);
+      table.log("PlanEventMeters", plan.eventMeters);
+      table.log("PlanSeconds", plan.seconds);
+      PathLibrary library = myelin.library;
+      if (drawn) {
+        table.log("PathHash", library.pathHash(pathName));
+      } else {
+        table.log("FieldHash", library.fieldHash());
+      }
+      table.log("RobotHash", library.robotHash());
+    });
+    startedThisLoop = true;
     if (myelin.planListener != null) {
-      myelin.planListener.accept(new PathPlan(pathName, plan, poses, events, f.eventMeters(), path.totalTimeSeconds(),
-          library.filesOf(drawn ? pathName : null), replans, planned == null ? Double.NaN : planned.minClearanceMeters(), ""));
+      myelin.planListener.accept(new PathPlan(pathName, plan.samples, plan.poses, plan.events, plan.eventMeters, plan.seconds,
+          myelin.library.filesOf(drawn ? pathName : null), replans, planned == null ? Double.NaN : planned.minClearanceMeters(), ""));
     }
   }
 
@@ -106,8 +141,8 @@ final class PathTelemetry {
     fired.clear();
     String[] none = new String[0];
     table.log("EventsFired", none);
-    SHARED.log("Active", pathName);
-    SHARED.log("EventsFired", none);
+    shared.log("Active", pathName);
+    shared.log("EventsFired", none);
   }
 
   /** An event fired. */
@@ -115,13 +150,15 @@ final class PathTelemetry {
     fired.add(name);
     String[] all = fired.toArray(String[]::new);
     table.log("EventsFired", all);
-    SHARED.log("EventsFired", all);
-    SHARED.log("LastEvent", name);
+    shared.log("EventsFired", all);
+    shared.log("LastEvent", name);
   }
 
   /** The path ended (finished or cancelled): no path is active. */
   public void end() {
-    SHARED.log("Active", "");
+    later.forEach(Runnable::run);
+    later.clear();
+    shared.log("Active", "");
     if (myelin.planListener != null) {
       myelin.planListener.accept(PathPlan.none(planned == null || planned.ok() ? "" : failure(planned)));
     }
@@ -148,6 +185,10 @@ final class PathTelemetry {
 
   /** One loop. Call it after the loop's events ({@link #event}). */
   public void log(PathFollower f) {
+    if (!startedThisLoop && !later.isEmpty()) {
+      later.remove().run();
+    }
+    startedThisLoop = false;
     table.log("Phase", f.phase().name());
     table.log("Progress", f.progressMeters());
     table.log("Remaining", f.remainingMeters());

@@ -5,7 +5,7 @@ import org.wpilib.math.geometry.Pose2d;
 /**
  * The path the robot is following, for robot code that logs its own way ({@link Myelin#withPlanListener}). It is handed
  * over when a path starts and when one is planned again. When a path ends or can't be planned, an empty one is: no name,
- * no samples.
+ * no samples. Its arrays are shared between runs: read them, don't change them.
  *
  * @param name the path's name, "" when none is running
  * @param samples the path every 5 cm and its end, in the field frame the robot runs it in

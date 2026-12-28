@@ -201,6 +201,12 @@ final class PathLibrary {
     return warmUpMillis;
   }
 
+  /** Adds the time {@link WarmUp} took. */
+  void addWarmUpMillis(double millis) {
+    warmUpMillis += millis;
+    fieldMillis += millis;
+  }
+
   /** Every footprint an event switches to or a path starts with must be one of {@code footprints}. */
   private void requireFootprints(List<Footprint> footprints) {
     Set<String> known = new TreeSet<>();

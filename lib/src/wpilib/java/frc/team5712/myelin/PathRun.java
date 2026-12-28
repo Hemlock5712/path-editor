@@ -77,6 +77,7 @@ final class PathRun {
     if (finishGate != null) {
       follower.finishWhen(finishGate);
     }
+    telemetry.prepare(follower);
   }
 
   private Optional<Pose> movingGoalInLibraryFrame() {

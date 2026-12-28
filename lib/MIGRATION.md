@@ -1,3 +1,11 @@
+# Autos on the Driver Station's list, and start poses (2026-12-28, not published yet)
+
+Nothing to change. An auto class whose only work is `setPose` and `myelin.auto(...)` can go: `myelin.addAutos` puts every auto
+made in the editor on the list and sets the pose to its start. `startPose` gives the start of an auto or a path.
+
+`Myelin.load` takes longer (about 0.15 s on a laptop), because it now drives a pretend robot so the first real path starts quickly.
+`Path/<name>/Plan` and the other once-per-start entries reach the log over a path's first few loops, not all in the first.
+
 # The match log: `Plan` is structs, and more is logged (2026-12-28, not published yet)
 
 Robot code needs nothing, unless it calls `withStatusListener` (below). Anything of yours that reads the log or NetworkTables:

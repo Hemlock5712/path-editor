@@ -28,7 +28,38 @@ myelin.on(Events.SHOOT, shooter.shoot())       // the same names as events on a 
     .on(Events.INTAKE_DOWN, intake.lower())
     .requireAllEventsBound();
 
-Command auto = myelin.auto(Autos.TWO_SHOTS);   // bind first, then build
+// Every auto on the Driver Station's list, by its name. Bind first, then add
+myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto), drive::setPose);
+publishOpModes();
+```
+
+Put this at the end of `Robot`'s constructor. An auto you make in the editor is then on the list after the next deploy, with
+no class to write.
+
+An auto with a command that has no binding stops the robot code there, and the error names the command.
+
+### Where it starts
+
+As an auto starts, `drive::setPose` gets the start of its first path, turned for the alliance. So the robot knows where it
+is in sim, and on a field where it sees no AprilTags. Put it down on that spot.
+
+If your cameras know better, keep their pose:
+
+```java
+pose -> {
+  if (!vision.hasSeenTag()) {   // your own check
+    drive.setPose(pose);
+  }
+}
+```
+
+An auto with no path in it leaves the pose alone.
+
+### Use one in your own code
+
+```java
+Command auto = myelin.auto(Autos.TWO_SHOTS);
+Pose2d start = myelin.startPose(Autos.TWO_SHOTS);  // on the alliance now, so read it when the auto starts
 ```
 
 To run something while driving, put an [event](/guides/events/) on the path.
@@ -49,6 +80,8 @@ myelin.on(Events.SHOOT, Command.noRequirements(co -> {
 | What happens | Likely cause |
 | --- | --- |
 | `myelin.auto` does not compile | Autos need 2027.0.0-beta-3 or later. See [Versions](/versions/). |
+| The auto is not on the list | `publishOpModes()` is missing after `addAutos`, or the code was not deployed since you made it. |
+| The robot is not where it thinks it is | It was not put down on the auto's start. |
 | The editor warns about a gap | A path starts away from where the last one ended. The robot drives across with no plan around obstacles. |
 | The editor warns that a path ends moving | Only a path that starts at that speed can come next. |
 | The auto is cut off | It is over 20 s. |

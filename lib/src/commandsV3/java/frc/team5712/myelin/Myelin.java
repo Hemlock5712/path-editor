@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
@@ -62,13 +63,34 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    */
   public static Myelin load(Mechanism drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
       Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, fieldVelocity, fieldOutput);
   }
 
   /** {@link #load(Mechanism, Supplier, Supplier, Consumer)} from any folder laid out like deploy/paths. */
   public static Myelin load(File dir, Mechanism drive, Supplier<Pose2d> pose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(dir), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, fieldVelocity, fieldOutput);
+  }
+
+  private static PathLibrary warmedUp(PathLibrary library, Mechanism drive) {
+    return WarmUp.run(library, (l, pose, velocity, output) -> {
+      forkAFew();
+      return new Myelin(l, drive, pose, velocity, output);
+    });
+  }
+
+  /** The first command an event forks is slow too, and that is the scheduler's: forks a few on one of our own. */
+  private static void forkAFew() {
+    Scheduler scheduler = Scheduler.createIndependentScheduler();
+    for (int i = 0; i < 10; i++) {
+      scheduler.schedule(Command.noRequirements(co -> {
+        co.fork(Command.noRequirements(event -> event.yield()).named("Myelin warm-up event"));
+        co.await(Command.noRequirements(step -> step.yield()).named("Myelin warm-up step"));
+      }).named("Myelin warm-up"));
+      for (int loop = 0; loop < 4; loop++) {
+        scheduler.run();
+      }
+    }
   }
 
   @Override
@@ -79,6 +101,16 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   @Override
   PathCommand command(PathRun run) {
     return new PathCommand(this, run);
+  }
+
+  @Override
+  void schedule(Command command) {
+    drive.getRegisteredScheduler().schedule(command);
+  }
+
+  @Override
+  void unschedule(Command command) {
+    drive.getRegisteredScheduler().cancel(command);
   }
 
   @Override

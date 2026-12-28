@@ -643,6 +643,14 @@ WPILib itself uses this frame since 2027.1-1.0-beta, so robot code has nothing t
 - The bumper size from `robot.json` (`bumperLengthMeters`, `bumperWidthMeters`).
 - The editor's named points (`namedPoints` in `.pathproject.json`).
 
+Last, `WarmUp` drives a pretend robot along pretend paths, so Java has compiled what a path's start runs. It adds about 150 ms
+to the load. A drawn path's logged plan is worked out when its command is built, and written over its first loops. On a laptop
+in a fresh JVM, the loop the first drawn path starts in went from 11-14 ms to 0.9 ms, and the first on-the-fly path's from
+3 ms to 1.0-1.4 ms. Once warm they are 0.1-0.2 and 0.5 ms. It hasn't been measured on a SystemCore.
+
+`myelin.addAutos` lists every editor auto on the Driver Station, and `startPose` gives where an auto or a path starts.
+WPILib keeps the list in a hash map, so the order they are added in doesn't reach the Driver Station.
+
 `Myelin` builds the commands:
 
 ```java

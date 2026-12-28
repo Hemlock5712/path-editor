@@ -58,4 +58,6 @@ public class FeedforwardCharacterization extends PeriodicOpMode {
 
 Then delete `RobotContainer`.
 
+Autos made in Myelin's editor need no class. [Two lines](/guides/autos/#run-it-on-the-robot) put them all on the list.
+
 **Next:** [Run sim from a terminal](/setup/sim-tools/)

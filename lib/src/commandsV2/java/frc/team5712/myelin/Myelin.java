@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.Commands;
 import org.wpilib.command2.FunctionalCommand;
 import org.wpilib.command2.Subsystem;
@@ -59,13 +60,17 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    */
   public static Myelin load(Subsystem drive, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
       Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, fieldVelocity, fieldOutput);
   }
 
   /** {@link #load(Subsystem, Supplier, Supplier, Consumer)} from any folder laid out like deploy/paths. */
   public static Myelin load(File dir, Subsystem drive, Supplier<Pose2d> pose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(PathLibrary.loadAll(dir), drive, pose, fieldVelocity, fieldOutput);
+    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, fieldVelocity, fieldOutput);
+  }
+
+  private static PathLibrary warmedUp(PathLibrary library, Subsystem drive) {
+    return WarmUp.run(library, (l, pose, velocity, output) -> new Myelin(l, drive, pose, velocity, output));
   }
 
   @Override
@@ -76,6 +81,16 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   @Override
   PathCommand command(PathRun run) {
     return new PathCommand(this, run);
+  }
+
+  @Override
+  void schedule(Command command) {
+    CommandScheduler.getInstance().schedule(command);
+  }
+
+  @Override
+  void unschedule(Command command) {
+    CommandScheduler.getInstance().cancel(command);
   }
 
   /**
