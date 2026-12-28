@@ -55,7 +55,7 @@ assist.drive(fromTheSticks);
 - **Everything is in the robot's own field frame**: the sticks and the velocity returned.
 - **The robot's limits are picked up at `reset()`.** A `myelin.withSettings` call made after the assist was created applies from its next reset.
 - **A first call without `reset()` resets first.**
-- **It does not detect slip.** On a floor with less grip than the robot file says, lower the grip in the robot file. See [Traction](/concepts/planning/#the-traction-limit).
+- **It does not detect slip.** It trusts the friction in the robot file, so [measure it](/guides/tuning/#1-measure-the-robot). See [Traction](/concepts/planning/#the-traction-limit).
 
 ## More
 

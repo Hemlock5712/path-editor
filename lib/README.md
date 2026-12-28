@@ -74,6 +74,11 @@ public void driveFieldVelocity(ChassisVelocities velocity, double[] forcesX, dou
 The forces are mass and inertia times the acceleration and nothing else: friction is left to the drive
 motors' static gain (kS). Without `withWheelForces` the commands send the velocity alone, as before.
 
+A drivetrain that runs its own modules takes `withFeedforwards(modules, drive)` instead: a `DriveFeedforwards` with each
+module's push as a current, and `rampsMPSSq`, the acceleration to give the drive motor's Motion Magic velocity request so
+the wheel reaches this speed as the next one arrives (`WheelRamps`). On the bench paths finish 1.5 % sooner with it on a
+50 Hz loop and 0.3 % on a 200 Hz one, against one fixed ramp at the grip limit. Teleop sends 0, the motor's own ramp.
+
 **Settings** (`FollowerConfig`), set in the `"follower"` section of `deploy/paths/robot.json`, which the robot
 reads at boot and the editor's preview reads too, so the two follow with the same numbers
 (`"follower": { "easeInPerSecond": 8 }`; `myelin.withSettings` still overrides in code, where the editor cannot
@@ -281,16 +286,19 @@ search) then safeguarded Newton on `(p − q)·T = 0`, clamped to the window.
 
 **Heading (`HeadingProfile`).** θ(s), dθ/ds and d²θ/ds². No targets: hold the starting direction (the default)
 or face the direction of travel. Targets (waypoint-relative, as a fraction of the arc between waypoints, or in
-metres) are joined by a quintic the short way round, holding the first and last. The spin stops at the first and
-last target and where the turn reverses; elsewhere the robot passes a target still turning, at the harmonic mean
-of the two stretches' rates, which never overshoots. Face-point zones pull the heading towards a field point,
+metres) are joined by a quintic the short way round, holding the first and last. The robot passes a target still
+turning, at the harmonic mean of the two stretches' rates, which never overshoots; the spin stops where the turn
+reverses. A path that starts or ends stopped turns from its first metre to its last, which is quickest: drive and
+spin share the grip as a circle, so from rest to rest a steady turn is the straight line (`rust/src/heading.rs`).
+A start or end that is moving, or a target part of the way along, eases the turn in or out. Face-point zones pull the heading towards a field point,
 easing in and out over `blendMeters` inside the zone.
 
 **Velocity (`VelocityProfile`).** Forward and backward passes, O(N), on a 3 cm grid (547 points on the
 16 m example), constant acceleration per cell so v(s), t(s) and s(t) are exact between grid points.
 The model (also in the class comment):
 
-- traction, for the worst wheel: `√(a² + (v²κ)²) + c·|α| ≤ A`, with `α = a·θ' + v²·θ''`,
+- traction, what four wheels can give together: with the drive push `F = √(a² + (v²κ)²)` and the spin push
+  `T = c·|α|`, `F² + T² ≤ A²` and `F + T ≤ 1.21·A`, with `α = a·θ' + v²·θ''`,
   `c = I/(m·r)` and `A` the traction limit, Precision-Drive's AccelerationLimiter's TRACTION_ACCEL:
   `A = tractionShare · min(μ·g, g·x/h)`, a share (0.9 by default) of whichever comes first, the tread's grip or
   tipping over.
@@ -370,8 +378,9 @@ Each loop, in the red frame:
    default), so the hand-over has no seam. A fixed 6 m/s² made the robot brake early, and arrive late, on
    paths planned harder than that.
 7. **One limiter.** Every output goes through `OutputLimiter`. It caps spin acceleration, then caps
-   the motors' push at the fastest wheel's speed when speeding up. Then `|a| + c·|α| ≤ A`
-   (c = I/(m·r), the profile's model), scaling translation and spin together. Here `A` is the plan's
+   the motors' push at the fastest wheel's speed when speeding up. Then the profile's grip rule,
+   scaling translation and spin together. A driver's limiter (`DriverAssist`) still uses the older, more careful
+   `|a| + c·|α| ≤ A` (c = I/(m·r)). On a path `A` is the plan's
    traction limit without its 10 % margin, `A / 0.9`: 7.2 m/s² for the defaults, the onset where the light
    wheels let go. The plan keeps the margin and feedback has the rest. With the limiter at the
    plan's own limit, the fixture auto route strayed 9.3 cm where the plan used all of it. At `A / 0.9` it
@@ -472,7 +481,7 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
   folder. If the project's `PathEditorNames` is compiled in (the package named in `.pathproject.json`), it checks
   every constant against deploy: a stale class (deploy changed and the code wasn't rebuilt, or the other way
   round) fails at boot, naming the missing constants.
-- **Options, set once on `Myelin`:** `withWheelForces(modules, drive)` (the feed-forward),
+- **Options, set once on `Myelin`:** `withWheelForces(modules, drive)` or `withFeedforwards(modules, drive)` (the feed-forward),
   `withSettings(s -> s.latencySeconds(0.07))` (the follower's `FollowerConfig`, for commands built after it),
   `withMirroredField()` (blue is red mirrored; turned half a turn unless set), `withFootprint(supplier)`,
   and `withClock` and `withAlliance` (tests and replay).
@@ -519,7 +528,7 @@ One JSON object per line on stdin, one reply per line on stdout. Errors reply
 | --- | --- |
 | `{"op": "load", "path": <path file tree>, "robot": <robot file tree, optional>, "options": {<FollowerConfig field>: number}}` plus optional `"startCurvature"` (fix the first waypoint's curvature, e.g. the last leg's `endCurvature`) and `"modules": [[x, y], ...]` (the module positions: steps then report the wheel forces): builds the path and a follower (robot init) | `{"ok", "lengthMeters", "totalTimeSeconds", "buildMs", "endCurvature"}` |
 | `{"op": "reset", "t", "pose", "vel", "frame": "RED" \| "BLUE_HALF_TURN" \| "BLUE_MIRROR"}`: `start()`, plus optional `"handed": [vx, vy, omega]` (the last path's `endCommand`, for a rolling hand-over; default the measured velocity) | `{"ok", "startMicros"}` |
-| `{"op": "step", "t", "pose", "vel"}` | `{"cmd": [vx, vy, omega], "acc": [ax, ay, alpha], "done", "phase", "s", "crossTrack", "micros"}`, plus `"forces": [[fx, fy], ...]` (newtons, field-relative, one per module) after a load with `"modules"` |
+| `{"op": "step", "t", "pose", "vel"}` | `{"cmd": [vx, vy, omega], "acc": [ax, ay, alpha], "done", "phase", "s", "crossTrack", "micros"}`, plus `"forces": [[fx, fy], ...]` (newtons, field-relative, one per module) and `"ramps": [a, ...]` (m/s², each drive motor's ramp) after a load with `"modules"` |
 | `{"op": "goal", "pose": [x, y, heading] \| null}`: the moving goal's next value (null = no estimate) | `{"ok": true}` |
 | `{"op": "geometry", "step": 0.02}`: the built path, sampled | `{"x": [...], "y": [...]}` |
 | `{"op": "pathfind", "field": <field file tree>, "start": pose, "vel": vel, "goal": pose}` plus optional `"robot"`, `"options"`, `"margin"`, `"maxSpeed"`, `"maxAccel"`: plans with `PosePlanner` and loads the result like `load` | `{"ok", "lengthMeters", "totalTimeSeconds", "planMs", "routeLengthMeters", "straightLineMeters", "tightenings", "clear", "minClearanceMeters", "waypoints"}`, plus `"bootMs"` when the planner was (re)built |
@@ -558,9 +567,9 @@ shares. See the notes below for what that means for the boot budget.
   not 1e-9. Everything (projection, profile, heading) uses the same s, so it is self-consistent.
   An extra Newton step per lookup (five more speed evaluations) would make it exact, if that
   ever matters.
-- **The grip model is more conservative than `AccelerationLimiter`'s.** That adds the spin push to
-  the translation push for the worst wheel, where the limiter takes the hypotenuse. The speed
-  ceiling uses the steady-speed case (a = 0). The bench should decide whether either costs time.
+- **The grip rule takes the wheels together, the motors' rule an average wheel.** Hard speeding up puts most of
+  the weight on two wheels, and the plan doesn't check what one motor can give there. On the bench one wheel was
+  asked for 425 N where its motor had 417, for 12 ms.
 - **A 3 cm grid is within 0.1-0.9 % of a 1 mm grid's total time.** The larger figures are on paths
   with constraint zones, because a zone caps every grid cell it touches (it never starts late).
   Zone ends snap to the grid within a millionth of a cell. Before that, a zone starting exactly on

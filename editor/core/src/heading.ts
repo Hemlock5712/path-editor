@@ -75,11 +75,11 @@ export class HeadingProfile {
       ddTheta = g.dCurvatureDs;
     } else if (s <= t[0]!) {
       theta = t[1]!;
-      dTheta = 0.0;
+      dTheta = s === t[0]! ? t[2]! : 0.0; // at the target itself, its rate too
       ddTheta = 0.0;
     } else if (s >= t[last]!) {
       theta = t[last + 1]!;
-      dTheta = 0.0;
+      dTheta = s === t[last]! ? t[last + 2]! : 0.0;
       ddTheta = 0.0;
     } else {
       let j = 0;

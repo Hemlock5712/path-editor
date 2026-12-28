@@ -14,12 +14,12 @@ flips. Each row is two runs: one to the end, and one cancelled halfway through i
 - Worst event position error (true pose when the event's command ran, along the path, versus where it was
   authored): **+4.1 cm** (SCurve, `closeA` at 3.50 m).
 - Worst event time error (versus the preview's t(s), or for an event at a stop the plan's time into the
-  finish band): **+0.055 s** (TurnInPlace, `end`).
-- The worst event position error was **83 %** of its allowance (3 cm, or half a loop of travel plus 1 cm at speed).
-- Arrival in the finish band (2 cm, 1°) minus the plan's time into it, on paths that stop: **-0.034 to +0.055 s**.
+  finish band): **+0.054 s** (TurnInPlace, `end`).
+- The worst event position error was **82 %** of its allowance (3 cm, or half a loop of travel plus 1 cm at speed).
+- Arrival in the finish band (2 cm, 1°) minus the plan's time into it, on paths that stop: **-0.032 to +0.054 s**.
 - Settling after arrival until the follower finishes (the DriveToPose finish, which the preview doesn't
   model): at most **0.46 s**.
-- Worst peak-speed gap, robot (true) versus preview, on paths faster than 0.5 m/s: **1.6 %** (LongAuto, red).
+- Worst peak-speed gap, robot (true) versus preview, on paths faster than 0.5 m/s: **3.5 %** (ShortHop, red).
 
 ## Tolerances (all in `lib/src/e2eTest/.../Tolerances.java`)
 
@@ -61,36 +61,36 @@ follower's own 540°/s and 720°/s², so feedback has room, as the plan's grip (
 
 | Path | Alliance | Result | Events | Worst event position | Worst event time | Arrival robot / plan | Settle | Peak robot / preview | Interrupt |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Straight | red | pass | 5 | 3.5 cm | 0.043 s | 1.04 / 1.00 s | 0.38 s | 4.10 / 4.10 m/s | pass (1 fired) |
-| Straight | blue (half-turn) | pass | 5 | 3.3 cm | 0.043 s | 1.04 / 1.00 s | 0.36 s | 4.10 / 4.10 m/s | pass (1 fired) |
-| Straight | blue (mirror) | pass | 5 | 3.8 cm | 0.043 s | 1.04 / 1.00 s | 0.38 s | 4.10 / 4.10 m/s | pass (1 fired) |
+| Straight | red | pass | 5 | 3.4 cm | 0.043 s | 1.04 / 1.00 s | 0.38 s | 4.10 / 4.10 m/s | pass (1 fired) |
+| Straight | blue (half-turn) | pass | 5 | 3.1 cm | 0.043 s | 1.04 / 1.00 s | 0.36 s | 4.10 / 4.10 m/s | pass (1 fired) |
+| Straight | blue (mirror) | pass | 5 | 3.7 cm | 0.043 s | 1.04 / 1.00 s | 0.38 s | 4.10 / 4.10 m/s | pass (1 fired) |
 | SCurve | red | pass | 5 | 4.1 cm | 0.032 s | 1.94 / 1.96 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | SCurve | blue (half-turn) | pass | 5 | 3.6 cm | 0.021 s | 1.94 / 1.96 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
-| SCurve | blue (mirror) | pass | 5 | 3.9 cm | 0.034 s | 1.94 / 1.96 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
+| SCurve | blue (mirror) | pass | 5 | 4.0 cm | 0.034 s | 1.94 / 1.96 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | Hairpin | red | pass | 5 | 3.7 cm | 0.037 s | 2.50 / 2.52 s | 0.42 s | 3.98 / 4.00 m/s | pass (1 fired) |
 | Hairpin | blue (half-turn) | pass | 5 | 1.5 cm | 0.021 s | 2.50 / 2.52 s | 0.42 s | 3.98 / 4.00 m/s | pass (1 fired) |
 | Hairpin | blue (mirror) | pass | 5 | 3.0 cm | 0.021 s | 2.50 / 2.52 s | 0.42 s | 3.98 / 4.00 m/s | pass (1 fired) |
 | Slalom | red | pass | 5 | 3.7 cm | 0.032 s | 2.48 / 2.50 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | Slalom | blue (half-turn) | pass | 5 | 3.6 cm | 0.034 s | 2.48 / 2.50 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | Slalom | blue (mirror) | pass | 5 | 4.0 cm | 0.032 s | 2.48 / 2.50 s | 0.42 s | 4.00 / 4.00 m/s | pass (1 fired) |
-| LongAuto | red | pass | 6 | 1.8 cm | 0.032 s | 3.82 / 3.83 s | 0.40 s | 3.86 / 3.92 m/s | pass (2 fired) |
-| LongAuto | blue (half-turn) | pass | 6 | 2.8 cm | 0.032 s | 3.82 / 3.83 s | 0.40 s | 3.86 / 3.92 m/s | pass (2 fired) |
-| LongAuto | blue (mirror) | pass | 6 | 1.9 cm | 0.032 s | 3.82 / 3.83 s | 0.38 s | 3.86 / 3.92 m/s | pass (2 fired) |
+| LongAuto | red | pass | 6 | 3.7 cm | 0.029 s | 3.82 / 3.80 s | 0.40 s | 3.80 / 3.84 m/s | pass (2 fired) |
+| LongAuto | blue (half-turn) | pass | 6 | 2.0 cm | 0.029 s | 3.82 / 3.80 s | 0.46 s | 3.81 / 3.84 m/s | pass (2 fired) |
+| LongAuto | blue (mirror) | pass | 6 | 3.0 cm | 0.029 s | 3.82 / 3.80 s | 0.38 s | 3.81 / 3.84 m/s | pass (2 fired) |
 | MovingStart | red | pass | 5 | 1.9 cm | 0.032 s | 1.56 / 1.56 s | 0.38 s | 4.00 / 4.00 m/s | pass (4 fired) |
 | MovingStart | blue (half-turn) | pass | 5 | 1.8 cm | 0.032 s | 1.56 / 1.56 s | 0.36 s | 4.00 / 4.00 m/s | pass (4 fired) |
 | MovingStart | blue (mirror) | pass | 5 | 1.8 cm | 0.032 s | 1.56 / 1.56 s | 0.38 s | 4.00 / 4.00 m/s | pass (4 fired) |
-| ShortHop | red | pass | 5 | 1.6 cm | 0.034 s | 0.82 / 0.79 s | 0.24 s | 0.28 / 0.26 m/s | pass (1 fired) |
-| ShortHop | blue (half-turn) | pass | 5 | 2.1 cm | 0.026 s | 0.82 / 0.79 s | 0.22 s | 0.27 / 0.26 m/s | pass (1 fired) |
-| ShortHop | blue (mirror) | pass | 5 | 1.7 cm | 0.034 s | 0.82 / 0.79 s | 0.22 s | 0.28 / 0.26 m/s | pass (1 fired) |
-| TurnInPlace | red | pass | 3 | 0.0 cm | 0.043 s | 0.80 / 0.83 s | 0.10 s | 0.02 / 0.00 m/s | pass (2 fired) |
-| TurnInPlace | blue (half-turn) | pass | 3 | 0.1 cm | 0.055 s | 0.88 / 0.83 s | 0.10 s | 0.01 / 0.00 m/s | pass (2 fired) |
-| TurnInPlace | blue (mirror) | pass | 3 | 0.0 cm | 0.005 s | 0.82 / 0.83 s | 0.10 s | 0.02 / 0.00 m/s | pass (2 fired) |
-| Zones | red | pass | 5 | 1.6 cm | 0.034 s | 4.82 / 4.85 s | 0.44 s | 4.00 / 4.00 m/s | pass (2 fired) |
-| Zones | blue (half-turn) | pass | 5 | 2.2 cm | 0.034 s | 4.84 / 4.85 s | 0.46 s | 4.00 / 4.00 m/s | pass (2 fired) |
-| Zones | blue (mirror) | pass | 5 | 2.2 cm | 0.026 s | 4.84 / 4.85 s | 0.40 s | 4.00 / 4.00 m/s | pass (2 fired) |
-| ViaPoint | red | pass | 5 | 2.2 cm | 0.029 s | 2.12 / 2.13 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
-| ViaPoint | blue (half-turn) | pass | 5 | 3.6 cm | 0.027 s | 2.10 / 2.13 s | 0.38 s | 4.00 / 4.00 m/s | pass (1 fired) |
+| ShortHop | red | pass | 5 | 0.3 cm | 0.035 s | 0.68 / 0.66 s | 0.40 s | 0.51 / 0.53 m/s | pass (1 fired) |
+| ShortHop | blue (half-turn) | pass | 5 | 0.7 cm | 0.025 s | 0.66 / 0.66 s | 0.34 s | 0.52 / 0.53 m/s | pass (1 fired) |
+| ShortHop | blue (mirror) | pass | 5 | 0.3 cm | 0.015 s | 0.66 / 0.66 s | 0.36 s | 0.51 / 0.53 m/s | pass (1 fired) |
+| TurnInPlace | red | pass | 3 | 0.0 cm | 0.054 s | 0.76 / 0.71 s | 0.10 s | 0.02 / 0.00 m/s | pass (1 fired) |
+| TurnInPlace | blue (half-turn) | pass | 3 | 0.1 cm | 0.054 s | 0.76 / 0.71 s | 0.10 s | 0.02 / 0.00 m/s | pass (1 fired) |
+| TurnInPlace | blue (mirror) | pass | 3 | 0.0 cm | 0.054 s | 0.76 / 0.71 s | 0.10 s | 0.01 / 0.00 m/s | pass (1 fired) |
+| Zones | red | pass | 5 | 1.0 cm | 0.020 s | 4.78 / 4.80 s | 0.36 s | 4.00 / 4.00 m/s | pass (2 fired) |
+| Zones | blue (half-turn) | pass | 5 | 1.0 cm | 0.020 s | 4.78 / 4.80 s | 0.38 s | 4.00 / 4.00 m/s | pass (2 fired) |
+| Zones | blue (mirror) | pass | 5 | 2.0 cm | 0.020 s | 4.78 / 4.80 s | 0.36 s | 4.00 / 4.00 m/s | pass (2 fired) |
+| ViaPoint | red | pass | 5 | 2.3 cm | 0.029 s | 2.12 / 2.13 s | 0.36 s | 4.00 / 4.00 m/s | pass (1 fired) |
+| ViaPoint | blue (half-turn) | pass | 5 | 3.5 cm | 0.027 s | 2.10 / 2.13 s | 0.38 s | 4.00 / 4.00 m/s | pass (1 fired) |
 | ViaPoint | blue (mirror) | pass | 5 | 2.4 cm | 0.029 s | 2.12 / 2.13 s | 0.40 s | 4.00 / 4.00 m/s | pass (1 fired) |
-| RollA → RollB | red | pass | 10 | 2.2 cm | 0.032 s | 2.38 / 2.36 s | 0.38 s | 3.99 / 4.00 m/s | pass (1 fired) |
-| RollA → RollB | blue (half-turn) | pass | 10 | 3.8 cm | 0.032 s | 2.38 / 2.36 s | 0.40 s | 3.99 / 4.00 m/s | pass (1 fired) |
+| RollA → RollB | red | pass | 10 | 2.3 cm | 0.032 s | 2.38 / 2.36 s | 0.38 s | 3.99 / 4.00 m/s | pass (1 fired) |
+| RollA → RollB | blue (half-turn) | pass | 10 | 3.9 cm | 0.032 s | 2.38 / 2.36 s | 0.40 s | 3.99 / 4.00 m/s | pass (1 fired) |
 | RollA → RollB | blue (mirror) | pass | 10 | 3.3 cm | 0.027 s | 2.38 / 2.36 s | 0.38 s | 3.99 / 4.00 m/s | pass (1 fired) |

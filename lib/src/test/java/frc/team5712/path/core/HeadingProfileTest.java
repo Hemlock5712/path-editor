@@ -173,8 +173,9 @@ class HeadingProfileTest {
     assertEquals(Math.PI / 2, h.sample(2.0).radians(), 1e-12);
     assertEquals(Math.PI / 4, h.sample(2.0).radiansPerMeter(), 1e-12);
     assertEquals(0.0, h.sample(2.0).radiansPerMeterSquared(), 1e-12);
-    assertEquals(0.0, h.sample(0.0).radiansPerMeter(), 1e-12);
-    assertEquals(0.0, h.sample(4.0).radiansPerMeter(), 1e-12);
+    // stopped at both ends, it turns at that rate all the way
+    assertEquals(Math.PI / 4, h.sample(0.0).radiansPerMeter(), 1e-12);
+    assertEquals(Math.PI / 4, h.sample(4.0).radiansPerMeter(), 1e-12);
   }
 
   @Test
@@ -198,11 +199,33 @@ class HeadingProfileTest {
     for (double s = 0.0; s <= 4.0; s += 0.001) {
       assertTrue(h.sample(s).radiansPerMeter() >= -1e-12, "turns one way only at s = " + s);
     }
-    for (double a : at) {
+    for (double a : List.of(0.3, 1.9, 2.2)) { // it starts and stops at the ends, where the robot is stopped
       HeadingSample before = h.sample(a - 1e-9);
       HeadingSample after = h.sample(a + 1e-9);
       assertEquals(before.radiansPerMeter(), after.radiansPerMeter(), 1e-6, "rate continuous at " + a);
       assertEquals(before.radiansPerMeterSquared(), after.radiansPerMeterSquared(), 1e-3, "bend continuous at " + a);
     }
+  }
+
+  /** Stopped at both ends the quickest turn keeps one rate: heading in step with distance. */
+  @Test
+  void aTurnFromRestToRestIsSteady() {
+    HeadingProfile h = profile(LINE, List.of(RotationTarget.atMeters(0.0, 0.2), RotationTarget.atMeters(4.0, 1.8)), List.of());
+    for (double s = 0.001; s < 4.0; s += 0.01) {
+      assertEquals(0.2 + 0.4 * s, h.sample(s).radians(), 1e-12);
+      assertEquals(0.4, h.sample(s).radiansPerMeter(), 1e-12);
+      assertEquals(0.0, h.sample(s).radiansPerMeterSquared(), 1e-12);
+    }
+  }
+
+  /** A robot already moving isn't spinning yet, and one that turns part of the way is moving when it starts: both ease in. */
+  @Test
+  void aMovingRobotEasesIntoTheTurn() {
+    List<RotationTarget> whole = List.of(RotationTarget.atMeters(0.0, 0.0), RotationTarget.atMeters(4.0, 1.6));
+    HeadingProfile rolling = Path.build(PathSpec.of(LINE).withRotationTargets(whole).withEndSpeeds(2.0, 0.0), RobotConfig.DEFAULT).heading();
+    assertEquals(0.0, rolling.sample(1e-9).radiansPerMeter(), 1e-6);
+    HeadingProfile later = profile(LINE, List.of(RotationTarget.atMeters(1.0, 0.0), RotationTarget.atMeters(3.0, 1.6)), List.of());
+    assertEquals(0.0, later.sample(1.0 + 1e-9).radiansPerMeter(), 1e-6);
+    assertEquals(0.0, later.sample(3.0 - 1e-9).radiansPerMeter(), 1e-6);
   }
 }

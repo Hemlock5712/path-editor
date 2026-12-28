@@ -53,7 +53,7 @@ Events keep their share of the distance left. Near the end, the robot drives str
 
 ## What it does not do
 
-- **It does not detect slip.** On a floor with less grip than `robot.json` says, the robot slides.
+- **It does not detect slip.** It trusts the friction in `robot.json`, so [measure it](/guides/tuning/#1-measure-the-robot).
 - **It does not avoid obstacles**, or plan again after a hit. Paths planned [on the field](/concepts/on-the-fly/) do.
 - **It has not run on a real robot.** The defaults come from the simulator.
 

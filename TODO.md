@@ -14,9 +14,11 @@ and this file when it is empty.
 - [ ] **How far ahead the follower reads (`latencySeconds`): Joe decides.** 0.07 s in place of the default 0.05 finishes
       the ten bench courses 4 % sooner with velocities only (22.67 s against 23.61) and shoved or slippery 7 and 10 %
       sooner. It ends further off (0.52 cm against 0.17). With wheel forces it is 4 % slower: there 0.04 is best. So the
-      best value depends on the forces and on the real drivetrain's lag (RESULTS.md, 2026-12-27); measure that first.
-- [ ] **Choose the heading between waypoints.** Choreo plans 7 % quicker on the spin while driving and 3 % on the long
-      auto only because it does; ours turns on a fixed blend (RESULTS.md, 2026-12-27).
+      best value depends on the forces and on the real drivetrain's lag (RESULTS.md, 2026-12-27); measure that first. At
+      200 Hz with the forces 0.03 is 3.5 % sooner than 0.05 at 1.5 grip and no later at 1.2; 0.02 is 5 % sooner at 1.5
+      and 7 % later at 1.2.
+- [ ] **Search the heading between waypoints.** Turning steadily leaves Choreo's plans 2.3 % quicker on 20 random turning
+      courses; searching 3 to 8 headings along the path would take 0.5 to 1 % off that (RESULTS.md, "Turning").
 - [ ] **250 Hz.** The follower uses the real time step, but `PathFollower.NOMINAL_LOOP_SECONDS` (0.02) is still the
       first step's length and the floor of the read-ahead, and the end-to-end `SimDrive` and its tolerances assume
       50 Hz. Run the e2e suite at 250 Hz.
@@ -45,7 +47,7 @@ and this file when it is empty.
 
 The library is on it. Still to do:
 
-- [ ] Move the robot template and Precision-Drive (AdvantageKit's 27.0.0-beta-1 is out):
+- [ ] Move the robot template (Precision-Drive's `step19-arm` is on it):
       delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
 - [ ] Publish the version that draws for red together with the site's editor: the editor now saves path schema 5, which
       2027.0.0-beta-4 and older refuse. Then turn the poses typed in the template and Precision-Drive (`lib/MIGRATION.md`).
@@ -80,12 +82,14 @@ Smaller things, any time:
 
 ## For Joe to decide
 
-- [ ] **Slower over a bump, or in a sharp turn?** Optimise doesn't look at either. In the simulated run (2026-12-23):
+- [ ] **Myelin's wheel ramps for the sticks too?** Only paths send them (`DriveOutput`): the sticks keep the motors' own.
+- [ ] **The plan's new grip rule for the sticks too?** Simulated: 3 cm further and 2° more turned 0.4 s after a full stick
+      with a turn, for 0 to 24 % more wheel slip. A straight stick is the same. `OutputLimiter`'s `addUp`.
+
+- [ ] **Slower over a bump?** Optimise doesn't look at it. In the simulated run (2026-12-23):
       over the bump, full speed is quickest, but with a turn near it the robot comes off course by 10 cm (curve) to
       23 cm (turn just after); at 2.5 m/s it is 1 cm, for 0.26 s more. The spring is a guess: from half to four times as
-      soft, full speed gave 3 to 25 cm and 2.5 m/s stayed at 1 cm. In a sharp turn, slower than planned never helps with the
-      robot file's grip. With 20 % less grip, an optimised turn goes 4 to 9 cm wide; 10 % slower through it is 0.5 cm,
-      for 0.04 to 0.08 s at 90 and 120 degrees.
+      soft, full speed gave 3 to 25 cm and 2.5 m/s stayed at 1 cm.
 - [ ] **Two kinds of feed-forward.** `DriverAssist.drive` (plain teleop) sends the limiter's whole step, up to
       the limit without its margin. The rail and the piece assist, in Precision-Drive's `AssistDrive` since
       alpha-5, send the plan's part, held to the traction limit with its margin, and so does `driveTowardPiece`
@@ -171,7 +175,7 @@ seeds). All of it is in place now; kept for the reasons.
 |---|---|---|---|
 | Field origin and alliance flip | blue corner; `(L - x, W - y, heading + 180)` | centre; `(-x, -y, heading + 180)` | **The library's origin, for WPILib 2027** (allwpilib PR 9590, merged 2026-11-07: centre origin, +X towards blue) |
 | Motor limit when speeding up | scales the whole acceleration vector | caps only the part along the travel | **The library's.** Precision-Drive's rule: 2 % slower, cross-track 5.6 cm against 4.1 |
-| Sharing grip between driving and spin | `hypot(a, alpha x base radius)` | `a + alpha x I / (m r)` | **Either.** No measurable difference (31.72 s against 31.83 s, same slip). Keep the library's: it is the worst wheel's case and the planner uses the same one |
+| Sharing grip between driving and spin | `hypot(a, alpha x base radius)` | `a + alpha x I / (m r)` | **Neither now.** Both were replaced by what four wheels can give together (RESULTS.md, "Turning"); the sticks still add up |
 | Finish: brake and ease-in | 6 m/s² and 6 /s | the traction limit and 12 /s | **The library's on a path planned to the limit** (Precision-Drive's is 14 % slower to settle on the straight and no more accurate). On a move planned at 6 m/s², Precision-Drive's has no overshoot and a third of the wheel slip: set the path's acceleration, not the finish law |
 | A stray goal estimate | ignored unless 3 in a row agree | restarted on the first | **Precision-Drive's.** It is `TagFilter`'s rule |
 | Filtering a tag's position | a Kalman filter per axis, noise growing with distance, in the odometry frame | an equal-weight average | **Precision-Drive's.** It is `TagFilter`, in Precision-Drive since alpha-5 |

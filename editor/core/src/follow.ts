@@ -150,6 +150,11 @@ export const StoppingLaw = {
   },
 };
 
+/** The grip a push and a spin push take together (OutputLimiter.gripNeeded). */
+function gripNeeded(push: number, spin: number): number {
+  return Math.max(Math.sqrt(push * push + spin * spin), (push + spin) / 1.2071067811865476);
+}
+
 /** The one limit every output goes through (OutputLimiter.java). */
 export class OutputLimiter {
   private readonly robot: RobotConfig;
@@ -192,7 +197,7 @@ export class OutputLimiter {
         ay -= (along - motor) * uy;
       }
     }
-    const total = Math.sqrt(ax * ax + ay * ay) + this.lever * Math.abs(alpha);
+    const total = gripNeeded(Math.sqrt(ax * ax + ay * ay), this.lever * Math.abs(alpha));
     if (total > this.grip) {
       const k = this.grip / total;
       ax *= k;

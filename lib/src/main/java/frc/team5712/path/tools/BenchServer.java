@@ -14,6 +14,7 @@ import frc.team5712.path.core.RobotFile;
 import frc.team5712.path.follow.FollowerConfig;
 import frc.team5712.path.follow.PathFollower;
 import frc.team5712.path.follow.WheelForces;
+import frc.team5712.path.follow.WheelRamps;
 import frc.team5712.path.plan.FieldMap;
 import frc.team5712.path.plan.OnTheFly;
 import frc.team5712.path.plan.PlanResult;
@@ -41,6 +42,7 @@ import java.util.Optional;
 public final class BenchServer {
   private Path path;
   private PathFollower follower;
+  private WheelRamps wheelRamps;
   private WheelForces wheelForces; // set when a load names the modules: steps then report the feed-forward
   private Optional<Pose> goal = Optional.empty();
 
@@ -138,7 +140,7 @@ public final class BenchServer {
   }
 
   /** The wheel forces' sum when {@code modules} gives where the modules are, else null: velocities only. */
-  private static WheelForces wheelForces(Map<String, Object> msg, RobotConfig robot) {
+  private WheelForces wheelForces(Map<String, Object> msg, RobotConfig robot) {
     if (msg.get("modules") instanceof List<?> modules) {
       double[] mx = new double[modules.size()];
       double[] my = new double[modules.size()];
@@ -147,6 +149,7 @@ public final class BenchServer {
         mx[i] = ((Number) xy.get(0)).doubleValue();
         my[i] = ((Number) xy.get(1)).doubleValue();
       }
+      wheelRamps = new WheelRamps(robot, mx, my);
       return new WheelForces(robot, mx, my);
     }
     return null;
@@ -314,6 +317,11 @@ public final class BenchServer {
         forces.add(List.of(f[0][i], f[1][i]));
       }
       r.put("forces", forces);
+      List<Object> ramps = new ArrayList<>();
+      for (double a : wheelRamps.forVelocity(cmd, pose(msg.get("pose")).headingRadians(), number(msg, "t"))) {
+        ramps.add(a);
+      }
+      r.put("ramps", ramps);
     }
     r.put("done", follower.isFinished());
     r.put("phase", follower.phase().name());

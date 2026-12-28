@@ -36,7 +36,8 @@ pub struct HeadingProfile {
 }
 
 impl HeadingProfile {
-    pub fn build(g: &PathGeometry, targets: &[RotationTarget], zones: &[FacePointZone], mode: HeadingMode) -> Self {
+    /// `rests`: the robot is stopped at the path's start, and at its end.
+    pub fn build(g: &PathGeometry, targets: &[RotationTarget], zones: &[FacePointZone], mode: HeadingMode, rests: [bool; 2]) -> Self {
         let mut t: Vec<Target> = targets
             .iter()
             .map(|t| Target {
@@ -53,7 +54,7 @@ impl HeadingProfile {
             t.push(Target { s: 0.0, radians: atan2(start.tangent_y, start.tangent_x), slope: 0.0 });
         }
         t.sort_by(|a, b| a.s.total_cmp(&b.s)); // stable: ties keep the authored order
-        let t = smooth_through(t);
+        let t = smooth_through(t, g.length_meters(), rests);
         let zones = zones
             .iter()
             .map(|z| {
@@ -65,9 +66,10 @@ impl HeadingProfile {
         Self { targets: t, zones }
     }
 
-    /// Through headings set at metres along a path; [`Self::at`] samples it.
-    pub(crate) fn along(turns: &[(f64, f64)]) -> Self {
-        Self { targets: smooth_through(turns.iter().map(|&(s, radians)| Target { s, radians, slope: 0.0 }).collect()), zones: Vec::new() }
+    /// Through headings set at metres along a path `length` long; [`Self::at`] samples it. `rests` as for [`Self::build`].
+    pub(crate) fn along(turns: &[(f64, f64)], length: f64, rests: [bool; 2]) -> Self {
+        let targets = turns.iter().map(|&(s, radians)| Target { s, radians, slope: 0.0 }).collect();
+        Self { targets: smooth_through(targets, length, rests), zones: Vec::new() }
     }
 
     /// For a profile made by [`Self::along`].
@@ -75,7 +77,7 @@ impl HeadingProfile {
         let t = &self.targets;
         let k = t.partition_point(|t| t.s <= s);
         if k == 0 || k == t.len() {
-            return HeadingSample { radians: t[k.max(1) - 1].radians, per_meter: 0.0, per_meter_squared: 0.0 };
+            return hold(&t[k.max(1) - 1], s);
         }
         between(&t[k - 1], &t[k], s)
     }
@@ -99,7 +101,6 @@ impl HeadingProfile {
     }
 
     fn base(&self, g: &GeometrySample) -> HeadingSample {
-        let hold = |radians| HeadingSample { radians, per_meter: 0.0, per_meter_squared: 0.0 };
         let t = &self.targets;
         let (Some(first), Some(last)) = (t.first(), t.last()) else {
             return HeadingSample {
@@ -109,10 +110,10 @@ impl HeadingProfile {
             };
         };
         if g.s <= first.s {
-            return hold(first.radians);
+            return hold(first, g.s);
         }
         if g.s >= last.s {
-            return hold(last.radians);
+            return hold(last, g.s);
         }
         let mut j = 0;
         while t[j + 1].s <= g.s {
@@ -122,8 +123,16 @@ impl HeadingProfile {
     }
 }
 
+/// A target this close to an end of the path is at it, m: the planner measures its curves up to 0.6 mm differently from the path.
+const AT_THE_END: f64 = 2e-3;
+
 /// Unwraps the headings and sets the rate at each target.
-fn smooth_through(mut t: Vec<Target>) -> Vec<Target> {
+///
+/// The quickest turn has the same rate all along the path. Driving and spinning share the grip as a circle, a² + (cα)² ≤ A²
+/// (`profile.rs`), so with the heading times c as a third coordinate the robot is a point that can accelerate A any way, and
+/// from rest to rest its quickest way is a straight line: heading in step with distance. So a path that starts or ends
+/// stopped is turning from its first metre to its last. Moving, the robot isn't spinning yet, and the turn eases in.
+fn smooth_through(mut t: Vec<Target>, length: f64, rests: [bool; 2]) -> Vec<Target> {
     for j in 1..t.len() {
         t[j].radians = t[j - 1].radians + wrap(t[j].radians - t[j - 1].radians);
     }
@@ -140,7 +149,37 @@ fn smooth_through(mut t: Vec<Target>) -> Vec<Target> {
             t[i].slope = 2.0 * da * db / (da + db);
         }
     }
+    let n = t.len();
+    if n < 2 {
+        return t;
+    }
+    let from_rest = rests[0] && t[0].s < AT_THE_END;
+    let to_rest = rests[1] && t[n - 1].s > length - AT_THE_END;
+    if from_rest {
+        t[0].s = 0.0;
+    }
+    if to_rest {
+        t[n - 1].s = length;
+    }
+    let mean = |a: &Target, b: &Target| if b.s > a.s { (b.radians - a.radians) / (b.s - a.s) } else { 0.0 };
+    let (first, last) = (mean(&t[0], &t[1]), mean(&t[n - 2], &t[n - 1]));
+    if n == 2 && from_rest && to_rest {
+        (t[0].slope, t[1].slope) = (first, last);
+        return t;
+    }
+    // the end's rate that bends the turn least, given the rate at the other end of its piece; never a swing back
+    if from_rest {
+        t[0].slope = 1.5 * first - 0.5 * t[1].slope;
+    }
+    if to_rest {
+        t[n - 1].slope = 1.5 * last - 0.5 * t[n - 2].slope;
+    }
     t
+}
+
+/// Before the first target and after the last: its heading. At the target itself, its rate too.
+fn hold(t: &Target, s: f64) -> HeadingSample {
+    HeadingSample { radians: t.radians, per_meter: if s == t.s { t.slope } else { 0.0 }, per_meter_squared: 0.0 }
 }
 
 /// A quintic through both headings and rates, with zero d²θ/ds² at both.

@@ -90,9 +90,9 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   /**
    * Sends each module's drive feed-forward too, as PathPlanner's {@code AutoBuilder} does: each loop, {@code
    * drive} gets the field velocity and a {@link DriveFeedforwards} (every module's acceleration, push and torque
-   * current along its direction, and its whole push robot-relative), in place of the velocity-only output. For a
-   * drivetrain that runs its own modules; CTRE's swerve takes {@link #withWheelForces} instead. If both are
-   * called, the last one called is used.
+   * current along its direction, its whole push robot-relative, and the ramp for its drive motor's Motion Magic), in
+   * place of the velocity-only output. For a drivetrain that runs its own modules; CTRE's swerve takes {@link
+   * #withWheelForces} instead. If both are called, the last one called is used.
    *
    * @param moduleLocations the modules' positions, in the drivetrain's order
    */
@@ -407,7 +407,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /** Sends a command to the drivetrain. */
   void send(FieldSpeeds velocity, FieldSpeeds acceleration, double headingRadians) {
-    output.send(velocity, acceleration, headingRadians);
+    output.send(velocity, acceleration, headingRadians, clock.getAsDouble());
   }
 
   // ------------------------------------------------------------------------------ hand-overs

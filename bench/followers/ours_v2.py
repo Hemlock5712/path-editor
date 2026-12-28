@@ -205,6 +205,7 @@ class OursV2(Follower):
         r = self.srv.call(op="step", t=float(t), pose=[float(v) for v in pose], vel=[float(v) for v in vel])
         self.finished = r["done"]
         self.ff_forces = tuple(tuple(f) for f in r["forces"]) if self.ff else None
+        self.ff_ramps = r.get("ramps") if self.ff else None  # each wheel's own Motion Magic acceleration (follow/WheelRamps.java)
         return tuple(r["cmd"])
 
     def done(self):

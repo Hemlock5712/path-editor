@@ -10,7 +10,7 @@ use crate::maths::{cos, hypot, sin, sin_cos, wrap};
 use crate::path::{ConstraintZone, HeadingMode, Path, PathSpec, Place, RotationTarget, Waypoint};
 use crate::floor::{distance, FieldMap, Floor, Outline, PlannerConfig, Point, Pose};
 use crate::pose_map::{heading_index, heading_of, Place as MapPlace, PoseMap, ALL, CELL, HEADINGS, LIKED_ROOM};
-use crate::profile::DEFAULT_GRID_METERS;
+use crate::profile::{Budget, Point as Needs, DEFAULT_GRID_METERS};
 use crate::robot::RobotConfig;
 use crate::spline::QuinticSpline;
 use crate::PathError;
@@ -196,6 +196,10 @@ impl Query {
     /// The straight run before the path may bend, metres.
     fn reaction(&self) -> f64 {
         self.speed * self.reaction
+    }
+
+    fn rests(&self) -> [bool; 2] {
+        crate::path::rests(self.speed, self.arrive)
     }
 }
 
@@ -534,7 +538,7 @@ impl PosePlanner {
             delay
         };
         let fits = |turns: &Turns, i: usize, j: usize| {
-            let h = HeadingProfile::along(turns);
+            let h = HeadingProfile::along(turns, shape.length, q.rests());
             (i..=j).all(|k| at[k].1 >> heading_index(h.at(at[k].0).radians) & 1 == 1)
         };
         if fits(&once, 0, at.len() - 1) {
@@ -606,7 +610,7 @@ impl PosePlanner {
         radians[keys[0]] = first;
         loop {
             let turns: Turns = keys.iter().map(|k| (at[*k].0, radians[*k])).collect();
-            let profile = HeadingProfile::along(&turns);
+            let profile = HeadingProfile::along(&turns, shape.length, q.rests());
             let mut add = Vec::new();
             for w in keys.windows(2) {
                 let off = |k: usize| (profile.at(at[k].0).radians - wrap(radians[k])).abs();
@@ -707,12 +711,12 @@ impl PosePlanner {
     /// A quick speed plan: the time, and the speed it can start at.
     fn estimate(&self, shape: &Shape, turns: &Turns, q: &Query) -> (f64, f64) {
         let r = &self.f.robot;
-        let (grip, lever) = (r.traction(), r.spin_lever());
+        let budget = Budget::new(r);
         let (spin_cap, spin_accel) = (r.spin_cap(), r.planned_spin_accel());
-        let heading = HeadingProfile::along(turns);
-        // (metres to the next point, speed cap, curvature, heading per metre and per metre²)
-        let mut points: Vec<(f64, f64, f64, f64, f64)> = Vec::with_capacity(96);
-        let mut starts: Vec<f64> = Vec::with_capacity(96);
+        let heading = HeadingProfile::along(turns, shape.length, q.rests());
+        let hard = self.hard_curves(shape, q).map_or(0.0, |k| shape.starts[k]);
+        // (metres to the next point, speed cap, what the grip needs to know)
+        let mut points: Vec<(f64, f64, Needs)> = Vec::with_capacity(96);
         for (k, b) in shape.curves.iter().enumerate() {
             let long = shape.starts[k + 1] - shape.starts[k];
             let least = if shape.owner[k].is_some() { 12.0 } else { 2.0 };
@@ -725,37 +729,32 @@ impl PosePlanner {
                 let bend = if shape.owner[k].is_some() { curvature(b, u) } else { 0.0 };
                 let h = heading.at(s);
                 let (spin, spin_bend) = (h.per_meter.abs(), h.per_meter_squared.abs());
-                let mut cap = self.f.config.max_speed.min(r.wheel_speed_cap() / (1.0 + r.module_radius * spin));
+                let wheels = 1.0 + r.module_radius * spin;
+                let mut cap = self.f.config.max_speed.min(r.wheel_speed_cap() / wheels);
                 cap = cap.min(spin_cap / spin.max(1e-9)).min((spin_accel / spin_bend.max(1e-9)).sqrt());
-                cap = cap.min((grip / (bend + lever * spin_bend).max(1e-9)).sqrt().max(SLOWEST));
+                cap = cap.min(budget.steady(bend, spin_bend).sqrt().max(SLOWEST));
                 if stop == Some(j) {
                     cap = 0.0;
                 }
-                points.push((ds, cap, bend, spin, spin_bend));
-                starts.push(s);
+                let most = if s < hard { q.start_accel } else { self.f.config.max_accel };
+                points.push((ds, cap, Needs { curvature: bend, spin: h.per_meter, spin_bend: h.per_meter_squared, wheels, cap: most }));
                 s += ds;
             }
         }
-        let hard = self.hard_curves(shape, q).map_or(0.0, |k| shape.starts[k]);
-        let step = |v: f64, i: usize, ds: f64| {
-            let (_, _, bend, spin, spin_bend) = points[i];
-            let most = if starts[i] < hard { q.start_accel } else { self.f.config.max_accel };
-            let v2 = v * v;
-            let along = ((grip - lever * v2 * spin_bend).powi(2) - (v2 * bend).powi(2)).max(0.0).sqrt() / (1.0 + lever * spin);
-            let a = most.min(along).min((spin_accel - v2 * spin_bend).max(0.0) / spin.max(1e-9));
-            (v2 + 2.0 * a * ds).sqrt()
-        };
+        let after = |v: f64, a: f64, ds: f64| (v * v + 2.0 * a * ds).sqrt();
         let n = points.len();
         let mut v = vec![0.0; n];
         v[n - 1] = q.arrive.min(points[n - 1].1);
         for i in (0..n - 1).rev() {
-            v[i] = step(v[i + 1], i + 1, points[i].0).min(points[i].1);
+            let p = &points[i + 1].2;
+            v[i] = after(v[i + 1], budget.accel::<false>(p, v[i + 1]).min(p.cap), points[i].0).min(points[i].1);
         }
         let start = v[0].min(q.speed);
         v[0] = start;
         let mut time = 0.0;
         for i in 0..n - 1 {
-            v[i + 1] = v[i + 1].min(step(v[i], i, points[i].0));
+            let p = &points[i].2;
+            v[i + 1] = v[i + 1].min(after(v[i], budget.accel::<true>(p, v[i]).min(p.cap), points[i].0));
             time += 2.0 * points[i].0 / (v[i] + v[i + 1]).max(1e-3);
         }
         (time, start)
@@ -791,7 +790,7 @@ impl PosePlanner {
             }
             spec.max_accel = q.start_accel;
         }
-        let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &[], HeadingMode::Hold);
+        let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &[], HeadingMode::Hold, spec.rests());
         Path::from_parts(spec, geometry, heading, &self.f.robot, DEFAULT_GRID_METERS)
     }
 
@@ -818,7 +817,7 @@ impl PosePlanner {
     fn too_close(&self, shape: &Shape, turns: &Turns, q: &Query, full: bool) -> (f64, Vec<Option<usize>>) {
         let need = q.need;
         let outline = Outline::new(&self.f.config.footprint);
-        let heading = HeadingProfile::along(turns);
+        let heading = HeadingProfile::along(turns, shape.length, q.rests());
         // the most the outline moves per metre, along and round, and how far on that holds
         let travel = |s: f64| {
             let k = turns.partition_point(|t| t.0 <= s);
@@ -826,7 +825,7 @@ impl PosePlanner {
                 return (1.0, turns.get(k).map_or(f64::INFINITY, |t| t.0 - s));
             }
             let (a, b) = (turns[k - 1], turns[k]);
-            // a smooth turn peaks at 15/8 of its mean rate, and a little more when it is entered turning
+            // a turn peaks at up to twice its mean rate
             (1.0 + outline.reach * (b.1 - a.1).abs() * 2.2 / (b.0 - a.0), b.0 - s)
         };
         let clearance = |p: Point, th: f64| {

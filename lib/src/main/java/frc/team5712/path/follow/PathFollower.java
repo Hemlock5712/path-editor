@@ -362,7 +362,7 @@ public final class PathFollower {
     double ax = planAx;
     double ay = planAy;
     double alpha = Math.max(-cfg.maxAlphaRadPerSecSquared(), Math.min(cfg.maxAlphaRadPerSecSquared(), planAlpha));
-    double total = Math.hypot(ax, ay) + cfg.robot().spinLeverMeters() * Math.abs(alpha);
+    double total = OutputLimiter.gripNeeded(Math.hypot(ax, ay), cfg.robot().spinLeverMeters() * Math.abs(alpha));
     double budget = limiterBudget(cfg);
     if (total > budget) {
       double k = budget / total;

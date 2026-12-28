@@ -17,6 +17,13 @@ Paths, named points and the poses given to `driveTo` and `forAlliance` are for r
 as red's version, and the robot drives them as it did on both alliances. Saving in the editor writes them for red (path
 schema 5, project schema 3), which older versions of the library refuse to read: update `Myelin.json` first.
 
+# Each wheel's ramp for Motion Magic (2026-12-27, not published yet)
+
+Nothing to change. `DriveFeedforwards`, which `withFeedforwards` sends, gains `rampsMPSSq`: how hard each drive motor should
+ramp to the speed sent with it. To use it, give it to the Motion Magic velocity request as its acceleration, in the
+request's units, and leave the drive gains' kA at 0. 0 means the motor's own ramp, which is how Phoenix reads it. Only
+paths send ramps; `DriverAssist` sends 0.
+
 # One name on Commands v2 and v3 (2026-12-27, published as 2027.0.0-beta-4)
 
 Nothing changes for robots on Commands v3. A robot on Commands v2 installs its own file, and its code is the same as on v3.
