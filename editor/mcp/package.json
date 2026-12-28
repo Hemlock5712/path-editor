@@ -1,6 +1,6 @@
 {
   "name": "@team5712/myelin-mcp",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Myelin in Claude: plan cycles, watch them on the field, and save them as paths.",
   "type": "module",

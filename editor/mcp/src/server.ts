@@ -51,7 +51,7 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is a taller robot. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
 - Myelin can't do moving defenders, pushing or collisions, or game pieces: say so rather than guess.
 - Gearing is compare_what_ifs too: give it their swerve module and it tries every ratio that is sold. Ask which module and drive motors they have. Run it again with tired_battery before recommending one.
-- The user's own spots: edit_spots adds, moves and removes them, and the user does the same on the Plan page, so look_at_field for where they are now. The other alliance's are there by name ("red depot"), for stealing: use them only when asked.
+- The user's own spots: edit_spots adds, moves and removes them, and the user does the same on the Plan page, so look_at_field for where they are now. The other alliance's are there by name ("blue depot"), for stealing: use them only when asked.
 - Leave out the pickups the team won't use: short trips hide what a faster robot does.
 - All of these show the user the field with the paths on it, playing. Don't describe the drawing; give the answer and what it assumes.
 - Save only when the user asks. save_paths never replaces a path: if a name is taken the user is asked, so don't work round it with file edits.`;
@@ -164,7 +164,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     items,
     project: { field: project.field, robot: project.robot, settings: project.settings, namedPoints: points },
     ourRobot: Math.max(Math.abs(project.robot.bumperLengthMeters - ROBOT_MODEL_METERS), Math.abs(project.robot.bumperWidthMeters - ROBOT_MODEL_METERS)) < 0.03,
-    view: { ...DEFAULT_VIEW, alliance: (pagesProject ? page!.project!.alliance : open?.loaded.view.alliance) ?? "blue" },
+    view: { ...DEFAULT_VIEW, alliance: (pagesProject ? page!.project!.alliance : open?.loaded.view.alliance) ?? "red" },
     folder: open && { name: open.files.label, paths: open.loaded.project.paths.map((p) => p.name) },
     withPage: page !== null,
     ...(open && !pagesProject ? { lent: lend(open) } : {}),
@@ -295,8 +295,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
               new_name: z.string().min(1).max(60).optional(),
               for: z.enum(["pickup", "score"]).optional().describe("What the robot does there. A pickup or scoring spot joins the ones used when none are named"),
               x: place.describe("Metres from the field's centre, blue's wall at +x; or a spot's name, to take its x"),
-              y: place.describe("Metres from the field's centre, +y up the screen (a blue driver's right); or a spot's name, to take its y"),
-              heading_degrees: place.describe("Which way the robot faces, 0 toward blue's wall, 90 up the screen; or a spot's name, to take its heading. New ones face 180 unless told"),
+              y: place.describe("Metres from the field's centre, +y up the screen (a red driver's left); or a spot's name, to take its y"),
+              heading_degrees: place.describe("Which way the robot faces, 0 toward blue's wall, 90 up the screen; or a spot's name, to take its heading. New ones face 0 unless told"),
               by_x: z.number().optional().describe("Metres to add to x, such as -0.3048 for a foot left on the screen"),
               by_y: z.number().optional().describe("Metres to add to y"),
               by_degrees: z.number().optional().describe("Degrees to add to the heading, counterclockwise"),
@@ -357,10 +357,10 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
       });
       return text(
         [
-          `Field: ${s2(p.field.lengthMeters)} x ${s2(p.field.widthMeters)} m, measured from its centre, blue's wall at +x. Paths are drawn for blue; red's side is the same turned round.`,
+          `Field: ${s2(p.field.lengthMeters)} x ${s2(p.field.widthMeters)} m, measured from its centre, blue's wall at +x. Paths are drawn for red, whose wall is at -x; blue's side is the same turned round.`,
           `Spots: ${named(p).map((s) => `"${s.name}" (${s.kind === "point" ? "their own point" : s.kind}) at ${s2(s.x)}, ${s2(s.y)}, facing ${((s.heading * 180) / Math.PI).toFixed(0)} degrees`).join("; ")}.`,
           `In the way: ${p.field.obstacles.map((o) => o.name).join("; ") || "nothing"}.`,
-          `Gaps on blue's side (${gapsOf(p.field, 3).length - gaps.length} more on red's):`,
+          `Gaps on red's side (${gapsOf(p.field, 3).length - gaps.length} more on blue's):`,
           ...gaps,
           robotLine(p),
         ].join("\n"),
@@ -385,7 +385,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
       .min(1)
       .max(12)
       .optional()
-      .describe(`${what} Names of spots, or poses: metres from the field's centre with blue's wall at +x, and degrees. Paths are for the blue alliance; the robot turns them for red.`);
+      .describe(`${what} Names of spots, or poses: metres from the field's centre with blue's wall at +x, and degrees. Paths are for the red alliance, at -x; the robot turns them for blue.`);
 
   registerAppTool(
     server,

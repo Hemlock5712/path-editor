@@ -5,18 +5,18 @@ const W = 8.07;
 const scale = 17; // pixels per metre
 const fw = L * scale;
 const fh = W * scale;
-const robot = { x: 4.27, y: 2.03 };
+const robot = { x: -4.27, y: -2.03 };
 const left = 32;
 const top = 58;
-// the robot's place on the drawing: blue wall on the left
-const rx = (L / 2 - robot.x) * scale;
-const ry = (W / 2 + robot.y) * scale;
+// the robot's place on the drawing: red wall on the left, as in the editor
+const rx = (L / 2 + robot.x) * scale;
+const ry = (W / 2 - robot.y) * scale;
 const width = left + fw + 32;
 const fmt = (n: number) => n.toFixed(2);
 ---
 
 <figure class="diagram not-content">
-  <svg viewBox={`0 0 ${width} ${top + fh + 62}`} role="img" aria-label="The field from above. The origin is its center, X points at the blue wall, and Y is to the left when you face that wall. A robot on blue's half has a positive x.">
+  <svg viewBox={`0 0 ${width} ${top + fh + 62}`} role="img" aria-label="The field from above. The origin is its center, X points at the blue wall, and Y is to the left when you face that wall. A robot on red's half has a negative x.">
     <defs>
       <marker id="ff-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
         <path d="M0 0 L10 5 L0 10 z" class="f-accent"></path>
@@ -27,24 +27,24 @@ const fmt = (n: number) => n.toFixed(2);
           <text x="0" y="-14">ORIGIN AT THE CENTER, +X TOWARD BLUE</text>
           <rect class="f-bg d-rule" x="0" y="0" width={fw} height={fh} />
           <line class="d-soft" x1={fw / 2} y1="0" x2={fw / 2} y2={fh} />
-          <rect x="-5" y="0" width="5" height={fh} class="f-lift" />
-          <rect x={fw} y="0" width="5" height={fh} class="wall-red" />
-          <text x="2" y={fh + 16} class="t-lift">BLUE WALL</text>
-          <text x={fw - 2} y={fh + 16} text-anchor="end" class="t-red">RED WALL</text>
+          <rect x="-5" y="0" width="5" height={fh} class="wall-red" />
+          <rect x={fw} y="0" width="5" height={fh} class="f-lift" />
+          <text x="2" y={fh + 16} class="t-red">RED WALL</text>
+          <text x={fw - 2} y={fh + 16} text-anchor="end" class="t-lift">BLUE WALL</text>
 
           <rect class="d-ink" x={rx - 7} y={ry - 7} width="14" height="14" rx="2" />
 
-              <line class="d-accent axis" x1={fw / 2} y1={fh / 2} x2={fw / 2 - 64} y2={fh / 2} marker-end="url(#ff-arrow)" />
-              <line class="d-accent axis" x1={fw / 2} y1={fh / 2} x2={fw / 2} y2={fh / 2 + 54} marker-end="url(#ff-arrow)" />
+              <line class="d-accent axis" x1={fw / 2} y1={fh / 2} x2={fw / 2 + 64} y2={fh / 2} marker-end="url(#ff-arrow)" />
+              <line class="d-accent axis" x1={fw / 2} y1={fh / 2} x2={fw / 2} y2={fh / 2 - 54} marker-end="url(#ff-arrow)" />
               <circle class="f-accent" cx={fw / 2} cy={fh / 2} r="4" />
-              <text x={fw / 2 - 70} y={fh / 2 - 8} class="t-accent" text-anchor="end">+X</text>
-              <text x={fw / 2 + 9} y={fh / 2 + 58} class="t-accent">+Y</text>
+              <text x={fw / 2 + 70} y={fh / 2 - 8} class="t-accent">+X</text>
+              <text x={fw / 2 + 9} y={fh / 2 - 48} class="t-accent">+Y</text>
               <line class="d-soft d-dash" x1={fw / 2} y1={fh / 2} x2={rx} y2={ry} />
               <text x={rx + 13} y={ry + 4}>{`(${fmt(robot.x)}, ${fmt(robot.y)})`}</text>
         </g>
   </svg>
   <figcaption>
-    A robot on blue's half, at ({fmt(robot.x)}, {fmt(robot.y)}).
+    A robot on red's half, at ({fmt(robot.x)}, {fmt(robot.y)}).
   </figcaption>
 </figure>
 

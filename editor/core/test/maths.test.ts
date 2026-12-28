@@ -225,7 +225,7 @@ describe("velocity profile", () => {
 });
 
 describe("frames", () => {
-  const frames: FieldFrame[] = ["BLUE", "RED_HALF_TURN", "RED_MIRROR"];
+  const frames: FieldFrame[] = ["RED", "BLUE_HALF_TURN", "BLUE_MIRROR"];
 
   it("are their own inverses", () => {
     for (const f of frames) {
@@ -236,22 +236,22 @@ describe("frames", () => {
       const v = { vxMetersPerSecond: 1.5, vyMetersPerSecond: -0.4, omegaRadPerSec: 0.9 };
       expect(flipSpeeds(f, flipSpeeds(f, v))).toEqual(v);
     }
-    expect(flipPoint("RED_MIRROR", { x: 5, y: 2 })).toEqual({ x: -5, y: 2 });
-    expect(flipHeading("RED_MIRROR", Math.PI / 6)).toBeCloseTo((5 * Math.PI) / 6, 15);
+    expect(flipPoint("BLUE_MIRROR", { x: 5, y: 2 })).toEqual({ x: -5, y: 2 });
+    expect(flipHeading("BLUE_MIRROR", Math.PI / 6)).toBeCloseTo((5 * Math.PI) / 6, 15);
   });
 
-  it("the flipped path is the transformed blue path", () => {
-    const frame: FieldFrame = "RED_MIRROR";
-    const blue = Path.build(makePathSpec({ waypoints: S_CURVE, maxMetersPerSecond: 4 }), DEFAULT_ROBOT);
-    const redWaypoints = S_CURVE.map((w) => {
+  it("the flipped path is the transformed red path", () => {
+    const frame: FieldFrame = "BLUE_MIRROR";
+    const red = Path.build(makePathSpec({ waypoints: S_CURVE, maxMetersPerSecond: 4 }), DEFAULT_ROBOT);
+    const blueWaypoints = S_CURVE.map((w) => {
       const p = flipPoint(frame, { x: w.xMeters, y: w.yMeters });
       return makeWaypoint(p.x, p.y, Number.isNaN(w.tangentRadians) ? Number.NaN : flipHeading(frame, w.tangentRadians));
     });
-    const red = Path.build(makePathSpec({ waypoints: redWaypoints, maxMetersPerSecond: 4 }), DEFAULT_ROBOT);
-    expect(red.totalTimeSeconds).toBeCloseTo(blue.totalTimeSeconds, 9);
-    for (let s = 0; s <= blue.lengthMeters; s += 0.1) {
-      const b = blue.sample(s);
+    const blue = Path.build(makePathSpec({ waypoints: blueWaypoints, maxMetersPerSecond: 4 }), DEFAULT_ROBOT);
+    expect(blue.totalTimeSeconds).toBeCloseTo(red.totalTimeSeconds, 9);
+    for (let s = 0; s <= red.lengthMeters; s += 0.1) {
       const r = red.sample(s);
+      const b = blue.sample(s);
       expect(r.xMeters).toBeCloseTo(-b.xMeters, 8);
       expect(r.yMeters).toBeCloseTo(b.yMeters, 8);
       expect(r.curvature).toBeCloseTo(-b.curvature, 8);

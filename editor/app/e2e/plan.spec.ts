@@ -255,9 +255,9 @@ test("adds, moves, turns and removes spots on the field, and keeps them", async 
   const [x, y, turn] = ["X", "Y", "Rotation"].map((name) => card.getByRole("textbox", { name, exact: true })) as [any, any, any];
   await expect(async () => expect(Math.abs(Number(await x.inputValue()) + 5)).toBeLessThan(0.05)).toPass();
   await expect(async () => expect(Math.abs(Number(await y.inputValue()) - 1)).toBeLessThan(0.05)).toPass();
-  // the handle is ahead of the robot, which faces left
+  // the handle is ahead of the robot, which faces right
   const spot = await onField(page, -5, 1);
-  await drag({ x: spot.x - 45, y: spot.y }, { x: spot.x, y: spot.y - 60 });
+  await drag({ x: spot.x + 45, y: spot.y }, { x: spot.x, y: spot.y - 60 });
   await expect(turn).toHaveValue("90");
   await page.screenshot({ path: "test-results/plan-spot.png" });
 
@@ -265,18 +265,18 @@ test("adds, moves, turns and removes spots on the field, and keeps them", async 
   await card.getByRole("button", { name: "Y from another point" }).click();
   await page.screenshot({ path: "test-results/plan-spot-from.png" });
   await page.getByRole("menuitem", { name: /^outpost/ }).click();
-  await expect(y).toHaveValue("3.3");
+  await expect(y).toHaveValue("-3.3");
   await card.getByRole("button", { name: "Rotation from another point" }).click();
-  await page.getByRole("menuitem", { name: /^red depot/ }).click();
-  await expect(turn).toHaveValue("180");
+  await page.getByRole("menuitem", { name: /^blue depot/ }).click();
+  await expect(turn).toHaveValue("0");
 
   // a press beside the card closes it and adds nothing
-  await press(-1, -2);
+  await press(3, 1);
   await expect(card).toBeHidden();
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByTestId("page-plan").click();
-  const now = await onField(page, Number(-5), 3.3);
+  const now = await onField(page, Number(-5), -3.3);
   await page.mouse.click(now.x, now.y);
   await expect(page.getByTestId("spot-name")).toHaveValue("Steal 1");
   await expect(card.getByRole("radio", { name: "Scoring" })).toHaveAttribute("aria-checked", "true");

@@ -11,15 +11,15 @@ A path file holds one drawn path. The editor writes `<name>.path.json` into `dep
 
 ```json
 {
-  "schema": 4,
+  "schema": 5,
   "headingMode": "hold",
   "waypoints": [
-    { "x": 6, "y": 2, "tangentDegrees": 180, "headingDegrees": 180 },
-    { "x": 3, "y": 1, "tangentScale": 1.2 },
-    { "x": 0.5, "y": 1 }
+    { "x": -6, "y": -2, "tangentDegrees": 0, "headingDegrees": 0 },
+    { "x": -3, "y": -1, "tangentScale": 1.2 },
+    { "x": -0.5, "y": -1 }
   ],
   "rotationTargets": [
-    { "meters": 2.5, "degrees": -90 }
+    { "meters": 2.5, "degrees": 90 }
   ],
   "facePointZones": [
     { "fromWaypoint": 1, "toWaypoint": 2, "x": 0, "y": 0, "blendMeters": 0.5 }
@@ -38,7 +38,7 @@ A path file holds one drawn path. The editor writes `<name>.path.json` into `dep
 }
 ```
 
-Positions are in meters in the [field frame](/concepts/planning/#the-field-frame): the origin at the center of the field, +X toward the blue alliance wall. Angles are in degrees.
+Positions are in meters in the [field frame](/concepts/planning/#the-field-frame): the origin at the center of the field, +X toward the blue alliance wall. Paths are for red, whose half has a negative `x`. Angles are in degrees.
 
 ## Places along the path
 
@@ -136,16 +136,23 @@ A **footprint** is the robot's outline seen from above, named in [robot.json](/f
 
 ## Schema versions
 
-The reader accepts schema 1 to 4. The writer always writes 4.
+The reader accepts schema 1 to 5. The writer always writes 5.
 
 | Schema | What changed | How an older file is read |
 | --- | --- | --- |
 | 1 | The first format | |
 | 2 | Added `events` | A schema 1 file has no events |
 | 3 | Added `headingDegrees` on waypoints and `headingMode` | Schema 1 and 2 files read as `faceTravel`, which is what they did |
-| 4 | The WPILib 2027 field frame, +X toward the blue wall | Schema 1 to 3 files are turned half a turn about the field center |
+| 4 | The WPILib 2027 field frame, +X toward the blue wall | See below |
+| 5 | Paths are drawn for red | See below |
 
-The half turn negates every `x` and `y`, and adds 180 degrees to every `tangentDegrees`, `headingDegrees` and rotation target `degrees`.
+Older files were drawn for blue. The reader turns one into red's version of it, so the robot drives what it did before on both
+alliances:
+
+- **Schema 4** is turned half a turn: every `x` and `y` is negated, and 180 degrees is added to every direction. On a
+  [mirrored field](/guides/follow-a-path/#red-and-blue) only `x` is negated, and a direction becomes 180 degrees minus itself.
+- **Schema 1 to 3** had +X toward the red wall, which is a half turn too. The two cancel, so the numbers stay as they are. On a
+  mirrored field `y` and every direction are negated.
 
 ## How it is written
 

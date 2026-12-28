@@ -39,7 +39,7 @@ class PathFollowerTest {
   /** Starts at the path's start pose (in {@code frame}) and steps until finished or out of time. */
   static Run run(Path path, PathFollower f, FieldFrame frame, double maxSeconds, Hook hook) {
     PathSample start = path.sample(0);
-    Pose startPose = frame.fromBlue(new Pose(start.xMeters(), start.yMeters(), start.headingRadians()));
+    Pose startPose = frame.fromRed(new Pose(start.xMeters(), start.yMeters(), start.headingRadians()));
     KinematicPlant plant = new KinematicPlant(startPose, new FieldSpeeds(0, 0, 0));
     f.start(0.0, plant.pose(), plant.velocity(), frame);
     List<Pose> trace = new ArrayList<>();
@@ -64,7 +64,7 @@ class PathFollowerTest {
 
   static Run run(PathSpec spec) {
     Path path = Path.build(spec, ROBOT);
-    return run(path, new PathFollower(path, CFG), FieldFrame.BLUE, 20, NONE);
+    return run(path, new PathFollower(path, CFG), FieldFrame.RED, 20, NONE);
   }
 
   // ------------------------------------------------------------------------------ closed loop
@@ -77,7 +77,7 @@ class PathFollowerTest {
         spec = spec.withEndSpeeds(spec.startMetersPerSecond(), 0.0);
       }
       Path path = Path.build(spec, ROBOT);
-      Run r = run(path, new PathFollower(path, CFG), FieldFrame.BLUE, 20, NONE);
+      Run r = run(path, new PathFollower(path, CFG), FieldFrame.RED, 20, NONE);
       assertTrue(r.finished(), e.getKey() + " did not finish");
       Pose end = r.trace().get(r.trace().size() - 1);
       PathSample goal = path.sample(path.lengthMeters());
@@ -97,7 +97,7 @@ class PathFollowerTest {
     FollowerConfig noLead = CFG.toBuilder().latencySeconds(0.0).build();
     for (PathSpec spec : List.of(FixturePaths.straight(), FixturePaths.sCurve())) {
       Path path = Path.build(spec, ROBOT);
-      Run r = run(path, new PathFollower(path, noLead), FieldFrame.BLUE, 20, NONE);
+      Run r = run(path, new PathFollower(path, noLead), FieldFrame.RED, 20, NONE);
       assertTrue(r.finished(), "did not finish");
       Pose end = r.trace().get(r.trace().size() - 1);
       PathSample goal = path.sample(path.lengthMeters());
@@ -112,7 +112,7 @@ class PathFollowerTest {
     assertTrue(Double.isNaN(follower.alongTrackMeters()), "nothing before the start");
     double[] worst = new double[3];
     List<Double> along = new ArrayList<>();
-    Run r = run(path, follower, FieldFrame.BLUE, 20, (t, plant, f) -> {
+    Run r = run(path, follower, FieldFrame.RED, 20, (t, plant, f) -> {
       if (f.phase() != PathFollower.Phase.TRACKING || Double.isNaN(f.headingErrorRadians())) {
         return; // (before the first step there is nothing to report yet)
       }
@@ -134,7 +134,7 @@ class PathFollowerTest {
   @Test
   void recoversFromAShove() {
     Path path = Path.build(FixturePaths.sCurve(), ROBOT);
-    Run r = run(path, new PathFollower(path, CFG), FieldFrame.BLUE, 20,
+    Run r = run(path, new PathFollower(path, CFG), FieldFrame.RED, 20,
         (t, plant, f) -> {
           if (Math.abs(t - 1.0) < 1e-9) {
             plant.displace(0.0, 0.4); // 40 cm sideways in one loop
@@ -151,7 +151,7 @@ class PathFollowerTest {
   void aBigShoveReprojectsGlobally() {
     Path path = Path.build(FixturePaths.hairpin(), ROBOT);
     // hairpin legs at y = -1 and y = +1: carried from the first leg to the second, the robot is ahead
-    Run r = run(path, new PathFollower(path, CFG), FieldFrame.BLUE, 20,
+    Run r = run(path, new PathFollower(path, CFG), FieldFrame.RED, 20,
         (t, plant, f) -> {
           if (Math.abs(t - 0.4) < 1e-9) {
             plant.displace(0.0, 2.0);
@@ -164,7 +164,7 @@ class PathFollowerTest {
   void terminalPhaseTakesOverNearTheEnd() {
     Path path = Path.build(FixturePaths.straight(), ROBOT);
     List<PathFollower.Phase> phases = new ArrayList<>();
-    run(path, new PathFollower(path, CFG), FieldFrame.BLUE, 10, (t, p, f) -> phases.add(f.phase()));
+    run(path, new PathFollower(path, CFG), FieldFrame.RED, 10, (t, p, f) -> phases.add(f.phase()));
     int firstTerminal = phases.indexOf(PathFollower.Phase.TERMINAL);
     assertTrue(firstTerminal > 0);
     assertTrue(phases.subList(firstTerminal, phases.size()).stream().allMatch(p -> p == PathFollower.Phase.TERMINAL));
@@ -179,7 +179,7 @@ class PathFollowerTest {
     }
     Path path = Path.build(PathSpec.of(loop).withLimits(3, 5), ROBOT);
     PathFollower f = new PathFollower(path, CFG);
-    f.start(0, new Pose(1.5, 0, 0), new FieldSpeeds(0, 0, 0), FieldFrame.BLUE);
+    f.start(0, new Pose(1.5, 0, 0), new FieldSpeeds(0, 0, 0), FieldFrame.RED);
     assertTrue(f.progressMeters() < 0.1, "starts at s = " + f.progressMeters());
   }
 
@@ -187,7 +187,7 @@ class PathFollowerTest {
   void noPoseMeansBrakeNotCrash() {
     Path path = Path.build(FixturePaths.straight(), ROBOT);
     PathFollower f = new PathFollower(path, CFG);
-    f.start(0, new Pose(-1.5, 0, 0), new FieldSpeeds(2, 0, 0), FieldFrame.BLUE);
+    f.start(0, new Pose(-1.5, 0, 0), new FieldSpeeds(2, 0, 0), FieldFrame.RED);
     FieldSpeeds out = f.step(0.02, new Pose(Double.NaN, 0, 0), new FieldSpeeds(2, 0, 0));
     assertTrue(out.vxMetersPerSecond() < 2 && out.vxMetersPerSecond() > 0, "brakes within the limits");
   }
@@ -210,7 +210,7 @@ class PathFollowerTest {
     long profiles = VelocityProfile.buildCount();
     // auto begins: start and run a second of steps, on either alliance
     PathSample s0 = path.sample(0);
-    Pose start = frame.fromBlue(new Pose(s0.xMeters(), s0.yMeters(), s0.headingRadians()));
+    Pose start = frame.fromRed(new Pose(s0.xMeters(), s0.yMeters(), s0.headingRadians()));
     f.start(0.0, start, new FieldSpeeds(0, 0, 0), frame);
     for (int i = 1; i <= 50; i++) {
       f.step(i * DT, start, new FieldSpeeds(0, 0, 0));
@@ -223,15 +223,15 @@ class PathFollowerTest {
   // ------------------------------------------------------------------------------ flip
 
   @ParameterizedTest
-  @EnumSource(value = FieldFrame.class, names = {"RED_HALF_TURN", "RED_MIRROR"})
-  void onRedTheRunIsTheFlippedBlueRun(FieldFrame frame) {
+  @EnumSource(value = FieldFrame.class, names = {"BLUE_HALF_TURN", "BLUE_MIRROR"})
+  void onBlueTheRunIsTheFlippedRedRun(FieldFrame frame) {
     Path path = Path.build(FixturePaths.autoRoute().withEndSpeeds(0, 0), ROBOT);
-    Run blue = run(path, new PathFollower(path, CFG), FieldFrame.BLUE, 20, NONE);
-    Run red = run(path, new PathFollower(path, CFG), frame, 20, NONE);
-    assertEquals(blue.trace().size(), red.trace().size());
-    for (int i = 0; i < blue.trace().size(); i++) {
-      Pose expected = frame.fromBlue(blue.trace().get(i));
-      Pose got = red.trace().get(i);
+    Run red = run(path, new PathFollower(path, CFG), FieldFrame.RED, 20, NONE);
+    Run blue = run(path, new PathFollower(path, CFG), frame, 20, NONE);
+    assertEquals(red.trace().size(), blue.trace().size());
+    for (int i = 0; i < red.trace().size(); i++) {
+      Pose expected = frame.fromRed(red.trace().get(i));
+      Pose got = blue.trace().get(i);
       assertEquals(expected.xMeters(), got.xMeters(), 1e-9);
       assertEquals(expected.yMeters(), got.yMeters(), 1e-9);
       assertEquals(0.0, Angles.wrap(expected.headingRadians() - got.headingRadians()), 1e-9);
@@ -250,7 +250,7 @@ class PathFollowerTest {
         .addEvent("a", 1.0, () -> where.add(f.progressMeters()))
         .addEventAtWaypoint("b", 1.5, () -> where.add(f.progressMeters()))
         .onEvent(fired::add);
-    run(path, f, FieldFrame.BLUE, 20, NONE);
+    run(path, f, FieldFrame.RED, 20, NONE);
     assertEquals(List.of("a", "b", "c"), fired);
     // on the loop nearest to passing: within half a loop of travel (4 m/s · 10 ms = 4 cm), either side
     assertEquals(1.0, where.get(0), 0.045, "fired as it passed, at " + where.get(0));
@@ -271,7 +271,7 @@ class PathFollowerTest {
       where.add(f.progressMeters());
     });
     assertEquals(path.geometry().sAtWaypoint(0.5), f.eventMeters()[0], 0.0);
-    run(path, f, FieldFrame.RED_HALF_TURN, 20, NONE);
+    run(path, f, FieldFrame.BLUE_HALF_TURN, 20, NONE);
     assertEquals(List.of("fileEarly", "code", "fileLate"), fired);
     assertTrue(Math.abs(where.get(0) - path.geometry().sAtWaypoint(0.5)) < 0.2, "fired as it passed: " + where);
     assertEquals(6.0, where.get(2), 0.045, "fired as it passed: " + where);
@@ -289,10 +289,10 @@ class PathFollowerTest {
     Pose p = new Pose(s0.xMeters(), s0.yMeters(), s0.headingRadians());
     FieldSpeeds still = new FieldSpeeds(0, 0, 0);
     PathFollower same = new PathFollower(path, CFG);
-    same.start(1.0, p, still, FieldFrame.BLUE);
+    same.start(1.0, p, still, FieldFrame.RED);
     FieldSpeeds first = same.step(1.0, p, still);
     PathFollower next = new PathFollower(path, CFG);
-    next.start(1.0, p, still, FieldFrame.BLUE);
+    next.start(1.0, p, still, FieldFrame.RED);
     FieldSpeeds aLoopLater = next.step(1.0 + DT, p, still);
     assertEquals(aLoopLater.vxMetersPerSecond(), first.vxMetersPerSecond(), 1e-12);
     assertTrue(first.vxMetersPerSecond() > 0.05, "moves off the line at once: " + first);
@@ -306,7 +306,7 @@ class PathFollowerTest {
     List<Double> headingAtEvent = new ArrayList<>();
     double[] heading = {0};
     f.onEvent(name -> headingAtEvent.add(heading[0]));
-    Run r = run(path, f, FieldFrame.BLUE, 5, (t, plant, ff) -> heading[0] = plant.pose().headingRadians());
+    Run r = run(path, f, FieldFrame.RED, 5, (t, plant, ff) -> heading[0] = plant.pose().headingRadians());
     assertTrue(r.finished());
     assertTrue(r.seconds() < path.totalTimeSeconds() + 0.3, "took " + r.seconds() + " s for a " + path.totalTimeSeconds() + " s plan");
     // halfway through the turn, not all at once at the start (progress used to come from a 1 mm projection)
@@ -326,7 +326,7 @@ class PathFollowerTest {
     for (double s = 0; s <= path.lengthMeters(); s += 0.002) {
       planPeak = Math.max(planPeak, path.sample(s).metersPerSecond());
     }
-    Run r = run(path, f, FieldFrame.BLUE, 5, NONE);
+    Run r = run(path, f, FieldFrame.RED, 5, NONE);
     double peak = 0;
     for (int i = 1; i < r.trace().size(); i++) {
       Pose a = r.trace().get(i - 1);
@@ -347,7 +347,7 @@ class PathFollowerTest {
     List<String> a = new ArrayList<>();
     List<String> b = new ArrayList<>();
     PathFollower f = new PathFollower(path, CFG).addEvent("x", 1.0, () -> {}).onEvent(a::add).onEvent(b::add);
-    run(path, f, FieldFrame.BLUE, 10, NONE);
+    run(path, f, FieldFrame.RED, 10, NONE);
     assertEquals(List.of("x"), a);
     assertEquals(List.of("x"), b);
   }
@@ -359,7 +359,7 @@ class PathFollowerTest {
     List<String> fired = new ArrayList<>();
     List<PathFollower.Phase> phaseAtFire = new ArrayList<>();
     f.addEvent("at end", path.lengthMeters(), () -> phaseAtFire.add(f.phase())).onEvent(fired::add);
-    Run r = run(path, f, FieldFrame.BLUE, 10, (t, p, ff) -> {
+    Run r = run(path, f, FieldFrame.RED, 10, (t, p, ff) -> {
       if (ff.phase() == PathFollower.Phase.TERMINAL) {
         p.displace(0, 0); // the robot stops a few mm short, so it never 'passes' the end
       }
@@ -374,7 +374,7 @@ class PathFollowerTest {
     PathFollower f = new PathFollower(path, CFG);
     List<String> fired = new ArrayList<>();
     f.addEvent("early", 0.5, () -> {}).addEvent("late", 8.0, () -> {}).onEvent(fired::add);
-    Run r = run(path, f, FieldFrame.BLUE, 20, (t, p, ff) -> {
+    Run r = run(path, f, FieldFrame.RED, 20, (t, p, ff) -> {
       if (Math.abs(t - 1.0) < 1e-9) {
         ff.cancel();
       }
@@ -392,8 +392,8 @@ class PathFollowerTest {
     PathFollower f = new PathFollower(path, CFG);
     List<String> fired = new ArrayList<>();
     f.addEvent("half", 1.5, () -> {}).onEvent(fired::add);
-    run(path, f, FieldFrame.BLUE, 10, NONE);
-    run(path, f, FieldFrame.BLUE, 10, NONE);
+    run(path, f, FieldFrame.RED, 10, NONE);
+    run(path, f, FieldFrame.RED, 10, NONE);
     assertEquals(List.of("half", "half"), fired);
   }
 
@@ -408,7 +408,7 @@ class PathFollowerTest {
     Path a = Path.build(first, ROBOT);
     Path b = Path.build(second, ROBOT);
     PathFollower fa = new PathFollower(a, CFG);
-    Run ra = run(a, fa, FieldFrame.BLUE, 10, NONE);
+    Run ra = run(a, fa, FieldFrame.RED, 10, NONE);
     assertTrue(ra.finished());
     Pose atEnd = ra.trace().get(ra.trace().size() - 1);
     assertTrue(atEnd.xMeters() >= -0.1, "finished as it passed the end, at x = " + atEnd.xMeters());
@@ -416,7 +416,7 @@ class PathFollowerTest {
     assertEquals(1.5, handed.vxMetersPerSecond(), 0.15);
 
     PathFollower fb = new PathFollower(b, CFG);
-    fb.start(ra.seconds(), atEnd, handed, FieldFrame.BLUE, handed);
+    fb.start(ra.seconds(), atEnd, handed, FieldFrame.RED, handed);
     FieldSpeeds firstOut = fb.step(ra.seconds() + DT, atEnd, handed);
     double jump = Math.hypot(firstOut.vxMetersPerSecond() - handed.vxMetersPerSecond(),
         firstOut.vyMetersPerSecond() - handed.vyMetersPerSecond());
@@ -434,7 +434,7 @@ class PathFollowerTest {
     Pose[] goal = {null};
     f.bindGoal(() -> Optional.ofNullable(goal[0]));
     double[] join = new double[4];
-    Run r = run(path, f, FieldFrame.BLUE, 20, (t, plant, ff) -> {
+    Run r = run(path, f, FieldFrame.RED, 20, (t, plant, ff) -> {
       if (Math.abs(t - 1.0) < 1e-9) {
         PathSample at = path.sample(ff.progressMeters());
         join[0] = at.xMeters();
@@ -464,11 +464,11 @@ class PathFollowerTest {
   @Test
   void theFinishWaitsForItsGateAndTheRobotHoldsTheGoal() {
     Path path = Path.build(FixturePaths.sCurve(), ROBOT);
-    Run calm = run(path, new PathFollower(path, CFG), FieldFrame.BLUE, 20, NONE);
+    Run calm = run(path, new PathFollower(path, CFG), FieldFrame.RED, 20, NONE);
     boolean[] ready = {false};
     PathFollower f = new PathFollower(path, CFG).finishWhen(() -> ready[0]);
     double opensAt = calm.seconds() + 1.0;
-    Run r = run(path, f, FieldFrame.BLUE, 20, (t, plant, ff) -> ready[0] = t >= opensAt);
+    Run r = run(path, f, FieldFrame.RED, 20, (t, plant, ff) -> ready[0] = t >= opensAt);
     assertTrue(r.finished());
     assertEquals(opensAt, r.seconds(), 2 * DT, "finished when the gate opened, not before");
     PathSample end = path.sample(path.lengthMeters());
@@ -514,7 +514,7 @@ class PathFollowerTest {
     PathSample start = path.sample(0);
     KinematicPlant plant = new KinematicPlant(new Pose(start.xMeters(), start.yMeters(), start.headingRadians()),
         new FieldSpeeds(0, 0, 0));
-    f.start(0.0, plant.pose(), plant.velocity(), FieldFrame.BLUE);
+    f.start(0.0, plant.pose(), plant.velocity(), FieldFrame.RED);
     double planned = path.sample(0.05).metersPerSecondSquared();
     assertTrue(planned > 1.0, "the plan speeds up from rest: " + planned);
     double budget = PathFollower.limiterBudget(CFG);
@@ -552,7 +552,7 @@ class PathFollowerTest {
     boolean[] hold = {false};
     FollowerConfig noHold = CFG.toBuilder().holdMeters(0.0).holdRadians(0.0).build();
     PathFollower f = new PathFollower(path, noHold).finishWhen(() -> hold[0]); // keep it holding the goal
-    Run r = run(path, f, FieldFrame.BLUE, 6, NONE);
+    Run r = run(path, f, FieldFrame.RED, 6, NONE);
     assertFalse(r.finished());
     assertEquals(PathFollower.Phase.TERMINAL, f.phase());
     java.util.Random wobble = new java.util.Random(9);
@@ -632,7 +632,7 @@ class PathFollowerTest {
           PathSample from = path.sample(at);
           ForcePlant plant = new ForcePlant(new Pose(from.xMeters(), from.yMeters(), from.headingRadians()), lag);
           PathFollower f = new PathFollower(path, CFG);
-          f.start(0.0, new Pose(plant.x, plant.y, plant.heading), new FieldSpeeds(0, 0, 0), FieldFrame.BLUE);
+          f.start(0.0, new Pose(plant.x, plant.y, plant.heading), new FieldSpeeds(0, 0, 0), FieldFrame.RED);
           double limit = path.totalTimeSeconds() + 1.5;
           double t = 0.0;
           while (t < limit && !f.isFinished()) {
@@ -662,7 +662,7 @@ class PathFollowerTest {
     Pose[] goal = {null};
     f.bindGoal(() -> Optional.ofNullable(goal[0]));
     double[] closest = {Double.POSITIVE_INFINITY};
-    Run r = run(path, f, FieldFrame.BLUE, 20, (t, plant, ff) -> {
+    Run r = run(path, f, FieldFrame.RED, 20, (t, plant, ff) -> {
       if (Math.abs(t - 0.6) < 1e-9) {
         goal[0] = moved;
       }
@@ -681,14 +681,14 @@ class PathFollowerTest {
   void telemetryDescribesTheRun() {
     Path path = Path.build(FixturePaths.sCurve(), ROBOT);
     PathFollower f = new PathFollower(path, CFG);
-    run(path, f, FieldFrame.BLUE, 1.0, NONE);
+    run(path, f, FieldFrame.RED, 1.0, NONE);
     assertTrue(f.progressMeters() > 1.0);
     assertEquals(path.lengthMeters() - f.progressMeters(), f.remainingMeters(), 1e-12);
     Pose ref = f.reference();
     PathSample here = path.sample(f.progressMeters());
     assertEquals(here.xMeters(), ref.xMeters(), 1e-9);
     assertEquals(new Pose(4, 1, 0).xMeters(), f.goal().xMeters(), 1e-6);
-    assertEquals(FieldFrame.BLUE, f.frame());
+    assertEquals(FieldFrame.RED, f.frame());
   }
 
   @Test
@@ -698,7 +698,7 @@ class PathFollowerTest {
     HeadingProfile h = path.heading();
     PathFollower f = new PathFollower(path, CFG);
     double[] worst = {0};
-    run(path, f, FieldFrame.BLUE, 20, (t, plant, ff) -> {
+    run(path, f, FieldFrame.RED, 20, (t, plant, ff) -> {
       if (ff.phase() == PathFollower.Phase.TRACKING && t > 0.2) {
         double err = Angles.wrap(h.sample(ff.progressMeters()).radians() - plant.heading);
         worst[0] = Math.max(worst[0], Math.abs(err));

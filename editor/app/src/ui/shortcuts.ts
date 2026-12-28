@@ -34,7 +34,7 @@ export const SHORTCUTS: [string, string][] = [
   [", and .", "Step the playback 0.1 s"],
   ["Home", "Playback to the start"],
   ["[ and ]", "Previous and next path"],
-  ["A", "Blue or red view"],
+  ["A", "Red or blue view"],
   ["F", "Fit the field"],
   ["Enter / Esc", "Finish / cancel an obstacle or drawing; Esc also deselects"],
   ["Shift while dragging", "Snap to 5 cm"],

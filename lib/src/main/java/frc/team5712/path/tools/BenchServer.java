@@ -276,7 +276,7 @@ public final class BenchServer {
 
   private String reset(Map<String, Object> msg) {
     need();
-    FieldFrame frame = msg.get("frame") == null ? FieldFrame.BLUE : FieldFrame.valueOf(msg.get("frame").toString());
+    FieldFrame frame = msg.get("frame") == null ? FieldFrame.RED : FieldFrame.valueOf(msg.get("frame").toString());
     long t0 = System.nanoTime();
     FieldSpeeds measured = speeds(msg.get("vel"));
     follower.start(number(msg, "t"), pose(msg.get("pose")), measured, frame,

@@ -60,8 +60,8 @@ public final class FollowerSim {
       double maxSeconds) {
     PathSample start = path.sample(0.0);
     double v0 = path.spec().startMetersPerSecond();
-    Pose startPose = frame.fromBlue(new Pose(start.xMeters(), start.yMeters(), start.headingRadians()));
-    FieldSpeeds startVel = frame.fromBlue(new FieldSpeeds(v0 * start.tangentX(), v0 * start.tangentY(), 0.0));
+    Pose startPose = frame.fromRed(new Pose(start.xMeters(), start.yMeters(), start.headingRadians()));
+    FieldSpeeds startVel = frame.fromRed(new FieldSpeeds(v0 * start.tangentX(), v0 * start.tangentY(), 0.0));
     SimDrivetrain sim = new SimDrivetrain(startPose, startVel, drive.latencySeconds(), drive.lagSeconds(),
         drive.substepSeconds(), drive.gripMetersPerSecondSquared());
     PathFollower follower = new PathFollower(path, config);

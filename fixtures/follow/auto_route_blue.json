@@ -1,7 +1,7 @@
 {
   "inputs": {
     "path": {
-      "schema": 4,
+      "schema": 5,
       "headingMode": "hold",
       "waypoints": [
         { "x": -5.2, "y": -2.5, "tangentDegrees": 0 },
@@ -48,7 +48,7 @@
     },
     "follower": { "latencySeconds": 0.06999999999999999 },
     "drive": { "latencySeconds": 0.02, "lagSeconds": 0.04, "substepSeconds": 0.001 },
-    "frame": "RED_HALF_TURN",
+    "frame": "BLUE_HALF_TURN",
     "afterSeconds": 0.5,
     "maxSeconds": 13.914634456206027
   },

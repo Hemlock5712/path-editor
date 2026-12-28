@@ -170,7 +170,7 @@ export function CanvasHint() {
 }
 
 export function makeView(s: EditorState, width: number, height: number): FieldView {
-  return new FieldView(width, height, s.project.field.lengthMeters, s.project.field.widthMeters, s.view, s.project.settings.redFrame, EDITOR_INSETS);
+  return new FieldView(width, height, s.project.field.lengthMeters, s.project.field.widthMeters, s.view, s.project.settings.blueFrame, EDITOR_INSETS);
 }
 
 /** The view the field was last drawn with (the browser tests map field points to pixels through it). */
@@ -180,7 +180,7 @@ let shownView: FieldView | null = null;
 let shownClick: { readonly places: boolean; readonly hint: string | null } = { places: false, hint: null };
 export const clickPreview = () => shownClick;
 
-/** A blue-frame field point in pixels from the field canvas's top-left, as last drawn. */
+/** A red-frame field point in pixels from the field canvas's top-left, as last drawn. */
 export function fieldToCanvas(x: number, y: number): [number, number] | null {
   return shownView ? shownView.toCanvas(x, y) : null;
 }
@@ -276,7 +276,7 @@ export function FieldCanvas() {
   const hoverItemRef = useRef<ItemRef | null>(null);
   const deleteHotRef = useRef(false);
   const fieldHoverRef = useRef<{ x: number; y: number } | null>(null);
-  /** The Measure tool's line, blue frame. */
+  /** The Measure tool's line, red frame. */
   const measureRef = useRef<{ a: [number, number]; b: [number, number] } | null>(null);
   const flowState = useStore(flow, (f) => f);
   const motionRef = useRef(0);
@@ -432,7 +432,7 @@ export function FieldCanvas() {
       ...add,
       { label: "Start a new path here", icon: <CornerDownRight size={14} />, run: () => newPath({ x, y, heading: 0 }) },
       "separator",
-      { label: "Blue or red view", icon: <Repeat size={14} />, shortcut: "A", run: toggleAlliance },
+      { label: "Red or blue view", icon: <Repeat size={14} />, shortcut: "A", run: toggleAlliance },
       { label: "Fit the field", icon: <Maximize2 size={14} />, shortcut: "F", run: fitView },
     ]);
   };

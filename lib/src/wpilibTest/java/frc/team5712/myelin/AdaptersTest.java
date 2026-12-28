@@ -209,24 +209,45 @@ class AdaptersTest {
     assertEquals(0.0, lastPush[1], 0.0);
   }
 
-  /** On red a path written for blue is turned half a turn about the middle, or mirrored on a mirrored field. */
+  /** On blue a path drawn for red is turned half a turn about the middle, or mirrored on a mirrored field. */
   @Test
-  void pathsAreTurnedForRed(@TempDir File dir) throws IOException {
+  void pathsAreTurnedForBlue(@TempDir File dir) throws IOException {
     PathFile.write(FixturePaths.sCurve(), dir.toPath().resolve("SCurve.path.json"));
     Bot turned = new Bot(new Pose2d(4.0, 1.0, Rotation2d.k180deg));
-    turned.red = true;
+    turned.red = false;
     turned.run(turned.myelin(dir).follow("SCurve"), 10.0);
     assertEquals(-4.0, turned.pose.getX(), 0.02);
     assertEquals(-1.0, turned.pose.getY(), 0.02);
 
     Bot mirrored = new Bot(new Pose2d(4.0, -1.0, Rotation2d.k180deg));
-    mirrored.red = true;
+    mirrored.red = false;
     mirrored.run(mirrored.myelin(dir).withMirroredField().follow("SCurve"), 10.0);
     assertEquals(-4.0, mirrored.pose.getX(), 0.02);
     assertEquals(1.0, mirrored.pose.getY(), 0.02);
   }
 
-  /** A goal written for blue, then a measured one, which isn't turned: each ends where it says. */
+  /** A path an older editor saved for blue drives what it did, on both alliances and both kinds of field. */
+  @Test
+  void pathsSavedForBlueDriveAsTheyDid(@TempDir File dir) throws IOException {
+    // the same numbers as a file from before: on blue it runs as saved, from (-4, -1) to (4, 1)
+    String saved = PathFile.write(FixturePaths.sCurve());
+    Files.writeString(dir.toPath().resolve("SCurve.path.json"), saved.replace("\"schema\": 5", "\"schema\": 4"));
+    for (boolean mirror : new boolean[] {false, true}) {
+      for (boolean red : new boolean[] {false, true}) {
+        double side = red ? -1.0 : 1.0;
+        double up = red && !mirror ? -1.0 : 1.0;
+        Bot bot = new Bot(new Pose2d(-4.0 * side, -1.0 * up, red ? Rotation2d.k180deg : Rotation2d.ZERO));
+        bot.red = red;
+        Myelin myelin = mirror ? bot.myelin(dir).withMirroredField() : bot.myelin(dir);
+        bot.run(myelin.follow("SCurve"), 10.0);
+        String which = (red ? "red" : "blue") + (mirror ? ", mirrored" : ", turned");
+        assertEquals(4.0 * side, bot.pose.getX(), 0.02, which);
+        assertEquals(1.0 * up, bot.pose.getY(), 0.02, which);
+      }
+    }
+  }
+
+  /** A goal written for red, then a measured one, which isn't turned: each ends where it says. */
   @Test
   void goalsEndWhereTheySay(@TempDir File dir) {
     Pose2d goal = new Pose2d(2.0, 1.0, Rotation2d.ZERO);
@@ -235,7 +256,7 @@ class AdaptersTest {
     driver.run(myelin.driveTo(goal), 8.0);
     assertEquals(0.0, driver.distanceTo(goal), 0.02);
     assertEquals(0.0, driver.pose.getRotation().getDegrees(), 1.0);
-    driver.red = true;
+    driver.red = false;
     driver.run(myelin.driveToMeasured(() -> new Pose2d()), 8.0);
     assertEquals(0.0, driver.distanceTo(new Pose2d()), 0.02);
   }

@@ -199,7 +199,7 @@ test("points on top of each other: the label names them, and clicks go through t
   expect((await doc(page)).file!.waypoints).toEqual(before);
 
   // the selected one is the one that drags, and only it
-  const away = await fieldPoint(page, -5, 0);
+  const away = await fieldPoint(page, -5, -3); // clear of the spots a drag snaps to
   await page.mouse.move(pile.x, pile.y);
   await page.mouse.down();
   await page.mouse.move(away.x, away.y, { steps: 5 });

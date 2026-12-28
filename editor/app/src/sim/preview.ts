@@ -28,7 +28,7 @@ export interface SimInput {
   readonly drive: DriveSettings;
   /** robot.json's "follower" section (the settings that differ from the defaults), so the preview follows as the robot will. */
   readonly follower?: FollowerOptions;
-  /** A hit during the run, field frame (blue), or null. */
+  /** A hit during the run, field frame (red), or null. */
   readonly shove: Shove | null;
   /** The bumps on the field (none: a flat floor). */
   readonly bumps?: readonly Bump[];
@@ -59,7 +59,7 @@ export const OVERRUN_SECONDS = 6.0;
 /** One event: where it was authored and where the simulated robot was when it fired. */
 export interface SimEvent {
   readonly name: string;
-  /** Authored: metres along the path, the plan's time there, and the point (blue frame). */
+  /** Authored: metres along the path, the plan's time there, and the point (red frame). */
   readonly s: number;
   readonly planT: number;
   readonly x: number;
@@ -131,7 +131,7 @@ export function simulate(input: SimInput): SimResult {
   const config = followerConfig(input.robot, { latencySeconds: responseDelaySeconds(drive), ...input.follower });
   const planSeconds = path.totalTimeSeconds;
   const ground = input.bumps?.length ? new BumpGround(input.bumps, input.robot, drive.gripMetersPerSecondSquared, input.bumpOptions) : null;
-  const trace = runFollowerSim(path, config, drive, "BLUE", input.shove, AFTER_SECONDS, planSeconds + OVERRUN_SECONDS, ground);
+  const trace = runFollowerSim(path, config, drive, "RED", input.shove, AFTER_SECONDS, planSeconds + OVERRUN_SECONDS, ground);
   const flat = ground?.touched && input.compareFlat !== false ? simulate({ ...input, bumps: [] }) : null;
 
   const n = trace.t.length;

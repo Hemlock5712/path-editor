@@ -56,9 +56,9 @@ export function deleteItem(sel: Selection): void {
 export function nudge(dx: number, dy: number): void {
   const s = editor.get();
   const sel = s.selection;
-  // on the red view the screen's axes are the flipped field's
-  const flipX = s.view.alliance === "red" ? -1 : 1;
-  const flipY = s.view.alliance === "red" && s.project.settings.redFrame === "RED_HALF_TURN" ? -1 : 1;
+  // on the blue view the screen's axes are the flipped field's
+  const flipX = s.view.alliance === "blue" ? -1 : 1;
+  const flipY = s.view.alliance === "blue" && s.project.settings.blueFrame === "BLUE_HALF_TURN" ? -1 : 1;
   const [ddx, ddy] = [dx * flipX, dy * flipY];
   if (sel?.kind === "waypoint") {
     const path = activePath(s);

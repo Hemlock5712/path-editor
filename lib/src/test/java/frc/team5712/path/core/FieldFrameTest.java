@@ -16,73 +16,73 @@ class FieldFrameTest {
   @EnumSource(FieldFrame.class)
   void everyFlipIsItsOwnInverse(FieldFrame frame) {
     Pose pose = new Pose(3.2, -1.7, 2.5);
-    Pose back = frame.fromBlue(frame.toBlue(pose));
+    Pose back = frame.fromRed(frame.toRed(pose));
     assertEquals(pose.xMeters(), back.xMeters(), 0.0);
     assertEquals(pose.yMeters(), back.yMeters(), 0.0);
     assertEquals(0.0, Angles.wrap(pose.headingRadians() - back.headingRadians()), 1e-15);
     FieldSpeeds v = new FieldSpeeds(1.5, -0.4, 0.9);
-    assertEquals(v, frame.fromBlue(frame.toBlue(v)));
+    assertEquals(v, frame.fromRed(frame.toRed(v)));
     Vec2 p = new Vec2(-4, 2);
-    assertEquals(p, frame.fromBlue(frame.toBlue(p)));
+    assertEquals(p, frame.fromRed(frame.toRed(p)));
   }
 
   @ParameterizedTest
   @EnumSource(FieldFrame.class)
   void flipsMatchTheFieldSymmetry(FieldFrame frame) {
-    Pose blue = new Pose(5.0, 2.0, Math.PI / 6);
-    Pose red = frame.fromBlue(blue);
+    Pose red = new Pose(5.0, 2.0, Math.PI / 6);
+    Pose blue = frame.fromRed(red);
     switch (frame) {
-      case BLUE -> assertEquals(blue, red);
-      case RED_HALF_TURN -> {
-        assertEquals(new Vec2(-5.0, -2.0), new Vec2(red.xMeters(), red.yMeters()));
-        assertEquals(Math.PI / 6 - Math.PI, red.headingRadians(), 1e-15);
-        assertEquals(new FieldSpeeds(-1, -2, 3), frame.fromBlue(new FieldSpeeds(1, 2, 3)));
+      case RED -> assertEquals(red, blue);
+      case BLUE_HALF_TURN -> {
+        assertEquals(new Vec2(-5.0, -2.0), new Vec2(blue.xMeters(), blue.yMeters()));
+        assertEquals(Math.PI / 6 - Math.PI, blue.headingRadians(), 1e-15);
+        assertEquals(new FieldSpeeds(-1, -2, 3), frame.fromRed(new FieldSpeeds(1, 2, 3)));
       }
-      case RED_MIRROR -> {
-        assertEquals(new Vec2(-5.0, 2.0), new Vec2(red.xMeters(), red.yMeters()));
-        assertEquals(5 * Math.PI / 6, red.headingRadians(), 1e-15);
-        assertEquals(new FieldSpeeds(-1, 2, -3), frame.fromBlue(new FieldSpeeds(1, 2, 3)));
+      case BLUE_MIRROR -> {
+        assertEquals(new Vec2(-5.0, 2.0), new Vec2(blue.xMeters(), blue.yMeters()));
+        assertEquals(5 * Math.PI / 6, blue.headingRadians(), 1e-15);
+        assertEquals(new FieldSpeeds(-1, 2, -3), frame.fromRed(new FieldSpeeds(1, 2, 3)));
       }
     }
-    assertEquals(frame == FieldFrame.RED_MIRROR, frame.mirrors());
+    assertEquals(frame == FieldFrame.BLUE_MIRROR, frame.mirrors());
   }
 
-  /** The path as it would be authored on red: every point and angle flipped. Test-only. */
+  /** The path as it would be authored on blue: every point and angle flipped. Test-only. */
   static PathSpec flip(PathSpec spec, FieldFrame frame) {
     List<Waypoint> w = new ArrayList<>();
     for (Waypoint p : spec.waypoints()) {
-      Vec2 q = frame.fromBlue(p.position());
-      double t = p.hasTangent() ? frame.headingFromBlue(p.tangentRadians()) : Double.NaN;
+      Vec2 q = frame.fromRed(p.position());
+      double t = p.hasTangent() ? frame.headingFromRed(p.tangentRadians()) : Double.NaN;
       w.add(new Waypoint(q.x(), q.y(), t, p.tangentScale()));
     }
     List<RotationTarget> targets = new ArrayList<>();
     for (RotationTarget t : spec.rotationTargets()) {
-      targets.add(new RotationTarget(t.waypoint(), t.meters(), frame.headingFromBlue(t.headingRadians())));
+      targets.add(new RotationTarget(t.waypoint(), t.meters(), frame.headingFromRed(t.headingRadians())));
     }
     List<FacePointZone> zones = new ArrayList<>();
     for (FacePointZone z : spec.facePointZones()) {
-      zones.add(new FacePointZone(z.fromWaypoint(), z.toWaypoint(), frame.fromBlue(z.point()), z.blendMeters()));
+      zones.add(new FacePointZone(z.fromWaypoint(), z.toWaypoint(), frame.fromRed(z.point()), z.blendMeters()));
     }
     return new PathSpec(w, targets, zones, spec.constraintZones(), spec.maxMetersPerSecond(),
         spec.maxMetersPerSecondSquared(), spec.startMetersPerSecond(), spec.endMetersPerSecond());
   }
 
   @ParameterizedTest
-  @EnumSource(value = FieldFrame.class, names = {"RED_HALF_TURN", "RED_MIRROR"})
-  void theBluePlanIsTheRedPlan(FieldFrame frame) {
-    // Building the red path from scratch gives the flipped blue path: same length, same |κ|,
+  @EnumSource(value = FieldFrame.class, names = {"BLUE_HALF_TURN", "BLUE_MIRROR"})
+  void theRedPlanIsTheBluePlan(FieldFrame frame) {
+    // Building the blue path from scratch gives the flipped red path: same length, same |κ|,
     // same speeds and times. So converting frames each loop is exact, and nothing needs rebuilding.
     double sign = frame.mirrors() ? -1 : 1;
     for (PathSpec spec : FixturePaths.all().values()) {
-      Path blue = Path.build(spec, ROBOT);
-      Path red = Path.build(flip(spec, frame), ROBOT);
-      assertEquals(blue.lengthMeters(), red.lengthMeters(), 1e-9);
-      assertEquals(blue.totalTimeSeconds(), red.totalTimeSeconds(), 1e-9);
-      for (double s = 0; s <= blue.lengthMeters(); s += 0.05) {
-        PathSample b = blue.sample(s);
-        PathSample r = red.sample(s);
-        Pose expected = frame.fromBlue(b.pose());
-        FieldSpeeds bs = frame.fromBlue(b.fieldSpeeds());
+      Path red = Path.build(spec, ROBOT);
+      Path blue = Path.build(flip(spec, frame), ROBOT);
+      assertEquals(red.lengthMeters(), blue.lengthMeters(), 1e-9);
+      assertEquals(red.totalTimeSeconds(), blue.totalTimeSeconds(), 1e-9);
+      for (double s = 0; s <= red.lengthMeters(); s += 0.05) {
+        PathSample b = red.sample(s);
+        PathSample r = blue.sample(s);
+        Pose expected = frame.fromRed(b.pose());
+        FieldSpeeds bs = frame.fromRed(b.fieldSpeeds());
         FieldSpeeds rs = r.fieldSpeeds();
         close(expected.xMeters(), r.xMeters(), "x", s);
         close(expected.yMeters(), r.yMeters(), "y", s);
@@ -108,21 +108,21 @@ class FieldFrameTest {
   private static List<Pose> follow(Path path, FieldFrame frame, Pose start) {
     List<Pose> trace = new ArrayList<>();
     Pose pose = start;
-    double s = path.geometry().projectGlobal(frame.toBlue(pose).xMeters(), frame.toBlue(pose).yMeters()).s();
+    double s = path.geometry().projectGlobal(frame.toRed(pose).xMeters(), frame.toRed(pose).yMeters()).s();
     double dt = 0.02;
     for (int k = 0; k < 600; k++) {
-      Pose blue = frame.toBlue(pose); // measured pose, into the path's frame
-      s = path.geometry().project(blue.xMeters(), blue.yMeters(), s, 0.5).s();
+      Pose red = frame.toRed(pose); // measured pose, into the path's frame
+      s = path.geometry().project(red.xMeters(), red.yMeters(), s, 0.5).s();
       PathSample ref = path.sample(s);
       double v = Math.max(path.profile().velocityAt(s + 0.05), 0.2);
-      double vx = v * ref.tangentX() + 3.0 * (ref.xMeters() - blue.xMeters());
-      double vy = v * ref.tangentY() + 3.0 * (ref.yMeters() - blue.yMeters());
+      double vx = v * ref.tangentX() + 3.0 * (ref.xMeters() - red.xMeters());
+      double vy = v * ref.tangentY() + 3.0 * (ref.yMeters() - red.yMeters());
       double omega =
-          v * ref.headingRadiansPerMeter() + 4.0 * Angles.wrap(ref.headingRadians() - blue.headingRadians());
+          v * ref.headingRadiansPerMeter() + 4.0 * Angles.wrap(ref.headingRadians() - red.headingRadians());
       if (s >= path.lengthMeters() - 1e-6) {
         vx = vy = omega = 0;
       }
-      FieldSpeeds out = frame.fromBlue(new FieldSpeeds(vx, vy, omega)); // back to the robot's frame
+      FieldSpeeds out = frame.fromRed(new FieldSpeeds(vx, vy, omega)); // back to the robot's frame
       pose =
           new Pose(
               pose.xMeters() + out.vxMetersPerSecond() * dt,
@@ -134,27 +134,27 @@ class FieldFrameTest {
   }
 
   @ParameterizedTest
-  @EnumSource(value = FieldFrame.class, names = {"RED_HALF_TURN", "RED_MIRROR"})
-  void followingTheBluePathOnRedDrivesTheRedPath(FieldFrame frame) {
+  @EnumSource(value = FieldFrame.class, names = {"BLUE_HALF_TURN", "BLUE_MIRROR"})
+  void followingTheRedPathOnBlueDrivesTheBluePath(FieldFrame frame) {
     PathSpec spec = FixturePaths.autoRoute();
-    Path blue = Path.build(spec, ROBOT);
-    Path red = Path.build(flip(spec, frame), ROBOT);
-    // start 10 cm off the path and 5° off heading, on the red side
-    Pose redStart = frame.fromBlue(new Pose(-5.2, -2.4, 0.09));
+    Path red = Path.build(spec, ROBOT);
+    Path blue = Path.build(flip(spec, frame), ROBOT);
+    // start 10 cm off the path and 5° off heading, on the blue side
+    Pose blueStart = frame.fromRed(new Pose(-5.2, -2.4, 0.09));
 
-    List<Pose> viaBlue = follow(blue, frame, redStart); // the robot code: convert, follow blue
-    List<Pose> native_ = follow(red, FieldFrame.BLUE, redStart); // a red-built path, no conversion
+    List<Pose> viaRed = follow(red, frame, blueStart); // the robot code: convert, follow red
+    List<Pose> native_ = follow(blue, FieldFrame.RED, blueStart); // a blue-built path, no conversion
     double worst = 0;
-    for (int k = 0; k < viaBlue.size(); k++) {
-      Pose a = viaBlue.get(k);
+    for (int k = 0; k < viaRed.size(); k++) {
+      Pose a = viaRed.get(k);
       Pose b = native_.get(k);
       worst = Math.max(worst, Math.hypot(a.xMeters() - b.xMeters(), a.yMeters() - b.yMeters()));
       assertEquals(0.0, Angles.wrap(a.headingRadians() - b.headingRadians()), 1e-6);
     }
     assertTrue(worst < 1e-6, "worst position difference " + worst);
-    Pose end = viaBlue.get(viaBlue.size() - 1);
-    Pose redEnd = frame.fromBlue(new Pose(-5.44, 3.0, Math.PI));
-    assertEquals(redEnd.xMeters(), end.xMeters(), 0.05);
-    assertEquals(redEnd.yMeters(), end.yMeters(), 0.05);
+    Pose end = viaRed.get(viaRed.size() - 1);
+    Pose blueEnd = frame.fromRed(new Pose(-5.44, 3.0, Math.PI));
+    assertEquals(blueEnd.xMeters(), end.xMeters(), 0.05);
+    assertEquals(blueEnd.yMeters(), end.yMeters(), 0.05);
   }
 }

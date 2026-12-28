@@ -27,7 +27,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  *
  * It loads everything in {@code deploy/paths} and builds it all there and then, so starting a command later does no path
  * work. A bad file fails here, at boot. The three that drive give a {@link PathCommand}. Poses, named points and paths
- * are written for the blue alliance and turned for red when the command starts; {@link #driveToMeasured} takes a pose as
+ * are written for the red alliance and turned for blue when the command starts; {@link #driveToMeasured} takes a pose as
  * it is.
  *
  * <p>{@code Paths}, {@code Autos}, {@code Events} and {@code Points} are the editor's generated {@code PathEditorNames}: a

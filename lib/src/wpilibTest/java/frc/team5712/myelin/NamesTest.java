@@ -27,7 +27,7 @@ import org.wpilib.math.geometry.Translation2d;
 
 /** The editor's generated names: the methods that take them, and the boot check against deploy. */
 class NamesTest {
-  private static final String PROJECT = "{ \"schema\": 2, \"paths\": [], \"namedPoints\": [{ \"id\": \"pt-1\", \"name\": \"Score L\", \"x\": 1.5, \"y\": -2 }], "
+  private static final String PROJECT = "{ \"schema\": 3, \"paths\": [], \"namedPoints\": [{ \"id\": \"pt-1\", \"name\": \"Score L\", \"x\": 1.5, \"y\": -2 }], "
       + "\"settings\": { \"javaPackage\": \"%s\" }, \"view\": {} }";
 
   /** A deploy folder matching names.PathEditorNames: SCurve with intakeDown and shoot, and the point Score L. */
@@ -61,11 +61,19 @@ class NamesTest {
   }
 
   @Test
-  void anOlderProjectsNamedPointsAreTurnedIntoThe2027Frame(@TempDir File dir) throws IOException {
+  void anOlderProjectsNamedPointsBecomeReds(@TempDir File dir) throws IOException {
     deploy(dir, "frc.robot.nothing.here", "intakeDown");
-    Files.writeString(dir.toPath().resolve(PathLibrary.PROJECT_FILE),
-        String.format(PROJECT, "frc.robot.nothing.here").replace("\"schema\": 2", "\"schema\": 1"));
-    assertArrayEquals(new double[] {-1.5, 2}, PathLibrary.loadAll(dir).namedPoint("Score L"), 0.0);
+    // the point is saved at (1.5, -2). Schema 2: for blue in today's frame. Schema 1: for blue with +X towards red.
+    double[][] turned = {{1.5, -2}, {-1.5, 2}};
+    double[][] mirrored = {{1.5, 2}, {-1.5, -2}};
+    for (int schema = 1; schema <= 2; schema++) {
+      Files.writeString(dir.toPath().resolve(PathLibrary.PROJECT_FILE),
+          String.format(PROJECT, "frc.robot.nothing.here").replace("\"schema\": 3", "\"schema\": " + schema));
+      PathLibrary lib = PathLibrary.loadAll(dir);
+      assertArrayEquals(turned[schema - 1], lib.namedPoint("Score L"), 0.0);
+      lib.mirrorOlderFiles();
+      assertArrayEquals(mirrored[schema - 1], lib.namedPoint("Score L"), 0.0);
+    }
   }
 
   @Test

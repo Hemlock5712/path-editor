@@ -171,7 +171,7 @@ describe("the server", () => {
         expect(await readFile(file, "utf8")).toBe(before);
       }
       expect(claude.questions).toHaveLength(2);
-      expect(claude.questions[0]).toMatch(/already a path called Go \([\d.]+ s now, [\d.]+ s new\)\. Replace\?/);
+      expect(claude.questions[0]).toMatch(/already a path called Go \([\d.]+ s now, [\d.]+ s new\)\..* Replace\?/);
       answer = { replace: true };
       expect((await replace()).text).toMatch(/Saved Go/);
       expect(claude.questions).toHaveLength(3);

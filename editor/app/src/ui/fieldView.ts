@@ -1,5 +1,5 @@
-// Field coordinates ↔ canvas pixels. Paths are stored for blue; on the red view every point is shown
-// through the project's red frame (a half-turn about the centre, or a mirror) and every click comes
+// Field coordinates ↔ canvas pixels. Paths are stored for red; on the blue view every point is shown
+// through the project's blue frame (a half-turn about the centre, or a mirror) and every click comes
 // back through it. Both maps are their own inverse, so one function does both directions.
 
 import { flipHeading, flipPoint, type FieldFrame } from "../../../core/src/index.ts";
@@ -30,17 +30,17 @@ export class FieldView {
     readonly fieldLength: number,
     readonly fieldWidth: number,
     readonly view: ViewState,
-    redFrame: Exclude<FieldFrame, "BLUE">,
+    blueFrame: Exclude<FieldFrame, "RED">,
     insets: Insets = EVEN,
   ) {
-    this.frame = view.alliance === "red" ? redFrame : "BLUE";
+    this.frame = view.alliance === "blue" ? blueFrame : "RED";
     const fit = Math.min((width - insets.left - insets.right) / fieldLength, (height - insets.top - insets.bottom) / fieldWidth);
     this.scale = Math.max(1e-3, fit) * view.zoom;
     this.cx = (insets.left + width - insets.right) / 2;
     this.cy = (insets.top + height - insets.bottom) / 2;
   }
 
-  /** A blue-frame field point to canvas pixels. */
+  /** A red-frame field point to canvas pixels. */
   toCanvas(x: number, y: number): [number, number] {
     const p = flipPoint(this.frame, { x, y });
     return [this.cx + (p.x - this.view.centerX) * this.scale, this.cy - (p.y - this.view.centerY) * this.scale];
@@ -56,13 +56,13 @@ export class FieldView {
     return [(px - this.cx) / this.scale + this.view.centerX, -(py - this.cy) / this.scale + this.view.centerY];
   }
 
-  /** A real-field pose (as on the robot, either alliance) in the blue frame the paths use. */
-  realToBlue(x: number, y: number, heading: number): [number, number, number] {
+  /** A real-field pose (as on the robot, either alliance) in the red frame the paths use. */
+  realToRed(x: number, y: number, heading: number): [number, number, number] {
     const p = flipPoint(this.frame, { x, y });
     return [p.x, p.y, flipHeading(this.frame, heading)];
   }
 
-  /** Canvas pixels to a blue-frame field point. */
+  /** Canvas pixels to a red-frame field point. */
   toField(px: number, py: number): [number, number] {
     const x = (px - this.cx) / this.scale + this.view.centerX;
     const y = -(py - this.cy) / this.scale + this.view.centerY;
@@ -70,12 +70,12 @@ export class FieldView {
     return [p.x, p.y];
   }
 
-  /** A blue-frame heading as a canvas angle (canvas y points down). */
+  /** A red-frame heading as a canvas angle (canvas y points down). */
   toCanvasAngle(heading: number): number {
     return -flipHeading(this.frame, heading);
   }
 
-  /** A canvas direction (dx, dy in pixels) as a blue-frame heading. */
+  /** A canvas direction (dx, dy in pixels) as a red-frame heading. */
   toFieldHeading(dx: number, dy: number): number {
     return flipHeading(this.frame, Math.atan2(-dy, dx));
   }

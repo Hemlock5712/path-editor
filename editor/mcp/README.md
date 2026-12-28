@@ -74,7 +74,7 @@ server, on the same computer:
 - The spots are one list, changed from either side: `edit_spots` here, or a click on the field there. With a project open in
   Myelin they are its named points, and Save writes them. With none they are kept on the computer, by the browser and in
   `page.json`. A project open only in Claude keeps its own points as they are, and changes to them go in that list.
-- Red's side has its spots too, by name ("red depot"), for stealing. They are planned to only when asked for.
+- Blue's side has its spots too, by name ("blue depot"), for stealing. They are planned to only when asked for.
 - Nothing is saved to a project over the link. "Add to my paths" puts new paths in the open project, under names nothing has.
 
 `src/link.ts` answers at `127.0.0.1:15712` (`MYELIN_PORT` moves it, 0 turns it off), and only for Myelin's own pages. One
@@ -129,7 +129,7 @@ keeps the quickest that stays within 5 cm of the path. That speed is saved as a 
 measured on a robot, so the speed must also hold with a spring half as soft and four times as soft. A way through the
 trench is tried too, unless the robot is given as 22.25 in or taller.
 
-Paths are drawn for blue; the library turns them for red. The spots are `bench/fields/match_2026.json`'s, and the project's
+Paths are drawn for red; the library turns them for blue. The spots are `bench/fields/match_2026.json`'s, and the project's
 named points that have a heading.
 
 ## The viewer

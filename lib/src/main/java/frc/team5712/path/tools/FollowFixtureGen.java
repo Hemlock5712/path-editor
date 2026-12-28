@@ -56,27 +56,27 @@ public final class FollowFixtureGen {
   public static Map<String, Case> cases() {
     Map<String, Case> m = new LinkedHashMap<>();
     for (Map.Entry<String, PathSpec> e : FixturePaths.all().entrySet()) {
-      m.put(e.getKey(), new Case(e.getValue(), RobotConfig.DEFAULT, FieldFrame.BLUE, null));
+      m.put(e.getKey(), new Case(e.getValue(), RobotConfig.DEFAULT, FieldFrame.RED, null));
     }
     for (Map.Entry<String, PathSpec> e : FixturePaths.spinLimited().entrySet()) {
-      m.put(e.getKey(), new Case(e.getValue(), FixturePaths.SPIN_LIMITED_ROBOT, FieldFrame.BLUE, null));
+      m.put(e.getKey(), new Case(e.getValue(), FixturePaths.SPIN_LIMITED_ROBOT, FieldFrame.RED, null));
     }
     m.put("events", new Case(FixturePaths.sCurve().withEvents(List.of(
         PathEvent.atWaypoint("intake", 1.0), PathEvent.atMeters("arm", 3.0), PathEvent.atWaypoint("score", 3.0))),
-        RobotConfig.DEFAULT, FieldFrame.BLUE, null));
-    m.put("s_curve_shove", new Case(FixturePaths.sCurve(), RobotConfig.DEFAULT, FieldFrame.BLUE,
+        RobotConfig.DEFAULT, FieldFrame.RED, null));
+    m.put("s_curve_shove", new Case(FixturePaths.sCurve(), RobotConfig.DEFAULT, FieldFrame.RED,
         new FollowerSim.Shove(1.0, 0.0, 1.5)));
-    m.put("auto_route_red", new Case(FixturePaths.autoRoute(), RobotConfig.DEFAULT, FieldFrame.RED_HALF_TURN, null));
-    m.put("slalom_mirror", new Case(FixturePaths.slalom(), RobotConfig.DEFAULT, FieldFrame.RED_MIRROR, null));
+    m.put("auto_route_blue", new Case(FixturePaths.autoRoute(), RobotConfig.DEFAULT, FieldFrame.BLUE_HALF_TURN, null));
+    m.put("slalom_mirror", new Case(FixturePaths.slalom(), RobotConfig.DEFAULT, FieldFrame.BLUE_MIRROR, null));
     // a slick floor under the drivetrain (half the plan's traction): the robot slides where it's asked for more
     FollowerSim.Drive d = FollowerSim.Drive.DEFAULT;
-    m.put("s_curve_slick", new Case(FixturePaths.sCurve(), RobotConfig.DEFAULT, FieldFrame.BLUE, null,
+    m.put("s_curve_slick", new Case(FixturePaths.sCurve(), RobotConfig.DEFAULT, FieldFrame.RED, null,
         new FollowerSim.Drive(d.latencySeconds(), d.lagSeconds(), d.substepSeconds(),
             0.5 * RobotConfig.DEFAULT.tractionMetersPerSecondSquared())));
     // a path that doubles back: the follower stops at the cusp and reverses
-    m.put("joe_auto_cusp", new Case(FixturePaths.joeAutoCusp(), RobotConfig.DEFAULT, FieldFrame.BLUE, null));
+    m.put("joe_auto_cusp", new Case(FixturePaths.joeAutoCusp(), RobotConfig.DEFAULT, FieldFrame.RED, null));
     // already moving at the start (a shove before the first loop)
-    m.put("s_curve_moving_start", new Case(FixturePaths.sCurve(), RobotConfig.DEFAULT, FieldFrame.BLUE,
+    m.put("s_curve_moving_start", new Case(FixturePaths.sCurve(), RobotConfig.DEFAULT, FieldFrame.RED,
         new FollowerSim.Shove(0.0, 1.0, 1.5)));
     return m;
   }

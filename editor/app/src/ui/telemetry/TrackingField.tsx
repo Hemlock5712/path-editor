@@ -42,7 +42,7 @@ function planPoint(run: RecordedRun, s: number): { x: number; y: number } | null
 
 function draw(ctx: CanvasRenderingContext2D, width: number, height: number, image: HTMLImageElement | null): void {
   const project = editor.get().project;
-  const view = new FieldView(width, height, project.field.lengthMeters, project.field.widthMeters, DEFAULT_VIEW, "RED_HALF_TURN");
+  const view = new FieldView(width, height, project.field.lengthMeters, project.field.widthMeters, DEFAULT_VIEW, "BLUE_HALF_TURN");
   ctx.fillStyle = "#1b1c1e";
   ctx.fillRect(0, 0, width, height);
   drawFieldImage(ctx, { view, image, project });

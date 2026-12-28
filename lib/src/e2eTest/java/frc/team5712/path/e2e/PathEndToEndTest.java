@@ -33,7 +33,7 @@ import org.wpilib.command3.Scheduler;
  *       e2e/out/robot-project, with its preview numbers in e2e/out/preview.json.
  *   <li>Here {@link Myelin#load} loads that folder as the robot loads deploy/paths, and every
  *       event name is bound to a command that records the true pose when it runs.
- *   <li>Each path (a rolling chain counts as one) runs through Commands v3, on blue and on both red
+ *   <li>Each path (a rolling chain counts as one) runs through Commands v3, on red and on both blue
  *       flips, on {@link SimDrive} at 50 Hz: once to the end, and once cancelled halfway.
  * </ol>
  *
@@ -42,7 +42,7 @@ import org.wpilib.command3.Scheduler;
 class PathEndToEndTest {
   private static final Path DIR = Path.of(System.getProperty("e2e.dir", "../e2e/out"));
   private static final Path REPORT = Path.of(System.getProperty("e2e.report", "../e2e/RESULTS.md"));
-  private static final FieldFrame[] FRAMES = {FieldFrame.BLUE, FieldFrame.RED_HALF_TURN, FieldFrame.RED_MIRROR};
+  private static final FieldFrame[] FRAMES = {FieldFrame.RED, FieldFrame.BLUE_HALF_TURN, FieldFrame.BLUE_MIRROR};
 
   /** One scheduler and one drivetrain mechanism for the suite; each run has its own SimDrive behind them. */
   private static final Scheduler SCHEDULER = Scheduler.createIndependentScheduler();
@@ -81,7 +81,7 @@ class PathEndToEndTest {
     Myelin myelin = EndToEndRun.withSuiteSettings(Myelin.load(paths, MECHANISM, () -> current.measuredPose(),
             () -> current.measuredVelocity(), v -> current.command(v)))
         .withClock(() -> current.clock())
-        .withAlliance(() -> current.frame() != FieldFrame.BLUE);
+        .withAlliance(() -> current.frame() == FieldFrame.RED);
     for (String name : myelin.eventNames()) {
       myelin.on(name, Command.noRequirements(co -> current.record(name)).named("record " + name));
     }
@@ -89,7 +89,7 @@ class PathEndToEndTest {
   }
 
   private static Myelin libraryFor(FieldFrame frame) {
-    return frame == FieldFrame.RED_MIRROR ? mirrored : library;
+    return frame == FieldFrame.BLUE_MIRROR ? mirrored : library;
   }
 
   @Test

@@ -21,7 +21,7 @@ export type Selection =
   | { readonly kind: "point"; readonly id: string };
 
 export interface ViewState {
-  /** Which alliance the field is shown for. Paths are always stored for blue. */
+  /** Which alliance the field is shown for. Paths are always stored for red. */
   readonly alliance: "blue" | "red";
   /** 1 = the whole field fits the canvas. */
   readonly zoom: number;
@@ -61,7 +61,7 @@ export interface EditorState {
 }
 
 export const DEFAULT_VIEW: ViewState = {
-  alliance: "blue",
+  alliance: "red",
   zoom: 1,
   centerX: 0,
   centerY: 0,

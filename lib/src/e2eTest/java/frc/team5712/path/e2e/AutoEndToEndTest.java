@@ -22,7 +22,7 @@ import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
 
 /**
- * An auto built in the editor (editor/app/e2e-author) and run from its file, on blue and on both red flips: the steps
+ * An auto built in the editor (editor/app/e2e-author) and run from its file, on red and on both blue flips: the steps
  * run in order, each command holds the robot still for as long as the editor was told, and the whole of it takes the
  * time the editor showed.
  */
@@ -36,7 +36,7 @@ class AutoEndToEndTest {
     SimDrive.enableRobot();
     Preview preview = Preview.read(DIR.resolve("preview.json"));
     assertFalse(preview.autos().isEmpty(), "the suite has an auto");
-    return preview.autos().stream().flatMap(auto -> Stream.of(FieldFrame.BLUE, FieldFrame.RED_HALF_TURN, FieldFrame.RED_MIRROR)
+    return preview.autos().stream().flatMap(auto -> Stream.of(FieldFrame.RED, FieldFrame.BLUE_HALF_TURN, FieldFrame.BLUE_MIRROR)
         .map(frame -> DynamicTest.dynamicTest(auto.name() + ", " + frame, () -> run(auto, frame))));
   }
 
@@ -56,8 +56,8 @@ class AutoEndToEndTest {
     Myelin loaded = EndToEndRun.withSuiteSettings(Myelin.load(paths, mechanism, () -> drive[0].measuredPose(),
             () -> drive[0].measuredVelocity(), v -> drive[0].command(v)))
         .withClock(() -> clock[0])
-        .withAlliance(() -> frame != FieldFrame.BLUE);
-    Myelin myelin = frame == FieldFrame.RED_MIRROR ? loaded.withMirroredField() : loaded;
+        .withAlliance(() -> frame == FieldFrame.RED);
+    Myelin myelin = frame == FieldFrame.BLUE_MIRROR ? loaded.withMirroredField() : loaded;
     for (String name : myelin.eventNames()) {
       double takes = auto.seconds().getOrDefault(name, 0.0);
       myelin.on(name, Command.noRequirements(co -> {
@@ -77,8 +77,8 @@ class AutoEndToEndTest {
 
     String firstPath = auto.steps().stream().filter(myelin.pathNames()::contains).findFirst().orElseThrow();
     PathSample start = myelin.path(firstPath).sample(0.0);
-    drive[0] = new SimDrive(frame.fromBlue(new Pose(start.xMeters(), start.yMeters(), start.headingRadians())),
-        frame.fromBlue(new FieldSpeeds(0.0, 0.0, 0.0)), auto.name().hashCode());
+    drive[0] = new SimDrive(frame.fromRed(new Pose(start.xMeters(), start.yMeters(), start.headingRadians())),
+        frame.fromRed(new FieldSpeeds(0.0, 0.0, 0.0)), auto.name().hashCode());
     Command command = myelin.auto(auto.name());
     scheduler.schedule(command);
     double end = Double.NaN;

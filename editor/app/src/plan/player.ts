@@ -364,7 +364,7 @@ export function createPlayer(options: PlayerOptions): Player {
     const robot = item?.whatIf?.robot ?? data.robot;
     const VIEW: ViewState = { ...DEFAULT_VIEW, alliance };
     // the paths and spots and some room, as large as fits
-    const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.redFrame);
+    const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.blueFrame);
     const over = changing();
     const points = over ? edit!.points() : spots();
     const shown = over ? [[-field.lengthMeters / 2, -field.widthMeters / 2] as const, [field.lengthMeters / 2, field.widthMeters / 2] as const] : [
@@ -375,7 +375,7 @@ export function createPlayer(options: PlayerOptions): Player {
     const [xs, ys] = [shown.map((p) => p[0]), shown.map((p) => p[1])];
     const [x0, x1, y0, y1] = [Math.min(...xs) - ROOM, Math.max(...xs) + ROOM, Math.min(...ys) - ROOM, Math.max(...ys) + ROOM];
     const fit = (zoom: number, x: number, y: number) =>
-      new FieldView(width, height, field.lengthMeters, field.widthMeters, { ...VIEW, zoom, centerX: x, centerY: y, footprintSpacing: 0 }, settings.redFrame, EDGES);
+      new FieldView(width, height, field.lengthMeters, field.widthMeters, { ...VIEW, zoom, centerX: x, centerY: y, footprintSpacing: 0 }, settings.blueFrame, EDGES);
     const [wide, high] = [width - EDGES.left - EDGES.right, height - EDGES.top - EDGES.bottom];
     const whole = fit(1, 0, 0).scale;
     const zoom = Math.max(1, Math.min(MOST_ZOOM, wide / (x1 - x0) / whole, high / (y1 - y0) / whole));

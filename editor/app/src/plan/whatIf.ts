@@ -71,7 +71,7 @@ export function readWhatIfs(v: unknown): readonly WhatIf[] {
 }
 
 /** The gaps a robot can be parked in, on the side the paths are drawn. */
-export const blockable = (field: FieldDoc): Gap[] => gapsOf(field, 3).filter((g) => g.x > 0);
+export const blockable = (field: FieldDoc): Gap[] => gapsOf(field, 3).filter((g) => g.x < 0);
 
 /** What each is parked in or at. Throws on a name that isn't there, with those that are. */
 function parkedAt(blocked: readonly Parked[], field: FieldDoc, spots: readonly { readonly name: string; readonly x: number; readonly y: number }[]) {

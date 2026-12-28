@@ -1,5 +1,5 @@
 // Settings: the things that rarely change, out of the editor's way. Robot (robot.json), defaults for new
-// paths, the field and its obstacles (field.json), the project (red flip, the generated names), the Sim
+// paths, the field and its obstacles (field.json), the project (blue flip, the generated names), the Sim
 // preview's drivetrain, and the editor's own preferences. Follower is robot.json's "follower" section: how the
 // path follower drives, read by the robot at boot and by the Sim preview.
 
@@ -659,17 +659,17 @@ function ProjectTab() {
         </p>
       </div>
       <div className="settings-group">
-        <h4>Red alliance</h4>
+        <h4>Blue alliance</h4>
         <Segmented
-          label="Red alliance"
-          value={settings.redFrame}
+          label="Blue alliance"
+          value={settings.blueFrame}
           options={[
-            { value: "RED_HALF_TURN", label: "Half-turn about the centre" },
-            { value: "RED_MIRROR", label: "Mirror across the centre line" },
+            { value: "BLUE_HALF_TURN", label: "Half-turn about the centre" },
+            { value: "BLUE_MIRROR", label: "Mirror across the centre line" },
           ]}
-          onChange={(redFrame) => editProject("Red frame", (p) => ({ ...p, settings: { ...p.settings, redFrame } }))}
+          onChange={(blueFrame) => editProject("Blue frame", (p) => ({ ...p, settings: { ...p.settings, blueFrame } }))}
         />
-        <p className="hint">How the robot flips blue paths for red (the FieldFrame you pass the follow command). The red view uses the same flip.</p>
+        <p className="hint">How the robot flips red paths for blue. For a mirror, call withMirroredField() in the robot code too. The blue view uses the same flip.</p>
       </div>
       <div className="settings-group">
         <h4>Generated names</h4>

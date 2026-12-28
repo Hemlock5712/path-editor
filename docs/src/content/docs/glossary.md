@@ -13,8 +13,8 @@ Each entry links to the page that explains it in full.
 | **Heading** | The direction the robot faces. On a swerve robot it is separate from the direction it travels. [The heading](/concepts/planning/#the-heading) |
 | **Field velocity** | How fast the robot is moving along the field's x and y, plus its turn rate. Also called field-relative. [Get started](/start/#2-connect-your-drivetrain) |
 | **Field frame** | Where the field's origin is and which way its axes point. The library uses the center of the field with +X toward the blue wall. [The field frame](/concepts/planning/#the-field-frame) |
-| **Blue frame** | The frame every path is drawn and stored in. On red the library flips it. [Red and blue](/guides/follow-a-path/#red-and-blue) |
-| **Real field frame** | The frame the robot's own pose is in, where things physically are. It is not flipped on red. |
+| **Red frame** | The frame every path is drawn and stored in. On blue the library flips it. [Red and blue](/guides/follow-a-path/#red-and-blue) |
+| **Real field frame** | The frame the robot's own pose is in, where things physically are. It is not flipped on either alliance. |
 | **Wheel odometry** | The robot's pose from wheels and gyro only. It never jumps, and it drifts slowly. [Line up on a tag](/guides/moving-goals/) |
 | **Bumpers, footprint** | The robot's outline. A footprint is the bumpers plus a mechanism's reach past them. [Footprints](/concepts/on-the-fly/#keeping-clear) |
 

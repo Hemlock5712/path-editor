@@ -47,6 +47,7 @@ public record FieldMap(double lengthMeters, double widthMeters, List<String> nam
     double width = number(field.get("width_m"), "field width_m");
     // schema 2 is the WPILib 2027 frame (+X towards blue); a file without it is turned half a turn
     boolean old = PathFile.number(root, "schema", 1.0) < SCHEMA;
+    PathFile.Turn turn = new PathFile.Turn(old, old);
     List<String> names = new ArrayList<>();
     List<ConvexPolygon> polys = new ArrayList<>();
     Object obs = root.get("obstacles");
@@ -66,7 +67,7 @@ public record FieldMap(double lengthMeters, double widthMeters, List<String> nam
           }
           double x = number(xy.get(0), "x");
           double y = number(xy.get(1), "y");
-          p[i] = old ? new double[] {PathFile.turnedMeters(x), PathFile.turnedMeters(y)} : new double[] {x, y};
+          p[i] = new double[] {turn.x(x), turn.y(y)};
         }
         polys.add(ConvexPolygon.of(p));
         names.add(m.get("name") == null ? "obstacle " + polys.size() : m.get("name").toString());

@@ -118,7 +118,7 @@ class CuspTest {
   void theFollowerStopsAndReversesWithoutASnap() {
     Path p = Path.build(joe(), RobotConfig.DEFAULT);
     FollowerConfig cfg = FollowerConfig.defaults(RobotConfig.DEFAULT).toBuilder().latencySeconds(0.07).build();
-    FollowerSim.Trace tr = FollowerSim.run(p, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.BLUE, null, 0.5, 20);
+    FollowerSim.Trace tr = FollowerSim.run(p, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.RED, null, 0.5, 20);
     assertTrue(tr.finishLoop > 0, "finished");
     double c = p.cusps()[0];
     var tip = p.sample(c);
@@ -163,7 +163,7 @@ class CuspTest {
     assertTrue(c > 1.0 && c < p.lengthMeters() - 1.0, "mid-path: " + c);
     assertEquals(0.0, p.profile().velocityAt(c), 1e-9);
     FollowerConfig cfg = FollowerConfig.defaults(RobotConfig.DEFAULT).toBuilder().latencySeconds(0.07).build();
-    FollowerSim.Trace tr = FollowerSim.run(p, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.BLUE, null, 0.5, 20);
+    FollowerSim.Trace tr = FollowerSim.run(p, cfg, FollowerSim.Drive.DEFAULT, FieldFrame.RED, null, 0.5, 20);
     assertTrue(tr.finishLoop > 0, "finished");
     var tip = p.sample(c);
     var approach = p.sample(c - 0.05);

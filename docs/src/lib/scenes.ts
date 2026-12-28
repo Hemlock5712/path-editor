@@ -146,11 +146,11 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const deg = (d: number) => (d * Math.PI) / 180;
 
 function build(pathJson: object): Path {
-  return Path.build(readPath(JSON.stringify({ schema: 4, ...pathJson })), ROBOT);
+  return Path.build(readPath(JSON.stringify({ schema: 5, ...pathJson })), ROBOT);
 }
 
 /** The plan as a line: a point every 5 cm with the planned speed there, in `frame`. */
-function planLine(path: Path, frame: FieldFrame = 'BLUE', at = 0): Line {
+function planLine(path: Path, frame: FieldFrame = 'RED', at = 0): Line {
   const pts: Xy[] = [];
   const v: number[] = [];
   const n = Math.max(2, Math.ceil(path.lengthMeters / 0.05));
@@ -163,7 +163,7 @@ function planLine(path: Path, frame: FieldFrame = 'BLUE', at = 0): Line {
   return { pts, v, style: 'path', at };
 }
 
-function waypointMarks(path: Path, frame: FieldFrame = 'BLUE', at = 0): Mark[] {
+function waypointMarks(path: Path, frame: FieldFrame = 'RED', at = 0): Mark[] {
   return path.spec.waypoints.map((w) => {
     const p = flipPoint(frame, { x: w.xMeters, y: w.yMeters });
     return { x: r3(p.x), y: r3(p.y), style: 'waypoint' as const, at };
@@ -171,7 +171,7 @@ function waypointMarks(path: Path, frame: FieldFrame = 'BLUE', at = 0): Mark[] {
 }
 
 /** Drives `path` with the real follower on the simulated drivetrain. */
-function drive(path: Path, frame: FieldFrame = 'BLUE', shove: Shove | null = null): FollowTrace {
+function drive(path: Path, frame: FieldFrame = 'RED', shove: Shove | null = null): FollowTrace {
   return runFollowerSim(path, followerConfig(ROBOT), DEFAULT_DRIVE, frame, shove, 0.5, path.totalTimeSeconds + 6);
 }
 
@@ -191,9 +191,9 @@ export function clearance(trace: FollowTrace): number {
 const MAX_HEADING_SWING_DEGREES = 5;
 
 /** How far the heading swung past where the path ends, in the direction it was turning, degrees. */
-export function headingOvershoot(path: Path, trace: FollowTrace, frame: FieldFrame = 'BLUE'): number {
+export function headingOvershoot(path: Path, trace: FollowTrace, frame: FieldFrame = 'RED'): number {
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-  const flip = (h: number) => (frame === 'BLUE' ? h : frame === 'RED_HALF_TURN' ? h + Math.PI : Math.PI - h);
+  const flip = (h: number) => (frame === 'RED' ? h : frame === 'BLUE_HALF_TURN' ? h + Math.PI : Math.PI - h);
   const goal = flip(path.sample(path.lengthMeters).headingRadians);
   // the way it was turning as it came in: the sign of the plan's last turn
   let turning = 0;
@@ -211,7 +211,7 @@ export function headingOvershoot(path: Path, trace: FollowTrace, frame: FieldFra
  * Drives `path` on the 2026 field and fails the build if the robot comes within MIN_CLEARANCE of anything:
  * or swings its heading well past the end: a documentation robot that does either teaches the wrong thing.
  */
-function driveOnField(what: string, path: Path, frame: FieldFrame = 'BLUE', shove: Shove | null = null): FollowTrace {
+function driveOnField(what: string, path: Path, frame: FieldFrame = 'RED', shove: Shove | null = null): FollowTrace {
   const trace = drive(path, frame, shove);
   const closest = clearance(trace);
   if (closest < MIN_CLEARANCE) {
@@ -279,20 +279,20 @@ const seconds = (t: number) => `${t.toFixed(2)} s`;
 
 // ------------------------------------------------------------------------------------------ the scenes
 
-/** The path most pages drive: out from the blue wall, between the hub and a trench support, and round. */
+/** The path most pages drive: out from the red wall, between the hub and a trench support, and round. */
 const TOUR = {
   headingMode: 'hold',
   waypoints: [
-    { x: 6.9, y: -3.0, tangentDegrees: 180 },
-    { x: 5.4, y: -1.7 },
-    { x: 3.65, y: -1.52 },
-    { x: 2.0, y: -1.52 },
-    { x: 1.2, y: -0.4, tangentDegrees: 90 },
+    { x: -6.9, y: 3.0, tangentDegrees: 0 },
+    { x: -5.4, y: 1.7 },
+    { x: -3.65, y: 1.52 },
+    { x: -2.0, y: 1.52 },
+    { x: -1.2, y: 0.4, tangentDegrees: -90 },
   ],
   rotationTargets: [
-    { waypoint: 0, degrees: 180 },
-    { waypoint: 3, degrees: 180 },
-    { waypoint: 4, degrees: 90 },
+    { waypoint: 0, degrees: 0 },
+    { waypoint: 3, degrees: 0 },
+    { waypoint: 4, degrees: -90 },
   ],
   events: [
     { name: 'intakeDown', atWaypoint: 1.5 },
@@ -302,7 +302,7 @@ const TOUR = {
   maxMetersPerSecond: 4,
   maxMetersPerSecondSquared: 6,
 };
-const TOUR_VIEW: Scene['view'] = [0.2, -3.8, 8.45, 0.95];
+const TOUR_VIEW: Scene['view'] = [-8.45, -0.95, -0.2, 3.8];
 
 function follow(withEvents: boolean): Scene {
   const path = build(TOUR);
@@ -354,13 +354,13 @@ function limits(): Scene {
   return { view: TOUR_VIEW, robot: BUMPERS, field: FIELD, speedMax: 4.6, variants };
 }
 
-/** One path, drawn for blue, on each alliance frame. */
+/** One path, drawn for red, on each alliance frame. */
 function alliances(): Scene {
   const path = build({ ...TOUR, events: [] });
   const frames: [string, FieldFrame][] = [
-    ['Blue', 'BLUE'],
-    ['Red, half turn', 'RED_HALF_TURN'],
-    ['Red, mirror', 'RED_MIRROR'],
+    ['Red', 'RED'],
+    ['Blue, half turn', 'BLUE_HALF_TURN'],
+    ['Blue, mirror', 'BLUE_MIRROR'],
   ];
   return {
     view: [-8.45, -4.2, 8.45, 4.2],
@@ -373,7 +373,7 @@ function alliances(): Scene {
         label,
         seconds: traceSeconds(trace),
         driveAt: 0,
-        lines: [...(frame === 'BLUE' ? [] : [{ ...planLine(path), v: undefined, style: 'faint' as const }]), planLine(path, frame)],
+        lines: [...(frame === 'RED' ? [] : [{ ...planLine(path), v: undefined, style: 'faint' as const }]), planLine(path, frame)],
         shapes: obstacleShapes(),
         marks: waypointMarks(path, frame),
         tracks: [track(trace)],
@@ -382,13 +382,13 @@ function alliances(): Scene {
   };
 }
 
-const SHOVE: Shove = { atSeconds: 1.1, dvx: 0.4, dvy: -2.2 };
+const SHOVE: Shove = { atSeconds: 1.1, dvx: -0.4, dvy: 2.2 };
 
 /** A shove partway along: the follower steers back onto the path where it is. */
 function shove(): Scene {
   const path = build({ ...TOUR, events: [] });
   const clean = driveOnField('shove, clean', path);
-  const hit = driveOnField('shove', path, 'BLUE', SHOVE);
+  const hit = driveOnField('shove', path, 'RED', SHOVE);
   return {
     view: TOUR_VIEW,
     robot: BUMPERS,
@@ -466,9 +466,9 @@ function planTrip(planner: RustPosePlanner, from: Trip, to: Trip) {
 function pathfind(): Scene {
   const planner = plannerFor(FIELD[0], FIELD[1], field2026.obstacles.map((o) => o.polygon as [number, number][]));
   const trips: [string, Trip, Trip][] = [
-    ['Round the hub', [6.4, 0.2, 180], [1.3, -0.3, 180]],
-    ['Across the field', [6.6, -2.9, 180], [-5.6, 2.6, 180]],
-    ['Through the trench gap', [5.6, 3.4, -90], [5.4, -3.3, -90]],
+    ['Round the hub', [-6.4, -0.2, 0], [-1.3, 0.3, 0]],
+    ['Across the field', [-6.6, 2.9, 0], [5.6, -2.6, 0]],
+    ['Through the trench gap', [-5.6, -3.4, 90], [-5.4, 3.3, 90]],
   ];
   const variants = trips.map(([label, from, to]): Variant => {
     const { plan, path } = planTrip(planner, from, to);
@@ -480,7 +480,7 @@ function pathfind(): Scene {
       lines: [
         { pts: [[from[0], from[1]], [to[0], to[1]]], style: 'faint', at: 0 },
         { pts: plan.corners.map((w) => [r3(w[0]), r3(w[1])] as Xy), style: 'route', at: 0.7 },
-        planLine(path, 'BLUE', 1.5),
+        planLine(path, 'RED', 1.5),
       ],
       shapes: obstacleShapes(),
       marks: [

@@ -24,8 +24,8 @@ describe("the user's spots", () => {
 
   it("take x, y and heading from other spots, each on its own", () => {
     const outpost = FIELD_SPOTS.find((s) => s.name === "outpost")!;
-    const made = change(one, { name: "Lined up", x: "Steal 1", y: "outpost", headingDegrees: "RED DEPOT", byX: 0.5 }).at(-1)!;
-    expect(place(made)).toEqual([-6.5, outpost.y, 180]);
+    const made = change(one, { name: "Lined up", x: "Steal 1", y: "outpost", headingDegrees: "BLUE DEPOT", byX: 0.5 }).at(-1)!;
+    expect(place(made)).toEqual([-6.5, outpost.y, 0]);
   });
 
   it("stand in for the field's own of the same name", () => {
@@ -44,10 +44,18 @@ describe("the user's spots", () => {
 
   it("come back from JSON as they were, a missing heading and all", () => {
     const spots = [...one, { id: "b", name: "Bare", x: 1, y: 2, heading: Number.NaN }];
-    const back = readBoard(JSON.parse(JSON.stringify({ rev: 1, spots, points: { of: "Robot", list: spots } })));
+    const back = readBoard(JSON.parse(JSON.stringify({ drawnFor: "red", rev: 1, spots, points: { of: "Robot", list: spots } })));
     expect(back.spots).toEqual(spots);
     expect(sameSpots(back.points!.list, spots)).toBe(true);
     expect(readSpots([{ id: "x", name: "No place" }, null, 3, { id: "y", name: " ", x: 1, y: 1 }])).toEqual([]);
+  });
+
+  it("become red's when they were kept from before paths were drawn for red", () => {
+    const back = readBoard({ rev: 1, spots: one, points: { of: "Robot", list: one } });
+    expect(place(back.spots[0]!)).toEqual([7, -1, -90]);
+    expect(back.points!.list).toEqual(back.spots);
+    // once only
+    expect(readBoard(JSON.parse(JSON.stringify(back)))).toEqual(back);
   });
 
   it("carry the waypoints that follow them, and let them go when removed", () => {
@@ -61,10 +69,10 @@ describe("the user's spots", () => {
 });
 
 describe("the other alliance's spots", () => {
-  it("are blue's turned half round, with upper up the screen", () => {
-    expect(FAR_SPOTS.map((s) => s.name).sort()).toEqual(["red depot", "red front shot", "red lower middle", "red lower shot", "red middle", "red outpost", "red upper middle", "red upper shot"]);
+  it("are red's turned half round, with upper up the screen", () => {
+    expect(FAR_SPOTS.map((s) => s.name).sort()).toEqual(["blue depot", "blue front shot", "blue lower middle", "blue lower shot", "blue middle", "blue outpost", "blue upper middle", "blue upper shot"]);
     for (const s of FAR_SPOTS) {
-      expect(s.x).toBeLessThan(0);
+      expect(s.x).toBeGreaterThan(0);
       if (/upper|lower/.test(s.name)) expect(s.y > 0).toBe(s.name.includes("upper"));
     }
   });

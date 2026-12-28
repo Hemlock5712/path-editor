@@ -62,7 +62,7 @@ const ALL: readonly Command[] = [
   { id: "flow-point", label: "Add a named point…", group: "Add", shortcut: "N", run: () => startFlow("point") },
   { id: "view-3d", label: "2D or 3D view", group: "View", run: () => preload.get().state === "ready" && setView3d(!ui.get().view3d) },
   { id: "play", label: "Play or pause", group: "View", shortcut: "Space", run: togglePlay },
-  { id: "alliance", label: "Blue or red view", group: "View", shortcut: "A", run: toggleAlliance },
+  { id: "alliance", label: "Red or blue view", group: "View", shortcut: "A", run: toggleAlliance },
   { id: "fit", label: "Fit the field", group: "View", shortcut: "F", run: fitView },
   { id: "zoom-in", label: "Zoom in", group: "View", shortcut: "Ctrl+=", run: () => zoomBy(1.25) },
   { id: "zoom-out", label: "Zoom out", group: "View", shortcut: "Ctrl+-", run: () => zoomBy(0.8) },

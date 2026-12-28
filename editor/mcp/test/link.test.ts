@@ -50,7 +50,7 @@ async function openPage(port: number) {
     last,
     close: () => stop.abort(),
     async send(board: Partial<Board>, more: Partial<NonNullable<PageState["project"]>> = {}) {
-      const project = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, settings: DEFAULT_SETTINGS, namedPoints: [], label: "Practice", alliance: "red" as const, ...more };
+      const project = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, settings: DEFAULT_SETTINGS, namedPoints: [], label: "Practice", alliance: "blue" as const, ...more };
       const state: PageState = { protocol: PROTOCOL, board: { ...DEFAULT_BOARD, rev: Date.now(), ...board }, project, looking: null };
       return (await fetch(`http://127.0.0.1:${port}/page`, { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: pack(state) })).status;
     },
@@ -84,7 +84,7 @@ describe("the link to the Plan page", () => {
         return v!;
       });
       expect(found.text).toContain(view.id);
-      expect(view.data.view.alliance).toBe("red");
+      expect(view.data.view.alliance).toBe("blue");
       expect(view.data.project.robot.config.driveGearRatio).toBe(5.5);
       const [leg] = view.data.items[0]!.legs;
       const end = leg!.path.spec.waypoints.at(-1)!;
@@ -129,12 +129,12 @@ describe("the link to the Plan page", () => {
     const port = await freePort();
     const options = { home: join(root, "spots"), cwd: root, port };
     const first = await startClaude(options);
-    expect((await first.call("edit_spots", { changes: [{ name: "Steal 1", for: "pickup", x: "red depot", y: 1, heading_degrees: 180 }] })).text).toMatch(/"Steal 1" \(pickup\) at -7\.60, 1\.00, facing 180/);
+    expect((await first.call("edit_spots", { changes: [{ name: "Steal 1", for: "pickup", x: "blue depot", y: 1, heading_degrees: 180 }] })).text).toMatch(/"Steal 1" \(pickup\) at 7\.60, 1\.00, facing 180/);
     await first.close();
 
     const claude = await startClaude(options);
     try {
-      expect((await claude.call("look_at_field")).text).toMatch(/"Steal 1" \(pickup\) at -7\.60, 1\.00/);
+      expect((await claude.call("look_at_field")).text).toMatch(/"Steal 1" \(pickup\) at 7\.60, 1\.00/);
       await soon(async () => expect((await fetch(`http://127.0.0.1:${port}/status`)).ok).toBe(true));
       const page = await openPage(port);
       await soon(() => expect(page.last("board").spots).toMatchObject([{ name: "Steal 1" }]));
@@ -159,9 +159,9 @@ describe("the link to the Plan page", () => {
       expect(a.isError).toBe(false);
       const whole = Number(/([\d.]+) s in all/.exec(a.text)![1]);
       expect(whole).toBeLessThanOrEqual(14);
-      // red's spots are only for asking for by name
+      // blue's spots are only for asking for by name
       const any = await claude.call("find_route", { stops: [{ at: "upper shot" }, { at: "any pickup" }, { at: "any pickup" }], no_repeats: true });
-      expect([any.isError, /red /.test(any.text.split("Robot (")[0]!)]).toEqual([false, false]);
+      expect([any.isError, /blue (?!alliance)/.test(any.text.split("Robot (")[0]!)]).toEqual([false, false]);
       const shorter = await claude.call("find_route", { limit_seconds: 7 });
       const stops = (t: string) => t.split("\n").find((l) => l.startsWith("1. "))!.split(">").length;
       expect(stops(shorter.text)).toBeLessThan(stops(a.text));

@@ -40,18 +40,18 @@ class DriveToPoseTest {
     }
   }
 
-  /** A pose written for blue is turned for red; a measured one is used as it is. */
+  /** A pose written for red is turned for blue; a measured one is used as it is. */
   @Test
-  void aWrittenGoalIsTurnedForRedAndAMeasuredOneIsNot(@TempDir File dir) {
+  void aWrittenGoalIsTurnedForBlueAndAMeasuredOneIsNot(@TempDir File dir) {
     Pose2d goal = new Pose2d(2.0, 1.0, new Rotation2d(0.0));
     Bot written = new Bot(new Pose2d(0.0, 0.0, new Rotation2d(0.0)));
-    written.red = true;
+    written.red = false;
     written.run(written.myelin(dir).driveTo(goal), 8.0);
     assertEquals(0.0, written.distanceTo(new Pose2d(-2.0, -1.0, Rotation2d.k180deg)), 0.02);
     assertEquals(180.0, Math.abs(written.pose.getRotation().getDegrees()), 1.0);
 
     Bot measured = new Bot(new Pose2d(0.0, 0.0, new Rotation2d(0.0)));
-    measured.red = true;
+    measured.red = false;
     measured.run(measured.myelin(dir).driveToMeasured(() -> goal), 8.0);
     assertEquals(0.0, measured.distanceTo(goal), 0.02);
   }

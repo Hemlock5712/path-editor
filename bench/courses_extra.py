@@ -65,7 +65,7 @@ def _wall_hug():
 
 # ---------------------------------------------------------------------------------------------- three pieces
 # core-builder's neutral_three_piece: the 2026 field,
-# centre origin, blue alliance; scoring poses face the hub's centre
+# centre origin, red alliance; scoring poses face the hub's centre
 HUB = (-3.645, 0.0)
 SHOT_C = (-5.70, 2.20)
 ROLL = 2.0

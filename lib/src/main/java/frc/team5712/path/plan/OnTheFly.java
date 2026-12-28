@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  * </ul>
  *
  * Everything is in the real field frame: the robot's pose, the obstacles in field.json, the goal. The
- * caller flips an authored blue-frame goal for the red alliance before handing it in.
+ * caller flips an authored red-frame goal for the blue alliance before handing it in.
  */
 public final class OnTheFly {
   // When it plans again (how far off the path, how far the goal has moved, how often) is the follower's
@@ -127,7 +127,7 @@ public final class OnTheFly {
     if (finishGate != null) {
       follower.finishWhen(finishGate);
     }
-    follower.start(t, pose, velocity, FieldFrame.BLUE, handed);
+    follower.start(t, pose, velocity, FieldFrame.RED, handed);
     onPlan.accept(this);
     return true;
   }

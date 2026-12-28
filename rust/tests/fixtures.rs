@@ -41,7 +41,7 @@ fn dev_angle(expected: f64, actual: f64) -> f64 {
 const DEGREES: f64 = std::f64::consts::PI / 180.0;
 
 fn spec(v: &Value) -> PathSpec {
-    assert_eq!(num(v, "schema", 0.0), 4.0, "the fixtures are in the 2027 frame");
+    assert_eq!(num(v, "schema", 0.0), 5.0, "the fixtures are for red, in the 2027 frame");
     let inf = f64::INFINITY;
     PathSpec {
         waypoints: list(v, "waypoints")

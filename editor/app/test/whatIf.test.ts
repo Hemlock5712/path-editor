@@ -18,13 +18,13 @@ const run = (whatIfs: readonly WhatIf[], job: Job = { kind: "pickups" }, withCur
 
 it("finds the ways through from the field's shapes", () => {
   const gaps = gapsOf(DEFAULT_FIELD, 2.5);
-  expect(gaps.map((g) => g.name).sort()).toEqual(["lower bump", "lower trench", "red lower bump", "red lower trench", "red upper bump", "red upper trench", "upper bump", "upper trench"]);
+  expect(gaps.map((g) => g.name).sort()).toEqual(["blue lower bump", "blue lower trench", "blue upper bump", "blue upper trench", "lower bump", "lower trench", "upper bump", "upper trench"]);
   const trench = gaps.find((g) => g.name === "upper trench")!;
   expect(trench.widthMeters / 0.0254).toBeCloseTo(50.34, 1);
   expect(trench.roof!.heightMeters / 0.0254).toBeCloseTo(22.25, 2);
   expect(trench.bump).toBeNull();
   // the wall runs on past a trench, but the gap is where the arm is
-  expect(trench.x).toBeCloseTo(3.645, 2);
+  expect(trench.x).toBeCloseTo(-3.645, 2);
   expect(gaps.find((g) => g.name === "lower bump")).toMatchObject({ roof: null, bump: { heightMeters: 0.1651 } });
   // a field with nothing on it has none
   expect(gapsOf({ ...DEFAULT_FIELD, obstacles: [] }, 2.5)).toEqual([]);

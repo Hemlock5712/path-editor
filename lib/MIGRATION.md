@@ -1,3 +1,22 @@
+# Everything is drawn for red (2026-12-28, not published yet)
+
+Paths, named points and the poses given to `driveTo` and `forAlliance` are for red, on the left half of the field
+(x < 0), and turned for blue. They were for blue.
+
+| Was | Now |
+|---|---|
+| `driveTo(bluePose)`, `forAlliance(bluePose)`, with a pose typed in robot code | write it for red: `(-x, -y, heading + 180°)`. On a mirrored field, `(-x, y, 180° - heading)` |
+| the heading in `driveTo(Points.DEPOT, heading)` | red's: `heading + 180°`, or `180° - heading` on a mirrored field |
+| a rail or other robot code of yours that goes through `forAlliance` | write it for red too |
+| `path(...)`, `point(...)` give blue's | red's |
+| an unknown alliance counts as blue | as red, so a path runs as drawn |
+| `FieldFrame.BLUE`, `RED_HALF_TURN`, `RED_MIRROR` | `RED`, `BLUE_HALF_TURN`, `BLUE_MIRROR` |
+| `FieldFrame`'s `toBlue`, `fromBlue`, `headingToBlue`, `headingFromBlue` | `toRed`, `fromRed`, `headingToRed`, `headingFromRed` |
+
+**Drawn paths and named points need nothing.** Files saved for blue (path schema 1 to 4, project schema 1 and 2) are read
+as red's version, and the robot drives them as it did on both alliances. Saving in the editor writes them for red (path
+schema 5, project schema 3), which older versions of the library refuse to read: update `Myelin.json` first.
+
 # Each wheel's ramp for Motion Magic (2026-12-27, not published yet)
 
 Nothing to change. `DriveFeedforwards`, which `withFeedforwards` sends, gains `rampsMPSSq`: how hard each drive motor should

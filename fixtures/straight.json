@@ -1,7 +1,7 @@
 {
   "inputs": {
     "path": {
-      "schema": 4,
+      "schema": 5,
       "headingMode": "hold",
       "waypoints": [
         { "x": -1.5, "y": 0, "tangentDegrees": 0 },

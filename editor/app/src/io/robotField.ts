@@ -8,7 +8,7 @@ import {
   followerOptionsFromRobotFile,
   robotFromJson,
   robotToJson,
-  turnedMeters,
+  turn,
   writeJson,
   type JsonValue,
 } from "../../../core/src/index.ts";
@@ -34,7 +34,7 @@ export function parseField(text: string): FieldDoc {
   const root = JSON.parse(text) as JsonObject;
   // a file without the schema is in the old frame (+X towards red): its obstacles go half a turn
   const old = !(typeof root.schema === "number" && root.schema >= FIELD_SCHEMA);
-  const at = (v: number) => (old ? turnedMeters(v) : v);
+  const { x: atX, y: atY } = turn(old, old);
   const field = (root.field ?? {}) as JsonObject;
   const obstacles = Array.isArray(root.obstacles) ? root.obstacles : [];
   return {
@@ -50,7 +50,7 @@ export function parseField(text: string): FieldDoc {
           if (!Array.isArray(xy) || typeof xy[0] !== "number" || typeof xy[1] !== "number") {
             throw new RangeError("polygon points must be [x, y]");
           }
-          return [at(xy[0]), at(xy[1])] as const;
+          return [atX(xy[0]), atY(xy[1])] as const;
         }),
       };
     }),

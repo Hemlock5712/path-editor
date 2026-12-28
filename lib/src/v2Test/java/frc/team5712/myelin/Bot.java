@@ -28,7 +28,7 @@ final class Bot {
   Pose2d pose;
   ChassisVelocities velocity = new ChassisVelocities();
   ChassisVelocities command = new ChassisVelocities();
-  boolean red;
+  boolean red = true;
   /** Every command sent. */
   final List<ChassisVelocities> sent = new ArrayList<>();
 

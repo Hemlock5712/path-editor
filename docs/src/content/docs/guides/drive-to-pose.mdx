@@ -9,15 +9,15 @@ import Scene from '../../../components/Scene.astro';
 <Scene name="pathfind" caption="myelin.driveTo on the 2026 field. The planner finds a short route round the obstacles, smooths it and drives it. Real follower, simulated drivetrain." />
 
 ```java
-// Meters, and the heading to arrive at. Written for blue, and flipped on red.
-Command toSpot = myelin.driveTo(new Pose2d(5.2, 1.4, Rotation2d.k180deg));
+// Meters, and the heading to arrive at. Written for red, and flipped on blue.
+Command toSpot = myelin.driveTo(new Pose2d(-5.2, -1.4, Rotation2d.ZERO));
 ```
 
 ## Pick a command
 
-| Command | Goes to | Flipped on red |
+| Command | Goes to | Flipped on blue |
 | --- | --- | --- |
-| `myelin.driveTo(pose)` | A spot written for blue | Yes |
+| `myelin.driveTo(pose)` | A spot written for red | Yes |
 | `myelin.driveTo(Points.DEPOT, heading)` | A named point from the editor's **Points** tab | Yes |
 | `myelin.driveToMeasured(supplier)` | A spot a camera measured, read when it starts | No |
 | `myelin.driveToThenFollow(Paths.TO_REEF)` | The start of a drawn path, then along it | Yes |

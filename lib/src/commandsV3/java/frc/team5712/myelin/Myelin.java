@@ -28,8 +28,8 @@ import org.wpilib.math.kinematics.ChassisVelocities;
  * myelin.auto(Autos.TWO_CYCLES)                       // an auto built in the editor, paths and commands
  * </pre>
  *
- * The first three give a {@link PathCommand}. Poses, named points and paths are written for the blue alliance
- * and turned for red when the command starts; {@link #driveToMeasured} takes a pose as it is.
+ * The first three give a {@link PathCommand}. Poses, named points and paths are written for the red alliance
+ * and turned for blue when the command starts; {@link #driveToMeasured} takes a pose as it is.
  *
  * <p>{@code Paths}, {@code Autos}, {@code Events} and {@code Points} are the editor's generated {@code PathEditorNames}: a
  * misspelt or renamed name is a compile error. Every method that takes one also takes the plain name.

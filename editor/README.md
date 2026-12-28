@@ -59,11 +59,11 @@ Open the robot project's root folder (the one with `build.gradle`). The editor w
 
 | File | What | Read by |
 | --- | --- | --- |
-| `src/main/deploy/paths/<name>.path.json` | one per path tab, written by `core`'s `writePath` (schema 4; schemas 1 to 3 still read, turned half a turn into the WPILib 2027 frame) | `PathLibrary.loadAll()` |
+| `src/main/deploy/paths/<name>.path.json` | one per path tab, written by `core`'s `writePath` (schema 5, for red; schemas 1 to 4 were for blue and are read as red's version) | `PathLibrary.loadAll()` |
 | `src/main/deploy/paths/<name>.auto.json` | one per auto: its paths and commands in order (`"schema": 1`, `editor/app/src/io/autoFile.ts`) | `PathLibrary.loadAll()` |
 | `src/main/deploy/paths/field.json` | field size and obstacle polygons (`"schema": 2`; a file without it is read turned half a turn) | `FieldMap.read` |
 | `src/main/deploy/paths/robot.json` | the robot (`RobotConfig`'s keys) plus `bumperLengthMeters` / `bumperWidthMeters` | `RobotFile`, `PlannerConfig.fromRobotFile` |
-| `src/main/deploy/paths/.pathproject.json` | editor-only: tab order and colours, named points (with their headings, what they are for, and twins) and which waypoints follow them, locked waypoints, linked copies, the red-frame and enum settings, how long each command takes in an auto's preview, the view | the editor only |
+| `src/main/deploy/paths/.pathproject.json` | editor-only: tab order and colours, named points (with their headings, what they are for, and twins) and which waypoints follow them, locked waypoints, linked copies, the blue-frame and enum settings, how long each command takes in an auto's preview, the view | the editor only |
 | `src/main/java/<package>/PathEditorNames.java` | the project's names as constants: `Paths` (every path file), `Events` (every event name the paths use) and `Points` (the named points), implementing lib's `PathId`, `EventId` and `PointId`; package set in Robot > Project (`frc.robot` by default). It replaces the old `PathName.java`, which saving deletes | robot code (checked against deploy by `PathLibrary.loadAll()` at boot) |
 
 - **Only changed files are written.** `field.json` and `robot.json` are only created once you edit them.
@@ -91,7 +91,7 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   - **2D | 3D** (top right). 3D shows the simulated robot driving the path (below). It loads in the background once
     the editor is up; its button fills as it does, and opens when it is ready.
   - **Field.** Drawn by the editor: what the bumpers can't go through is lighter with a bright edge, and turns red
-    when the path hits it. **View** can show the photo instead, and has the red view, grid
+    when the path hits it. **View** can show the photo instead, and has the blue view, grid
     snap, robot outlines, the simulated robot, the lists, the charts and Fit.
   - **The card.** Whatever is selected has a card beside it: a point's shows Across, Up, Facing and whether the
     robot drives through or turns to face; the rest is folded under **Lock, name or shape this point**. It steps
@@ -113,7 +113,7 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   handle to turn it, and its card has its name, whether it is for picking up or scoring, and its place. They are the project's
   named points; with no project open they are kept in the browser. Over an answer, **Spots** brings them back. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
-  obstacles), Project (the robot project folder, red flip, the generated names' package), Sim preview drivetrain (latency,
+  obstacles), Project (the robot project folder, blue flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).
 - **Draw's 3D view.** The Sim preview's run in 3D: the robot drives the active path on the field, and one
   timeline shows its speed, its events and where the bumpers hit. Drag to look round; Space plays. The
@@ -148,13 +148,13 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
 
 **Field.**
 - The 2026 field, drawn or as a photo, with grid lines every metre, in the WPILib 2027 field frame: the origin at the centre and
-  +X towards the blue alliance wall, so blue is on the right. A project saved before that (blue on the left) is
-  turned half a turn when it opens, and saved in the new frame.
+  +X towards the blue alliance wall, so red is on the left. Paths are drawn there, for red. A project drawn for blue opens as red's version
+  of it, and is saved so.
 - Wheel to zoom about the pointer. Drag the empty field, or right- or middle-drag anywhere, to pan.
   **Fit** (F) resets the view.
-- **Blue/red view** (A). Paths are always stored for blue. The red view draws them through the
-  project's red frame (a half-turn about the centre, or a mirror; set in Robot > Project), and edits
-  made there are converted back to blue. Obstacles are physical, so they never flip.
+- **Red/blue view** (A). Paths are always stored for red. The blue view draws them through the
+  project's blue frame (a half-turn about the centre, or a mirror; set in Robot > Project), and edits
+  made there are converted back to red. Obstacles are physical, so they never flip.
 - The path line is the robot's centre, coloured by planned speed. Every waypoint is drawn as the robot
   there (its bumper footprint). Faint footprints between waypoints are optional (every 0.5, 1 or 2 m).
 - A one-line hint under the timeline says what the current tool does. A quick start shows on the

@@ -254,6 +254,8 @@ def _optimised():
     global _opt_cache
     if _opt_cache is None:
         _opt_cache = json.load(open(OPT_FILE)) if os.path.exists(OPT_FILE) else {}
+        if any(v["path"]["schema"] != 5 for v in _opt_cache.values()):  # an older file is read as red's version of it
+            raise SystemExit("out/matched_opt.json is from before paths were drawn for red: run matched.py optimise again")
     return _opt_cache
 
 

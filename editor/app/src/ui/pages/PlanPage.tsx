@@ -102,7 +102,7 @@ function Field() {
         add(x, y) {
           let id = "";
           editProject("Add spot", (q) => {
-            const [next, point] = addNamedPoint(q, uniquePointName(q, "Spot"), x, y, Math.PI);
+            const [next, point] = addNamedPoint(q, uniquePointName(q, "Spot"), x, y, 0);
             return setPointKind(next, (id = point.id), "pickup");
           });
           fresh.current = id;

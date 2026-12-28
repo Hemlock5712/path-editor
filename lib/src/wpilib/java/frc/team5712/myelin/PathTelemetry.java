@@ -52,7 +52,7 @@ final class PathTelemetry {
     double[] plan = new double[(n + 1) * 6];
     for (int i = 0; i <= n; i++) {
       PathSample p = path.sample(Math.min(path.lengthMeters(), i * PLAN_STEP_METERS));
-      Pose pose = frame.fromBlue(new Pose(p.xMeters(), p.yMeters(), p.headingRadians()));
+      Pose pose = frame.fromRed(new Pose(p.xMeters(), p.yMeters(), p.headingRadians()));
       int k = i * 6;
       plan[k] = p.s();
       plan[k + 1] = pose.xMeters();

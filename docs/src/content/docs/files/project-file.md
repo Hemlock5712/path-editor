@@ -13,10 +13,10 @@ Trimmed to the keys the library reads. A real file has more in it.
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
   "namedPoints": [
-    { "name": "Depot", "x": 6.9, "y": 2.4 },
-    { "name": "Score L", "x": 2.3, "y": -1.1 }
+    { "name": "Depot", "x": -6.9, "y": 2.4 },
+    { "name": "Score L", "x": -2.3, "y": -1.1 }
   ],
   "settings": {
     "javaPackage": "frc.robot"
@@ -30,11 +30,11 @@ Trimmed to the keys the library reads. A real file has more in it.
 
 | Key | Type | Unit | Default | What the library does with it |
 | --- | --- | --- | --- | --- |
-| `schema` | number | | 1 when absent | Decides which field frame the named points are in. `2` is the current one. |
+| `schema` | number | | 1 when absent | Decides which alliance and field frame the named points are for. `3` is the current one. |
 | `namedPoints` | list | | no named points | The points you can plan to by name |
 | `namedPoints[].name` | string | | | The point's name, as the editor shows it |
-| `namedPoints[].x` | number | meters | | The point's X, in the blue frame |
-| `namedPoints[].y` | number | meters | | The point's Y, in the blue frame |
+| `namedPoints[].x` | number | meters | | The point's X, for red |
+| `namedPoints[].y` | number | meters | | The point's Y, for red |
 | `settings.javaPackage` | string | | none | The Java package to look for `PathEditorNames` in |
 
 ## Use a named point
@@ -43,16 +43,16 @@ A **named point** is a spot on the field you gave a name in the editor.
 
 ```java
 // The heading is your argument. The file gives only the position.
-// driveTo turns the point and the heading for the red alliance when the command starts.
+// driveTo turns the point and the heading for the blue alliance when the command starts.
 Command toDepot = myelin.driveTo(Points.DEPOT, Rotation2d.k180deg);
 
-myelin.point(Points.DEPOT);   // the position as a Translation2d, meters, as written for blue
+myelin.point(Points.DEPOT);   // the position as a Translation2d, meters, as written for red
 myelin.pointNames();          // every point's name
 ```
 
 ## Good to know
 
-- **`"schema": 2`** means the [field frame](/concepts/planning/#the-field-frame) with +X toward the blue alliance wall. An older file's points are turned half a turn as they load, so `(x, y)` becomes `(-x, -y)`.
+- **`"schema": 3`** means the points are for red, in the [field frame](/concepts/planning/#the-field-frame) with +X toward the blue alliance wall. An older file's points were for blue, and become red's as they load, [as paths do](/files/path-file/#schema-versions).
 - **`settings.javaPackage`** is `frc.robot` unless you change it in the editor under Settings, Project. See [Generated names](/files/generated-names/).
 - **How long each command takes in an [auto](/guides/autos/)'s preview** is `settings.commandSeconds`. Only the editor uses it.
 - **Everything else belongs to the editor** and can change between editor versions. Robot code should not depend on it.
@@ -76,4 +76,4 @@ The file name starts with a dot, and some file browsers hide such files. It stil
 ## More
 
 - [Myelin](/reference/myelin/myelin/): reads it, and has `driveTo` and `point`.
-- [Red and blue](/guides/follow-a-path/#red-and-blue): the flip on red.
+- [Red and blue](/guides/follow-a-path/#red-and-blue): the flip on blue.

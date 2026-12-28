@@ -44,7 +44,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   final DriveOutput output;
   private final Map<String, C> eventCommands = new HashMap<>();
   FollowerConfig settings;
-  FieldFrame redFrame = FieldFrame.RED_HALF_TURN;
+  FieldFrame blueFrame = FieldFrame.BLUE_HALF_TURN;
   DoubleSupplier clock = Timer::getTimestamp;
   BooleanSupplier isRed;
   Supplier<String> footprint;
@@ -114,9 +114,13 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
     return self();
   }
 
-  /** For a field that is mirrored, not turned, between the alliances: red is blue reflected, not rotated. */
+  /**
+   * For a field that is mirrored, not turned, between the alliances: blue is red reflected, not rotated. Call it
+   * right after {@code load}: paths and points saved for blue by an older editor are read again to match.
+   */
   public M withMirroredField() {
-    this.redFrame = FieldFrame.RED_MIRROR;
+    this.blueFrame = FieldFrame.BLUE_MIRROR;
+    library.mirrorOlderFiles();
     return self();
   }
 
@@ -180,7 +184,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   // ------------------------------------------------------------------------------ the commands
 
-  /** Follows the drawn path {@code path} ({@code Paths.X}), firing its events. Flipped on red. */
+  /** Follows the drawn path {@code path} ({@code Paths.X}), firing its events. Flipped on blue. */
   public P follow(PathId path) {
     return follow(path.fileName());
   }
@@ -192,13 +196,13 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /**
    * Drives to a pose and stops on it, round the field's obstacles (field.json; with none, straight there).
-   * Write the pose for the blue alliance: it is turned for red when the command starts.
+   * Write the pose for the red alliance: it is turned for blue when the command starts.
    */
-  public P driveTo(Pose2d blueGoal) {
-    return command(PathRun.planning(this, "Pathfind", frame -> frame.fromBlue(Conversions.toPose(blueGoal)), null));
+  public P driveTo(Pose2d redGoal) {
+    return command(PathRun.planning(this, "Pathfind", frame -> frame.fromRed(Conversions.toPose(redGoal)), null));
   }
 
-  /** Drives to an editor named point ({@code Points.X}), arriving at {@code heading}. Both turned for red. */
+  /** Drives to an editor named point ({@code Points.X}), arriving at {@code heading}. Both turned for blue. */
   public P driveTo(PointId point, Rotation2d heading) {
     return driveTo(point.pointName(), heading);
   }
@@ -207,12 +211,12 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   public P driveTo(String pointName, Rotation2d heading) {
     double[] xy = library.namedPoint(pointName);
     return command(PathRun.planning(this, "Pathfind " + pointName,
-        frame -> frame.fromBlue(new Pose(xy[0], xy[1], heading.getRadians())), null));
+        frame -> frame.fromRed(new Pose(xy[0], xy[1], heading.getRadians())), null));
   }
 
   /**
    * Drives to a pose that was measured, not written: where a camera says the goal is, or a spot worked out
-   * from the field map's tags. It is used as it is, never turned for red, and read when the command starts and
+   * from the field map's tags. It is used as it is, never turned for blue, and read when the command starts and
    * again at each re-plan.
    */
   public P driveToMeasured(Supplier<Pose2d> goal) {
@@ -327,7 +331,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   }
 
   /**
-   * A named point ({@code Points.X}), for the blue alliance, from the middle of the field.
+   * A named point ({@code Points.X}), for the red alliance, from the middle of the field.
    */
   public Translation2d point(PointId point) {
     return point(point.pointName());
@@ -354,35 +358,38 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   // ------------------------------------------------------------------------------ the alliance
 
-  /** True on red: {@link #withAlliance}'s answer, or the driver station's when none was given. */
+  /**
+   * True on red: {@link #withAlliance}'s answer, or the driver station's when none was given. Unknown counts as
+   * red, so a path runs as drawn.
+   */
   public boolean isRed() {
-    return frame() != FieldFrame.BLUE;
+    return frame() == FieldFrame.RED;
   }
 
   /**
-   * A pose written for blue, on the alliance now: turned for red, or mirrored with {@link #withMirroredField},
+   * A pose written for red, on the alliance now: turned for blue, or mirrored with {@link #withMirroredField},
    * the way the library's own goals and paths are.
    */
-  public Pose2d forAlliance(Pose2d bluePose) {
-    return Conversions.toPose2d(frame().fromBlue(Conversions.toPose(bluePose)));
+  public Pose2d forAlliance(Pose2d redPose) {
+    return Conversions.toPose2d(frame().fromRed(Conversions.toPose(redPose)));
   }
 
   /**
-   * The field heading the driver's "forward" faces, away from their own wall: π on blue and 0 on red.
+   * The field heading the driver's "forward" faces, away from their own wall: 0 on red and π on blue.
    */
   public Rotation2d driverForward() {
-    // +X is toward the blue wall, so blue's driver faces π
-    return new Rotation2d(frame().headingFromBlue(Math.PI));
+    // +X is toward the blue wall, so red's driver faces 0
+    return new Rotation2d(frame().headingFromRed(0.0));
   }
 
   // ------------------------------------------------------------------------------ frames (library side)
 
-  /** The alliance's frame now: blue, or the red flip. */
+  /** The alliance's frame now: red, or the blue flip. */
   FieldFrame frame() {
     if (isRed == null) {
-      return Conversions.allianceFrame(redFrame);
+      return Conversions.allianceFrame(blueFrame);
     }
-    return isRed.getAsBoolean() ? redFrame : FieldFrame.BLUE;
+    return isRed.getAsBoolean() ? FieldFrame.RED : blueFrame;
   }
 
   Pose measuredPose() {
@@ -424,12 +431,12 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   /** The start of a library path, in the frame it will run in. */
   static Pose start(Path path, FieldFrame frame) {
     PathSample p = path.sample(0.0);
-    return frame.fromBlue(new Pose(p.xMeters(), p.yMeters(), p.headingRadians()));
+    return frame.fromRed(new Pose(p.xMeters(), p.yMeters(), p.headingRadians()));
   }
 
   /** The direction a library path sets off in, in the frame it will run in. */
   static double startTangent(Path path, FieldFrame frame) {
     PathSample p = path.sample(0.0);
-    return frame.fromBlue(new Pose(p.xMeters(), p.yMeters(), Math.atan2(p.tangentY(), p.tangentX()))).headingRadians();
+    return frame.fromRed(new Pose(p.xMeters(), p.yMeters(), Math.atan2(p.tangentY(), p.tangentX()))).headingRadians();
   }
 }

@@ -28,8 +28,8 @@ First [check the directions](/start/#check-the-directions).
 | What you see | Cause |
 | --- | --- |
 | It heads for the wrong part of the field | The pose does not start at the field's center with +X toward the blue wall. Check the starting pose and the tag layout. |
-| Right on blue, backward on red | Your drive method turns the velocity round for red a second time. |
-| Right on blue, a sensible but wrong path on red | `myelin.withMirroredField()` is missing on a mirrored field, or set on one that is not. |
+| Right on red, backward on blue | Your drive method turns the velocity round for blue a second time. |
+| Right on red, a sensible but wrong path on blue | `myelin.withMirroredField()` is missing on a mirrored field, or set on one that is not. |
 | It spins as it drives | `getFieldVelocity` returns a robot-relative velocity. |
 
 ## It follows the path badly

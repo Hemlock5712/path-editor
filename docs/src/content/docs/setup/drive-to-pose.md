@@ -24,7 +24,7 @@ public static double speed(double distance, double speedNow) {
 ## Write the auto
 
 ```java
-// Written for blue. Myelin drives to the matching spots on red.
+// Written for red. Myelin drives to the matching spots on blue.
 routine =
     Command.sequence(
             robot.myelin.driveTo(CORNER).withTolerance(0.02, Rotation2d.fromDegrees(2.0)),
