@@ -1,4 +1,4 @@
-# Autos on the Driver Station's list, and start poses (2026-12-28, not published yet)
+# Autos on the Driver Station's list, and start poses (2026-12-28, published as 2027.0.0-beta-6)
 
 `Myelin.load` takes how to set the robot's pose, after how to read it:
 
@@ -15,7 +15,7 @@ Station's list. On Commands v2 with a `TimedRobot`, `myelin.buildAutoChooser()` 
 `Myelin.load` takes longer (about 0.15 s on a laptop), because it now drives a pretend robot so the first real path starts quickly.
 `Path/<name>/Plan` and the other once-per-start entries reach the log over a path's first few loops, not all in the first.
 
-# The match log: `Plan` is structs, and more is logged (2026-12-28, not published yet)
+# The match log: `Plan` is structs, and more is logged (2026-12-28, published as 2027.0.0-beta-6)
 
 Robot code needs nothing, unless it calls `withStatusListener` (below). Anything of yours that reads the log or NetworkTables:
 

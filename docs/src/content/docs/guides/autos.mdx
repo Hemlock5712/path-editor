@@ -131,6 +131,7 @@ you run.
 | What happens | Likely cause |
 | --- | --- |
 | `myelin.auto` does not compile | Autos need 2027.0.0-beta-3 or later. See [Versions](/versions/). |
+| `addAutos` or `buildAutoChooser` does not compile | They need 2027.0.0-beta-6 or later. |
 | The auto is not on the list | `addAutos` (`buildAutoChooser` on Commands v2) is missing, or the code was not deployed since you made it. |
 | The robot is not where it thinks it is | It was not put down on the auto's start, or **Reset pose** is off and the cameras saw no tag. |
 | The editor warns about a gap | A path starts away from where the last one ended. The robot drives across with no plan around obstacles. |
