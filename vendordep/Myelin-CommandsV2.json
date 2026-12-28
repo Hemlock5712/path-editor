@@ -1,0 +1,50 @@
+{
+    "fileName": "Myelin-CommandsV2.json",
+    "name": "Myelin (Commands v2)",
+    "version": "2027.0.0-beta-4",
+    "uuid": "5712a5e2-7a11-4d0e-9b2f-6d79656c696e",
+    "wpilibVersion": "2027.1-1",
+    "mavenUrls": [
+        "https://hemlock5712.github.io/path-editor/vendordep/maven/"
+    ],
+    "jsonUrl": "https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json",
+    "requires": [
+        {
+            "uuid": "111e20f7-815e-48f8-9dd6-e675ce75b266",
+            "offlineFileName": "CommandsV2.json",
+            "errorMessage": "Myelin-CommandsV2.json is for Commands v2, which this project does not have. On Commands v3, delete it and use Myelin.json."
+        }
+    ],
+    "conflictsWith": [
+        {
+            "uuid": "5712a5e1-7a11-4d0e-9b2f-6d79656c696e",
+            "offlineFileName": "Myelin.json",
+            "errorMessage": "A robot project has one Myelin: keep Myelin.json for Commands v3, or Myelin-CommandsV2.json for Commands v2, and delete the other."
+        }
+    ],
+    "javaDependencies": [
+        {
+            "groupId": "frc.team5712",
+            "artifactId": "myelin-commandsv2-java",
+            "version": "2027.0.0-beta-4"
+        }
+    ],
+    "jniDependencies": [
+        {
+            "groupId": "frc.team5712",
+            "artifactId": "myelin-core",
+            "version": "2027.0.0-beta-4",
+            "skipInvalidPlatforms": true,
+            "isJar": false,
+            "validPlatforms": [
+                "windowsx86-64",
+                "linuxsystemcore",
+                "osxuniversal",
+                "linuxx86-64"
+            ]
+        }
+    ],
+    "cppDependencies": [
+        
+    ]
+}
