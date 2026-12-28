@@ -11,6 +11,7 @@ import org.wpilib.command2.FunctionalCommand;
 import org.wpilib.command2.Subsystem;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.tunable.Selectable;
 
 /**
  * The path library, wired to one drivetrain, for a robot on Commands v2. The Commands v3 vendordep has a {@code Myelin}
@@ -72,6 +73,40 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
 
   private static PathLibrary warmedUp(PathLibrary library, Subsystem drive) {
     return WarmUp.run(library, (l, pose, velocity, output) -> new Myelin(l, drive, pose, p -> {}, velocity, output));
+  }
+
+  /**
+   * A dashboard chooser with every auto made in the editor, by its name, and "None", which does nothing and is picked to
+   * start with. Call it after {@link #on}: an auto with a command that isn't bound fails here.
+   *
+   * <pre>{@code
+   * autoChooser = myelin.buildAutoChooser();
+   * Tunables.publish("Auto Chooser", autoChooser);
+   *
+   * autoChooser.getSelected()   // the command to schedule when autonomous starts
+   * }</pre>
+   *
+   * <p>On an {@code OpModeRobot}, {@link #addAutos} puts them on the Driver Station's own list instead.
+   */
+  public Selectable<Command> buildAutoChooser() {
+    Selectable<Command> chooser = new Selectable<>();
+    chooser.addDefault("None", Commands.none().withName("None"));
+    for (String name : autoNames()) {
+      chooser.add(name, auto(name));
+    }
+    return chooser;
+  }
+
+  /** {@link #buildAutoChooser()} with this auto picked to start with. */
+  public Selectable<Command> buildAutoChooser(AutoId defaultAuto) {
+    return buildAutoChooser(defaultAuto.autoName());
+  }
+
+  /** {@link #buildAutoChooser(AutoId)} by the auto file's name. An unknown name throws. */
+  public Selectable<Command> buildAutoChooser(String defaultAuto) {
+    Selectable<Command> chooser = buildAutoChooser();
+    chooser.addDefault(defaultAuto, auto(defaultAuto));
+    return chooser;
   }
 
   @Override

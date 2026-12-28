@@ -31,7 +31,6 @@ myelin.on(Events.SHOOT, shooter.shoot())       // the same names as events on a 
 
 // Every auto on the Driver Station's list, by its name. Bind first, then add
 myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
-publishOpModes();
 ```
 
 Put this at the end of `Robot`'s constructor. An auto you make in the editor is then on the list after the next deploy, with
@@ -40,6 +39,26 @@ no class to write.
 An auto with a command that has no binding stops the robot code there, and the error names the command.
 
 To run something while driving, put an [event](/guides/events/) on the path.
+
+### On Commands v2
+
+A robot that extends `TimedRobot`, as WPILib's v2 template does, has no list on the Driver Station. It gets a chooser on
+the dashboard instead:
+
+```java
+private final Selectable<Command> autoChooser;
+
+// At the end of Robot's constructor, after the commands are bound
+autoChooser = myelin.buildAutoChooser();                        // starts on "None"
+// or: autoChooser = myelin.buildAutoChooser(Autos.TWO_SHOTS);  // starts on this one
+Tunables.publish("Auto Chooser", autoChooser);
+
+// In autonomousStart()
+autonomousCommand = autoChooser.getSelected();
+CommandScheduler.getInstance().schedule(autonomousCommand);
+```
+
+Every auto made in the editor is in it. Add one you wrote yourself with `autoChooser.add("Two Piece", twoPiece)`.
 
 An auto drawn in the editor has no waits, branches or parallel steps. A small one can go in a command, which the auto runs
 by name. For more than that, [write the auto](#write-an-advanced-auto).
@@ -112,7 +131,7 @@ you run.
 | What happens | Likely cause |
 | --- | --- |
 | `myelin.auto` does not compile | Autos need 2027.0.0-beta-3 or later. See [Versions](/versions/). |
-| The auto is not on the list | `publishOpModes()` is missing after `addAutos`, or the code was not deployed since you made it. |
+| The auto is not on the list | `addAutos` (`buildAutoChooser` on Commands v2) is missing, or the code was not deployed since you made it. |
 | The robot is not where it thinks it is | It was not put down on the auto's start, or **Reset pose** is off and the cameras saw no tag. |
 | The editor warns about a gap | A path starts away from where the last one ended. The robot drives across with no plan around obstacles. |
 | The editor warns that a path ends moving | Only a path that starts at that speed can come next. |

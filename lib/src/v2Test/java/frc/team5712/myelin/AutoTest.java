@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,6 +24,7 @@ import org.wpilib.command2.FunctionalCommand;
 import org.wpilib.command2.Subsystem;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.tunable.Selectable;
 
 /** The editor's autos, run by Commands v2: the same tests as AutoTest, which runs them on v3. */
 class AutoTest {
@@ -56,6 +58,31 @@ class AutoTest {
       ran[0] = 0;
       log.add(name);
     }, () -> ran[0]++, cut -> log.add(name + (cut ? " cut" : " done")), () -> ran[0] >= loops, m);
+  }
+
+  @Test
+  void theChooserHasEveryAuto(@TempDir File dir) throws IOException {
+    paths(dir);
+    auto(dir, "Cycle", "shoot", "Out", "Back");
+    auto(dir, "Leave", "Out");
+    Bot bot = new Bot(START);
+    assertThrows(IllegalStateException.class, () -> bot.myelin(dir).buildAutoChooser(), "shoot isn't bound");
+    Myelin myelin = bot.myelin(dir).on("shoot", Bot.takes("shoot", 3));
+
+    Selectable<Command> chooser = myelin.buildAutoChooser();
+    assertEquals("None", chooser.getSelectedName());
+    bot.run(chooser.getSelected(), 5.0);
+    assertEquals(START, bot.pose, "None leaves the robot where it is");
+    for (String name : List.of("Cycle", "Leave")) {
+      chooser.setDefault(name);
+      assertEquals(name, chooser.getSelected().getName());
+    }
+
+    Selectable<Command> leave = myelin.buildAutoChooser((AutoId) () -> "Leave");
+    assertEquals("Leave", leave.getSelectedName());
+    bot.run(leave.getSelected(), 10.0);
+    assertEquals(0.0, bot.pose.getX(), 0.05);
+    assertThrows(NoSuchElementException.class, () -> myelin.buildAutoChooser("Gone"));
   }
 
   @Test

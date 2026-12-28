@@ -21,6 +21,7 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -315,11 +316,10 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   /**
    * Puts every auto made in the editor on the Driver Station's list, by its name, so none needs a class of its own.
    * Call it at the end of the robot's constructor, after {@link #on}: an auto with a command that isn't bound fails there.
-   * Then publish the list:
+   * It sends the Driver Station the list too: WPILib does that before the robot's own constructor has run.
    *
    * <pre>{@code
    * myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
-   * publishOpModes();
    * }</pre>
    *
    * @param add adds one auto to the robot's list
@@ -339,6 +339,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
         }
       });
     }
+    RobotState.publishOpModes();
   }
 
   // ------------------------------------------------------------------------------ where they start
