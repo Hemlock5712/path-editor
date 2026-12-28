@@ -9,6 +9,12 @@ use crate::PathError;
 
 /// Length of the segment a turn on the spot is planned on.
 const PURE_ROTATION_METERS: f64 = 0.001;
+/// Slower than this at an end is stopped, m/s.
+const STOPPED: f64 = 0.05;
+
+pub(crate) fn rests(start_speed: f64, end_speed: f64) -> [bool; 2] {
+    [start_speed < STOPPED, end_speed < STOPPED]
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Waypoint {
@@ -106,6 +112,11 @@ impl PathSpec {
         Ok(())
     }
 
+    /// Whether the robot is stopped at the start, and at the end.
+    pub(crate) fn rests(&self) -> [bool; 2] {
+        rests(self.start_speed, self.end_speed)
+    }
+
     /// Waypoint headings become rotation targets, ahead of the authored ones.
     fn waypoint_headings_as_targets(mut self) -> Self {
         let mut targets: Vec<RotationTarget> = Vec::new();
@@ -175,7 +186,7 @@ impl Path {
         robot.validate()?;
         let spec = spec.waypoint_headings_as_targets().pure_rotation();
         let geometry = PathGeometry::build(&spec.waypoints, start_curvature)?;
-        let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &spec.face_point_zones, spec.heading_mode);
+        let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &spec.face_point_zones, spec.heading_mode, spec.rests());
         Self::from_parts(spec, geometry, heading, robot, grid_meters)
     }
 
@@ -184,7 +195,7 @@ impl Path {
     pub(crate) fn build_on(geometry: PathGeometry, spec: PathSpec, robot: &RobotConfig) -> Result<Self, PathError> {
         spec.validate()?;
         let spec = spec.waypoint_headings_as_targets();
-        let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &spec.face_point_zones, spec.heading_mode);
+        let heading = HeadingProfile::build(&geometry, &spec.rotation_targets, &spec.face_point_zones, spec.heading_mode, spec.rests());
         Self::from_parts(spec, geometry, heading, robot, crate::profile::DEFAULT_GRID_METERS)
     }
 

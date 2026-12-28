@@ -14,13 +14,16 @@ import frc.team5712.path.core.RobotConfig;
  *       quarter: a robot speeding up leans back, so its back wheels carry more of its weight and its front wheels
  *       less, and a wheel can only push as hard as it is pressed down. Each wheel takes the share of the push that
  *       it carries of the weight. An equal share asks the light wheels for more than their grip, and they spin.
- *   <li><b>Spinning.</b> The turning effort {@code inertia · spin acceleration} is shared too, each wheel pushing
- *       at right angles to its arm, the far wheels harder.
+ *   <li><b>Spinning.</b> The turning effort {@code inertia · spin acceleration} is shared by weight too, each wheel
+ *       pushing at right angles to its arm, the far wheels harder. The arms are from where the weight is, so the
+ *       pushes cancel.
+ *   <li><b>Both at once.</b> The two line up on some wheels. One asked for more than its grip hands part of its share
+ *       to the others, {@link #ROUNDS} times.
  * </ul>
  *
  * <p>Two sums always hold, whatever the shares (the tests check them on random robots): the forces add up to
  * {@code mass · acceleration}, and their turning effort about the robot's centre is {@code inertia · spin
- * acceleration}. Unequal shares on their own would turn the robot a little; the spin term takes that out.
+ * acceleration}.
  *
  * <p>What it assumes, so the numbers are only as good as these:
  *
@@ -38,19 +41,18 @@ import frc.team5712.path.core.RobotConfig;
  * </ul>
  */
 public final class WheelForces {
+  /** How often an overloaded wheel hands part of its push on. At the limit three leave 5 % over at most, on a robot at the default share. */
+  private static final int ROUNDS = 3;
+
   private final double massKg;
   private final double inertiaKgM2;
   private final double[] moduleX;
   private final double[] moduleY;
-  // the modules' middle, and the sum of their squared distances from it: the spin term pushes about the middle,
-  // so its forces cancel whatever the layout
-  private final double middleX;
-  private final double middleY;
-  private final double sumArmSquared;
   // The plane of loads: load_i = p[0] + p[1]·x_i + p[2]·y_i, where p = plane · (weight, pitching moment, rolling
   // moment). Null when the modules are in a line (no plane fits): the shares are then equal.
   private final double[][] plane;
   private final double tipping; // mass · centre of mass height
+  private final double friction;
 
   /**
    * @param robot the robot file's mass, moment of inertia and centre of mass height
@@ -78,12 +80,10 @@ public final class WheelForces {
       sxy += moduleX[i] * moduleY[i];
       syy += moduleY[i] * moduleY[i];
     }
-    this.middleX = sx / n;
-    this.middleY = sy / n;
-    this.sumArmSquared = sxx + syy - n * (middleX * middleX + middleY * middleY);
-    if (!(sumArmSquared > 0.0)) {
+    if (!(sxx + syy - (sx * sx + sy * sy) / n > 0.0)) {
       throw new IllegalArgumentException("the modules can't all be in one place");
     }
+    this.friction = robot.frictionCoefficient();
     this.tipping = massKg * Math.max(0.0, robot.centerOfMassHeightMeters());
     // The loads balance three things: they add up to the weight; their moment about the centre of mass's
     // sideways line balances the pitch (Σ load·x = -mass·height·a forward); and likewise the roll (Σ load·y).
@@ -112,22 +112,73 @@ public final class WheelForces {
     double[] share = weightShares(forward, left);
     double driveForward = massKg * forward;
     double driveLeft = massKg * left;
-    // unequal shares push off-centre, which would turn the robot: the spin term gives the turning effort asked
-    // for less what the driving forces already give
-    double turnFromDriving = 0.0;
-    for (int i = 0; i < n; i++) {
-      turnFromDriving += share[i] * (moduleX[i] * driveLeft - moduleY[i] * driveForward);
+    double turn = inertiaKgM2 * acceleration.omegaRadPerSec();
+    double[] pushForward = new double[n];
+    double[] pushLeft = new double[n];
+    double[] part = share.clone();
+    int carrying = 0;
+    for (double s : share) {
+      carrying += s > 0.01 ? 1 : 0;
     }
-    double spin = (inertiaKgM2 * acceleration.omegaRadPerSec() - turnFromDriving) / sumArmSquared;
+    if (carrying < 2) { // tipping onto one wheel, which can't turn the robot on its own: all of them, equally
+      java.util.Arrays.fill(part, 1.0 / n);
+    }
+    for (int round = 0; ; round++) {
+      double worst = push(part, driveForward, driveLeft, turn, share, pushForward, pushLeft);
+      if (round == ROUNDS || !(worst > 1.0)) {
+        break;
+      }
+      for (int i = 0; i < n; i++) {
+        part[i] = Math.max(0.1 * share[i], part[i] / Math.max(1.0, gripUsed(share[i], pushForward[i], pushLeft[i])));
+      }
+    }
     double[] fx = new double[n];
     double[] fy = new double[n];
     for (int i = 0; i < n; i++) {
-      double pushForward = driveForward * share[i] - spin * (moduleY[i] - middleY);
-      double pushLeft = driveLeft * share[i] + spin * (moduleX[i] - middleX);
-      fx[i] = cos * pushForward - sin * pushLeft; // back into the field frame
-      fy[i] = sin * pushForward + cos * pushLeft;
+      fx[i] = cos * pushForward[i] - sin * pushLeft[i]; // back into the field frame
+      fy[i] = sin * pushForward[i] + cos * pushLeft[i];
     }
     return new double[][] {fx, fy};
+  }
+
+  /**
+   * Fills in each wheel's push for the whole robot's push and turning effort, each wheel taking {@code part[i]} of
+   * both: {@code part · (e + w × arm)}, the arms from the parts' middle. Returns the most of its grip any wheel uses.
+   */
+  private double push(double[] part, double forward, double left, double turn, double[] share, double[] pushForward,
+      double[] pushLeft) {
+    int n = part.length;
+    double sum = 0.0;
+    double middleX = 0.0;
+    double middleY = 0.0;
+    for (int i = 0; i < n; i++) {
+      sum += part[i];
+      middleX += part[i] * moduleX[i];
+      middleY += part[i] * moduleY[i];
+    }
+    middleX /= sum;
+    middleY /= sum;
+    double arms = 0.0;
+    for (int i = 0; i < n; i++) {
+      double x = moduleX[i] - middleX;
+      double y = moduleY[i] - middleY;
+      arms += part[i] * (x * x + y * y);
+    }
+    // the push goes through the parts' middle, which already turns the robot a little
+    double spin = arms > 1e-9 ? (turn - (middleX * left - middleY * forward)) / arms : 0.0;
+    double worst = 0.0;
+    for (int i = 0; i < n; i++) {
+      pushForward[i] = part[i] * (forward / sum - spin * (moduleY[i] - middleY));
+      pushLeft[i] = part[i] * (left / sum + spin * (moduleX[i] - middleX));
+      worst = Math.max(worst, gripUsed(share[i], pushForward[i], pushLeft[i]));
+    }
+    return worst;
+  }
+
+  /** A wheel's push over the grip it has while it carries {@code share} of the weight (0 for a lifted wheel, which pushes with 0). */
+  private double gripUsed(double share, double forward, double left) {
+    double grip = friction * share * massKg * RobotConfig.GRAVITY;
+    return grip > 0.0 ? Math.hypot(forward, left) / grip : 0.0;
   }
 
   /**

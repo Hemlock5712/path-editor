@@ -220,7 +220,7 @@ impl Problem {
         }
         let mut targets = spec.rotation_targets[..spec.rotation_targets.len() - turns].to_vec();
         targets.push(RotationTarget { at: Place::Meters(0.0), heading: path.sample(0.0).heading });
-        let heading = HeadingProfile::build(path.geometry(), &targets, &[], spec.heading_mode);
+        let heading = HeadingProfile::build(path.geometry(), &targets, &[], spec.heading_mode, spec.rests());
         VelocityProfile::build(path.geometry(), &heading, spec, &self.robot, DEFAULT_GRID_METERS).ok()
     }
 }

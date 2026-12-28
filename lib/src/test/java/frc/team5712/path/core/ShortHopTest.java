@@ -31,9 +31,9 @@ class ShortHopTest {
     Path p = Path.build(hop(meters, turnDegrees), SPIN_LIMITED);
     double turn = Math.toRadians(turnDegrees);
     double t = p.totalTimeSeconds();
-    // a minimum-jerk turn of Δθ has peak spin acceleration 10/√3·Δθ/T², so T ≥ √(5.77·Δθ / α_max)
-    double floor = Math.sqrt(10 / Math.sqrt(3) * turn / ALPHA);
-    assertTrue(t >= floor * 0.98, "faster than the spin limits allow: " + t + " < " + floor);
+    // speeding the spin up for half the turn and slowing it for the other: T ≥ 2·√(Δθ / α_max)
+    double floor = 2.0 * Math.sqrt(turn / ALPHA);
+    assertTrue(t >= floor * (1 - 1e-9), "faster than the spin limits allow: " + t + " < " + floor);
     assertTrue(t < 3.0, "too slow: " + t);
     double peakW = 0;
     double peakA = 0;

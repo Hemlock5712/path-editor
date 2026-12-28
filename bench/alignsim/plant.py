@@ -48,13 +48,15 @@ class SwervePlant:
         self.normals = [self.normal] * 4  # per wheel; differ only with cg_height > 0
         self.acc_r = (0.0, 0.0)  # last chassis acceleration, robot frame (for weight transfer)
         self.sp_int = list(self.target_speed)  # onboard (ramped) velocity setpoint per module
+        self.ramp = [rp.drive_ramp] * 4
         self.ff_force = [0.0] * 4  # N along each wheel, from the request (CTRE wheel force feedforward)
         self.kv_volts = 12.0 / rp.free_speed
 
     # ------------------------------------------------------------------ commands
-    def set_chassis_robot(self, vx, vy, w, forces=None):
+    def set_chassis_robot(self, vx, vy, w, forces=None, ramps=None):
         """Robot-relative ChassisVelocities -> module targets (like CTRE's request at apply time).
-        forces: optional per-module (fx, fy) feedforward in newtons, robot frame."""
+        forces: optional per-module (fx, fy) feedforward in newtons, robot frame. ramps: optional per-module
+        acceleration for the onboard ramp, m/s^2 (rp.ramp_from_request)."""
         rp = self.rp
         speeds, angles = [], []
         for mx, my in self.mods:
@@ -72,6 +74,9 @@ class SwervePlant:
             if abs(err) > math.pi / 2:  # optimize: flip
                 a = wrap(a + math.pi)
                 s = -s
+            if rp.own_modules:
+                s *= math.cos(wrap(a - self.steer[i]))
+            self.ramp[i] = (ramps[i] if rp.ramp_from_request and ramps is not None else 0.0) or rp.drive_ramp
             self.target_angle[i] = a
             self.target_speed[i] = s
             if forces is not None:
@@ -113,7 +118,7 @@ class SwervePlant:
                 volts = 0.0
             else:
                 if rp.drive_ramp > 0:
-                    step_max = rp.drive_ramp * dt
+                    step_max = self.ramp[i] * dt
                     new = self.sp_int[i] + max(-step_max, min(step_max, self.target_speed[i] - self.sp_int[i]))
                     a_int = (new - self.sp_int[i]) / dt
                     self.sp_int[i] = new
@@ -121,10 +126,11 @@ class SwervePlant:
                     self.sp_int[i] = self.target_speed[i]
                     a_int = 0.0
                 sp = self.sp_int[i]
-                f_ff = self.ff_force[i] + (rp.mass / 4.0 + rp.reflected_wheel_mass) * a_int
+                f_ff = self.ff_force[i] + (rp.mass / 4.0 + rp.reflected_wheel_mass) * a_int * rp.ramp_feedforward
                 if rp.cosine_compensation:
                     cosf = math.cos(wrap(self.target_angle[i] - self.steer[i]))
-                    sp *= cosf
+                    if not rp.own_modules:
+                        sp *= cosf
                     f_ff *= cosf
                 volts = self.kv_volts * sp + rp.drive_kp * (sp - sw)
                 volts += f_ff * rp.wheel_radius / (rp.motor_kt * rp.drive_gear) * rp.motor_r

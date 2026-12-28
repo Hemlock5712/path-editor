@@ -13,8 +13,9 @@ import frc.team5712.path.core.RobotConfig;
  *   <li>speeding up, the push along the direction of travel is capped by the motors at the fastest wheel's
  *       speed {@code |v| + r·|ω|}. Only that part: turning the velocity at a steady speed takes the tread's
  *       grip, not motor power, so the part across the travel is left to the grip budget below;
- *   <li>{@code |a| + c·|α| ≤ μ·g} with {@code c = I/(m·r)}: if over, translation and spin scale down
- *       together, so the direction of the step is kept.
+ *   <li>the grip ({@link #gripNeeded}): if over, translation and spin scale down together, so the direction of the
+ *       step is kept. A driver's limiter still adds the two up, {@code |a| + c·|α| ≤ A} with {@code c = I/(m·r)}: less
+ *       than the wheels can give, and what teleop has always felt like.
  * </ol>
  *
  * The limiter keeps its own last output (the command), as DriveToPose does: it starts from the
@@ -36,6 +37,7 @@ public final class OutputLimiter {
   private final double grip;
   private final double lever;
   private final double maxAlpha;
+  private final boolean addUp;
   private double vx;
   private double vy;
   private double omega;
@@ -50,15 +52,31 @@ public final class OutputLimiter {
    * the file has none).
    */
   public OutputLimiter(RobotConfig robot) {
-    this(robot, robot.tractionMetersPerSecondSquared(), FollowerConfig.defaults(robot).maxAlphaRadPerSecSquared());
+    this(robot, robot.tractionMetersPerSecondSquared(), FollowerConfig.defaults(robot).maxAlphaRadPerSecSquared(), true);
   }
 
   OutputLimiter(RobotConfig robot, double budgetMetersPerSecondSquared, double maxAlphaRadPerSecSquared) {
+    this(robot, budgetMetersPerSecondSquared, maxAlphaRadPerSecSquared, false);
+  }
+
+  private OutputLimiter(RobotConfig robot, double budgetMetersPerSecondSquared, double maxAlphaRadPerSecSquared, boolean addUp) {
+    this.addUp = addUp;
     this.robot = robot;
     this.grip = budgetMetersPerSecondSquared;
     this.lever = robot.spinLeverMeters();
     this.maxAlpha = maxAlphaRadPerSecSquared;
   }
+
+  /**
+   * The grip that a push and a spin push take together, all in m/s²: {@code push = |a|}, {@code spin = c·|α|}. The
+   * planner's rule ({@code Budget} in rust/src/profile.rs, where it is tested against four wheels' grip circles).
+   */
+  static double gripNeeded(double push, double spin) {
+    return Math.max(Math.sqrt(push * push + spin * spin), (push + spin) / CORNER);
+  }
+
+  /** (1 + √2)/2: push and spin together at most this many times the grip, with the push along a diagonal. */
+  private static final double CORNER = 1.2071067811865476;
 
   void reset(double vxMetersPerSecond, double vyMetersPerSecond, double omegaRadPerSec) {
     vx = vxMetersPerSecond;
@@ -109,7 +127,9 @@ public final class OutputLimiter {
       }
     }
 
-    double total = Math.sqrt(ax * ax + ay * ay) + lever * Math.abs(alpha);
+    double push = Math.sqrt(ax * ax + ay * ay);
+    double spin = lever * Math.abs(alpha);
+    double total = addUp ? push + spin : gripNeeded(push, spin);
     if (total > grip) {
       double k = grip / total;
       ax *= k;

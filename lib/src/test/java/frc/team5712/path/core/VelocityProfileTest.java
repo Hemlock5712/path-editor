@@ -25,10 +25,15 @@ class VelocityProfileTest {
               s,
               p.gridVelocity(i),
               Math.abs(g.curvature()),
-              Math.abs(h.radiansPerMeter()),
-              Math.abs(h.radiansPerMeterSquared()));
+              h.radiansPerMeter(),
+              h.radiansPerMeterSquared());
     }
     return out;
+  }
+
+  /** The grip a push and a spin push take together: a circle, with its corner cut off at (1 + √2)/2. */
+  private static double gripUsed(double push, double spin) {
+    return Math.max(Math.hypot(push, spin), (push + spin) * 2 / (1 + Math.sqrt(2)));
   }
 
   /** The fastest module's speed when the robot does 1 m/s: the travel plus the spin, modules at 45° to the frame. */
@@ -59,8 +64,8 @@ class VelocityProfileTest {
           }
           double a = (n[cell + 1].v() * n[cell + 1].v() - n[cell].v() * n[cell].v()) / (2 * ds);
           double v = n[i].v();
-          double alpha = Math.abs(a) * n[i].spin() + v * v * n[i].spinBend();
-          double use = Math.hypot(a, v * v * n[i].curvature()) + c * alpha;
+          double alpha = Math.abs(a * n[i].spin() + v * v * n[i].spinBend());
+          double use = gripUsed(Math.hypot(a, v * v * n[i].curvature()), c * alpha);
           worstUse = Math.max(worstUse, use / grip);
           assertTrue(use <= grip * (1 + 1e-9), e.getKey() + " point " + i + " uses " + use);
           if (a > 0) {
@@ -86,8 +91,8 @@ class VelocityProfileTest {
         HeadingSample h = path.heading().sample(s);
         double v = p.metersPerSecond();
         double a = p.metersPerSecondSquared();
-        double alpha = Math.abs(a * p.headingRadiansPerMeter()) + v * v * Math.abs(h.radiansPerMeterSquared());
-        double use = Math.hypot(a, v * v * p.curvature()) + c * alpha;
+        double alpha = Math.abs(a * p.headingRadiansPerMeter() + v * v * h.radiansPerMeterSquared());
+        double use = gripUsed(Math.hypot(a, v * v * p.curvature()), c * alpha);
         // the worst is inside a fast face-point blend, where θ'' swings by 40 rad/m² per metre
         assertTrue(use <= grip * 1.02, e.getKey() + " at s = " + s + " uses " + use);
       }

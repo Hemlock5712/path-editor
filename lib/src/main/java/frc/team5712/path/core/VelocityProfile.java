@@ -20,9 +20,11 @@ package frc.team5712.path.core;
  * makes each wheel push as if accelerating by {@code c·α} more, with {@code c = I/(m·r)}. Limits:
  *
  * <ul>
- *   <li><b>Grip</b> (the worst wheel, where the spin push lines up with the rest):
- *       {@code √(a² + (v²κ)²) + c·|α| ≤ μg}.
- *   <li><b>Motors</b>, speeding up: the treads' rolling push {@code a + c·|α|} is at most what the
+ *   <li><b>Grip.</b> With the drive push {@code F = √(a² + (v²κ)²)}, the spin push {@code T = c·|α|} and
+ *       the traction limit A: {@code F² + T² ≤ A²} and {@code F + T ≤ (1 + √2)/2 · A}. That is what four
+ *       wheels on a square can give when each pushes the way that helps most (checked wheel by wheel in
+ *       rust/src/profile.rs).
+ *   <li><b>Motors</b>, speeding up: the treads' rolling push {@code a + c·|α|} (an average wheel's) is at most what the
  *       motors give at the fastest wheel's speed {@code v·(1 + r·|θ'|)}: full voltage minus back-EMF,
  *       capped by the stator limit. The sideways {@code v²κ} comes from tyre side-grip, not torque.
  *       Slowing down, back-EMF helps, so only the stator limit binds.
@@ -35,10 +37,9 @@ package frc.team5712.path.core;
  *       cell it overlaps, so the speed is already down when the zone starts.
  * </ul>
  *
- * <p>{@code |α| ≤ |a|·|θ'| + v²·|θ''|} turns the grip limit into a closed form for the largest |a|:
- * with {@code n = v²|κ|}, {@code k = c|θ'|} and {@code e = μg − c·v²|θ''|},
- * {@code |a| ≤ (e² − n²) / (e·k + √(e² − n² + k²n²))}. The speed at which the robot can hold a steady
- * speed ({@code a = 0}) is the ceiling {@code v ≤ √(μg / (|κ| + c|θ''|))}.
+ * <p>Each limit is a line or a quadratic in a, so the largest |a| has a closed form. α keeps its sign: a turn that
+ * is easing off by itself leaves more for the drive. The ceiling is the speed at which the robot can hold a
+ * steady speed ({@code a = 0}): {@code v² ≤ A / max(√(κ² + (cθ'')²), (|κ| + c|θ''|) / ((1 + √2)/2))}.
  *
  * <h2>The passes</h2>
  *

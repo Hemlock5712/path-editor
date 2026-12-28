@@ -28,9 +28,13 @@ class RobotParams:
     drive_kp: float = 3.0  # V per m/s of wheel speed error (onboard velocity loop)
     drive_ks: float = 0.15  # V static friction feedforward
     cosine_compensation: bool = True
+    own_modules: bool = False  # the robot code runs its modules itself: told once a loop (not at 250 Hz, as CTRE's
+    #   swerve is), each speed scaled by the cosine of the steering error as it is sent
     # Optional physics / onboard control (0 = off, the default for every earlier study)
     cg_height: float = 0.0  # m; > 0 adds weight transfer (load moves off the wheels you accelerate away from)
     drive_ramp: float = 0.0  # m/s^2; > 0 = onboard setpoint ramp + accel feedforward (Motion Magic velocity)
+    ramp_from_request: bool = False  # ramp at the acceleration sent with the request, where it sends one (0: at drive_ramp)
+    ramp_feedforward: bool = True  # the ramp's own accel feedforward (kA); off when the request carries wheel forces
     # Steering
     steer_gain: float = 60.0  # 1/s
     steer_max_rate: float = 25.0  # rad/s
