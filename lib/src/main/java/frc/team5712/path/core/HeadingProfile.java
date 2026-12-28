@@ -19,10 +19,14 @@ import java.util.List;
  *       direction the path starts out in; {@link HeadingMode#FACE_TRAVEL} faces the direction of travel
  *       (θ = tangent angle, dθ/ds = κ, d²θ/ds² = dκ/ds). With targets, the heading holds the first
  *       target before it, the last after it, and between two targets turns the shortest way with a
- *       quintic over the whole stretch. At the first and the last target, and wherever the turn
- *       reverses, the spin stops there (dθ/ds = 0: the minimum-jerk blend {@code 10τ³ − 15τ⁴ + 6τ⁵}).
- *       Where the turn carries on the same way, the robot passes the target still turning, at the
- *       harmonic mean of the two stretches' average rates, which never overshoots a target. d²θ/ds² is zero at every target, so dθ/ds and d²θ/ds² are continuous.
+ *       quintic over the whole stretch. Where the turn carries on the same way, the robot passes the
+ *       target still turning, at the harmonic mean of the two stretches' average rates, which never
+ *       overshoots a target; where it reverses, the spin stops there (dθ/ds = 0). A path that starts
+ *       or ends stopped turns from its first metre to its last, in step with the distance if that is
+ *       the whole turn: the quickest way, as drive and spin share the grip as a circle (heading.rs).
+ *       Anywhere else the first and last targets start and stop the spin (the blend
+ *       {@code 10τ³ − 15τ⁴ + 6τ⁵}). d²θ/ds² is zero at every target, so dθ/ds and d²θ/ds² are
+ *       continuous between the first and the last.
  *   <li><b>Face-point zones,</b> in order. Inside a zone the heading is pulled to the direction from
  *       the path point to the zone's point, eased in and out with the same blend.
  * </ol>
@@ -97,16 +101,21 @@ public final class HeadingProfile {
       return new HeadingSample(Angles.atan2(g.tangentY(), g.tangentX()), g.curvature(), g.dCurvatureDs());
     }
     if (s <= targetS[0]) {
-      return new HeadingSample(targetRadians[0], 0.0, 0.0);
+      return hold(0, s);
     }
     if (s >= targetS[targetS.length - 1]) {
-      return new HeadingSample(targetRadians[targetS.length - 1], 0.0, 0.0);
+      return hold(targetS.length - 1, s);
     }
     int j = 0;
     while (targetS[j + 1] <= s) {
       j++;
     }
     return betweenTargets(j, s);
+  }
+
+  /** Before the first target and after the last: its heading. At the target itself, its rate too. */
+  private HeadingSample hold(int j, double s) {
+    return new HeadingSample(targetRadians[j], s == targetS[j] ? targetSlope[j] : 0.0, 0.0);
   }
 
   /**

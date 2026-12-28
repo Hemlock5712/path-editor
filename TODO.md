@@ -14,9 +14,10 @@ and this file when it is empty.
 - [ ] **How far ahead the follower reads (`latencySeconds`): Joe decides.** 0.07 s in place of the default 0.05 finishes
       the ten bench courses 4 % sooner with velocities only (22.67 s against 23.61) and shoved or slippery 7 and 10 %
       sooner. It ends further off (0.52 cm against 0.17). With wheel forces it is 4 % slower: there 0.04 is best. So the
-      best value depends on the forces and on the real drivetrain's lag (RESULTS.md, 2026-12-27); measure that first.
-- [ ] **Choose the heading between waypoints.** Choreo plans 7 % quicker on the spin while driving and 3 % on the long
-      auto only because it does; ours turns on a fixed blend (RESULTS.md, 2026-12-27).
+      best value depends on the forces and on the real drivetrain's lag (RESULTS.md, 2026-12-27); measure that first. At
+      200 Hz with the forces 0.04 is 1.5 % sooner, and holds on a slick floor; 0.02 is 5 % sooner and 11 % later there.
+- [ ] **Search the heading between waypoints.** Turning steadily leaves Choreo's plans 2.3 % quicker on 20 random turning
+      courses; searching 3 to 8 headings along the path would take 0.5 to 1 % off that (RESULTS.md, "Turning").
 - [ ] **250 Hz.** The follower uses the real time step, but `PathFollower.NOMINAL_LOOP_SECONDS` (0.02) is still the
       first step's length and the floor of the read-ahead, and the end-to-end `SimDrive` and its tolerances assume
       50 Hz. Run the e2e suite at 250 Hz.
@@ -80,6 +81,10 @@ Smaller things, any time:
       own copy back over a replaced one. Watch the folder, and ask.
 
 ## For Joe to decide
+
+- [ ] **Myelin's wheel ramps for the sticks too?** Only paths send them (`DriveOutput`): the sticks keep the motors' own.
+- [ ] **The plan's new grip rule for the sticks too?** Simulated: 3 cm further and 2° more turned 0.4 s after a full stick
+      with a turn, for 0 to 24 % more wheel slip. A straight stick is the same. `OutputLimiter`'s `addUp`.
 
 - [ ] **Slower over a bump, or in a sharp turn?** Optimise doesn't look at either. In the simulated run (2026-12-23):
       over the bump, full speed is quickest, but with a turn near it the robot comes off course by 10 cm (curve) to

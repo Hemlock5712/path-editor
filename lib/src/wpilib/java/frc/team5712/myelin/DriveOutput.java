@@ -4,6 +4,7 @@ import frc.team5712.path.core.FieldSpeeds;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.follow.WheelFeedforwards;
 import frc.team5712.path.follow.WheelForces;
+import frc.team5712.path.follow.WheelRamps;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.wpilib.math.geometry.Translation2d;
@@ -18,6 +19,7 @@ final class DriveOutput {
   private WheelForces forces;
   private WheelForceDrive forceDrive;
   private WheelFeedforwards feedforwards;
+  private WheelRamps ramps;
   private BiConsumer<ChassisVelocities, DriveFeedforwards> feedforwardDrive;
 
   DriveOutput(Consumer<ChassisVelocities> velocityOnly) {
@@ -45,19 +47,35 @@ final class DriveOutput {
       y[i] = moduleLocations[i].getY();
     }
     this.feedforwards = new WheelFeedforwards(robot, x, y);
+    this.ramps = new WheelRamps(robot, x, y);
     this.feedforwardDrive = drive;
     this.forceDrive = null;
   }
 
+  /** A path's send, at {@code seconds}: also gives each drive motor its ramp, if the drivetrain takes them. */
+  ChassisVelocities send(FieldSpeeds velocity, FieldSpeeds acceleration, double headingRadians, double seconds) {
+    return send(velocity, acceleration, headingRadians,
+        feedforwardDrive == null ? null : ramps.forVelocity(velocity, headingRadians, seconds));
+  }
+
   /**
-   * Sends {@code velocity}, with the wheel forces for {@code acceleration} if the drivetrain takes them.
-   * {@code headingRadians} is the robot's heading on the field.
+   * Sends {@code velocity}, with the wheel forces for {@code acceleration} if the drivetrain takes them. The drive
+   * motors use their own ramps. {@code headingRadians} is the robot's heading on the field.
    */
   ChassisVelocities send(FieldSpeeds velocity, FieldSpeeds acceleration, double headingRadians) {
+    if (ramps != null) {
+      ramps.forget();
+    }
+    return send(velocity, acceleration, headingRadians, null);
+  }
+
+  private ChassisVelocities send(FieldSpeeds velocity, FieldSpeeds acceleration, double headingRadians,
+      double[] wheelRamps) {
     ChassisVelocities v = Conversions.toChassisVelocities(velocity);
     if (feedforwardDrive != null) {
       double[][] m = feedforwards.forMotion(velocity, acceleration, headingRadians);
-      feedforwardDrive.accept(v, new DriveFeedforwards(m[0], m[1], m[2], m[3], m[4]));
+      feedforwardDrive.accept(v, wheelRamps == null ? new DriveFeedforwards(m[0], m[1], m[2], m[3], m[4])
+          : new DriveFeedforwards(m[0], m[1], m[2], m[3], m[4], wheelRamps));
       return v;
     }
     if (forceDrive == null) {
@@ -72,6 +90,7 @@ final class DriveOutput {
   /** Sends zero velocity (and no push). */
   void stop() {
     if (feedforwardDrive != null) {
+      ramps.forget();
       feedforwardDrive.accept(new ChassisVelocities(), DriveFeedforwards.zeros(feedforwards.moduleCount()));
       return;
     }

@@ -102,7 +102,7 @@ def simulate(follower, native, start, v0, rp, rng, T, pose_src, plant=None):
     dt = LP.sim_dt
     t, next_odom, next_main = 0.0, 0.0, LP.main_period
     robot_relative = getattr(follower, "robot_relative", False)
-    requests, cur_req, cur_ff = [], (v0[0], v0[1], v0[2]), None
+    requests, cur_req, cur_ff, cur_ramps = [], (v0[0], v0[1], v0[2]), None, None
     if robot_relative:
         cur_req = (*rot(v0[:2], -start[2]), v0[2])
     ts, xs, ys, ths, sp = [], [], [], [], []
@@ -112,18 +112,22 @@ def simulate(follower, native, start, v0, rp, rng, T, pose_src, plant=None):
     for _ in range(int(round(T / dt))):
         if t >= next_odom - 1e-9:
             next_odom += LP.odom_period
+            fresh = False
             while requests and requests[0][0] <= t:
-                _, cur_req, cur_ff = requests.pop(0)
+                fresh = True
+                _, cur_req, cur_ff, cur_ramps = requests.pop(0)
             if cur_req == "idle":
                 plant.set_neutral()
             elif robot_relative:  # PathPlannerLib's setpoints and forces, held as they are until the next one
                 plant.set_chassis_robot(*cur_req, cur_ff or ((0.0, 0.0),) * 4)
-            else:
-                vr = rot((cur_req[0], cur_req[1]), -odo.pose[2])
+            elif fresh or not rp.own_modules:
+                # held for a loop, the robot turns under it: aim for the middle of the loop (WPILib's discretize)
+                turn = cur_req[2] * LP.main_period / 2 if rp.own_modules else 0.0
+                vr = rot((cur_req[0], cur_req[1]), -odo.pose[2] - turn)
                 # wheel force feedforward (field frame per module, FL FR BL BR), turned into the robot frame the
                 # way CTRE's ApplyFieldSpeeds does; zero when the follower sends none
                 ff = cur_ff or ((0.0, 0.0),) * 4
-                plant.set_chassis_robot(vr[0], vr[1], cur_req[2], [rot(f, -odo.pose[2]) for f in ff])
+                plant.set_chassis_robot(vr[0], vr[1], cur_req[2], [rot(f, -odo.pose[2]) for f in ff], cur_ramps)
             gyro, modules = plant.read_gyro(), plant.read_modules()
             odo.update(gyro, modules)
             plant.poll((plant.x, plant.y))
@@ -145,7 +149,8 @@ def simulate(follower, native, start, v0, rp, rng, T, pose_src, plant=None):
                     t_done = t
                     cmd = (0.0, 0.0, 0.0) if follower.end_output == "zero" else "idle"
                     ff = None
-                requests.append((t + LP.actuation_delay, cmd if cmd == "idle" else tuple(cmd), ff))
+                requests.append((t + LP.actuation_delay, cmd if cmd == "idle" else tuple(cmd), ff,
+                                 getattr(follower, "ff_ramps", None) if ff else None))
         plant.step(dt)
         t += dt
     ts, xs, ys, ths, sp = map(np.array, (ts, xs, ys, ths, sp))

@@ -100,6 +100,23 @@ class DriverAssistTest {
     assertSame(new FieldSpeeds(rig.bot.command.vx, rig.bot.command.vy, rig.bot.command.omega), assist.lastCommand(), "last");
   }
 
+  /** The sticks get no ramps: the drive motors use their own, as they did before paths had any. */
+  @Test
+  void theSticksLeaveTheMotorsTheirOwnRamps(@TempDir File dir) {
+    Bot bot = new Bot(new Pose2d(1.0, 2.0, new Rotation2d(0.4)));
+    int[] sends = {0};
+    Myelin myelin = bot.myelin(dir).withFeedforwards(MODULES, (v, ff) -> {
+      assertArrayEquals(new double[4], ff.rampsMPSSq(), 0.0);
+      sends[0]++;
+    });
+    DriverAssist assist = myelin.driverAssist();
+    for (int i = 0; i < 10; i++) {
+      bot.t += Bot.LOOP;
+      assist.drive(new ChassisVelocities(3.0, 1.0, 2.0));
+    }
+    assertEquals(10, sends[0]);
+  }
+
   /** A skipped loop can't ask for a leap, and an assist never reset starts from the measured velocity. */
   @Test
   void theLoopTimeIsGuarded(@TempDir File dir) {

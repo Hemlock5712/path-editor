@@ -1,5 +1,6 @@
 package frc.team5712.myelin;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -15,6 +16,7 @@ import frc.team5712.path.core.Pose;
 import frc.team5712.path.core.RobotConfig;
 import frc.team5712.path.core.Waypoint;
 import frc.team5712.path.follow.PathFollower;
+import frc.team5712.path.follow.WheelRamps;
 import frc.team5712.path.tools.FixturePaths;
 import java.io.File;
 import java.io.IOException;
@@ -134,6 +136,36 @@ class AdaptersTest {
     assertEquals(4.0, bot.pose.getX(), 0.02);
     assertEquals(1.0, bot.pose.getY(), 0.02);
     assertEquals(0.0, Math.hypot(bot.command.vx, bot.command.vy), 0.0, "and told to stop");
+  }
+
+  /**
+   * With each module's feed-forward on, a path gives every drive motor a ramp that reaches this loop's speed by the
+   * next: the motors' own on the first loop and the stop, and what {@code WheelRamps} says in between.
+   */
+  @Test
+  void commandSendsEachWheelsRamp(@TempDir File dir) throws IOException {
+    PathFile.write(FixturePaths.sCurve(), dir.toPath().resolve("SCurve.path.json"));
+    Bot bot = new Bot(S_CURVE_START);
+    Myelin myelin = bot.myelin(dir);
+    double[] x = {0.29, 0.29, -0.29, -0.29};
+    double[] y = {0.29, -0.29, 0.29, -0.29};
+    WheelRamps byHand = new WheelRamps(RobotConfig.DEFAULT, x, y);
+    List<double[]> sent = new ArrayList<>();
+    PathCommand cmd = myelin.follow("SCurve");
+    myelin.withFeedforwards(MODULES, (v, ff) -> {
+      bot.command = v;
+      if (!cmd.follower().isFinished()) {
+        assertArrayEquals(byHand.forVelocity(Conversions.toFieldSpeeds(v), bot.pose.getRotation().getRadians(), bot.t),
+            ff.rampsMPSSq(), 1e-9, "loop " + sent.size());
+      }
+      sent.add(ff.rampsMPSSq());
+    });
+    bot.run(cmd, 10.0);
+    assertTrue(cmd.follower().isFinished(), "finished at t = " + bot.t);
+    assertTrue(sent.size() > 50, "sent every loop: " + sent.size());
+    assertArrayEquals(new double[4], sent.get(0), 0.0, "nothing to go from on the first");
+    assertTrue(sent.get(1)[0] > 0.0, "a ramp from the second");
+    assertArrayEquals(new double[4], sent.get(sent.size() - 1), 0.0, "the stop uses the motors' own");
   }
 
   /**
