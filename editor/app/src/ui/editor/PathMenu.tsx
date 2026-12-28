@@ -219,7 +219,7 @@ function PathList() {
                   )}
                   <span className="meta">
                     {p.spec.waypoints.length} points{g ? `, ${formatNumber(g.lengthMeters, 1)} m` : ""}
-                    {p.spec.events.length > 0 ? `, ${p.spec.events.length} events` : ""}
+                    {p.spec.events.length > 0 ? `, ${p.spec.events.length} ${p.spec.events.length === 1 ? "event" : "events"}` : ""}
                   </span>
                   <LinkBadge path={p} paths={paths} />
                 </span>
@@ -383,7 +383,7 @@ export function PathPicker() {
         <span data-testid="path-title">{auto?.name ?? path.name}</span>
         <ChevronDown size={16} />
       </button>
-      <Popover anchor={button} open={open} close={() => setOpen(false)} width={640} label="Paths and autos" className="path-menu">
+      <Popover anchor={button} open={open} close={() => setOpen(false)} width={720} label="Paths and autos" className="path-menu">
         <PathList />
         <div className="path-menu-side">
           <AutoList />

@@ -230,6 +230,7 @@ test("mirror a path with a named point as a linked copy (four actions): the twin
   await clickField(page, 2, -2.5);
   await page.getByTestId("flow-name").fill("Score L");
   await page.getByTestId("flow-name").press("Enter");
+  await closeCard(page); // with the lists open it covers the run's end
   await clickField(page, 0, -1.5);
   await dblField(page, 2, -2.5);
   let d = await doc(page);

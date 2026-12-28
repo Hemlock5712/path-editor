@@ -99,7 +99,7 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   - **Timeline (bottom).** Speed over time. Drag it to move the clock; drag an event along it; click a point, zone
     or event to open its card. Under it: the checks (the badge lists them), the clearance and what the current tool
     does. To its right: the time, the top speed and **Optimise path**.
-  - **Lists** (View, off until asked for): every point, heading, event, zone and named point as rows, the
+  - **Lists** (beside the field, open to start with; the strip on their side collapses them and brings them back): every point, heading, event, zone and named point as rows, the
     optimiser's settings and the sim preview's card.
 - **An auto, in Draw's place** (`ui/pages/AutoPage.tsx`). Autos are in the path menu. An open one plays on the field with
   the Plan page's player, in 2D or 3D, over one timeline: its paths as the sim preview drives them, one after another

@@ -36,9 +36,9 @@
   --r2: 10px;
   --r3: 14px;
 
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-md: 14px;
+  --fs-xs: 13px;
+  --fs-sm: 14px;
+  --fs-md: 15px;
   --fs-lg: 16px;
   --fs-xl: 20px;
 
@@ -48,6 +48,10 @@
   --shadow-float: 0 4px 14px rgba(0, 0, 0, 0.45);
 
   --topbar-h: 56px;
+  /* the lists and their strip, and the corner by the timeline under them: one column */
+  --edge-w: 24px;
+  --side-w: 344px;
+  --side-inset: 16px;
 
   color-scheme: dark;
   font-family: "Figtree Variable", "Segoe UI", system-ui, sans-serif;
@@ -55,6 +59,17 @@
   line-height: 1.4;
   color: var(--text);
   background: var(--bg);
+}
+
+/* a big window has the room: every size a step up */
+@media (min-width: 1600px) {
+  :root {
+    --fs-xs: 14px;
+    --fs-sm: 15px;
+    --fs-md: 16px;
+    --fs-lg: 18px;
+    --fs-xl: 22px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -409,21 +424,20 @@ code {
 
 .chart svg {
   width: 100%;
-  height: auto;
-  max-height: 140px;
+  height: 140px;
   display: block;
   cursor: crosshair;
 }
 
 .chart-title {
-  font-size: 10px;
+  font-size: 13px;
   fill: var(--text);
   font-weight: 600;
 }
 
 .chart-unit,
 .chart-axis {
-  font-size: 8px;
+  font-size: 12px;
   fill: var(--muted);
   font-weight: 400;
 }
@@ -571,7 +585,8 @@ code {
 /* rows in a card: one line per item, opening it in the inspector */
 .item-list {
   list-style: none;
-  margin: 0;
+  /* a row's own room sits outside, so what is in it lines up with the text above and below */
+  margin: 0 -9px;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -1330,7 +1345,7 @@ dialog::backdrop {
 }
 
 .settings-nav h2 {
-  margin: var(--s1) var(--s2) var(--s3);
+  margin: var(--s3) var(--s2) var(--s3);
   font-size: var(--fs-xl);
   font-weight: 600;
 }
@@ -1368,7 +1383,8 @@ dialog::backdrop {
 }
 
 .settings-section {
-  max-width: 760px;
+  max-width: 960px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--s4);
@@ -1434,7 +1450,7 @@ dialog::backdrop {
 
 .telemetry-page {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: var(--side-w) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -1465,7 +1481,7 @@ dialog::backdrop {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--s3);
 }
 
@@ -1539,7 +1555,8 @@ dialog::backdrop {
 
 .empty-state {
   margin: auto;
-  max-width: 440px;
+  max-width: 520px;
+  font-size: var(--fs-lg);
   padding: var(--s5);
   text-align: center;
   color: var(--muted);
@@ -1553,7 +1570,7 @@ dialog::backdrop {
 .empty-state h3 {
   margin: 0 0 var(--s2);
   color: var(--text);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-xl);
 }
 
 /* the bench page */
@@ -2142,6 +2159,10 @@ dialog::backdrop {
   gap: 2px;
 }
 
+.item-list > .hint {
+  padding: 0 9px;
+}
+
 .item-list li .item {
   flex: 1;
   min-width: 0;
@@ -2457,7 +2478,7 @@ dialog.transform legend {
 }
 
 .brand strong {
-  font-size: 17px;
+  font-size: calc(var(--fs-lg) + 1px);
   font-weight: 700;
 }
 
@@ -2481,7 +2502,7 @@ dialog.transform legend {
   border: 1px solid var(--border-strong);
   border-radius: var(--r2);
   background: var(--raised);
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
@@ -2507,7 +2528,7 @@ dialog.transform legend {
   border-radius: var(--r2);
   background: transparent;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 500;
 }
 
@@ -2701,6 +2722,16 @@ dialog.transform legend {
   padding: var(--s2) var(--s2) 0 14px;
 }
 
+.lists > header {
+  padding: var(--s3) var(--side-inset) 0;
+}
+
+.lists .card-head,
+.lists .card-body {
+  padding-left: var(--side-inset);
+  padding-right: var(--side-inset);
+}
+
 .item-card h2,
 .lists h2,
 .path-menu h2 {
@@ -2710,7 +2741,7 @@ dialog.transform legend {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 17px;
+  font-size: calc(var(--fs-lg) + 1px);
   font-weight: 700;
 }
 
@@ -2815,7 +2846,7 @@ dialog.transform legend {
 
 .path-menu-side {
   flex: none;
-  width: 290px;
+  width: 350px;
 }
 
 .auto-list {
@@ -2891,7 +2922,7 @@ dialog.transform legend {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2950,10 +2981,37 @@ dialog.transform legend {
   min-height: 28px;
 }
 
+/* the strip that collapses the lists panel and brings it back */
+.lists-edge {
+  flex: none;
+  width: var(--edge-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  padding: 0;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.lists-edge > span {
+  writing-mode: vertical-rl;
+}
+
+.lists-edge:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 /* the lists panel */
 .lists {
   flex: none;
-  width: 320px;
+  width: calc(var(--side-w) - var(--edge-w));
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2999,10 +3057,10 @@ dialog.transform legend {
 
 .inspector-tab .badge {
   position: absolute;
-  top: -5px;
-  left: 14px;
+  top: -6px;
+  left: 18px;
   color: var(--text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -3043,6 +3101,7 @@ dialog.transform legend {
 }
 
 .play-btn {
+  flex: none;
   display: grid;
   place-items: center;
   width: 56px;
@@ -3282,10 +3341,6 @@ button.mark-event:not(.selected):hover > span {
   font-size: var(--fs-md);
 }
 
-.bottom-foot .hint.end {
-  margin-left: auto;
-}
-
 .bottom-foot .clearance.bad {
   color: var(--danger);
 }
@@ -3301,19 +3356,20 @@ button.mark-event:not(.selected):hover > span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-align: right;
   text-overflow: ellipsis;
   color: var(--muted);
 }
 
 .bottom-side {
   flex: none;
-  width: 260px;
+  width: var(--side-w);
+  /* to the bar's edges: its line carries on from the lists' */
+  margin: -14px -18px -12px 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 14px;
-  padding-left: 20px;
+  padding: 0 var(--side-inset) 0 calc(var(--edge-w) + var(--side-inset));
   border-left: 1px solid var(--border);
 }
 
@@ -3330,7 +3386,7 @@ button.mark-event:not(.selected):hover > span {
 
 .stat strong {
   display: block;
-  font-size: 26px;
+  font-size: 28px;
   line-height: 1.1;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -3368,10 +3424,6 @@ button.mark-event:not(.selected):hover > span {
 }
 
 @media (max-width: 1250px) {
-  .bottom-side {
-    width: 230px;
-  }
-
   .bottom-foot .canvas-hint:not(:only-child) {
     font-size: var(--fs-sm);
   }
@@ -3413,11 +3465,6 @@ button.mark-event:not(.selected):hover > span {
 @media (max-width: 1150px) {
   .bottom-bar {
     gap: 14px;
-  }
-
-  .bottom-side {
-    width: 220px;
-    padding-left: 14px;
   }
 
   .page-tab {

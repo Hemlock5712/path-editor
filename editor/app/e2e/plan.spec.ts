@@ -224,9 +224,9 @@ test("with no project open here, it shows the robot of the one Claude has", asyn
 /** A place on the whole field as it is shown while spots are changed, in the window's pixels. */
 async function onField(page: Page, x: number, y: number) {
   const box = (await page.locator(".plan-field canvas").first().boundingBox())!;
-  const [wide, high] = [box.width - 58, box.height - 70];
+  const [wide, high] = [box.width - 60, box.height - 70];
   const scale = Math.min(wide / 16.54, high / 8.07);
-  return { x: box.x + 12 + wide / 2 + x * scale, y: box.y + 58 + high / 2 - y * scale };
+  return { x: box.x + 30 + wide / 2 + x * scale, y: box.y + 58 + high / 2 - y * scale };
 }
 
 test("adds, moves, turns and removes spots on the field, and keeps them", async ({ page }) => {

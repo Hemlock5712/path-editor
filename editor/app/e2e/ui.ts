@@ -21,7 +21,8 @@ export const clickIn = (page: Page, menu: string, testId: string) => inMenu(page
 /** Shows the lists panel on one of its tabs. */
 export async function openList(page: Page, tab: string): Promise<void> {
   const button = page.getByTestId(`inspector-tab-${tab}`);
-  if (!(await button.isVisible())) await clickIn(page, "view-menu", "lists-toggle");
+  const edge = page.getByTestId("lists-edge");
+  if ((await edge.getAttribute("aria-expanded")) !== "true") await edge.click();
   await button.click();
 }
 

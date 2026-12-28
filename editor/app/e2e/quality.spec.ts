@@ -241,3 +241,38 @@ test("points close together: the label's point is the one a click selects, all t
   expect(new Set(seen)).toEqual(new Set([1, 2]));
   expect((await doc(page)).file!.waypoints).toHaveLength(3);
 });
+
+test("the lists start open; the button on their side collapses them and brings them back, and it's remembered", async ({ page }) => {
+  // what every browser that used the editor before had saved, whether or not the lists were ever touched
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("pathEditor.layout")) localStorage.setItem("pathEditor.layout", JSON.stringify({ listsOpen: false }));
+  });
+  await page.goto("/");
+  const lists = page.getByRole("complementary", { name: "Lists" });
+  const edge = page.getByTestId("lists-edge");
+  const width = async () => (await page.getByTestId("field").boundingBox())!.width;
+  await expect(lists).toBeVisible();
+  const narrow = await width();
+  // the strip and the corner by the timeline under it are one column, and so is what is written in them
+  const left = async (selector: string) => (await page.locator(selector).boundingBox())!.x;
+  for (const size of [1100, 1280, 1920]) {
+    await page.setViewportSize({ width: size, height: 800 });
+    expect(await left(".bottom-side")).toBeCloseTo(await left(".lists-edge"), 0);
+    expect(await left("[data-testid=optimise-path]")).toBeCloseTo(await left(".lists h2"), 0);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(width).toBe(narrow);
+
+  await edge.click();
+  await expect(lists).toBeHidden();
+  await expect(edge).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(width).toBeGreaterThan(narrow + 300); // the field takes the room
+  await page.reload();
+  await expect(edge).toHaveAttribute("aria-expanded", "false");
+  await expect(lists).toBeHidden();
+
+  await edge.click();
+  await expect(lists).toBeVisible();
+  await page.reload();
+  await expect(lists).toBeVisible();
+});
