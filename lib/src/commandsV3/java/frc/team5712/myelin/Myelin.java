@@ -1,10 +1,13 @@
 package frc.team5712.myelin;
 
 import java.io.File;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.wpilib.command3.Command;
+import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -79,7 +82,40 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
   }
 
   @Override
-  Command sequence(String name, List<Command> steps) {
-    return Command.sequence(steps.toArray(Command[]::new)).named(name);
+  Command sequence(String name, List<Command> steps, AutoTelemetry log) {
+    // what Command.sequence does, with the log told between the steps
+    Set<Mechanism> requirements = new HashSet<>();
+    steps.forEach(c -> requirements.addAll(c.requirements()));
+    int priority = steps.stream().mapToInt(Command::priority).max().orElse(Command.DEFAULT_PRIORITY);
+    return new Command() {
+      @Override
+      public void run(Coroutine coroutine) {
+        for (int i = 0; i < steps.size(); i++) {
+          log.started(i);
+          coroutine.await(steps.get(i));
+          log.ended(i);
+        }
+      }
+
+      @Override
+      public void onCancel() {
+        log.stopped();
+      }
+
+      @Override
+      public String name() {
+        return name;
+      }
+
+      @Override
+      public Set<Mechanism> requirements() {
+        return requirements;
+      }
+
+      @Override
+      public int priority() {
+        return priority;
+      }
+    };
   }
 }

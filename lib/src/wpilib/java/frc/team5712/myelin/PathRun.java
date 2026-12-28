@@ -54,7 +54,7 @@ final class PathRun {
     this.goal = goal;
     this.then = then;
     this.config = myelin.settings;
-    this.telemetry = new PathTelemetry(name);
+    this.telemetry = new PathTelemetry(name, myelin.library, path != null);
     if (path != null) {
       buildFollower();
     }

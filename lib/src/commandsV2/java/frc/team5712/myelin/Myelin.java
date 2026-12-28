@@ -78,11 +78,28 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
     return new PathCommand(this, run);
   }
 
-  /** A command can be in a v2 group only once and in no other, so each bound one is run through a stand-in. */
+  /**
+   * Each step is run through a stand-in, which tells the log. It also lets a bound command be in more than one auto, or in
+   * one twice: a v2 group takes a command once, and only if no other group has it.
+   */
   @Override
-  Command sequence(String name, List<Command> steps) {
-    return Commands.sequence(steps.stream().map(c -> c instanceof PathCommand ? c
-        : new FunctionalCommand(c::initialize, c::execute, c::end, c::isFinished,
-            c.getRequirements().toArray(Subsystem[]::new))).toArray(Command[]::new)).withName(name);
+  Command sequence(String name, List<Command> steps, AutoTelemetry log) {
+    Command[] standIns = new Command[steps.size()];
+    for (int i = 0; i < standIns.length; i++) {
+      int step = i;
+      Command c = steps.get(i);
+      standIns[i] = new FunctionalCommand(() -> {
+        log.started(step);
+        c.initialize();
+      }, c::execute, interrupted -> {
+        c.end(interrupted);
+        if (interrupted) {
+          log.stopped();
+        } else {
+          log.ended(step);
+        }
+      }, c::isFinished, c.getRequirements().toArray(Subsystem[]::new));
+    }
+    return Commands.sequence(standIns).withName(name);
   }
 }

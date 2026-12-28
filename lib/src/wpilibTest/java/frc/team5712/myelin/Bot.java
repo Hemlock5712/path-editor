@@ -92,6 +92,19 @@ final class Bot {
     return t - t0;
   }
 
+  /** A command that takes {@code loops} loops and needs nothing. */
+  static Command takes(String name, int loops) {
+    return Command.noRequirements(co -> {
+      for (int i = 0; i < loops; i++) {
+        co.yield();
+      }
+    }).named(name);
+  }
+
+  void cancel(Command c) {
+    scheduler.cancel(c);
+  }
+
   double run(Command c, double maxSeconds) {
     return run(c, maxSeconds, () -> {});
   }

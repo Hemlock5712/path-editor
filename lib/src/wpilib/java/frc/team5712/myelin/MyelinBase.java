@@ -70,8 +70,8 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   /** The framework's command that drives {@code run}. */
   abstract P command(PathRun run);
 
-  /** The framework's command that runs {@code steps} one after another. */
-  abstract C sequence(String name, List<C> steps);
+  /** The framework's command that runs {@code steps} one after another, telling {@code log} as each starts and ends. */
+  abstract C sequence(String name, List<C> steps, AutoTelemetry log);
 
   // ------------------------------------------------------------------------------ options
 
@@ -271,7 +271,7 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
       }
       commands.add(c);
     }
-    return sequence(autoName, commands);
+    return sequence(autoName, commands, new AutoTelemetry(autoName, steps));
   }
 
   /**

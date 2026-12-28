@@ -19,13 +19,15 @@ import org.wpilib.telemetry.TelemetryTable;
  *       AlongTrack (m, ahead of the plan's schedule), HeadingError (rad), Speed and PlannedSpeed (m/s),
  *       Omega and PlannedOmega (rad/s), Elapsed (s), Reference and Goal (Pose2d structs, field frame);
  *       EventsFired (this run, in order) as they fire;
- *   <li>{@code /Telemetry/Path/ToReef/}, once per start: Plan (the planned path every 5 cm and its end:
- *       s, x, y, heading, t, v per sample, flattened, in the field frame the robot runs it in),
- *       PlanEvents and PlanEventMeters (the path's events and where they are), and PlanSeconds;
+ *   <li>{@code /Telemetry/Path/ToReef/}, once per start: Plan (the planned path every 5 cm and its end, as
+ *       {@link PlanSample} structs, in the field frame the robot runs it in), PlanPoses (its poses alone, which
+ *       AdvantageScope draws as a trajectory), PlanEvents and PlanEventMeters (the path's events and where they
+ *       are), PlanSeconds, and PathHash and RobotHash (which version of the files drove, {@link FileHash});
  *   <li>{@code /Telemetry/Path/<name>/}, for an on-the-fly path, at each plan: PlanOk, PlanMicros, Replans,
- *       MinClearance, PlanClear, PlanFailure ({@link #plan}); the plan itself goes out as Plan;
+ *       MinClearance, PlanClear, PlanFailure ({@link #plan}). It has no path file, so FieldHash (the field.json it
+ *       planned round) goes out in place of PathHash, and the route itself is in Plan;
  *   <li>{@code /Telemetry/PathFollower/}: Active (the running path's name, "" when none), LastEvent and
- *       EventsFired, shared by every follow command.
+ *       EventsFired, shared by every follow command. An auto's steps are there too ({@link AutoTelemetry}).
  * </ul>
  */
 final class PathTelemetry {
@@ -33,15 +35,24 @@ final class PathTelemetry {
 
   private final TelemetryTable table;
   private final String pathName;
+  private final PathLibrary library;
+  private final boolean drawn;
   private final List<String> fired = new ArrayList<>();
 
-  /** Telemetry for the path named {@code pathName}, under Path/&lt;pathName&gt;. */
-  public PathTelemetry(String pathName) {
+  /**
+   * Telemetry for the path named {@code pathName}, under Path/&lt;pathName&gt;.
+   *
+   * @param library where its files' hashes come from
+   * @param drawn true for a path file, false for a path planned on the fly
+   */
+  public PathTelemetry(String pathName, PathLibrary library, boolean drawn) {
     this.pathName = pathName;
+    this.library = library;
+    this.drawn = drawn;
     this.table = Telemetry.getTable("Path/" + pathName);
   }
 
-  /** Plan samples every this many metres (a 5 m path is about 600 doubles, once per start). */
+  /** Plan samples every this many metres (a 5 m path is about 7 kB with its poses, once per start). */
   private static final double PLAN_STEP_METERS = 0.05;
 
   /** The path started (call after the follower's start): publishes its plan, then {@link #begin()}. */
@@ -49,22 +60,24 @@ final class PathTelemetry {
     var path = f.path();
     var frame = f.frame();
     int n = Math.max(1, (int) Math.ceil(path.lengthMeters() / PLAN_STEP_METERS));
-    double[] plan = new double[(n + 1) * 6];
+    PlanSample[] plan = new PlanSample[n + 1];
+    Pose2d[] poses = new Pose2d[n + 1];
     for (int i = 0; i <= n; i++) {
       PathSample p = path.sample(Math.min(path.lengthMeters(), i * PLAN_STEP_METERS));
-      Pose pose = frame.fromRed(new Pose(p.xMeters(), p.yMeters(), p.headingRadians()));
-      int k = i * 6;
-      plan[k] = p.s();
-      plan[k + 1] = pose.xMeters();
-      plan[k + 2] = pose.yMeters();
-      plan[k + 3] = pose.headingRadians();
-      plan[k + 4] = p.seconds();
-      plan[k + 5] = p.metersPerSecond();
+      poses[i] = Conversions.toPose2d(frame.fromRed(new Pose(p.xMeters(), p.yMeters(), p.headingRadians())));
+      plan[i] = new PlanSample(p.s(), poses[i], p.seconds(), p.metersPerSecond());
     }
-    table.log("Plan", plan);
+    table.log("Plan", plan, PlanSample.struct);
+    table.log("PlanPoses", poses, Pose2d.struct);
     table.log("PlanEvents", f.eventNames().toArray(String[]::new));
     table.log("PlanEventMeters", f.eventMeters());
     table.log("PlanSeconds", path.totalTimeSeconds());
+    if (drawn) {
+      table.log("PathHash", library.pathHash(pathName));
+    } else {
+      table.log("FieldHash", library.fieldHash());
+    }
+    table.log("RobotHash", library.robotHash());
     begin();
   }
 
