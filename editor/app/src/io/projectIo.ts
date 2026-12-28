@@ -25,6 +25,7 @@ import {
   DEFAULT_FIELD,
   DEFAULT_ROBOT_SETTINGS,
   DEFAULT_SETTINGS,
+  emptyProject,
   eventNames,
   isDrawn,
   makeEditorPath,
@@ -233,7 +234,10 @@ export function toFiles(
   return out;
 }
 
-/** Builds a project from file texts (relative path → text). Null if there are no path files. */
+/**
+ * Builds a project from file texts (relative path → text). With no path that reads it has an empty one to draw,
+ * beside the field, robot and named points saved there. Null if there is nothing of the editor's.
+ */
 export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | null {
   const problems: string[] = [];
   const pathTexts = [...files.entries()]
@@ -269,7 +273,10 @@ export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | n
       problems.push(`${name}${PATH_SUFFIX}: ${(e as Error).message}`);
     }
   }
-  if (paths.length === 0) return null;
+  if (paths.length === 0) {
+    if (pathTexts.length === 0 && ![SIDECAR_FILE, FIELD_FILE, ROBOT_FILE].some((f) => files.has(f))) return null;
+    paths.push(...emptyProject().paths);
+  }
 
   let field = DEFAULT_FIELD;
   const fieldText = files.get(FIELD_FILE);

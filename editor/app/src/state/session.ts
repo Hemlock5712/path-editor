@@ -6,7 +6,7 @@ import { askConfirm } from "./confirm.ts";
 import { canOpenFolders, filesFromUpload, pickFolder, type ProjectFiles } from "../io/files.ts";
 import { AUTO_SUFFIX, loadFrom, PATH_SUFFIX, PATHS_DIR, saveTo, toFiles } from "../io/projectIo.ts";
 import { download, zip } from "../io/zip.ts";
-import { emptyProject } from "../model/project.ts";
+import { emptyProject, isDrawn } from "../model/project.ts";
 import { hasOldDefaultMu, SPIKE_GRIP_MU } from "../model/traction.ts";
 import { editor, editProject, isDirty, loadProject, markSaved, notify } from "./editor.ts";
 import { createStore } from "./store.ts";
@@ -34,7 +34,7 @@ export const session = createStore<SessionState>({
 
 function pathFilesOf(): Set<string> {
   const { paths, autos } = editor.get().project;
-  return new Set([...paths.map((p) => `${PATHS_DIR}/${p.name}${PATH_SUFFIX}`), ...autos.map((a) => `${PATHS_DIR}/${a.name}${AUTO_SUFFIX}`)]);
+  return new Set([...paths.filter((p) => isDrawn(p.spec)).map((p) => `${PATHS_DIR}/${p.name}${PATH_SUFFIX}`), ...autos.map((a) => `${PATHS_DIR}/${a.name}${AUTO_SUFFIX}`)]);
 }
 
 /** What a new project starts with; plan.ts adds the spots kept on this computer. */
@@ -55,7 +55,7 @@ async function openFiles(files: ProjectFiles, writable: boolean): Promise<void> 
       session.set({ files, writable, hadField: loaded.hadField, hadRobot: loaded.hadRobot, knownPathFiles: pathFilesOf() });
       const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
       const { paths, autos } = loaded.project;
-      const held = count(paths.length, "path") + (autos.length > 0 ? `, ${count(autos.length, "auto")}` : "");
+      const held = count(paths.filter((p) => isDrawn(p.spec)).length, "path") + (autos.length > 0 ? `, ${count(autos.length, "auto")}` : "");
       notify(
         loaded.problems.length > 0
           ? `Opened ${files.label} (${held}). Skipped: ${loaded.problems.join("; ")}`

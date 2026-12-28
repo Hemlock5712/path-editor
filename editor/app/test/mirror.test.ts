@@ -26,7 +26,7 @@ import {
 } from "../src/model/mirror.ts";
 import { addNamedPoint, linkToPoint, moveNamedPoint, removeNamedPoint } from "../src/model/namedPoints.ts";
 import { emptyProject, makeEditorPath, type Project } from "../src/model/project.ts";
-import { moveWaypoint } from "../src/model/edits.ts";
+import { deleteWaypoint, moveWaypoint } from "../src/model/edits.ts";
 
 const DEG = Math.PI / 180;
 
@@ -128,6 +128,12 @@ describe("flip and mirror", () => {
     // edit the copy: it snaps back to its source
     const tampered = { ...synced, paths: synced.paths.map((p) => (p.id === copyId ? moveWaypoint(p, 1, 0, 0) : p)) };
     expect(syncLinked(synced, tampered).paths.find((p) => p.id === copyId)!.spec.waypoints[1]).toMatchObject({ xMeters: -3, yMeters: 0.5 });
+    // its points can all be deleted, and the copy's go with them
+    let bare = linked;
+    for (let n = source.spec.waypoints.length - 1; n >= 0; n--) {
+      bare = syncLinked(bare, { ...bare, paths: bare.paths.map((p) => (p.id === source.id ? deleteWaypoint(p, 0) : p)) });
+      expect(bare.paths.find((p) => p.id === copyId)!.spec.waypoints).toHaveLength(n);
+    }
     // unlinked, it's an ordinary path
     const free = unlinkPath(synced, copyId);
     const after = { ...free, paths: free.paths.map((p) => (p.id === copyId ? moveWaypoint(p, 1, 0, 0) : p)) };

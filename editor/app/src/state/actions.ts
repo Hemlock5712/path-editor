@@ -8,6 +8,7 @@ import { round5 } from "../model/positions.ts";
 import { playback } from "./analysis.ts";
 import { playbackEnd } from "./playbackEnd.ts";
 import { insertPath } from "./commands.ts";
+import { cancelFlow, flow } from "./flow.ts";
 import { activeAuto, activePath, editor, editPath, editProject, execute, notify, openAuto, refuseLinkedCopy, select, setActivePath, setTool, setView, type Selection } from "./editor.ts";
 import { setPage } from "./ui.ts";
 import type { ItemRef } from "../ui/drawItems.ts";
@@ -27,10 +28,15 @@ export function selectionOfItem(ref: ItemRef): Selection {
 export function deleteItem(sel: Selection): void {
   const s = editor.get();
   switch (sel.kind) {
-    case "waypoint":
-      if (activePath(s).spec.waypoints.length <= 2) notify("A path needs at least two waypoints.", "error");
-      else editPath("Delete waypoint", (p) => deleteWaypoint(p, sel.index), null);
+    case "waypoint": {
+      const { name, spec } = activePath(s);
+      if (!editPath("Delete waypoint", (p) => deleteWaypoint(p, sel.index), null) || spec.waypoints.length !== 2) return;
+      // no longer a path: nothing can be placed along it
+      if (flow.get().kind !== "point") cancelFlow();
+      const lost = spec.rotationTargets.length + spec.facePointZones.length + spec.constraintZones.length + spec.events.length > 0;
+      notify(`${name} needs a start and an end to be a path${lost ? ", so what was on it is gone too" : ""}: Ctrl+Z brings it back (saving removes its file).`);
       return;
+    }
     case "rotation":
       editPath("Delete rotation target", (p) => removeRotationTarget(p, sel.index), null);
       return;

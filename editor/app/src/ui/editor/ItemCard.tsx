@@ -141,7 +141,6 @@ function CardFor({ sel, area }: { sel: Selection; area: RefObject<HTMLDivElement
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, view, dragging, path.id, robot]);
 
-  const locked = sel.kind === "waypoint" && path.spec.waypoints.length <= 2;
   const title = selectionTitle(sel, { events: path.spec.events, obstacles: field.obstacles, points });
   return (
     <section
@@ -153,7 +152,7 @@ function CardFor({ sel, area }: { sel: Selection; area: RefObject<HTMLDivElement
     >
       <header>
         <h2>{title}</h2>
-        <IconButton label={locked ? "A path needs two points" : "Delete"} shortcut={locked ? undefined : "Del"} disabled={locked} onClick={() => deleteItem(sel)} testId="delete-item">
+        <IconButton label="Delete" shortcut="Del" onClick={() => deleteItem(sel)} testId="delete-item">
           <Trash2 size={17} />
         </IconButton>
         <IconButton label="Put the card away" onClick={() => editor.set({ quiet: sel })} testId="inspector-back">

@@ -81,7 +81,20 @@ describe("path edits", () => {
     const q = deleteWaypoint(p, 0);
     // the constraint zone 0.25..0.75 sat on the first stretch, which is gone
     expect(q.spec.constraintZones).toHaveLength(0);
-    expect(() => deleteWaypoint(q, 0)).toThrow(/two waypoints/);
+  });
+
+  it("delete down to one waypoint, then none; what was on the path goes with it", () => {
+    const two = deleteWaypoint(deleteWaypoint(path, 1), 1);
+    expect(two.spec.events.length).toBeGreaterThan(0);
+    for (const i of [0, 1]) {
+      const one = deleteWaypoint(two, i);
+      expect(one.spec.waypoints.map((w) => w.xMeters)).toEqual([two.spec.waypoints[1 - i]!.xMeters]);
+      const { rotationTargets, facePointZones, constraintZones, events } = one.spec;
+      expect([rotationTargets, facePointZones, constraintZones, events]).toEqual([[], [], [], []]);
+      const none = deleteWaypoint(one, 0);
+      expect([none.spec.waypoints, none.links, none.pinned, none.shaped]).toEqual([[], [], [], []]);
+      expect(none.spec.maxMetersPerSecond).toBe(path.spec.maxMetersPerSecond);
+    }
   });
 
   it("move and append keep the tangent and grow the links", () => {

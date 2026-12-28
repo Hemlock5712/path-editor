@@ -139,14 +139,16 @@ export function addWaypointAfter(path: EditorPath, i: number, x: number, y: numb
   return insertWaypoint(path, i, f, x, y);
 }
 
-/** Deletes waypoint i; if it was an end, the new end inherits its heading when it has none. */
+/**
+ * Deletes waypoint i; if it was an end, the new end inherits its heading when it has none. With fewer than two
+ * left there is no path to be along, so the headings, zones and events on it go too.
+ */
 export function deleteWaypoint(path: EditorPath, i: number): EditorPath {
   const n = path.spec.waypoints.length;
-  if (n <= 2) throw new RangeError("a path needs at least two waypoints");
-  const remapped = remapPositions(path.spec, (p) => afterDelete(p, i, n));
+  const remapped = n > 2 ? remapPositions(path.spec, (p) => afterDelete(p, i, n)) : { rotationTargets: [], facePointZones: [], constraintZones: [], events: [] };
   const gone = path.spec.waypoints[i]!;
   const waypoints = removeAt(path.spec.waypoints, i);
-  const heir = i === 0 ? 0 : i === n - 1 ? waypoints.length - 1 : -1;
+  const heir = n === 1 ? -1 : i === 0 ? 0 : i === n - 1 ? n - 2 : -1;
   if (heir >= 0 && Number.isNaN(waypoints[heir]!.headingRadians)) {
     waypoints[heir] = changed(waypoints[heir]!, { headingRadians: gone.headingRadians });
   }
