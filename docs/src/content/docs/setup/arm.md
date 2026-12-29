@@ -43,4 +43,4 @@ with low gains.
 - **Read the CANcoder's settings before you change one.** Applying a new configuration writes every field, and wipes the
   magnet offset set in Tuner X.
 
-That is the last step.
+**Next:** [Draw an auto](/setup/drawn-auto/)

@@ -47,6 +47,27 @@ while (true) {
 
 `myelin.driverForward()` replaces the `driverForward()` from [step 1](/setup/build/).
 
+## Start on red
+
+Until now the robot started out facing away from blue's drivers. Myelin's paths are drawn for red and turned for blue, so
+from here the code starts on red too. Change both of these:
+
+```java
+// Drive.java: facing away from red's drivers
+private static final Pose2d START_POSE = Pose2d.ZERO;
+
+// Robot.simulationStart: the alliance the simulator uses without -Palliance
+AllianceStationID.valueOf(System.getProperty("alliance", "RED_1"))
+```
+
+On a real robot on blue, the sticks are now backwards until an auto or a camera sets the pose.
+
+## Try it
+
+```bash
+./gradlew run -Pmode=teleop -PstopAfter=20
+```
+
 ## More
 
 - [Limit the sticks](/guides/teleop-limiter/): what the assist limits.

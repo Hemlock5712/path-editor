@@ -1,19 +1,18 @@
 ---
 title: Remove PathPlanner
-description: Take PathPlanner out of the template before adding Myelin.
+description: Take the last of PathPlanner out of the template before adding Myelin.
 sidebar:
   label: "3. Remove PathPlanner"
   order: 3
 ---
 
-The template sets PathPlanner up for its autos. This guide uses Myelin instead, so PathPlanner comes out.
+The template sets PathPlanner up for its autos. This guide uses Myelin instead. [Step 1](/setup/build/) took out
+PathPlanner's library and code, so only its files are left.
 
 ## Delete these
 
-- The `AutoBuilder` setup in the drive subsystem's constructor
-- `LocalADStarAK`
-- The `deploy/pathplanner` folder
-- The PathPlanner vendordep
+- The `deploy/pathplanner` folder. Keep `deploy` itself for your own files.
+- The comment about `AutoBuilder` in `RobotContainer`
 
 ## Good to know
 

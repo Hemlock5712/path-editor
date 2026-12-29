@@ -11,7 +11,7 @@ Three options on `./gradlew run` replace the clicks in the simulator's Driver St
 | Option | What it does |
 | --- | --- |
 | `-Pmode=teleop` or `"-Pmode=auto:Drive To Pose"` | Picks that OpMode and enables the robot |
-| `-Palliance=RED_1` | Puts the robot at that station. `BLUE_1` without it. |
+| `-Palliance=RED_1` | Puts the robot at that station. `BLUE_1` without it, and `RED_1` from [step 9](/setup/stick-limiter/) on. |
 | `-PstopAfter=20` | Closes the simulator after that many seconds |
 
 ## Pass the options to the program
@@ -29,7 +29,7 @@ tasks.named('run', JavaExec) {
 
 ## Pick the OpMode
 
-In `Robot.simulationInit`, find the OpMode with that name and select it.
+In `Robot.simulationStart`, find the OpMode with that name and select it.
 
 ```java
 for (OpModeOption option : DriverStationSim.getOpModeOptions()) {
