@@ -11,9 +11,9 @@ sidebar:
 ## Define a rail
 
 ```java
-// Written for red: through (0, 1) along the field's x, facing 0°
+// Red's trench: through (0, -3.03) along the field's x, facing away from the driver
 Rail trench =
-    Rail.through(new Translation2d(0.0, 1.0), Rotation2d.ZERO).withHeading(Rotation2d.ZERO);
+    Rail.through(new Translation2d(0.0, -3.03), Rotation2d.ZERO).withHeading(Rotation2d.ZERO);
 ```
 
 ## Follow it

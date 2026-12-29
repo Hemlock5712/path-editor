@@ -15,8 +15,8 @@ This guide's robot has TalonFX drive motors, TalonFX turn motors, CANcoders and 
 | Keep | Delete |
 | --- | --- |
 | `ModuleIOTalonFX` | The other real `ModuleIO` classes |
-| `GyroIOPigeon2` | The other real `GyroIO` classes |
-| `ModuleIOSim`, `ModuleIO`, `GyroIO` | The vendordeps nothing imports any more |
+| `GyroIOPigeon2` (`GyroIOPigeon` in the beta template) | The other real `GyroIO` classes |
+| `ModuleIOSim`, `ModuleIO`, `GyroIO` | The vendordeps nothing imports any more, such as Redux |
 
 ## Good to know
 

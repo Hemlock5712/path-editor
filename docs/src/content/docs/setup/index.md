@@ -6,8 +6,8 @@ sidebar:
   order: 0
 ---
 
-This guide starts from AdvantageKit's TalonFX swerve template and ends with Team 5712's competition swerve and vision.
-Each step is one change, and the robot builds and runs in the simulator after every one.
+This guide starts from AdvantageKit's TalonFX swerve template and ends with Team 5712's competition swerve and vision,
+a shooter, an arm and an auto. Each step is one change, and the robot builds and runs in the simulator after every one.
 
 ## The steps
 
@@ -32,12 +32,13 @@ Each step is one change, and the robot builds and runs in the simulator after ev
 | 17 | [Find the piece](/setup/find-the-piece/) | 5 |
 | 18 | [Add a shooter](/setup/shooter/) |  |
 | 19 | [Add an arm](/setup/arm/) |  |
+| 20 | [Draw an auto](/setup/drawn-auto/) |  |
 
 Step 7 changes how often the loop runs. If you are at 50 Hz and happy there, skip it.
 
 :::caution
-These steps have run in the simulator on alpha-7, on both alliances, and not yet on the beta. The finished
-code has not driven a real robot.
+Every step has driven in the simulator on the WPILib 2027.1-1.0 beta, on both alliances. The finished code has not
+driven a real robot.
 :::
 
 ## Good to know

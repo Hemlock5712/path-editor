@@ -40,7 +40,8 @@ double wheelTurns =
 
 // Add it to what the drive is told
 double velocityRotPerSec =
-    Units.radiansToRotations(velocityRadPerSec) + couplingRatio * turnVelocity.getValueAsDouble();
+    UnitConversions.radiansToRotations(velocityRadPerSec)
+        + couplingRatio * turnVelocity.getValueAsDouble();
 ```
 
 Correct the drive velocity and the odometry samples the same way.

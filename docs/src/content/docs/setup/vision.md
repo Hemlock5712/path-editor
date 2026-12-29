@@ -26,6 +26,26 @@ public interface VisionIO {
 
 Only what goes through the inputs is logged. With the rules in `Vision`, a log replay can run new rules on old photos.
 
+## Read the Limelights
+
+Use the Limelight driver inside WPILib, `org.wpilib.drivers.vision.limelight`. On 2026-12-24 the WPILib beta refused
+Limelight's own vendordep.
+
+Limelight and WPILib both measure from the field's center, but Limelight's +X points at the red wall and WPILib's at
+the blue wall. Turn everything half a turn, both ways.
+
+```java
+static final Rotation2d HALF_TURN = Rotation2d.k180deg;
+
+// To the camera: our heading, for MegaTag 2
+camera.setRobotOrientation(
+    heading.plus(HALF_TURN).getDegrees(), Math.toDegrees(spinRate), 0, 0, 0, 0);
+
+// From the camera: its pose
+PoseEstimate megaTag2 = camera.getPoseEstimate(PoseEstimateType.MT2_CENTERED, frame);
+Pose2d pose = megaTag2.pose.rotateBy(HALF_TURN);
+```
+
 ## Decide what to trust
 
 | Rule | Why |
