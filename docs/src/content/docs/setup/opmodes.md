@@ -2,8 +2,8 @@
 title: Use OpModes
 description: Replace RobotContainer with one small class for each thing the Driver Station can pick.
 sidebar:
-  label: "4. Use OpModes"
-  order: 4
+  label: "3. Use OpModes"
+  order: 3
 ---
 
 An **OpMode** is one entry on the Driver Station's list: teleop, or one auto. Each is its own class, and WPILib finds

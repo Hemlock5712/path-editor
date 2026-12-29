@@ -13,32 +13,30 @@ a shooter, an arm and an auto. Each step is one change, and the robot builds and
 
 | Step | What you do | Swerve School lesson |
 | --- | --- | --- |
-| 1 | [Make the template build](/setup/build/) |  |
+| 1 | [Move to the 2027 beta](/setup/build/) |  |
 | 2 | [Keep only your hardware](/setup/our-hardware/) |  |
-| 3 | [Remove PathPlanner](/setup/no-pathplanner/) |  |
-| 4 | [Use OpModes](/setup/opmodes/) |  |
-| 5 | [Run sim from a terminal](/setup/sim-tools/) |  |
-| 6 | [Set up the swerve modules](/setup/swerve-modules/) | 0 |
-| 7 | [Run the loop faster](/setup/loop-rate/) |  |
-| 8 | [Work out the grip limit](/setup/grip-limit/) | 1 |
-| 9 | [Limit the sticks](/setup/stick-limiter/) | 1 |
-| 10 | [Push by wheel weight](/setup/wheel-forces/) | 1 |
-| 11 | [Ramp each wheel](/setup/wheel-ramp/) |  |
-| 12 | [Drive to a pose](/setup/drive-to-pose/) | 2 |
-| 13 | [Add vision](/setup/vision/) |  |
-| 14 | [Drive to a tag](/setup/drive-to-tag/) | 3 |
-| 15 | [Ride a rail](/setup/rail/) | 4 |
-| 16 | [Add a piece camera](/setup/piece-camera/) |  |
-| 17 | [Find the piece](/setup/find-the-piece/) | 5 |
-| 18 | [Add a shooter](/setup/shooter/) |  |
-| 19 | [Add an arm](/setup/arm/) |  |
-| 20 | [Draw an auto](/setup/drawn-auto/) |  |
+| 3 | [Use OpModes](/setup/opmodes/) |  |
+| 4 | [Run sim from a terminal](/setup/sim-tools/) |  |
+| 5 | [Set up the swerve modules](/setup/swerve-modules/) | 0 |
+| 6 | [Run the loop faster](/setup/loop-rate/) |  |
+| 7 | [Limit the sticks](/setup/stick-limiter/) | 1 |
+| 8 | [Push by wheel weight](/setup/wheel-forces/) | 1 |
+| 9 | [Ramp each wheel](/setup/wheel-ramp/) |  |
+| 10 | [Drive to a pose](/setup/drive-to-pose/) | 2 |
+| 11 | [Add vision](/setup/vision/) |  |
+| 12 | [Drive to a tag](/setup/drive-to-tag/) | 3 |
+| 13 | [Ride a rail](/setup/rail/) | 4 |
+| 14 | [Find the piece](/setup/find-the-piece/) | 5 |
+| 15 | [Drive to the piece](/setup/drive-to-piece/) | 5 |
+| 16 | [Add a shooter](/setup/shooter/) |  |
+| 17 | [Add an arm](/setup/arm/) |  |
+| 18 | [Draw an auto](/setup/drawn-auto/) |  |
 
-Step 7 changes how often the loop runs. If you are at 50 Hz and happy there, skip it.
+Step 6 changes how often the loop runs. If you are at 50 Hz and happy there, skip it.
 
 :::caution
-Every step has driven in the simulator on the WPILib 2027.1-1.0 beta, on both alliances. The finished code has not
-driven a real robot.
+Every step from step 4 on has driven in the simulator on the WPILib 2027.1-1.0 beta, and the finished code on both
+alliances. Steps 1 to 3 have only been compiled. None of it has driven a real robot.
 :::
 
 ## Good to know
@@ -46,5 +44,5 @@ driven a real robot.
 - **It is written for the WPILib 2027 beta**, Commands v3 and CTRE swerve.
   Myelin also works [on Commands v2](/start/#on-commands-v2), but these steps do not cover it.
 - **No gains are given.** Measure your own robot's.
-- **Already have a swerve robot?** Start at [step 9](/setup/stick-limiter/), or go straight to
+- **Already have a swerve robot?** Start at [step 7](/setup/stick-limiter/), or go straight to
   [Get started](/start/).

@@ -1,8 +1,8 @@
 ---
-title: Make the template build
-description: Fix the AdvantageKit swerve template so it compiles and drives on both alliances.
+title: Move to the 2027 beta
+description: Move the AdvantageKit swerve template to the WPILib 2027 beta and take out PathPlanner.
 sidebar:
-  label: "1. Make the template build"
+  label: "1. Move to the 2027 beta"
   order: 1
 ---
 
@@ -29,44 +29,21 @@ On 2026-12-24 two of the template's libraries had only alpha versions, and the W
 
 | Library | Delete |
 | --- | --- |
-| PathPlanner | Its vendordep, `LocalADStarAK`, and its config and setup in the drive subsystem |
+| PathPlanner | Its vendordep, `LocalADStarAK`, its setup in the drive subsystem and the `deploy/pathplanner` folder |
 | Studica (the NavX gyro) | Its vendordep and `GyroIONavX` |
+
+Keep the `deploy` folder itself. [Myelin](/setup/stick-limiter/) replaces PathPlanner in step 7, and the first auto that
+drives to a spot comes in [step 10](/setup/drive-to-pose/).
 
 ## Make it yours
 
 - **The team number.** Put yours in `.wpilib/wpilib_preferences.json`.
 - **SysId.** This guide does not use it. Delete the routine from the drive subsystem and its entries in the auto chooser.
 
-## Point the sticks away from the driver
-
-Poses are measured from the field's center with +X toward the blue wall, so the driver faces 0° on red and 180° on blue.
-
-```java
-/** The field heading the driver faces: 0° on red, 180° on blue. */
-public static Rotation2d driverForward() {
-  return MatchState.getAlliance().equals(Optional.of(Alliance.BLUE))
-      ? Rotation2d.k180deg
-      : Rotation2d.ZERO;
-}
-
-// In both joystick commands: from the driver's directions to the robot's
-velocities.toRobotRelative(drive.getRotation().minus(driverForward()));
-```
-
-Start the pose at 180° too, so a real robot facing away from blue's drivers has its sticks the right way round. On red
-they are backwards until an auto or a camera sets the pose. [Step 9](/setup/stick-limiter/) starts on red instead.
-
-```java
-// Drive.java: give this to the pose estimator
-private static final Pose2d START_POSE = new Pose2d(Translation2d.ZERO, Rotation2d.k180deg);
-```
-
 ## Try it
 
 ```bash
 ./gradlew build
 ```
-
-In the simulator, push the left stick up. The robot drives away from your alliance wall on blue and on red.
 
 **Next:** [Keep only your hardware](/setup/our-hardware/)

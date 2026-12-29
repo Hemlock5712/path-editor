@@ -2,8 +2,8 @@
 title: Draw an auto
 description: Draw an auto in Myelin's editor, give its commands names, and put it on the Driver Station.
 sidebar:
-  label: "20. Draw an auto"
-  order: 20
+  label: "18. Draw an auto"
+  order: 18
 ---
 
 This auto shoots, drives to the depot with the arm out, drives back and shoots again. You draw it in the editor, and the
@@ -56,7 +56,7 @@ An auto you draw later needs no new code, unless it uses a new command name.
 ## Good to know
 
 - **Nothing feeds the shooter yet.** A shot is only the time one takes.
-- **Log what the paths do.** Our code also gives AdvantageKit the path and the auto's step. See
+- **Log what the paths do.** [Step 10](/setup/drive-to-pose/) logs the path. This step adds the auto's step. See
   [Log entries](/guides/telemetry/).
 
 ## More

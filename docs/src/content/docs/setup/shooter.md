@@ -2,8 +2,8 @@
 title: Add a shooter
 description: Build the first mechanism on a TalonFX whose readings all go in the log.
 sidebar:
-  label: "18. Add a shooter"
-  order: 18
+  label: "16. Add a shooter"
+  order: 16
 ---
 
 `LoggedTalonFX` is used like CTRE's `TalonFX`. Everything it reads goes through the log, so a mechanism needs no IO layer

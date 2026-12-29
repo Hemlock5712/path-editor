@@ -2,8 +2,8 @@
 title: Set up the swerve modules
 description: Convert the drive gains to wheel units, set the slip current, and correct for coupling.
 sidebar:
-  label: "6. Set up the swerve modules"
-  order: 6
+  label: "5. Set up the swerve modules"
+  order: 5
 ---
 
 **Lesson 0.** Three settings in the template need your robot's numbers.
@@ -23,7 +23,7 @@ kV for the wheel = kV from Tuner X × drive gear ratio
 Leave `kSlipCurrent` as a safety ceiling only. A low limit also cuts the push the robot needs on a diagonal.
 
 :::caution
-Nothing in the code limits wheel slip until [step 9](/setup/stick-limiter/). Drive gently on a real robot until then.
+Nothing in the code limits wheel slip until [step 7](/setup/stick-limiter/). Drive gently on a real robot until then.
 :::
 
 ## Take out the coupling
