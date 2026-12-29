@@ -2,8 +2,8 @@
 title: Ride a rail
 description: Hold the robot on a line while the driver drives along it.
 sidebar:
-  label: "15. Ride a rail"
-  order: 15
+  label: "13. Ride a rail"
+  order: 13
 ---
 
 **Lesson 4.** A **rail** is a line on the field. While the driver holds a button, the robot stays on it.
@@ -33,7 +33,7 @@ Use `whileTrue`. Letting go gives the sticks back.
 
 ## Good to know
 
-- **How hard the rail pulls is a matter of feel.** Set `RAIL_PULL_IN` with your driver.
+- **How hard the rail pulls is a matter of feel.** Set `Rail.PULL_IN` with your driver.
 - [Rails](/robot/rails/) explains the law.
 
-**Next:** [Add a piece camera](/setup/piece-camera/)
+**Next:** [Find the piece](/setup/find-the-piece/)

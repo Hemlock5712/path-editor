@@ -2,8 +2,8 @@
 title: Ramp each wheel
 description: Use Motion Magic so no wheel speeds up faster than it can grip.
 sidebar:
-  label: "11. Ramp each wheel"
-  order: 11
+  label: "9. Ramp each wheel"
+  order: 9
 ---
 
 A sudden jump in a wheel's target speed can make it slip. **Motion Magic** ramps the target inside the motor controller,

@@ -29,4 +29,4 @@ This guide's robot has TalonFX drive motors, TalonFX turn motors, CANcoders and 
 ./gradlew build
 ```
 
-**Next:** [Remove PathPlanner](/setup/no-pathplanner/)
+**Next:** [Use OpModes](/setup/opmodes/)

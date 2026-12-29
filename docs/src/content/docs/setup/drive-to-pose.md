@@ -2,15 +2,15 @@
 title: Drive to a pose
 description: Drive to two spots on the field in an auto, stopping on each.
 sidebar:
-  label: "12. Drive to a pose"
-  order: 12
+  label: "10. Drive to a pose"
+  order: 10
 ---
 
 **Lesson 2.** To stop on a spot, the robot must never go faster than it can brake from.
 
 ## Work out the speed
 
-This is practice. Myelin does the same sum when it drives.
+**This is practice.** It is not in our robot code, because Myelin does the same sum when it drives.
 
 ```java
 public static double speed(double distance, double speedNow) {
@@ -34,6 +34,11 @@ routine =
 // In start(): tell the robot where it was put down
 robot.drive.setPose(robot.myelin.forAlliance(START));
 ```
+
+## Log what it does
+
+`withStatusListener` and `withPlanListener` hand AdvantageKit the path and how the robot follows it. See
+[Log entries](/guides/telemetry/).
 
 ## Try it
 

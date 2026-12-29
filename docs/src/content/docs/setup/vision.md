@@ -2,8 +2,8 @@
 title: Add vision
 description: Correct the robot pose from AprilTags, with every trust rule in one place.
 sidebar:
-  label: "13. Add vision"
-  order: 13
+  label: "11. Add vision"
+  order: 11
 ---
 
 Two Limelights see AprilTags and correct the robot's pose. The camera code only reports, and `Vision` decides what to

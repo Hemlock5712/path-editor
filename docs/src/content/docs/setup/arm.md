@@ -2,8 +2,8 @@
 title: Add an arm
 description: Move an arm to set angles with a TalonFX and a CANcoder on its shaft.
 sidebar:
-  label: "19. Add an arm"
-  order: 19
+  label: "17. Add an arm"
+  order: 17
 ---
 
 The arm uses the same pattern as the [shooter](/setup/shooter/), with a **CANcoder** on the arm's shaft. The arm knows its

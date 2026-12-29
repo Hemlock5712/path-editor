@@ -2,8 +2,8 @@
 title: Drive to a tag
 description: Find one AprilTag with the cameras and drive to a spot in front of it.
 sidebar:
-  label: "14. Drive to a tag"
-  order: 14
+  label: "12. Drive to a tag"
+  order: 12
 ---
 
 **Lesson 3.** The field map gets the robot close. The tag itself gets it exact.
