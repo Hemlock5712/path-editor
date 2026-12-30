@@ -1,4 +1,4 @@
-"""Ours against the newest Choreo and PathPlanner, in one command: run it again whenever they change.
+"""Ours against the newest Choreo, PathPlanner and BLine, in one command: run it again whenever they change.
 
     python bench/compare.py --check          # what is new since the last comparison; runs nothing
     python bench/compare.py                  # fetch, build, tune and race; about 5 minutes on 16 cores
@@ -7,13 +7,14 @@
     python bench/compare.py --force          # race again although nothing is new
 
 Needs JAVA_HOME at the JDK 25, git, cargo and node. It builds ours from this checkout, then
-1. finds Choreo's newest release (pre-releases too) and PathPlanner's newest 2027 release, or its `new-path` branch
-   until there is one, and gets them into bench/out/rivals (gitignored);
-2. solves the ten courses with Choreo at each planning share, and optimises ours;
-3. tunes both rivals on the courses: the quickest settings with every run finished and every waypoint passed within
+1. finds Choreo's newest release (pre-releases too), PathPlanner's newest 2027 release, or its `new-path` branch
+   until there is one, BLine-Lib's newest 2027 release and BLine-Web's (its `bline-2027` branch until there is one), and
+   gets them into bench/out/rivals (gitignored);
+2. solves the ten courses with Choreo at each planning share, finishes them with BLine-Web's Generate, and optimises ours;
+3. tunes the rivals on the courses: the quickest settings with every run finished and every waypoint passed within
    10 cm. Ours runs the library's defaults, and once more with its read-ahead tuned. Choreo runs with ChoreoLib's
    documented controller, and once more with its feed-forward read ahead, which ours does by itself;
-4. races them, planned (matched.py) and on the fly (h2h.py);
+4. races them, planned (matched.py) and on the fly (h2h.py; Choreo and BLine have no pathfinder);
 5. checks the results are sane, then writes bench/COMPARISON.md and adds the run to bench/comparison_history.json.
 
 It stops with an error, and saves nothing, when a rival can't be built, a run fails, or a tuned rival can't finish:
@@ -53,12 +54,16 @@ HISTORY = os.path.join(HERE, "comparison_history.json")
 REPORT = os.path.join(HERE, "COMPARISON.md")
 PP_REPO = "https://github.com/mjansen4857/pathplanner"
 PP_BRANCH = "new-path"
+BLINE_REPO = "https://github.com/edanliahovetsky/BLine-Lib"
+BLINE_WEB_REPO = "https://github.com/edanliahovetsky/BLine-Web"
 CHOREO_REPO = "SleipnirGroup/Choreo"
 CHOREO_ZIP = "{}-{}-standalone.zip".format({"Darwin": "macOS"}.get(platform.system(), platform.system()),
                                           "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64")
 CHOREO_CLI = "choreo-cli.exe" if os.name == "nt" else "choreo-cli"
 WAYPOINT_CM = 10.0
 SHARES = (0.75, 0.8, 0.85, 0.9, 0.95)
+BLINE_SHARES = (0.9, 0.95)
+BLINE_LARGEST = (0.4, 0.45, 0.5)  # m: the widest handoff left to BLine-Web; at 0.55 a waypoint is missed by 10.5 cm (10 seeds)
 CHANGED = 0.01  # a number that moved by more than this is called out
 
 
@@ -97,18 +102,18 @@ def newest_choreo():
     raise Problem(f"no Choreo release has a {CHOREO_ZIP}: its releases have changed")
 
 
-def newest_pathplanner():
-    """The newest 2027 tag, or the branch the 2027 library is on while there is none."""
-    refs = [line.split("\t") for line in _run(["git", "ls-remote", PP_REPO]).splitlines()]
+def newest_2027(repo, branch):
+    """The newest 2027 tag, or the branch the 2027 code is on while there is none."""
+    refs = [line.split("\t") for line in _run(["git", "ls-remote", repo]).splitlines()]
     commits = {ref: sha for sha, ref in refs}
     tags = [ref[10:] for ref in commits if ref.startswith("refs/tags/v2027") and not ref.endswith("^{}")]
     if tags:
         tag = max(tags, key=version_key)
         return {"version": tag, "commit": commits.get(f"refs/tags/{tag}^{{}}", commits["refs/tags/" + tag])}
-    for sha, ref in refs:
-        if ref == "refs/heads/" + PP_BRANCH:
-            return {"version": f"{PP_BRANCH} {sha[:8]}", "commit": sha}
-    raise Problem(f"PathPlanner has no 2027 release and no `{PP_BRANCH}` branch any more: find where its library went")
+    sha = commits.get("refs/heads/" + branch)
+    if sha:
+        return {"version": f"{branch} {sha[:8]}", "commit": sha}
+    raise Problem(f"{repo} has no 2027 release and no `{branch}` branch any more: find where its 2027 code went")
 
 
 def ours_version():
@@ -152,17 +157,31 @@ def get_choreo(new):
     return cli
 
 
-def get_pathplanner(new):
-    repo = os.path.join(RIVALS, "pathplanner")
+def _checkout(folder, repo_url, commit):
+    repo = os.path.join(RIVALS, folder)
     if not os.path.exists(os.path.join(repo, ".git")):
         _run(["git", "init", "-q", repo])
-    _run(["git", "-C", repo, "fetch", "-q", "--depth", "1", PP_REPO, new["commit"]])
+    _run(["git", "-C", repo, "fetch", "-q", "--depth", "1", repo_url, commit])
     _run(["git", "-C", repo, "checkout", "-q", "--force", "FETCH_HEAD"])
+    return repo
+
+
+def _build(what, folder, wrapper, repo):
     try:
-        _run([sys.executable, os.path.join(HERE, "pathplanner", "build.py"), repo])
+        _run([sys.executable, os.path.join(HERE, folder, "build.py"), repo])
     except Problem as e:
-        raise Problem("PathPlanner didn't build with our wrapper (bench/pathplanner/PPServer.java). If the errors are "
-                      f"in PPServer.java, its API has changed: fix the wrapper.\n{e}") from e
+        raise Problem(f"{what} didn't build with our wrapper (bench/{folder}/{wrapper}). If the errors are in {wrapper}, "
+                      f"its API has changed: fix the wrapper.\n{e}") from e
+
+
+def get_pathplanner(new):
+    _build("PathPlanner", "pathplanner", "PPServer.java", _checkout("pathplanner", PP_REPO, new["commit"]))
+
+
+def get_bline(new, web):
+    """BLine-Lib, built with our wrapper. -> BLine-Web's checkout, for its Generate."""
+    _build("BLine", "bline", "BLineServer.java", _checkout("bline-lib", BLINE_REPO, new["commit"]))
+    return _checkout("bline-web", BLINE_WEB_REPO, web["commit"])
 
 
 def _plan_folder(version, share):
@@ -188,6 +207,35 @@ def solve(cli, version):
 
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(one, SHARES))
+
+
+def _bline_file(web, share, largest):
+    """BLine-Web's plans at one share, kept by its commit and by what they were made from."""
+    h = hashlib.sha256()
+    for f in ("courses.py", "courses_extra.py", "matched.py", "common.py", "bline/plan.mjs", "followers/bline_lib.py"):
+        with open(os.path.join(HERE, f), "rb") as fh:
+            h.update(fh.read().replace(b"\r\n", b"\n"))
+    return os.path.join(RIVALS, "plans", f"bline-{web['commit'][:8]}-{h.hexdigest()[:10]}",
+                        f"{round(share * 100)}-{round(largest * 100)}.json")
+
+
+def solve_bline(repo, web, procs):
+    """Every course through BLine-Web's Generate, for every share and largest handoff: seconds, and kept after that."""
+    def one(job):
+        (share, largest), b = job
+        return job, matched.bline_plan(repo, share, largest, [b])
+
+    todo = [k for k in ((s, r) for s in BLINE_SHARES for r in BLINE_LARGEST) if not os.path.exists(_bline_file(web, *k))]
+    files = {}
+    with ThreadPoolExecutor(procs) as pool:
+        for (k, _), got in pool.map(one, [(k, b) for k in todo for b in BASE]):
+            files.setdefault(k, {"limits": got["limits"], "paths": {}})["paths"].update(got["paths"])
+    for k, plans in files.items():
+        bad = [n for n, p in plans["paths"].items() if p["status"] != "valid"]
+        if bad:
+            raise Problem(f"BLine-Web's Generate has no valid plan for {', '.join(bad)} at {k}")
+        os.makedirs(os.path.dirname(_bline_file(web, *k)), exist_ok=True)
+        save(_bline_file(web, *k), json.dumps(plans))
 
 
 # ================================================================================ racing
@@ -263,6 +311,13 @@ def pathplanner_candidates():
     return [(f"{share:.1%} of the limit, kP {kp:g}, across {kc:g}", "pp_lib",
              dict(base, kp=kp, kp_ct=kc, accel=a * share), None)
             for share in (0.85, 0.9, 0.925, 0.95) for kp in (5.0, 8.0, 13.0, 16.0) for kc in (0.5, 2.0)]
+
+
+def bline_candidates(web):
+    return [(f"planned at {share:.0%}, handoffs up to {largest:g} m, kP {kp:g}, across 0.5, turning {kr:g}", "bline_lib",
+             {"plans": _bline_file(web, share, largest), "kp": kp, "kp_ct": 0.5, "kp_rot": kr, "tol": 0.01, "tol_deg": 0.5,
+              "hold": True}, None)
+            for share in BLINE_SHARES for largest in BLINE_LARGEST for kp in (3.5, 4.0, 4.5) for kr in (5.0, 8.0)]
 
 
 def race_planned(pool, entries, seeds):
@@ -367,10 +422,11 @@ def report(run, last, quick=False):
     v = run["versions"]
     best = lambda vals, x: f"**{x:.2f}**" if x == min(vals) else f"{x:.2f}"  # noqa: E731
     P = run["planned"]
-    out = ["# Ours against the newest Choreo and PathPlanner", "",
+    out = ["# Ours against the newest Choreo, PathPlanner and BLine", "",
            f"Written by `python bench/compare.py` on {run['date']}; run it again rather than editing this. Simulation only: "
            "nothing here has run on a robot. What is measured, and the longer reading, are in [RESULTS.md](RESULTS.md).", "",
-           f"Ours at {v['ours']['version']}, Choreo {v['choreo']['version']}, PathPlanner {v['pathplanner']['version']}. "
+           f"Ours at {v['ours']['version']}, Choreo {v['choreo']['version']}, PathPlanner {v['pathplanner']['version']}, "
+           f"BLine-Lib {v['bline']['version']} on paths from BLine-Web {v['bline_web']['version']}. "
            "Tuned for this run: " + "; ".join(f"{k}: {t}" for k, t in run["tuned"].items()) + ". The first two rows are ours on "
            "its defaults. ChoreoLib has no read-ahead of its own: a team would write it into its controller. Ours has one.", "", "## Since the last comparison", ""]
     if quick:
@@ -379,11 +435,12 @@ def report(run, last, quick=False):
         out.append("This is the first one.")
     else:
         lv = last["versions"]
-        out += [f"Against {last['date']} (ours {lv['ours']['version']}, Choreo {lv['choreo']['version']}, PathPlanner "
-                f"{lv['pathplanner']['version']}). The seeds are the same, so a changed number is a changed library.", ""]
+        was = ", ".join(f"{label} {lv[k]['version']}" for k, label in (("ours", "ours"), ("choreo", "Choreo"),
+                        ("pathplanner", "PathPlanner"), ("bline", "BLine-Lib"), ("bline_web", "BLine-Web")) if k in lv)
+        out += [f"Against {last['date']} ({was}). The seeds are the same, so a changed number is a changed library.", ""]
         out += changes(last, run) or ["Nothing moved by 1 % or more."]
     out += ["", "## Planned paths", "", "Totals over the ten courses. Planned: " + ", ".join(
-        f"{k} {x:.2f} s" for k, x in run["plan_s"].items()) + ". PathPlanner makes no timed plan.", "",
+        f"{k} {x:.2f} s" for k, x in run["plan_s"].items()) + ". PathPlanner and BLine make no timed plan.", "",
         "| | Finished | Settled, s | Within 5 cm, s | End error, cm: mean (worst) | Worst waypoint miss, cm | Odometry only: end error, cm |",
         "|---|---|---|---|---|---|---|"]
     for m, r in P.items():
@@ -394,7 +451,7 @@ def report(run, last, quick=False):
     for b in BASE + DISTURB:
         vals = [r["courses"][b] for r in P.values()]
         out.append(f"| {b.replace('_', ' ')} | " + " | ".join(best(vals, x) for x in vals) + " |")
-    out += ["", "## On the fly", "", "Clean runs / touched something / no route. Choreo has no planner on the robot. PathPlanner "
+    out += ["", "## On the fly", "", "Clean runs / touched something / no route. Choreo and BLine have no planner on the robot. PathPlanner "
             "runs on two grids: 0.60 m from obstacles in 10 cm cells, and 0.70 m in 20 cm cells.", "",
             "| | " + " | ".join(OTF.values()) + " |", "|---" * (len(OTF) + 1) + "|"]
     for mode, pose, label in OTF_CASES:
@@ -431,9 +488,10 @@ def main():
 
     history = json.load(open(HISTORY)) if os.path.exists(HISTORY) else []
     last = history[-1] if history else None
-    versions = {"ours": ours_version(), "choreo": newest_choreo(), "pathplanner": newest_pathplanner()}
+    versions = {"ours": ours_version(), "choreo": newest_choreo(), "pathplanner": newest_2027(PP_REPO, PP_BRANCH),
+                "bline": newest_2027(BLINE_REPO, "wpilib-2027"), "bline_web": newest_2027(BLINE_WEB_REPO, "bline-2027")}
     was = last["versions"] if last else {}
-    mark = {"ours": "code", "choreo": "version", "pathplanner": "commit"}
+    mark = {"ours": "code", "choreo": "version", "pathplanner": "commit", "bline": "commit", "bline_web": "commit"}
     new = [k for k in versions if was.get(k, {}).get(mark[k]) != versions[k][mark[k]]]
     for k, v in versions.items():
         print(f"{k}: {v['version']}" + (f" (new; was {was[k]['version']})" if k in new and k in was else " (new)" if k in new else ""))
@@ -443,19 +501,22 @@ def main():
 
     t0 = time.time()
     step = lambda s: print(f"[{time.time() - t0:4.0f} s] {s}", flush=True)  # noqa: E731
-    step("building ours, getting Choreo and PathPlanner")
+    step("building ours, getting Choreo, PathPlanner and BLine")
     build_ours()
     cli = get_choreo(versions["choreo"])
     get_pathplanner(versions["pathplanner"])
-    step("solving Choreo's plans and optimising ours")
+    web = get_bline(versions["bline"], versions["bline_web"])
+    step("solving Choreo's and BLine's plans and optimising ours")
     solve(cli, versions["choreo"]["version"])
+    solve_bline(web, versions["bline_web"], min(a.procs, 8))
     matched.optimise(min(a.procs, 5))
     with mp.get_context("spawn").Pool(a.procs, h2h.use_limits, ("robot",)) as pool:
         step("tuning the rivals")
         best = {"Ours, tuned": tune(pool, "Ours, tuned", ours_candidates()),
                 "Choreo": tune(pool, "Choreo", choreo_candidates(versions["choreo"]["version"])),
                 "Choreo, read ahead": tune(pool, "Choreo, read ahead", choreo_lead_candidates(versions["choreo"]["version"])),
-                "PathPlanner": tune(pool, "PathPlanner", pathplanner_candidates())}
+                "PathPlanner": tune(pool, "PathPlanner", pathplanner_candidates()),
+                "BLine": tune(pool, "BLine", bline_candidates(versions["bline_web"]))}
         step("racing the planned paths")
         entries = {"Ours": (None, *matched.run_options("ours_opt"), None),
                    "Ours + wheel forces": (None, *matched.run_options("ours_opt_ff"), None), **best}

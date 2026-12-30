@@ -1,14 +1,10 @@
-// The places a cycle runs between: the 2026 field's own (bench/fields/match_2026.json), a project's named points, and
-// any the caller gives. Paths are saved for red (the library turns them for blue), so the usual spots are on red's side; blue's
-// are there by name, for stealing.
+// The places a cycle runs between: the project's named points, and any the caller gives. A project with none to pick up at or
+// score from has the field's own (model/fieldPoints.ts), which new projects start with. Blue's are there by name, for stealing.
 
-import match2026 from "../../../../bench/fields/match_2026.json" with { type: "json" };
+import { FAR_SPOTS, FIELD_SPOTS } from "../model/fieldPoints.ts";
 import { transformPoint } from "../model/mirror.ts";
 import { normalAngle, round5Radians } from "../model/positions.ts";
 import { newId, type NamedPoint } from "../model/project.ts";
-
-/** The alliance paths are drawn for. */
-const DRAWN_FOR = "red";
 
 export type SpotKind = "score" | "pickup" | "point";
 
@@ -31,42 +27,23 @@ export interface GivenSpot {
 
 const DEGREES = Math.PI / 180;
 
-/** The file's names say high and low; on screen it is upper and lower. The poses inside the trench aren't places to stop. */
-function fieldSpot(name: string, pose: readonly number[], of: string): Spot | null {
-  const [side, ...words] = name.split(" ");
-  const place = words.join(" ");
-  if (side !== of || place.includes("trench") || place === "tower") return null;
-  const kind = place.startsWith("shot") ? "score" : "pickup";
-  // the file turns red's names round with the field; here upper is up the screen on both sides
-  const label = place.replace(/high|low/, pose[1]! > 0 ? "upper" : "lower").replace(/^(shot|middle) (\w+)$/, "$2 $1");
-  return { name: side === DRAWN_FOR ? label : `${side} ${label}`, kind, x: pose[0]!, y: pose[1]!, heading: pose[2]! * DEGREES };
-}
-
-const spotsOf = (side: string) => match2026.spots.flatMap((s) => fieldSpot(s.name, s.pose, side) ?? []);
-
-export const FIELD_SPOTS: readonly Spot[] = spotsOf(DRAWN_FOR);
-/** The other alliance's: planned to only when asked for by name. */
-export const FAR_SPOTS: readonly Spot[] = spotsOf("blue");
-
-/** The field's spots, then the project's named points that have a heading (a robot can't be planned to one without). */
+/** The named points that have a heading (a robot can't be planned to one without), and the field's places of a kind there are none of. */
 export function allSpots(points: readonly NamedPoint[]): Spot[] {
   const own = points
     .filter((p) => p.heading !== undefined && !Number.isNaN(p.heading))
     .map((p): Spot => ({ name: p.name, kind: p.kind ?? "point", x: p.x, y: p.y, heading: p.heading! }));
-  return [...fieldSpots(points.filter((p) => own.some((s) => s.name === p.name))), ...own];
+  return [...notIn(own, FIELD_SPOTS).filter((s) => !own.some((p) => p.kind === s.kind)), ...own];
 }
 
-/** The field's own spots, but for those the user has one of the same name for. */
-export function fieldSpots(points: readonly NamedPoint[]): readonly Spot[] {
-  const taken = new Set(points.map((p) => p.name.toLowerCase()));
-  return FIELD_SPOTS.filter((s) => !taken.has(s.name.toLowerCase()));
-}
+const notIn = (spots: readonly Spot[], more: readonly Spot[]) => {
+  const taken = new Set(spots.map((s) => s.name.toLowerCase()));
+  return more.filter((s) => !taken.has(s.name.toLowerCase()));
+};
 
-/** Every spot there is a name for: the other alliance's too. */
+/** Every spot there is a name for: also the field's own that the project hasn't got, and the other alliance's. */
 export function everySpot(points: readonly NamedPoint[]): Spot[] {
   const near = allSpots(points);
-  const taken = new Set(near.map((s) => s.name.toLowerCase()));
-  return [...near, ...FAR_SPOTS.filter((s) => !taken.has(s.name.toLowerCase()))];
+  return [...near, ...notIn(near, [...FIELD_SPOTS, ...FAR_SPOTS])];
 }
 
 /** Turns names and given poses into spots. Throws on a name it doesn't know, with the ones it does. */

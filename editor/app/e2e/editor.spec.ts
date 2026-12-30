@@ -961,7 +961,30 @@ test("spots made on Plan with no project open go into the one opened, when asked
   await page.getByTestId("save").click();
   await expect(page.getByTestId("status")).toContainText("Saved to robot-project");
   const saved = await page.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem("mockFolder")!)["src/main/deploy/paths/.pathproject.json"]));
-  expect(saved.namedPoints).toMatchObject([{ name: "Steal 1", kind: "pickup" }]);
+  expect(saved.namedPoints.at(-1)).toMatchObject({ name: "Steal 1", kind: "pickup" });
+});
+
+test("every point on a new field is in the Named list, and a project without the field's has a button for them", async ({ page }) => {
+  await page.addInitScript(installMockFolder);
+  await page.addInitScript(() => localStorage.setItem("mockFolder", JSON.stringify({ "src/main/deploy/paths/.pathproject.json": '{ "schema": 3, "paths": [], "namedPoints": [], "settings": {}, "view": {} }' })));
+  await page.goto("/");
+  const list = page.getByRole("list", { name: "Named points" }).getByRole("listitem");
+  await page.getByTestId("inspector-tab-points").click();
+  await expect(list).toHaveCount(8);
+  await expect(page.getByTestId("add-field-points")).toBeHidden();
+  await page.getByRole("button", { name: "Delete point depot" }).click();
+  await expect(list).toHaveCount(7);
+  await page.screenshot({ path: "test-results/named-points.png" });
+  await page.reload();
+  await page.getByTestId("inspector-tab-points").click();
+  await expect(list).toHaveCount(7);
+
+  await clickIn(page, "project-menu", "open-folder");
+  await expect(list).toHaveCount(0);
+  await page.getByTestId("add-field-points").click();
+  await expect(list).toHaveCount(8);
+  await page.keyboard.press("Control+z");
+  await expect(list).toHaveCount(0);
 });
 
 test("the Docs button opens the documentation in a new tab, and fits beside the pages in a narrow window", async ({ page, context }) => {

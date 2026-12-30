@@ -314,9 +314,9 @@ test("the page and Claude change the same spots, also over an answer", async ({ 
     await expect(card).toBeHidden();
     await expect(page.getByRole("button", { name: "Spots", exact: true })).toHaveAttribute("aria-pressed", "false");
 
-    // the same spot in Draw, by the same name, beside the field's own
+    // the same spots in Draw, all of them named points
     await page.getByTestId("page-editor").click();
-    expect(await page.evaluate(() => (window as any).pathEditorTest.doc().namedPoints.map((p: any) => p.name))).toEqual(["Steal 1"]);
+    expect(await page.evaluate(() => (window as any).pathEditorTest.doc().namedPoints.map((p: any) => p.name))).toEqual(["front shot", "lower shot", "upper shot", "outpost", "depot", "lower middle", "upper middle", "middle", "Steal 1"]);
     await page.screenshot({ path: "test-results/draw-spots.png" });
   });
 });

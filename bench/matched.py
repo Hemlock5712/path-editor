@@ -2,6 +2,7 @@
 
     python bench/matched.py make --cli path/to/choreo-cli.exe   # write and generate bench/choreo/matched/*
     python bench/matched.py optimise [--procs 4]                # ours optimised (tools/optimise.mjs) -> out/matched_opt.json
+    python bench/matched.py bline --web path/to/BLine-Web       # BLine-Web's Generate -> bench/bline/matched.json
     python bench/matched.py plans                               # planned times -> out/matched_plans.json
     python bench/matched.py run [--procs 4] [--seeds 10] [--poses truth,odom] [--courses both]   # -> out/matched.json
     python bench/matched.py export                              # the page's snapshot, editor/app/public/bench/matched.json
@@ -11,7 +12,8 @@ The limits: 95 % of the robot's grip-or-tipping limit (AccelerationLimiter's rul
 - ours: the course's acceleration cap is raised to that limit, so the traction rule alone sets |a|, speeding up,
   braking and cornering together (a friction circle, spin sharing it through the I / (m r) lever);
 - Choreo: wheel_cof = traction / 9.8 (Choreo's own g), so the four modules' grip circles add up to the same circle;
-- BLine (and PathPlanner path2, the port used before 2026-12-27): the same limit as their acceleration cap;
+- BLine-Lib itself (`bline`, on BLine-Web's plans) and PathPlanner path2 (the port used before 2026-12-27): the same
+  limit as their acceleration cap;
 - PathPlannerLib itself (`pp_lib`): the same limit as its wheel grip.
 A library that finishes sooner planned below the limit is also run there (`choreo_best`, `pp_lib`).
 What still differs is each planner's model: the motors (ours has the Kraken curve, Choreo a flat torque), and the
@@ -43,6 +45,7 @@ from courses import CHOREO_TRAJ, COURSES  # noqa: E402
 from courses_extra import EXTRAS  # noqa: E402
 
 OUT = os.path.join(HERE, "out")
+BLINE_FILE = os.path.join(HERE, "bline", "matched.json")
 CHOREO_DIR = os.path.join(HERE, "choreo", "matched")
 BASE = ["straight_3m", "s_curve", "hairpin", "slalom", "long_auto", "figure_eight", "wall_hug",
         "spin_while_driving", "fast_long", "heavy_robot"]
@@ -297,19 +300,32 @@ def _register_methods():
 _register_methods()
 
 
+def bline_plan(web, share, largest, bases):
+    """Matched courses through BLine-Web's Generate: {"limits", "paths"}, which followers/bline_lib.py drives. Its
+    turning acceleration is its editor's default: lifted, as the others' are, its simulator hunts about the heading."""
+    from common import Limits
+    from followers.bline_lib import generate, path_model
+
+    limits = Limits(max_speed=TOP_SPEED, max_accel=traction() / MARGIN * share, max_alpha_deg=1500.0)
+    paths = generate(web, limits, {name(b): path_model(COURSES[name(b)]) for b in bases}, largest)
+    return {"limits": {"vmax": limits.max_speed, "amax": limits.max_accel, "omegaMaxDeg": limits.max_omega_deg,
+                       "alphaMaxDeg": limits.max_alpha_deg}, "paths": paths}
+
+
 # ============================================================================================ run
 # results key -> (registry key, options). Ours runs the library's defaults: nothing but the robot file.
 # The rivals plan to the shared limit (PathPlanner path2: wheel COF = traction / 9.8, its friction model's g, and an
-# acceleration cap of the traction limit; BLine: the course's acceleration cap, applied to the whole command vector
-# like Choreo's). Choreo sends its plan's wheel forces as feedforward, as CTRE's template for it does; ours sends
-# velocities only, as the robot code does. Every end tolerance in heading is 0.5 deg, half the finish rule's 1 deg,
+# acceleration cap of the traction limit; BLine: the same cap, on the whole command vector like Choreo's).
+# Choreo sends its plan's wheel forces as feedforward, as CTRE's template for it does; ours sends velocities only, as
+# the robot code does. Every end tolerance in heading is 0.5 deg, half the finish rule's 1 deg,
 # as the position ones are under its 2 cm.
 # The rivals' gains: the best total at these limits (2026-10-23, 2 seeds x the 10 courses) with every run finished
 # on target AND through every waypoint (within 10 cm; sim.py wp_miss_cm):
 # - Choreo + hold: ChoreoLib's documented kP 10 / 7.5 (stiffer gains miss waypoints and slip far more);
 # - path2: kP 4, cross-track 1, handoff 0.25 m, waypoints capped at their corner's speed. Handoffs of 0.75-1.25 m
 #   are faster only by cutting 20-45 cm inside the waypoints;
-# - BLine: kP 4, cross-track 4, radius 0.1 m; its 0.6 m radius cut past the waypoints the same way.
+# - BLine (2026-12-29): kP 4, cross-track 0.5, turning 8, the handoffs BLine-Web's Generate picks but none over 0.5 m:
+#   left alone it cuts 16 cm inside a waypoint, and at 0.55 m 10.5 cm.
 def run_options(m):
     a = traction()
     return {
@@ -333,7 +349,8 @@ def run_options(m):
         "choreo_hold": ("choreo", {"kp": 10.0, "kp_rot": 7.5, "ff": True, "hold": True, "hold_deg": 0.5}),
         "pp_path2": ("pp_path2", {"kp": 4.0, "kp_ct": 1.0, "handoff": 0.25, "end_distance": 0.02, "end_degrees": 0.5,
                                   "corner_caps": True, "cof": a / CHOREO_G, "accel_cap": a}),
-        "bline": ("bline_readme", {"kp": 4.0, "kp_ct": 4.0, "tol": 0.01, "tol_deg": 0.5, "radius": 0.1, "caps": True}),
+        "bline": ("bline_lib", {"plans": BLINE_FILE, "kp": 4.0, "kp_ct": 0.5, "kp_rot": 8.0, "tol": 0.01, "tol_deg": 0.5,
+                                "hold": True}),
     }[m]
 
 
@@ -382,7 +399,7 @@ EXPORT = os.path.join(os.path.dirname(HERE), "editor", "app", "public", "bench",
 EXPORT_METHODS = {"ours_opt": "Ours, optimised", "ours_tuned": "Ours, optimised + tuned read-ahead",
                   "choreo_lead": "Choreo, feed-forward read ahead + final hold",
                   "choreo_best": "Choreo, tuned + final hold", "choreo": "Choreo + ChoreoLib, as shipped",
-                  "pp_lib": "PathPlanner (new-path, tuned)", "bline": "BLine (tuned, corner caps)"}
+                  "pp_lib": "PathPlanner (new-path, tuned)", "bline": "BLine (its own solver, tuned)"}
 STATS = ("t_5cm", "t_settle", "err_end_cm", "ct_own_rms_cm", "ct_own_max_cm", "wheel_slip_ms", "tip_ms", "wp_miss_cm", "overshoot_cm")
 
 
@@ -427,10 +444,11 @@ def export():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["make", "optimise", "plans", "run", "export"])
+    ap.add_argument("cmd", choices=["make", "bline", "optimise", "plans", "run", "export"])
     ap.add_argument("--cli")
     ap.add_argument("--choreo-dir", default=CHOREO_DIR, help="where make writes, e.g. to compare two Choreo versions")
     ap.add_argument("--share", type=float, help="make: plan at this share of the limit in place of 0.95")
+    ap.add_argument("--web", help="bline: a checkout of BLine-Web, branch bline-2027")
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--methods", default=",".join(RUN_METHODS))
@@ -448,6 +466,9 @@ def main():
             MARGIN = a.share
             register()
         make(a.cli, os.path.abspath(a.choreo_dir))
+    elif a.cmd == "bline":
+        with open(BLINE_FILE, "w", newline="\n") as fh:
+            json.dump(bline_plan(a.web, MARGIN, 0.5, BASE), fh, indent=1)
     elif a.cmd == "optimise":
         optimise(a.procs)
     elif a.cmd == "plans":

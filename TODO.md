@@ -15,8 +15,8 @@ and this file when it is empty.
       the ten bench courses 4 % sooner with velocities only (22.67 s against 23.61) and shoved or slippery 7 and 10 %
       sooner. It ends further off (0.52 cm against 0.17). With wheel forces it is 4 % slower: there 0.04 is best. So the
       best value depends on the forces and on the real drivetrain's lag (RESULTS.md, 2026-12-27); measure that first. At
-      200 Hz with the forces 0.03 is 3.5 % sooner than 0.05 at 1.5 grip and no later at 1.2; 0.02 is 5 % sooner at 1.5
-      and 7 % later at 1.2.
+      200 Hz with the forces, on Precision-Drive's setup, 0.03 is 3.8 % sooner than 0.05, but 18 % later if the robot
+      answers 40 ms later than the simulated one (0.04: 10 %). Keep 0.05 until it is measured (RESULTS.md, 2026-12-29).
 - [ ] **Search the heading between waypoints.** Turning steadily leaves Choreo's plans 2.3 % quicker on 20 random turning
       courses; searching 3 to 8 headings along the path would take 0.5 to 1 % off that (RESULTS.md, "Turning").
 - [ ] **250 Hz.** The follower uses the real time step, but `PathFollower.NOMINAL_LOOP_SECONDS` (0.02) is still the

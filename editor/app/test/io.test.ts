@@ -69,7 +69,7 @@ describe("project files", () => {
     const loaded = fromFiles(files)!;
     expect(loaded.problems).toEqual([]);
     expect(loaded.project.paths.map((p) => p.name)).toEqual(["Path1", "AutoRoute"]);
-    expect(loaded.project.paths[1]!.links[0]).toBe(loaded.project.namedPoints[0]!.id);
+    expect(loaded.project.paths[1]!.links[0]).toBe(loaded.project.namedPoints.at(-1)!.id);
     expect(loaded.project.robot.bumperLengthMeters).toBe(0.9);
     const again = toFiles(loaded.project, loaded.view, { hadField: loaded.hadField, hadRobot: loaded.hadRobot });
     expect([...again.keys()].sort()).toEqual([...files.keys()].sort());

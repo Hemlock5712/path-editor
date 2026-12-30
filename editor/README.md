@@ -204,8 +204,9 @@ optionally, a heading.
 - The path's **Heading between set headings** is *hold* (blend between them: the default) or *face
   travel*. Files from schemas 1 and 2 read as face travel, as they always behaved.
 - **=** in an x, y or heading field takes that value from another point, once: it isn't linked.
-- The field's own spots (depot, outpost, middle) show faintly, under the names the Plan page and Claude use.
-- Snapping: to named points (a magnet, which also links the waypoint) and the field's spots, to a 25 cm grid (**Grid** in the
+- Every point on the field is a named point. A new project starts with the field's 8 (depot, outpost, middle, shots), to move,
+  rename or delete like any other. A project saved before that has a button for them in the **Named** list.
+- Snapping: to named points (a magnet, which also links the waypoint), to a 25 cm grid (**Grid** in the
   tabs row), and to 5 cm with Shift.
 - **+** starts a new path where the active one ends, facing the way the robot ends up. A named point's
   **Start a path here** starts one there, linked to it.

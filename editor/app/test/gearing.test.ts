@@ -7,7 +7,7 @@ import { readBoard } from "../src/plan/board.ts";
 import { casesOf, compare } from "../src/plan/compare.ts";
 import { acceleration, tired } from "../src/plan/gearing.ts";
 import { MODULES, moduleById, type Gear } from "../src/plan/modules.ts";
-import { FIELD_SPOTS } from "../src/plan/spots.ts";
+import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
 import { gearWhatIfs } from "../src/plan/whatIf.ts";
 
 const feetPerSecond = (g: Gear, rpm: number) => ((rpm / 60 / g.ratio) * Math.PI * g.wheelInches) / 12;

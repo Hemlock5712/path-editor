@@ -13,66 +13,26 @@ PathPlanner has no acceleration setting: it brakes, corners and speeds up at the
 `accel` sets the COF. The motor is the plant's own numbers.
 """
 
-import atexit
 import hashlib
 import json
 import math
 import os
-import subprocess
 
 import numpy as np
 
 from common import RP, Limits, wrap
 from followers.base import Follower
+from followers.java_server import OUT, JavaServer
 
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out")
 G = 9.8  # PathPlannerLib's
 
 _server = None
 
 
-class _Server:
-    def __init__(self):
-        with open(os.path.join(OUT, "pathplanner", "launch.json")) as fh:
-            launch = json.load(fh)
-        java = os.path.join(os.environ["JAVA_HOME"], "bin", "java")
-        # where one native library looks for the next
-        look = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
-        env = dict(os.environ, **{look: os.pathsep.join(filter(None, [launch["natives"], os.environ.get(look)]))})
-        self.log = open(os.path.join(OUT, f"ppserver-{os.getpid()}.log"), "a")
-        self.p = subprocess.Popen(
-            [java, "-Xmx160m", "-XX:+UseSerialGC", "-XX:CICompilerCount=2", "--enable-native-access=ALL-UNNAMED",
-             "-Djava.library.path=" + launch["natives"], "-cp", launch["classpath"], "PPServer"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True, encoding="utf-8", bufsize=1,
-            env=env)
-        atexit.register(self.close)
-
-    def call(self, **msg):
-        self.p.stdin.write(json.dumps(msg) + "\n")
-        self.p.stdin.flush()
-        while True:
-            line = self.p.stdout.readline()
-            if not line:
-                raise RuntimeError("PPServer exited: see " + self.log.name)
-            if line.startswith("{"):
-                break
-            self.log.write("stdout: " + line)  # WPILib's native code prints there too
-        reply = json.loads(line)
-        if "error" in reply:
-            raise RuntimeError("PPServer: " + reply["error"])
-        return reply
-
-    def close(self):
-        if self.p.poll() is None:
-            self.p.stdin.write('{"op":"quit"}\n')
-            self.p.stdin.flush()
-            self.p.wait(timeout=5)
-
-
 def server():
     global _server
-    if _server is None or _server.p.poll() is not None:
-        _server = _Server()
+    if _server is None or not _server.alive():
+        _server = JavaServer("pathplanner", "PPServer")
     return _server
 
 

@@ -83,7 +83,7 @@ describe("flip and mirror", () => {
 
   it("gives named points twins, made once and reused, that stay in step", () => {
     let pr = project();
-    const id = pr.namedPoints[0]!.id;
+    const id = pr.namedPoints.at(-1)!.id;
     const [withTwin, twinId] = twinOf(pr, id, "mirrorTopBottom");
     expect(withTwin.namedPoints.find((p) => p.id === twinId)).toMatchObject({ name: "Score L (mirror)", x: -1, y: 2.5 });
     expect(withTwin.namedPoints.find((p) => p.id === twinId)!.heading).toBeCloseTo(-90 * DEG, 5);

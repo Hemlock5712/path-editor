@@ -326,7 +326,8 @@ export function fromFiles(files: ReadonlyMap<string, string>): LoadedProject | n
   const project: Project = {
     autos,
     paths: paths.map((p) => ({ ...p, links: p.links.map((l) => (l !== null && pointIds.has(l) ? l : null)), mirrorOf: mirrorOf(p.name) })),
-    namedPoints: (sidecar?.namedPoints ?? []).map((p) => ({
+    // a robot project the editor hasn't saved in yet starts with the field's, as a new one does
+    namedPoints: (sidecar?.namedPoints ?? (sidecarText === undefined ? emptyProject().namedPoints : [])).map((p) => ({
       ...p,
       heading: typeof p.heading === "number" ? p.heading : Number.NaN,
       twin: p.twin && pointIds.has(p.twin.id) ? p.twin : null,

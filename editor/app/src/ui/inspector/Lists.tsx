@@ -4,7 +4,8 @@
 import { ChevronLeft, ChevronRight, Flag, Gauge, Link2, Lock, MapPin, Plus, RotateCw, Spline, Trash2, WandSparkles } from "lucide-react";
 import { deleteItem, unlinkActivePath } from "../../state/actions.ts";
 import { TRANSFORM_LABELS } from "../../model/mirror.ts";
-import { openItem } from "../../state/editor.ts";
+import { hasFieldPoints, withFieldPoints } from "../../model/fieldPoints.ts";
+import { editProject, openItem } from "../../state/editor.ts";
 import { useStore } from "../../state/store.ts";
 import { INSPECTOR_TABS, ui, type InspectorTab } from "../../state/ui.ts";
 import { startFlow } from "../../state/flow.ts";
@@ -179,6 +180,12 @@ function PointsCard() {
         <Plus size={14} />
         Point
       </Button>
+      {!hasFieldPoints(points) && (
+        <Button label="Add the field's points" onClick={() => editProject("Add the field's points", (p) => ({ ...p, namedPoints: withFieldPoints(p.namedPoints) }))} title="The depot, the outpost, the middle and the shots" testId="add-field-points">
+          <Plus size={14} />
+          The field's points
+        </Button>
+      )}
       <p className="hint">Field points shared across paths: moving one moves every waypoint linked to it. Link a waypoint from its row.</p>
     </Card>
   );

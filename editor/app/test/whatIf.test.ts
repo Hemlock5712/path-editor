@@ -6,7 +6,7 @@ import { casesOf, compare, type Compared, type Job } from "../src/plan/compare.t
 import type { Setup } from "../src/plan/cycles.ts";
 import { gapsOf } from "../src/plan/field.ts";
 import { whatIfItems } from "../src/plan/items.ts";
-import { FIELD_SPOTS } from "../src/plan/spots.ts";
+import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
 import { NOTHING_CHANGED, readWhatIfs, setupOf, type WhatIf } from "../src/plan/whatIf.ts";
 
 const BASE: Setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_SETTINGS.pathDefaults, sim: DEFAULT_SETTINGS.simPreview };

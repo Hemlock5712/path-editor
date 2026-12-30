@@ -1,9 +1,9 @@
 # Bench results
 
-The newest comparison is 2026-12-27, just below. The rest is from 2026-10-23 on, after the library was simplified for Swerve School lesson 4. Older reports are in git
+The newest numbers are in [COMPARISON.md](COMPARISON.md) (2026-12-29). The longest reading is 2026-12-27, below. The rest is from 2026-10-23 on, after the library was simplified for Swerve School lesson 4. Older reports are in git
 history (this file was 3,000 lines before).
 
-## When Choreo or PathPlanner changes
+## When Choreo, PathPlanner or BLine changes
 
 ```
 python bench/compare.py --check    # is anything new?
@@ -12,7 +12,8 @@ python bench/compare.py            # fetch, build, tune both, race, and say what
 
 It writes [COMPARISON.md](COMPARISON.md), and keeps every run in `comparison_history.json`. If a rival no longer builds
 or finishes it stops and saves nothing: mend the wrapper first (`bench/pathplanner/PPServer.java`,
-`followers/pathplanner_lib.py`, `followers/choreo.py`).
+`followers/pathplanner_lib.py`, `followers/choreo.py`, `bench/bline/BLineServer.java`, `bench/bline/plan.mjs`,
+`followers/bline_lib.py`).
 
 ## What is measured
 
@@ -36,6 +37,65 @@ python bench/matched.py export
 
 `bench/matched.py run --out FILE` and `PATHCORE_JAR=other.jar` measure another build of the library (how each cut of
 the simplification was judged).
+
+## BLine, run as it is (2026-12-29)
+
+BLine-Lib 2027.0.0-beta.3 now runs in Java (`bench/bline/BLineServer.java`), on paths finished by BLine-Web's own Generate
+(`bench/bline/plan.mjs`, branch `bline-2027` at d6d02a1c), which picks the handoff radii and the speed caps by simulating
+the path. Before this it was a Python port with BLine-Web's first guess at the caps and a 0.1 m handoff.
+
+| 10 courses x 10 seeds, perfect pose | Settled, total s | Within 5 cm, s | Slip, wheel-s | Worst waypoint miss, cm |
+|---|---|---|---|---|
+| BLine, the port | 37.42 | 34.06 | 21.2 | 9.4 |
+| BLine, its own code and plans, tuned | 25.22 | 22.97 | 30.1 | 9.0 |
+
+- **The port was right, its paths weren't**: given the same path the two give the same commands to 1e-9
+  (`tests/test_bline_lib.py`). The time was in the handoffs and caps.
+- **Handoffs are held to 0.5 m.** Left alone, Generate cuts 16 cm inside a waypoint; at 0.55 m, 10.5 cm (the rule is 10).
+- **Its turning acceleration is 1500 deg/s^2**, its editor's default. With the cap lifted, as the others' is, BLine-Web's
+  simulator hunts about the heading and gives the long auto 11 s.
+- It is quicker than PathPlanner (26.37 s) and slower than ours (23.73 s with the defaults), last on the slalom and the
+  figure eight, and the quickest of all when shoved (2.27 s).
+- The Bench page has the new BLine rows; its other rows are still 2026-12-27's.
+
+## The read-ahead on Precision-Drive's setup (2026-12-29)
+
+Its `robot.json` (90 % share, spin caps, finish settings), motor gains, 200 Hz loop, own modules, wheel forces and Myelin's
+ramps; the simulator on 1 ms ticks. 24 new random paths x 3 seeds (2 off the normal floor), and 60 on-the-fly drives whose
+goal jumps 0.5 m. Against the default 0.05 s, as each path's mean change; the miss is 0.3 s after the follower says done.
+The scripts were not kept.
+
+| | 0.05 s | 0.04 s | 0.03 s | 0.02 s |
+|---|---|---|---|---|
+| Paths, odometry: time | 125.7 s | -1.8 % | -3.8 % (1.3 either way) | -2.2 % |
+| Paths, odometry: miss at the end | 8.1 cm | -0.3 | -0.7 (0.1) | -2.0 |
+| Paths, perfect pose: time | 128.5 s | -2.7 % | -4.6 % (1.6) | -2.9 % |
+| Paths, perfect pose: miss at the end | 0.97 cm | 0.0 | -0.2 (0.1) | -0.4 |
+| Goal jumps, odometry: time | 171.5 s | -0.8 % | -1.3 % (0.6) | -2.1 % |
+| Goal jumps, odometry: miss at the end | 11.9 cm | -0.5 | -1.2 (0.2) | -0.9 (1.6) |
+| Grip 1.2, told 1.2, perfect pose: time | 86.8 s | -2.6 % | -0.4 % (3.3) | |
+| Grip 1.2, told 1.5, perfect pose: time | 85.4 s | 0.0 % | +6.8 % (5.2) | +15.5 % |
+| Half the drive kP, 10 ms later, perfect pose: time | 84.1 s | -1.6 % | -1.3 % (1.6) | +7.0 % |
+
+- **0.03 s is quicker and closer on the normal floor**, and wheel odometry ends closer in every case run.
+- **Its cost is on a slick floor**: it still comes within 5 cm 0.05 s sooner, but takes up to 0.45 s longer to settle.
+- 0.02 s is too short for a slow drivetrain or a slick floor.
+
+**How much room each leaves** (the same 24 paths x 2 seeds, perfect pose, time against 0.05 s). "Slowdowns only" was tried in
+a copy of the library: it reads 0.03 s ahead, and 0.05 s where the plan is slower there.
+
+| | 0.04 s | 0.03 s | Slowdowns only |
+|---|---|---|---|
+| As planned | -2.6 % (1.0 either way) | -4.6 % (1.6) | -0.3 % (0.7) |
+| Commands 20 ms later | -1.0 % (0.3) | +4.1 % (3.0) | +1.2 % (0.2) |
+| Commands 40 ms later | +10.4 % (2.5) | +17.9 % (4.1) | +2.3 % (0.6) |
+| Grip 1.2, told 1.5 | 0.0 % (2.4) | +6.8 % (5.2) | +0.5 % (1.2) |
+| Shoved | +0.5 % (1.4) | +0.2 % (3.1) | +0.3 % (1.4) |
+
+- **Keep 0.05 s until the robot's delay is measured.** Shorter gains 3 to 5 % if the robot is as quick as the simulated one
+  and loses 10 to 18 % if it is 40 ms later.
+- **Reading 0.05 s only for slowdowns keeps the room but not the time**: the time is in braking later. It does pass
+  waypoints closer (worst 5.5 cm against 7.7, as planned). Not in the library.
 
 ## Against the newest Choreo and PathPlanner (2026-12-27)
 
@@ -171,6 +231,9 @@ What looked like costs, checked again (2026-12-28; the robot's own modules, 200 
 - **On the fly, odometry does end a little further off**, as the wheels work nearer their grip. 240 drives from rest with wheel
   forces: +0.6 cm (95 %: 0.17 either way; median 4.9 -> 5.8 cm) at 50 Hz with no ramps and a 95 % share, 624.4 -> 616.4 s. As
   Precision-Drive drives them (200 Hz, ramps, 90 %, 4 m/s and 9 m/s²): +0.13 cm (0.09 either way), 651.7 -> 646.0 s.
+- **The same with a goal that jumps** (2026-12-29; odometry only, no wheel forces, 240 drives): +0.55 cm (95 %: 0.20 either
+  way), 647.5 -> 636.4 s, clean runs 184 -> 178. Of the comparison's 72 drives 5 went from under the 10 cm limit to 10.3 to
+  10.8 cm (62 -> 57). With a perfect pose the end is as close as before and 2 of 240 touch something, against 1.
 - **The spin while driving without wheel forces** (5 seeds) is the read-ahead: at the default 0.05 s it went from 2.13 to
   2.24 s, at 0.07 s from 2.08 to 2.00. With the forces, 2.14 -> 2.07 s at 0.05.
 - **A wrong friction number.** The plan uses more of the grip it is told of, so telling it 1.5 on a 1.2 floor slides each wheel
@@ -611,6 +674,7 @@ margins still lets a few runs touch.
 | What | Repository, branch, commit | Files ported |
 |---|---|---|
 | BLine follower | github.com/edanliahovetsky/BLine-Lib, `wpilib-2027`, 44022501faa981e5cbb9ea9492d8ac4bc67acdc5 (2026-10-15, "2027 beta.3") | `following/Follower`, `TranslationProgress`, `RotationProgress`, `TranslationGuidance`, `HolonomicController`, `HolonomicRateLimiter`; `path/PreparedPath`, `Path` (waypoint expansion); README gains |
+| BLine, run as it is | BLine-Lib tag `v2027.0.0-beta.3` (the commit above); BLine-Web `bline-2027`, d6d02a1c48c8a2bf2f46dd0028f9d9b0575316b2 (2026-11-11) | none ported: built by `bench/bline/build.py`, `src/core` bundled by `bench/bline/plan.mjs` |
 | BLine defaults, curve tool | github.com/edanliahovetsky/BLine-Web, `bline-2027`, 57127fd43ae5d8f650160a68bf37afb2bc0b49c1 | `core/config/projectConfig.ts` (0.45 m handoff, 3 cm / 2 deg tolerances), `core/pathProfile/curveProfile.ts` |
 | PathPlanner | github.com/mjansen4857/pathplanner, `2027`, 7fbd7980c5f81874d56a5b64c39fb8d8c3037352 (2026-10-03) | `path/PathPlannerPath`, `trajectory/PathPlannerTrajectory`, `PathPlannerTrajectoryState`, `config/RobotConfig`, `ModuleConfig`, `util/GeometryUtil`, `controllers/PPHolonomicDriveController`, `commands/FollowPathCommand`; Kraken X60 FOC numbers from `lib/trajectory/dc_motor.dart` |
 | BLine-Web corner seeding | same BLine-Web commit | `core/constraints/autoVelocityConstraints.ts` (`createAutoVelocitySolveSetup`, `buildCorners`, `seedCapsFromCorners`, `segmentCapsFromSolvedCaps`, `roundConstraintValue`), `core/bend/cornerBend.ts` (read for the fillet geometry) |

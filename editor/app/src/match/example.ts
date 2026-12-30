@@ -1,7 +1,8 @@
 // A made-up match, written as a real log so that it goes through everything a robot's would: for seeing the page before there
 // is a match to look at, and for the tests. The drives are the ones the planner finds, with known time lost on some of them.
 
-import { FIELD_SPOTS, type Spot } from "../plan/spots.ts";
+import { FIELD_SPOTS } from "../model/fieldPoints.ts";
+import type { Spot } from "../plan/spots.ts";
 import type { Quickest } from "./lost.ts";
 import { LogWriter } from "./wpilog.ts";
 
