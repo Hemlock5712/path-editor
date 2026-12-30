@@ -1,12 +1,34 @@
 ---
 title: Find the piece
-description: Turn camera angles into a spot on the floor and help the driver reach it.
+description: Turn a camera's two angles into a spot on the floor and keep track of it.
 sidebar:
-  label: "17. Find the piece"
-  order: 17
+  label: "14. Find the piece"
+  order: 14
 ---
 
-**Lesson 5.** The camera knows which way the piece is. The floor tells you how far.
+**Lesson 5, first half.** The camera knows which way the piece is. The floor tells you how far.
+
+## Report what the camera saw
+
+A piece camera reports two angles for every piece it sees.
+
+```java
+public static record PieceDetection(
+    double timestamp,    // when the photo was taken, seconds
+    double txDegrees,    // right of the picture's center
+    double tyDegrees,    // above the picture's center
+    double confidence,   // how sure the detector was, 0 to 1
+    int classId) {}      // which kind of piece
+```
+
+## Write it twice
+
+| Class | Where the angles come from |
+| --- | --- |
+| `PieceIOLimelight` | The Limelight's detector |
+| `PieceIOSim` | Pieces placed on the simulated field |
+
+Both only report. Which piece to trust is decided by the tracker, so a log replay can decide again.
 
 ## Turn the angles into a spot
 
@@ -22,23 +44,22 @@ double arrows = drop / -arrow.getZ();          // how many arrows long the line 
 return lens.plus(arrow.times(arrows)).toTranslation2d();
 ```
 
-`PieceTracker` blends the spots from photo to photo, as the tag tracker does.
+## Keep track of it
 
-## Help the driver
+`PieceTracker` blends the spots from photo to photo, as the [tag tracker](/setup/drive-to-tag/) does. It follows one piece,
+and forgets it when it has not been seen for a while.
 
-Shift the robot sideways, across the way the driver is going. Never turn it or change its speed along the way.
+## Try it
 
-```java
-double offset = toPiece.dot(across);                       // meters off the intake's line
-double shift = Math.clamp(KP * offset, -maxShift, maxShift);
+```bash
+./gradlew run -Pmode=teleop -PstopAfter=20
 ```
 
-## Drive to it in an auto
-
-`driveToMeasured` and `withMovingGoal` work here as they did for the [tag](/setup/drive-to-tag/).
+The simulator puts pieces on the floor. Watch `Pieces/Field` in AdvantageScope. The robot does not drive to them until the
+next step.
 
 ## More
 
-- [Piece tracking](/robot/piece-tracking/) and [Intake assist](/robot/intake-assist/): the ideas in more depth.
+- [Piece tracking](/robot/piece-tracking/): the idea in more depth.
 
-**Next:** [Add a shooter](/setup/shooter/)
+**Next:** [Drive to the piece](/setup/drive-to-piece/)

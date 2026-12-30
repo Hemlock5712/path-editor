@@ -2,8 +2,8 @@
 title: Push by wheel weight
 description: Send each drive motor the current its wheel needs, with the velocity.
 sidebar:
-  label: "10. Push by wheel weight"
-  order: 10
+  label: "8. Push by wheel weight"
+  order: 8
 ---
 
 **Lesson 1.** When the robot speeds up, its weight moves onto the back wheels, so they can push harder. Myelin works out

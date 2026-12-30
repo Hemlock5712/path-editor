@@ -3,7 +3,7 @@ import { makePathEvent, makePathSpec, makeWaypoint, type PathSpec } from "../../
 import { analyse } from "../src/compute/analysis.ts";
 import { MemoryFiles } from "../src/io/files.ts";
 import { AUTO_SUFFIX, fromFiles, loadFrom, PATHS_DIR, saveTo, SIDECAR_FILE, toFiles } from "../src/io/projectIo.ts";
-import { autoProblems, insertStep, makeAuto, moveStep, removePath, removeStep, replaceStep, setCommandSeconds, uniqueAutoName, type AutoStep } from "../src/model/autos.ts";
+import { autoProblems, insertStep, makeAuto, moveStep, removePath, removeStep, replaceStep, setCommandSeconds, setResetPose, uniqueAutoName, type AutoStep } from "../src/model/autos.ts";
 import { emptyProject, eventNames, makeEditorPath, type Project } from "../src/model/project.ts";
 import { playAuto, type PathRun } from "../src/plan/autoItem.ts";
 import { driveSeconds, totalSeconds } from "../src/plan/player.ts";
@@ -56,6 +56,18 @@ describe("auto files", () => {
     expect(stepNames(loaded.project)).toEqual(["shoot", "Out", "Back", "shoot"]);
     expect(loaded.project.settings.commandSeconds).toEqual({ shoot: 1.5 });
     expect(toFiles(loaded.project, loaded.view)).toEqual(files);
+  });
+
+  it("resets the pose unless switched off, and only then says so in the file", () => {
+    const on = sample();
+    expect(on.autos[0]!.resetPose).toBe(true);
+    const files = toFiles(setResetPose(on, on.autos[0]!.id, false), DEFAULT_VIEW);
+    expect(JSON.parse(files.get(file("Cycle"))!)).toMatchObject({ schema: 1, resetPose: false });
+    const loaded = fromFiles(files)!;
+    expect(loaded.project.autos[0]!.resetPose).toBe(false);
+    expect(toFiles(loaded.project, loaded.view)).toEqual(files);
+    const odd = fromFiles(new Map([...files, [file("Cycle"), '{"schema":1,"resetPose":"no","steps":[]}']]))!;
+    expect(odd.problems).toEqual(["Cycle.auto.json: 'resetPose' must be true or false"]);
   });
 
   it("changes nothing in a project without autos, so an older library still builds with it", () => {

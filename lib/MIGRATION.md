@@ -1,3 +1,42 @@
+# Autos on the Driver Station's list, and start poses (2026-12-28, published as 2027.0.0-beta-6)
+
+`Myelin.load` takes how to set the robot's pose, after how to read it:
+
+| Was | Now |
+|---|---|
+| `Myelin.load(drive, drive::getPose, drive::getFieldVelocity, drive::runFieldVelocity)` | `Myelin.load(drive, drive::getPose, drive::setPose, drive::getFieldVelocity, drive::runFieldVelocity)` |
+
+**`myelin.auto(...)` now sets the pose** to its first path's start as it starts, so take out a `setPose` of your own before it.
+For an auto that shouldn't, turn off **Reset pose** beside its steps in the editor.
+
+An auto class whose only work is `myelin.auto(...)` can go: `myelin.addAutos` puts every auto made in the editor on the Driver
+Station's list. On Commands v2 with a `TimedRobot`, `myelin.buildAutoChooser()` gives a dashboard chooser with them instead. `startPose` gives the start of an auto or a path, for an auto you write yourself.
+
+`Myelin.load` takes longer (about 0.15 s on a laptop), because it now drives a pretend robot so the first real path starts quickly.
+`Path/<name>/Plan` and the other once-per-start entries reach the log over a path's first few loops, not all in the first.
+
+# The match log: `Plan` is structs, and more is logged (2026-12-28, published as 2027.0.0-beta-6)
+
+Robot code needs nothing, unless it calls `withStatusListener` (below). Anything of yours that reads the log or NetworkTables:
+
+| Was | Now |
+|---|---|
+| `Path/<name>/Plan`, a `double[]` of `s, x, y, heading, t, v` for each sample | a `struct:MyelinPlanSample[]`: `distance`, `pose` (Pose2d), `time`, `speed`. The bytes are the same numbers in the same order |
+
+The editor's Review page reads both, so update the editor first: an older one doesn't draw the plan of a robot with this version.
+
+New beside it: `PlanPoses`, `PathHash`, `RobotHash` and `FieldHash`, and under `PathFollower/`, `Runs` and the auto's steps
+(`Auto`, `AutoSteps`, `AutoStep`, `AutoStepsStarted`, `AutoStepsEnded`).
+
+For AdvantageKit's log, `withPlanListener` and `withAutoListener` join `withStatusListener`: the docs' "Log entries" page has
+the lines to add. For that, `PathStatus` has no text in it any more, so it logs as one struct:
+
+| Was | Now |
+|---|---|
+| `PathStatus.path()` | `PathPlan.name()`, from `withPlanListener`. `PathStatus.run()` says which run a loop belongs to |
+| `PathStatus.phase()`, a `String` | a `PathFollower.Phase`: `status.phase() == Phase.FINISHED`, or `.name()` for the text |
+| (new) | `PathStatus.eventsFired()`, `PathStatus.struct` |
+
 # Everything is drawn for red (2026-12-28, published as 2027.0.0-beta-5)
 
 Paths, named points and the poses given to `driveTo` and `forAlliance` are for red, on the left half of the field

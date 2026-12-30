@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { makePathEvent, makePathSpec, makeWaypoint, writePath } from "../../core/src/index.ts";
-import { clickIn, closeMenu, folderFile, inMenu, installMockFolder } from "./ui.ts";
+import { clickIn, closeMenu, folderFile, inMenu, installMockFolder, pointOnField } from "./ui.ts";
 
 const DIR = "src/main/deploy/paths";
 const path = (points: [number, number, number?][], events: [string, number][] = []) =>
@@ -96,14 +96,21 @@ test("an auto is built from paths and stops, timed, played, saved and opened aga
     await page.screenshot({ path: `${process.env.AUTO_SHOTS}/narrow.png` });
     await page.setViewportSize({ width: 1280, height: 800 });
   }
+  // on until it is switched off, and that is saved
+  const reset = page.getByTestId("auto-reset-pose");
+  await expect(reset).toHaveAttribute("aria-checked", "true");
+  await reset.click();
+  await expect(reset).toHaveAttribute("aria-checked", "false");
   await page.keyboard.press("Control+s");
   await expect.poll(() => folderFile(page, `${DIR}/Auto1.auto.json`)).toBeTruthy();
+  expect(JSON.parse((await folderFile(page, `${DIR}/Auto1.auto.json`))!).resetPose).toBe(false);
   expect(JSON.parse((await folderFile(page, `${DIR}/Auto1.auto.json`))!).steps).toEqual([{ command: "shoot" }, { path: "ToMiddle" }, { path: "MiddleToScore" }, { command: "shoot" }]);
 
   await page.reload();
   await clickIn(page, "project-menu", "open-folder").catch(() => undefined);
   await clickIn(page, "path-menu", "auto-Auto1");
   await expect.poll(() => seconds(page)).toBeCloseTo(total, 2);
+  await expect(reset).toHaveAttribute("aria-checked", "false");
   expect(errors).toEqual([]);
 });
 
@@ -257,9 +264,8 @@ test("a slip in a command's or event's name is the name there is, and a misspell
   await page.getByTestId("auto-step-0").click();
   await page.getByTestId("auto-edit-path").click();
   await page.keyboard.press("m");
-  const field = (await page.getByTestId("field").boundingBox())!;
-  const [x, y] = await page.evaluate(() => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] } }).pathEditorTest.toCanvas(-4.6, -3.4));
-  await page.mouse.click(field.x + x, field.y + y);
+  const at = await pointOnField(page, -4.6, -3.4);
+  await page.mouse.click(at.x, at.y);
   await page.getByTestId("flow-name").fill("intkaeDown");
   await page.getByTestId("flow-name").press("Enter");
   await expect(page.getByTestId("did-you-mean")).toContainText("Did you mean intakeDown?");

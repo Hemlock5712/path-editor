@@ -97,6 +97,13 @@ export default defineConfig({
         'reference/wpilib/raildrive': 'rails',
       }).map(([from, to]) => [`/${from}/`, `${base.replace(/\/$/, '')}/robot/${to}/`]),
     ),
+    // the setup guide went from 20 steps to 18
+    ...Object.fromEntries(
+      Object.entries({ 'no-pathplanner': 'build', 'grip-limit': 'stick-limiter', 'piece-camera': 'find-the-piece' }).map(([from, to]) => [
+        `/setup/${from}/`,
+        `${base.replace(/\/$/, '')}/setup/${to}/`,
+      ]),
+    ),
     // the robot-code package was renamed and shrunk (lib/MIGRATION.md)
     ...Object.fromEntries(
       Object.entries({

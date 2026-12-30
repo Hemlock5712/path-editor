@@ -18,7 +18,8 @@ is the design as built, `TODO.md` is the open work, `RESEARCH.md` is what to try
 | everything | Editor authors paths, Java follower drives them in sim | `node tools/e2e.mjs` |
 
 Build Java with `JAVA_HOME=C:/Users/Public/wpilib/2027_alpha7/jdk` (the alpha-7 installer's JDK 25; WPILib itself comes from its web maven).
-On Mac and Linux it is `~/wpilib/2027_alpha7/jdk`, or any JDK 25, and Playwright drives its own Chromium, not Edge. `.github/workflows/suites.yml` runs every suite on all three.
+On Mac and Linux it is `~/wpilib/2027_alpha7/jdk`, or any JDK 25, and Playwright drives its own Chromium, not Edge.
+`.github/workflows/suites.yml` runs the quick suites on Ubuntu for a pull request, and all but the bench's on all three when run by hand.
 
 - A change to the path maths goes in `rust/` only, with fixtures regenerated. A change to how a path is *read* at a
   distance or time goes in `rust/`, `lib/` and `editor/core/` (`geometry.ts`, `heading.ts`, `profile.ts`).
@@ -32,7 +33,7 @@ On Mac and Linux it is `~/wpilib/2027_alpha7/jdk`, or any JDK 25, and Playwright
 ## Who uses it
 
 **A change to the vendordep also goes into Hemlock5712/Precision-Drive-2027, team 5712's robot code, and is tested there.**
-After publishing a version, replace its `vendordeps/Myelin.json` in the first step that has it (step 9) and merge that
+After publishing a version, replace its `vendordeps/Myelin.json` in the first step that has it (step 7) and merge that
 forward through every later step's branch. Turn or rename whatever `lib/MIGRATION.md` lists, in the step where that code
 first appears. Build every step, then run both autos, the rail and the hub tag in sim on red, blue and unknown.
 

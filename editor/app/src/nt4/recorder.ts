@@ -8,6 +8,7 @@
 // everything: the robot's pose included, whichever order it came in.
 
 import { poseOf, type Nt4Value } from "./client.ts";
+import type { MsgValue } from "./msgpack.ts";
 
 export interface Pose {
   readonly x: number;
@@ -76,6 +77,20 @@ const NUMERIC = {
   Elapsed: "t",
 } as const;
 
+/** A plan sample's bytes: distance, pose (x, y, heading), time and speed, 6 little-endian doubles (Java's PlanSample). */
+const PLAN_SAMPLE_BYTES = 48;
+
+/**
+ * The plan as one flat list of s, x, y, heading, t, v. The robot sends PlanSample structs; a Myelin up to 2027.0.0-beta-5
+ * sends the list itself.
+ */
+function planNumbers(type: string, value: MsgValue): number[] | null {
+  if (Array.isArray(value)) return value.map(Number);
+  if (type !== "struct:MyelinPlanSample[]" || !(value instanceof Uint8Array) || value.length % PLAN_SAMPLE_BYTES !== 0) return null;
+  const bytes = new DataView(value.buffer, value.byteOffset, value.byteLength);
+  return Array.from({ length: value.length / 8 }, (_, i) => bytes.getFloat64(i * 8, true));
+}
+
 function planFrom(flat: readonly number[], names: readonly string[], meters: readonly number[], seconds: number): RunPlan {
   const col = (k: number) => flat.filter((_, i) => i % 6 === k);
   return {
@@ -138,7 +153,7 @@ export class Recorder {
     // the plan, published once per start (before Active names the path)
     if (key === "Plan" || key === "PlanEvents" || key === "PlanEventMeters" || key === "PlanSeconds") {
       const plan = this.plans.get(path) ?? {};
-      if (key === "Plan" && Array.isArray(value)) plan.flat = value.map(Number);
+      if (key === "Plan") plan.flat = planNumbers(v.topic.type, value) ?? plan.flat;
       else if (key === "PlanEvents" && Array.isArray(value)) plan.names = value.map(String);
       else if (key === "PlanEventMeters" && Array.isArray(value)) plan.meters = value.map(Number);
       else if (key === "PlanSeconds" && typeof value === "number") plan.seconds = value;

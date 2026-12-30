@@ -17,6 +17,7 @@ import {
 } from "../../../../core/src/index.ts";
 import { isValidPackage } from "../../io/javaEnum.ts";
 import { PATHS_DIR } from "../../io/projectIo.ts";
+import { rustPath } from "../../io/rustProject.ts";
 import { withRobotLimits } from "../../model/edits.ts";
 import { addFootprint, deleteFootprint, footprintNameProblem, footprintUses, renameFootprint, updateFootprint } from "../../model/footprints.ts";
 import { parseRobotCode, type RobotCodeImport } from "../../io/robotCode.ts";
@@ -651,10 +652,10 @@ function ProjectTab() {
         <p className="stats">
           {files ? (
             <>
-              Folder <strong>{files.label}</strong>; paths in <code>{PATHS_DIR}</code>.
+              Folder <strong>{files.label}</strong>; paths in <code>{files.rust ? rustPath(PATHS_DIR) : PATHS_DIR}</code>.
             </>
           ) : (
-            <>Not saved to a robot project yet. Open the robot project's root folder (the one with build.gradle); paths go in <code>{PATHS_DIR}</code>.</>
+            <>Not saved to a robot project yet. Open the robot project's root folder (the one with build.gradle or Cargo.toml); paths go in <code>{PATHS_DIR}</code>, or <code>{rustPath(PATHS_DIR)}</code> in a Rust project.</>
           )}
         </p>
       </div>

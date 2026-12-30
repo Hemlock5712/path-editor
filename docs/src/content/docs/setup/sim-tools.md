@@ -2,8 +2,8 @@
 title: Run sim from a terminal
 description: Start the simulator in a chosen OpMode and alliance with one command.
 sidebar:
-  label: "5. Run sim from a terminal"
-  order: 5
+  label: "4. Run sim from a terminal"
+  order: 4
 ---
 
 Three options on `./gradlew run` replace the clicks in the simulator's Driver Station.
@@ -11,7 +11,7 @@ Three options on `./gradlew run` replace the clicks in the simulator's Driver St
 | Option | What it does |
 | --- | --- |
 | `-Pmode=teleop` or `"-Pmode=auto:Drive To Pose"` | Picks that OpMode and enables the robot |
-| `-Palliance=RED_1` | Puts the robot at that station. `BLUE_1` without it. |
+| `-Palliance=RED_1` | Puts the robot at that station. `RED_1` without it. |
 | `-PstopAfter=20` | Closes the simulator after that many seconds |
 
 ## Pass the options to the program
@@ -29,7 +29,7 @@ tasks.named('run', JavaExec) {
 
 ## Pick the OpMode
 
-In `Robot.simulationInit`, find the OpMode with that name and select it.
+In `Robot.simulationStart`, find the OpMode with that name and select it.
 
 ```java
 for (OpModeOption option : DriverStationSim.getOpModeOptions()) {
@@ -47,7 +47,7 @@ for (OpModeOption option : DriverStationSim.getOpModeOptions()) {
 ## Try it
 
 ```bash
-./gradlew run -Pmode=teleop -Palliance=RED_1 -PstopAfter=20
+./gradlew run -Pmode=teleop -Palliance=BLUE_1 -PstopAfter=20
 ```
 
 **Next:** [Set up the swerve modules](/setup/swerve-modules/)

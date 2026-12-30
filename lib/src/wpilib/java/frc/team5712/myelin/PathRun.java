@@ -54,7 +54,7 @@ final class PathRun {
     this.goal = goal;
     this.then = then;
     this.config = myelin.settings;
-    this.telemetry = new PathTelemetry(name);
+    this.telemetry = new PathTelemetry(name, myelin, path != null);
     if (path != null) {
       buildFollower();
     }
@@ -77,6 +77,7 @@ final class PathRun {
     if (finishGate != null) {
       follower.finishWhen(finishGate);
     }
+    telemetry.prepare(follower);
   }
 
   private Optional<Pose> movingGoalInLibraryFrame() {
@@ -208,6 +209,7 @@ final class PathRun {
     FieldSpeeds measured = myelin.measuredVelocity();
     FieldSpeeds from = handed != null ? handed : myelin.takeHandOver(now);
     follower.start(now, myelin.measuredPose(), measured, myelin.frame(), from == null ? measured : from);
+    telemetry.run();
     telemetry.begin(follower);
     return stepPath();
   }
@@ -216,11 +218,9 @@ final class PathRun {
     Pose measuredPose = myelin.measuredPose();
     FieldSpeeds out = follower.step(myelin.clock.getAsDouble(), measuredPose, myelin.measuredVelocity());
     myelin.send(out, follower.commandedAcceleration(), measuredPose.headingRadians());
-    telemetry.log(follower, myelin);
-    for (String event : fired) {
-      telemetry.event(event);
-      onEvent.accept(event);
-    }
+    fired.forEach(telemetry::event);
+    telemetry.log(follower);
+    fired.forEach(onEvent);
     fired.clear();
     if (!follower.isFinished()) {
       return false;
@@ -239,6 +239,7 @@ final class PathRun {
     FieldFrame frame = myelin.frame();
     handedOver = false;
     thenStarted = false;
+    telemetry.run();
     Supplier<String> outlineSource = footprint != null ? footprint : myelin.footprint;
     String outline = outlineSource == null ? Footprint.BUMPERS : outlineSource.get();
     onTheFly = new OnTheFly(myelin.library.planner(outline), config, () -> goal.apply(frame))
@@ -269,7 +270,7 @@ final class PathRun {
     FieldSpeeds out = onTheFly.step(myelin.clock.getAsDouble(), measuredPose, myelin.measuredVelocity());
     myelin.send(out, onTheFly.commandedAcceleration(), measuredPose.headingRadians());
     if (onTheFly.follower() != null) {
-      telemetry.log(onTheFly.follower(), myelin);
+      telemetry.log(onTheFly.follower());
     }
     return onTheFly.isFinished() && endPlan();
   }

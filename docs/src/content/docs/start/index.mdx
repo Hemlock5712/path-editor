@@ -47,12 +47,13 @@ public DriveMechanism() {
   myelin = Myelin.load(
       this,                                       // the drivetrain, which every command requires
       () -> getPose(),                            // where the robot is
+      pose -> setPose(pose),                      // tell it where it is, as an auto starts
       () -> getFieldVelocity(),                   // how fast, field-relative
       velocity -> driveFieldVelocity(velocity));  // drive at a field-relative velocity
 }
 ```
 
-The last three are methods you write. On a CTRE drivetrain, where `drivetrain` is the class Tuner X generates:
+The last four are methods you write. On a CTRE drivetrain, where `drivetrain` is the class Tuner X generates:
 
 ```java
 private final SwerveRequest.ApplyFieldVelocity fieldVelocityRequest =
@@ -63,6 +64,10 @@ private final SwerveRequest.ApplyFieldVelocity fieldVelocityRequest =
 
 public Pose2d getPose() {
   return drivetrain.getState().Pose;
+}
+
+public void setPose(Pose2d pose) {
+  drivetrain.resetPose(pose);
 }
 
 public ChassisVelocities getFieldVelocity() {

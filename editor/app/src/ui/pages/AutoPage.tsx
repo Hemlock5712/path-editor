@@ -3,7 +3,7 @@
 
 import { ArrowLeft, ArrowRight, Pencil, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AUTO_SECONDS, autoProblems, commandSeconds, insertStep, moveStep, removeStep, replaceStep, setCommandSeconds, type Auto, type AutoStep } from "../../model/autos.ts";
+import { AUTO_SECONDS, autoProblems, commandSeconds, insertStep, moveStep, removeStep, replaceStep, setCommandSeconds, setResetPose, type Auto, type AutoStep } from "../../model/autos.ts";
 import { eventNames, isDrawn, type Project } from "../../model/project.ts";
 import { playAuto } from "../../plan/autoItem.ts";
 import { createPlayer, type Player, type Scene } from "../../plan/player.ts";
@@ -12,7 +12,7 @@ import { startPreload } from "../../run3d/preload.ts";
 import { autoRuns, startAutoRuns } from "../../state/autoRuns.ts";
 import { editProject, setActivePath } from "../../state/editor.ts";
 import { useStore } from "../../state/store.ts";
-import { IconButton, NumberField, SelectField } from "../controls.tsx";
+import { IconButton, NumberField, SelectField, Switch } from "../controls.tsx";
 import { NameField } from "../NameField.tsx";
 import { useEditor } from "../panels/common.tsx";
 import { autoKeys } from "../shortcuts.ts";
@@ -181,6 +181,13 @@ export function AutoPage({ auto }: { auto: Auto }) {
             insert={insert}
           />
           <AddButton project={project} add={(step) => insert(at === null ? auto.steps.length : at + 1, step)} />
+          <Switch
+            label="Reset pose"
+            checked={auto.resetPose}
+            onChange={(on) => editProject("Reset pose", (p) => setResetPose(p, auto.id, on))}
+            title="On the robot, start by setting its pose to where the first path starts"
+            testId="auto-reset-pose"
+          />
           <div className={over ? "auto-total over" : "auto-total"} data-testid="auto-total">
             <Stat value={played ? total.toFixed(2) : "…"} unit="s" label={`of ${AUTO_SECONDS} s`} />
           </div>

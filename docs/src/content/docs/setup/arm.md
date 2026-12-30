@@ -2,8 +2,8 @@
 title: Add an arm
 description: Move an arm to set angles with a TalonFX and a CANcoder on its shaft.
 sidebar:
-  label: "19. Add an arm"
-  order: 19
+  label: "17. Add an arm"
+  order: 17
 ---
 
 The arm uses the same pattern as the [shooter](/setup/shooter/), with a **CANcoder** on the arm's shaft. The arm knows its
@@ -43,4 +43,4 @@ with low gains.
 - **Read the CANcoder's settings before you change one.** Applying a new configuration writes every field, and wipes the
   magnet offset set in Tuner X.
 
-That is the last step.
+**Next:** [Draw an auto](/setup/drawn-auto/)

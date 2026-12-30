@@ -2,8 +2,8 @@
 title: Ride a rail
 description: Hold the robot on a line while the driver drives along it.
 sidebar:
-  label: "15. Ride a rail"
-  order: 15
+  label: "13. Ride a rail"
+  order: 13
 ---
 
 **Lesson 4.** A **rail** is a line on the field. While the driver holds a button, the robot stays on it.
@@ -11,9 +11,9 @@ sidebar:
 ## Define a rail
 
 ```java
-// Written for red: through (0, 1) along the field's x, facing 0°
+// Red's trench: through (0, -3.03) along the field's x, facing away from the driver
 Rail trench =
-    Rail.through(new Translation2d(0.0, 1.0), Rotation2d.ZERO).withHeading(Rotation2d.ZERO);
+    Rail.through(new Translation2d(0.0, -3.03), Rotation2d.ZERO).withHeading(Rotation2d.ZERO);
 ```
 
 ## Follow it
@@ -33,7 +33,7 @@ Use `whileTrue`. Letting go gives the sticks back.
 
 ## Good to know
 
-- **How hard the rail pulls is a matter of feel.** Set `RAIL_PULL_IN` with your driver.
+- **How hard the rail pulls is a matter of feel.** Set `Rail.PULL_IN` with your driver.
 - [Rails](/robot/rails/) explains the law.
 
-**Next:** [Add a piece camera](/setup/piece-camera/)
+**Next:** [Find the piece](/setup/find-the-piece/)

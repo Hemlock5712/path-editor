@@ -26,6 +26,7 @@ An auto file holds one [auto](/guides/autos/). The editor writes `<name>.auto.js
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `schema` | number | `1`. Any other number fails at boot. |
+| `resetPose` | true or false | Whether the auto starts by setting the robot's pose to where its first path starts. Without it, `true`: the editor only writes `false`. |
 | `steps` | list | The steps, in order. Each has exactly one of the two keys below. |
 | `steps[].path` | string | A path file's name without `.path.json` |
 | `steps[].command` | string | The name of a command bound with `myelin.on` |

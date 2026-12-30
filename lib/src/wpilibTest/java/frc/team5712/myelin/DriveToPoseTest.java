@@ -160,7 +160,7 @@ class DriveToPoseTest {
     assertEquals(goal.getX(), last.goal().getX(), 1e-9);
     assertEquals(goal.getY(), last.goal().getY(), 1e-9);
     assertTrue(seen.get(0).remainingMeters() > 2.0, "and the first is from the start");
-    assertTrue(seen.stream().anyMatch(s -> s.phase().equals("TRACKING")));
+    assertTrue(seen.stream().anyMatch(s -> s.phase() == frc.team5712.path.follow.PathFollower.Phase.TRACKING));
   }
 
   /** robot.json's "follower" section is where the settings start; the editor reads the same section. */

@@ -66,6 +66,22 @@ describe("recording runs from PathTelemetry", () => {
     expect(() => importRun("{}")).toThrow(/not a recorded run/);
   });
 
+  it("reads the plan as structs, as a robot sends it now, or as the list of numbers it was", () => {
+    const flat = [0, 1, 2, 0.5, 0, 0, 0.05, 1.05, 2, 0.6, 0.1, 1];
+    // 3 bytes in, as a message arrives: not on an 8-byte boundary
+    const message = new Uint8Array(3 + flat.length * 8);
+    flat.forEach((x, i) => new DataView(message.buffer).setFloat64(3 + i * 8, x, true));
+    const plans = [v(`${P}Plan`, flat), v("/Telemetry/Path/Struct/Plan", message.subarray(3), "struct:MyelinPlanSample[]")].map((plan) => {
+      const r = new Recorder("/Telemetry/Robot/Pose");
+      r.onValue(plan);
+      r.onValue(v("/Telemetry/PathFollower/Active", plan.topic.name.split("/")[3]!));
+      r.onFrameEnd();
+      return r.runs[0]!.plan!;
+    });
+    expect(plans[0]).toEqual({ s: [0, 0.05], x: [1, 1.05], y: [2, 2], heading: [0.5, 0.6], t: [0, 0.1], v: [0, 1], events: [], seconds: Number.NaN });
+    expect(plans[1]).toEqual(plans[0]);
+  });
+
   it("keeps the last few runs", () => {
     const r = new Recorder("/Telemetry/Robot/Pose", 2);
     for (let i = 0; i < 3; i++) {

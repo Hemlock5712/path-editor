@@ -65,3 +65,31 @@ In simulation this took a quarter to a third off the wheel slip.
 It has not run on a real robot. Check the signs and the module order [on blocks](/reference/myelin/wheelforcedrive/#check-it-on-the-robot)
 first.
 :::
+
+### Let each path set its own ramp
+
+Optional, for motors that ramp their own speed, as in [Ramp each wheel](/setup/wheel-ramp/). Needs Myelin
+2027.0.0-beta-5 or later. `DriveFeedforwards` also carries `rampsMPSSq`: the ramp that gets each wheel to its new speed
+just as the next one arrives. Pass it down with the current, and give it to the request:
+
+```java
+// Drive.java
+modules[i].runVelocity(
+    setpointVelocities[i], feedforwards.torqueCurrentsAmps()[i], feedforwards.rampsMPSSq()[i]);
+```
+
+```java
+// Module.java: m/s² at the floor to rad/s² at the wheel
+io.setDriveVelocity(
+    velocity.velocity / constants.WheelRadius, feedforwardAmps, rampMPSSq / constants.WheelRadius);
+```
+
+```java
+// ModuleIOTalonFX.java: a ramp of 0 is the one in the motor's config
+velocityVoltageRequest
+    .withVelocity(velocityRotPerSec)
+    .withAcceleration(UnitConversions.radiansToRotations(rampRadPerSecSquared))
+    .withFeedForward(feedforwardAmps * DRIVE_MOTOR.R);
+```
+
+In simulation, paths finished 1.5 % sooner on a 50 Hz loop and 0.3 % sooner on a 200 Hz one. It has not run on a real robot.

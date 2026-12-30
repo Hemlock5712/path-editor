@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -20,10 +21,12 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.opmode.OpMode;
 import org.wpilib.system.Timer;
 
 /**
@@ -40,6 +43,7 @@ import org.wpilib.system.Timer;
 public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> {
   final PathLibrary library;
   final Supplier<Pose2d> pose;
+  private final Consumer<Pose2d> resetPose;
   final Supplier<ChassisVelocities> fieldVelocity;
   final DriveOutput output;
   private final Map<String, C> eventCommands = new HashMap<>();
@@ -49,16 +53,21 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   BooleanSupplier isRed;
   Supplier<String> footprint;
   Consumer<PathStatus> statusListener;
+  Consumer<PathPlan> planListener;
+  Consumer<AutoStatus> autoListener;
+  /** What its Telemetry tables' names start with: nothing, but for {@link WarmUp}. */
+  String tables = "";
   /** A path's last command where it ended still moving, for the path that starts next. */
   private FieldSpeeds handedCommand;
   private double handedAt = Double.NEGATIVE_INFINITY;
   /** A path that starts within this long of a rolling end carries on from its command. */
   static final double HAND_OVER_SECONDS = 0.1;
 
-  MyelinBase(PathLibrary library, Supplier<Pose2d> pose, Supplier<ChassisVelocities> fieldVelocity,
-      Consumer<ChassisVelocities> fieldOutput) {
+  MyelinBase(PathLibrary library, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
     this.library = library;
     this.pose = pose;
+    this.resetPose = Objects.requireNonNull(resetPose, "resetPose: how to set the robot's pose");
     this.fieldVelocity = fieldVelocity;
     this.output = new DriveOutput(fieldOutput);
     this.settings = library.followerSettings();
@@ -70,8 +79,17 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   /** The framework's command that drives {@code run}. */
   abstract P command(PathRun run);
 
-  /** The framework's command that runs {@code steps} one after another. */
-  abstract C sequence(String name, List<C> steps);
+  /** Starts {@code command}, from robot code that isn't a command. */
+  abstract void schedule(C command);
+
+  /** Cancels {@code command}, if it is running. */
+  abstract void unschedule(C command);
+
+  /**
+   * The framework's command that calls {@code first} as it starts and runs {@code steps} one after another, telling
+   * {@code log} as each starts and ends.
+   */
+  abstract C sequence(String name, Runnable first, List<C> steps, AutoTelemetry log);
 
   // ------------------------------------------------------------------------------ options
 
@@ -141,12 +159,27 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /**
    * Hands every loop of every running path to {@code listener}, for robot code that logs its own way: e.g.
-   * {@code withStatusListener(s -> Logger.recordOutput("Path/CrossTrack", s.crossTrackMeters()))} makes them
-   * AdvantageKit outputs that a replay regenerates. The library still publishes the same numbers under {@code
+   * {@code withStatusListener(s -> Logger.recordOutput("Path/Status", PathStatus.struct, s))} makes them an
+   * AdvantageKit output that a replay regenerates. The library still publishes the same numbers under {@code
    * /Telemetry/Path/<name>/} (the editor's live view reads them there).
    */
   public M withStatusListener(Consumer<PathStatus> listener) {
     this.statusListener = listener;
+    return self();
+  }
+
+  /**
+   * Hands {@code listener} the path the robot is to follow, when one starts and when one is planned again, and an empty
+   * one when it ends: what {@link #withStatusListener} is for the loops. See {@link PathPlan}.
+   */
+  public M withPlanListener(Consumer<PathPlan> listener) {
+    this.planListener = listener;
+    return self();
+  }
+
+  /** Tells {@code listener} each time a step of an {@link #auto} starts or ends. See {@link AutoStatus}. */
+  public M withAutoListener(Consumer<AutoStatus> listener) {
+    this.autoListener = listener;
     return self();
   }
 
@@ -243,6 +276,9 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
    * each starting when the one before it has finished. The commands are the ones bound with {@link #on}, so bind them
    * first. It holds what every step requires from start to end, as any sequence of commands does.
    *
+   * <p>It first sets the robot's pose to where the auto starts ({@link #startPose(AutoId)}), with {@code load}'s
+   * {@code resetPose}. An auto with Reset pose off in the editor, or with no path in it, leaves the pose alone.
+   *
    * <p>A path that ends moving hands its speed to a path right after it. Before a command, or at the auto's end, the
    * robot is told to stop instead.
    */
@@ -252,7 +288,8 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
 
   /** {@link #auto(AutoId)} by the auto's name as the editor shows it. */
   public C auto(String autoName) {
-    List<AutoFile.Step> steps = library.auto(autoName).steps();
+    AutoFile file = library.auto(autoName);
+    List<AutoFile.Step> steps = file.steps();
     List<C> commands = new ArrayList<>();
     for (int i = 0; i < steps.size(); i++) {
       AutoFile.Step step = steps.get(i);
@@ -271,7 +308,65 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
       }
       commands.add(c);
     }
-    return sequence(autoName, commands);
+    boolean resets = file.resetPose() && steps.stream().anyMatch(s -> s.path() != null);
+    Runnable first = resets ? () -> resetPose.accept(autoStartPose(autoName)) : () -> {};
+    return sequence(autoName, first, commands, new AutoTelemetry(autoName, steps, this));
+  }
+
+  /**
+   * Puts every auto made in the editor on the Driver Station's list, by its name, so none needs a class of its own.
+   * Call it at the end of the robot's constructor, after {@link #on}: an auto with a command that isn't bound fails there.
+   * It sends the Driver Station the list too: WPILib does that before the robot's own constructor has run.
+   *
+   * <pre>{@code
+   * myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
+   * }</pre>
+   *
+   * @param add adds one auto to the robot's list
+   */
+  public void addAutos(BiConsumer<String, Supplier<OpMode>> add) {
+    for (String name : autoNames()) {
+      C command = auto(name);
+      add.accept(name, () -> new OpMode() {
+        @Override
+        public void start() {
+          schedule(command);
+        }
+
+        @Override
+        public void end() {
+          unschedule(command);
+        }
+      });
+    }
+    RobotState.publishOpModes();
+  }
+
+  // ------------------------------------------------------------------------------ where they start
+
+  /**
+   * Where the robot is put down for the auto {@code auto} ({@code Autos.X}): the start of its first path, on the alliance
+   * now. For setting the robot's pose, or checking it is in its place.
+   */
+  public Pose2d startPose(AutoId auto) {
+    return autoStartPose(auto.autoName());
+  }
+
+  /** {@link #startPose(AutoId)} by the auto's name as the editor shows it. */
+  public Pose2d autoStartPose(String autoName) {
+    return library.auto(autoName).steps().stream().filter(s -> s.path() != null).findFirst()
+        .map(s -> pathStartPose(s.path()))
+        .orElseThrow(() -> new IllegalStateException("auto " + autoName + " has no path in it, so no start pose"));
+  }
+
+  /** Where the path {@code path} ({@code Paths.X}) starts, and which way the robot faces there, on the alliance now. */
+  public Pose2d startPose(PathId path) {
+    return pathStartPose(path.fileName());
+  }
+
+  /** {@link #startPose(PathId)} by the path file's name. */
+  public Pose2d pathStartPose(String pathName) {
+    return Conversions.toPose2d(start(library.get(pathName), frame()));
   }
 
   /**

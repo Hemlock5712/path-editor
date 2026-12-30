@@ -1,13 +1,13 @@
 ---
 title: Run the loop faster
-description: Run the robot loop at 200 Hz and sample odometry at 250 Hz.
+description: Run the robot loop at 200 Hz, with odometry and motor requests at 250 Hz.
 sidebar:
-  label: "7. Run the loop faster"
-  order: 7
+  label: "6. Run the loop faster"
+  order: 6
 ---
 
 WPILib runs the robot loop 50 times a second. This step runs it 200 times a second, and samples the wheels and gyro
-250 times a second.
+and sends the motors their requests 250 times a second.
 
 ## Set the two rates
 
@@ -20,6 +20,28 @@ static final double ODOMETRY_FREQUENCY = 250.0;      // Hz, needs CAN FD
 ```
 
 `Robot` gives the period to its superclass.
+
+## Send the requests faster too
+
+Phoenix sends each motor its latest request on its own timer, 100 times a second unless told. A faster loop alone does
+not change that.
+
+```java
+// ModuleIOTalonFX.java: above the loop rate, so no loop's request is skipped
+private static final double REQUEST_FREQUENCY = Drive.ODOMETRY_FREQUENCY;
+
+private final VelocityVoltage velocityVoltageRequest =
+    new VelocityVoltage(0.0).withUpdateFreqHz(REQUEST_FREQUENCY);
+```
+
+Do the same for every request in the class.
+
+## Keep each loop short
+
+- **Read each module's signals in one call.** Give them all to one `BaseStatusSignal.refreshAll`. Phoenix takes more time
+  for each call than for each signal.
+- **Send each kind of request once at startup**, asking for no motion. The first one takes a few milliseconds, which the
+  first loop of a match should not pay for.
 
 ## Fix what assumed 50 Hz
 
@@ -41,4 +63,4 @@ This rate has run in the simulator only. Nobody has measured the whole loop on a
 warnings, and raise `loopPeriodSecs` if they keep coming.
 :::
 
-**Next:** [Work out the grip limit](/setup/grip-limit/)
+**Next:** [Limit the sticks](/setup/stick-limiter/)

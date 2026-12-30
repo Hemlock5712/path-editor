@@ -78,7 +78,7 @@ class PathEndToEndTest {
 
   /** deploy/paths as the robot loads it, wired to whichever run is in progress, every event recording. */
   private static Myelin load(File paths) {
-    Myelin myelin = EndToEndRun.withSuiteSettings(Myelin.load(paths, MECHANISM, () -> current.measuredPose(),
+    Myelin myelin = EndToEndRun.withSuiteSettings(Myelin.load(paths, MECHANISM, () -> current.measuredPose(), p -> {},
             () -> current.measuredVelocity(), v -> current.command(v)))
         .withClock(() -> current.clock())
         .withAlliance(() -> current.frame() == FieldFrame.RED);

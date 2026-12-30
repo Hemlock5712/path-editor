@@ -2,6 +2,31 @@
 
 import { expect, type Page } from "@playwright/test";
 
+/** Where a field point is on the page, once the field is drawn and has stayed put for three frames: a slow computer is
+ *  still moving it when the test asks. */
+export async function pointOnField(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  await expect(page.getByTestId("field")).toBeVisible();
+  let at: { x: number; y: number } | null = null;
+  // (waitForFunction takes an async function's promise for its answer)
+  const look = () =>
+    page.evaluate(async ([fx, fy]) => {
+      const now = () => {
+        const p = (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] | null } }).pathEditorTest.toCanvas(fx!, fy!);
+        const box = document.querySelector('[data-testid="field"]')?.getBoundingClientRect();
+        return p && box ? { x: box.x + p[0], y: box.y + p[1] } : null;
+      };
+      const first = now();
+      for (let i = 0; first && i < 3; i++) {
+        await new Promise((done) => requestAnimationFrame(done));
+        const next = now();
+        if (next?.x !== first.x || next.y !== first.y) return null;
+      }
+      return first;
+    }, [x, y]);
+  await expect.poll(async () => (at = await look()), { intervals: [20] }).not.toBeNull();
+  return at!;
+}
+
 /** Opens a menu (project-menu, path-menu or view-menu), does something in it, and leaves it closed. */
 export async function inMenu(page: Page, menu: string, act: () => Promise<unknown>): Promise<void> {
   const button = page.getByTestId(menu);

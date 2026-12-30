@@ -7,6 +7,8 @@ import { isTauri, pickNativeFolder } from "./native.ts";
 export interface ProjectFiles {
   /** Shown in the title bar: the folder's name. */
   readonly label: string;
+  /** A Rust project: paths are in deploy/paths, and there is no Java to generate (rustProject.ts). */
+  readonly rust?: boolean;
   /** File names (not paths) directly inside dir; empty if dir doesn't exist. */
   list(dir: string): Promise<string[]>;
   /** A file's text, or null if it doesn't exist. */
@@ -145,13 +147,16 @@ export async function pickFolder(): Promise<ProjectFiles | null> {
  * relative to the folder that holds src/main/deploy, whichever folder the user picked.
  */
 export async function filesFromUpload(list: FileList): Promise<MemoryFiles> {
-  const entries: [string, string][] = [];
-  let label = "upload";
-  for (const file of Array.from(list)) {
-    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-    entries.push([rel, await file.text()]);
-    label = rel.split("/")[0] ?? label;
+  const uploaded = Array.from(list, (file) => ({ file, rel: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name }));
+  const label = uploaded.at(-1)?.rel.split("/")[0] ?? "upload";
+  const rust = rustUpload(uploaded.map((u) => u.rel));
+  if (rust !== null) {
+    // only these: a Rust project's target/ can be gigabytes
+    const wanted = uploaded.filter(({ rel }) => rel === `${rust}Cargo.toml` || rel.startsWith(`${rust}deploy/paths/`));
+    return new MemoryFiles(label, await Promise.all(wanted.map(async ({ file, rel }): Promise<[string, string]> => [rel.slice(rust.length), await file.text()])));
   }
+  const entries: [string, string][] = [];
+  for (const { file, rel } of uploaded) entries.push([rel, await file.text()]);
   const marker = "src/main/deploy/paths/";
   const withMarker = entries.find(([p]) => p.includes(marker));
   if (withMarker) {
@@ -160,4 +165,11 @@ export async function filesFromUpload(list: FileList): Promise<MemoryFiles> {
   }
   // a folder of path files on its own: treat it as deploy/paths
   return new MemoryFiles(label, entries.map(([p, t]) => [marker + p.split("/").pop(), t]));
+}
+
+/** The root of the Rust robot project in an upload ("" or "folder/"), or null if it doesn't hold one with paths. */
+function rustUpload(paths: readonly string[]): string | null {
+  if (paths.some((p) => p.includes("src/main/deploy/paths/"))) return null;
+  const roots = paths.filter((p) => /(^|\/)Cargo\.toml$/.test(p)).map((p) => p.slice(0, -"Cargo.toml".length));
+  return roots.sort((a, b) => a.length - b.length).find((root) => paths.some((p) => p.startsWith(`${root}deploy/paths/`))) ?? null;
 }
