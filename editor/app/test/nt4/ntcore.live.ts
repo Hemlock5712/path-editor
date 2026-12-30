@@ -74,10 +74,14 @@ describe("NT4 client against WPILib's ntcore", () => {
       // topic's announcement on a busy PC
       await until("a localhost round trip", () => client.syncRoundTripUs < 50_000, 15_000);
 
-      // the follower runs the S-curve over and over: watch a whole run's events go by
-      const fired = () => received.filter((r) => r.v.topic.name === "/Telemetry/PathFollower/EventsFired").map((r) => r.v.value as string[]);
-      await until("every event of a run", () => fired().some((e) => e.length === 3), 30_000);
-      expect(fired().find((e) => e.length === 3)).toEqual(["intakeDown", "spinUp", "shoot"]);
+      // the follower runs the S-curve over and over: watch a whole run's events go by, from one that starts now (the
+      // server's first values are the run before's)
+      received.length = 0;
+      const events = (r: { v: Nt4Value }) => (r.v.topic.name === "/Telemetry/PathFollower/EventsFired" ? (r.v.value as string[]) : null);
+      await until("a run to start", () => received.some((r) => events(r)?.length === 0), 30_000);
+      received.splice(0, received.findIndex((r) => events(r)?.length === 0));
+      await until("every event of a run", () => received.some((r) => events(r)?.length === 3), 30_000);
+      expect(received.map(events).find((e) => e?.length === 3)).toEqual(["intakeDown", "spinUp", "shoot"]);
       expect(client.latest("/Telemetry/PathFollower/Active")?.value).toMatch(/^(SCurve|)$/);
 
       // progress along the path rises through a run, inside the path's length

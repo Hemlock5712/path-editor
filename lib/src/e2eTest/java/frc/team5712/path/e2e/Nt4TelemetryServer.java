@@ -84,7 +84,7 @@ public final class Nt4TelemetryServer {
     Myelin myelin = EndToEndRun.withSuiteSettings(Myelin.load(dir, drivetrain, () -> sim[0].measuredPose(), p -> {},
             () -> sim[0].measuredVelocity(), v -> sim[0].command(v)))
         .withClock(() -> clock[0])
-        .withAlliance(() -> false);
+        .withAlliance(() -> true); // as drawn: for blue the path is turned, and this one would end where the robot starts
     for (String name : myelin.eventNames()) {
       myelin.on(name, Command.noRequirements(co -> {}).named(name));
     }
