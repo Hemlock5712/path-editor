@@ -1,25 +1,31 @@
-# Every suite but the bench's on Linux, Mac and Windows: Rust, Java, the editor, Myelin in Claude, and the whole chain (tools/e2e.mjs).
-# Playwright drives Edge on Windows and its own Chromium on the others. Runs on a pull request, a push to master, or by hand
-# (Actions > Suites > Run workflow). It publishes nothing.
+# The quick suites on a pull request: Java, the editor and Myelin in Claude, on Ubuntu only, and not for a change to only
+# docs or the bench. rust.yml tests Rust. Run by hand (Actions > Suites > Run workflow), before a release say, it does Linux,
+# Mac and Windows, with the planner comparison, the editor's browser tests and the whole chain (tools/e2e.mjs) as well.
+# Playwright drives Edge on Windows and its own Chromium on the others. It publishes nothing.
 # Actions are pinned to commits (the comments give their tags); Rust and Node to exact versions.
 
 name: Suites
 
 on:
-  push:
-    branches: [master]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "bench/**"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# a new push stops the run of the one before
+concurrency:
+  group: suites-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-latest, windows-latest] # WPILib's simulation libraries don't load on Ubuntu 22.04
+        # WPILib's simulation libraries don't load on Ubuntu 22.04
+        runner: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04", "macos-latest", "windows-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -54,11 +60,10 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Rust
-        run: |
-          cargo build --release --manifest-path rust/Cargo.toml
-          cargo test --release --manifest-path rust/Cargo.toml
+        run: cargo build --release --manifest-path rust/Cargo.toml
 
       - name: Browser build of the planner = native
+        if: github.event_name == 'workflow_dispatch'
         run: node tools/compare_planners.mjs
 
       - name: Java
@@ -78,9 +83,9 @@ jobs:
         run: npm test --prefix editor/mcp
 
       - name: Editor, in the browser
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         run: npm run e2e --prefix editor/app
 
       - name: The whole chain
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         run: node tools/e2e.mjs
