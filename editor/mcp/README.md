@@ -5,7 +5,7 @@ Myelin's field in the conversation in 2D or 3D, and saves them into the robot pr
 
 ## Setting it up
 
-In the Claude app, on Windows or a Mac:
+In the Claude app, on Windows, a Mac or Linux:
 
 1. Download https://paths.frc5712.com/myelin.mcpb (**Add Myelin to Claude** on the Plan page).
 2. In the Claude app, open Settings, then Extensions. Some versions have it under Settings > Desktop app: click **Manage**
@@ -139,5 +139,5 @@ plain swerve chassis of the right size for any other. `src/viewer/field-2026.web
 
 ## Checking it
 
-`npm test` builds it, then tests the search, the saving rules, the built server over stdio, the file for the Claude app (unpacked and started), the link to the Plan page, and the viewer in Edge under
+`npm test` builds it, then tests the search, the saving rules, the built server over stdio, the file for the Claude app (unpacked and started), the link to the Plan page, and the viewer in Edge (on Mac and Linux, Playwright's Chromium) under
 the page rules the MCP Apps specification sets, with a second server answering it as in the Claude app. The viewer's pictures go in `test-results/`. `app/e2e/plan.spec.ts` tests the page itself with this server on the other end, once it is built.

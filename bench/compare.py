@@ -28,6 +28,7 @@ import io
 import json
 import multiprocessing as mp
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -53,6 +54,9 @@ REPORT = os.path.join(HERE, "COMPARISON.md")
 PP_REPO = "https://github.com/mjansen4857/pathplanner"
 PP_BRANCH = "new-path"
 CHOREO_REPO = "SleipnirGroup/Choreo"
+CHOREO_ZIP = "{}-{}-standalone.zip".format({"Darwin": "macOS"}.get(platform.system(), platform.system()),
+                                          "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64")
+CHOREO_CLI = "choreo-cli.exe" if os.name == "nt" else "choreo-cli"
 WAYPOINT_CM = 10.0
 SHARES = (0.75, 0.8, 0.85, 0.9, 0.95)
 CHANGED = 0.01  # a number that moved by more than this is called out
@@ -84,13 +88,13 @@ def version_key(tag):
 
 
 def newest_choreo():
-    """The highest release, pre-releases included, and its Windows command line's archive."""
+    """The highest release, pre-releases included, and the archive with its command line for this computer."""
     releases = json.loads(_get(f"https://api.github.com/repos/{CHOREO_REPO}/releases"))
     for release in sorted(releases, key=lambda r: version_key(r["tag_name"]), reverse=True):
         for a in release["assets"]:
-            if a["name"].endswith("Windows-x86_64-standalone.zip"):
+            if a["name"].endswith(CHOREO_ZIP):
                 return {"version": release["tag_name"], "url": a["browser_download_url"], "digest": a.get("digest")}
-    raise Problem("no Choreo release has a Windows-x86_64-standalone.zip: its releases have changed")
+    raise Problem(f"no Choreo release has a {CHOREO_ZIP}: its releases have changed")
 
 
 def newest_pathplanner():
@@ -131,18 +135,19 @@ def build_ours():
 
 def get_choreo(new):
     folder = os.path.join(RIVALS, "choreo-" + new["version"])
-    cli = os.path.join(folder, "choreo-cli.exe")
+    cli = os.path.join(folder, CHOREO_CLI)
     if not os.path.exists(cli):
         data = _get(new["url"])
         if new["digest"] and new["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():
             raise Problem("the Choreo download doesn't match the checksum GitHub gives for it")
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            member = next((m for m in z.namelist() if os.path.basename(m) == "choreo-cli.exe"), None)
+            member = next((m for m in z.namelist() if os.path.basename(m) == CHOREO_CLI), None)
             if member is None:
-                raise Problem("Choreo's archive has no choreo-cli.exe in it any more")
+                raise Problem(f"Choreo's archive has no {CHOREO_CLI} in it any more")
             os.makedirs(folder, exist_ok=True)
             with z.open(member) as src, open(cli + ".part", "wb") as dst:
                 shutil.copyfileobj(src, dst)
+            os.chmod(cli + ".part", 0o755)
             os.replace(cli + ".part", cli)
     return cli
 

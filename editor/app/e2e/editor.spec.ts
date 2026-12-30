@@ -6,20 +6,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { makePathSpec, makeWaypoint, writePath } from "../../core/src/index.ts";
-import { closeCard, clickIn, folderFile, inMenu, installMockFolder, openList, openMore } from "./ui.ts";
+import { closeCard, clickIn, folderFile, inMenu, installMockFolder, openList, openMore, pointOnField } from "./ui.ts";
 
 const PATH_FILE = "src/main/deploy/paths/Path1.path.json";
 
 /** Canvas pixels for a field point on the red view at the default zoom (the FieldView maths). */
-async function fieldPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
-  const box = (await page.getByTestId("field").boundingBox())!;
-  // through the view the field was last drawn with
-  const [px, py] = await page.evaluate(
-    ([fx, fy]) => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] } }).pathEditorTest.toCanvas(fx!, fy!),
-    [x, y],
-  );
-  return { x: box.x + px, y: box.y + py };
-}
+const fieldPoint = pointOnField;
 
 async function clickField(page: Page, x: number, y: number): Promise<void> {
   const p = await fieldPoint(page, x, y);
@@ -664,7 +656,11 @@ test("Select: double-click adds a waypoint after the selected one; a single clic
   await page.goto("/");
   await expect(page.getByTestId("path-stats")).toContainText("no path yet");
   // in Select, a single click on an empty path does nothing but select nothing
-  await page.keyboard.press("v");
+  // (a page just opened on a slow computer can show before it listens for keys)
+  await expect(async () => {
+    await page.keyboard.press("v");
+    await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-checked", "true", { timeout: 1000 });
+  }).toPass();
   await clickField(page, -6, -2);
   expect(await listedWaypoints(page)).toBe(0);
   await page.keyboard.press("w");

@@ -36,7 +36,9 @@ class _Server:
         with open(os.path.join(OUT, "pathplanner", "launch.json")) as fh:
             launch = json.load(fh)
         java = os.path.join(os.environ["JAVA_HOME"], "bin", "java")
-        env = dict(os.environ, PATH=launch["natives"] + os.pathsep + os.environ["PATH"])
+        # where one native library looks for the next
+        look = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
+        env = dict(os.environ, **{look: os.pathsep.join(filter(None, [launch["natives"], os.environ.get(look)]))})
         self.log = open(os.path.join(OUT, f"ppserver-{os.getpid()}.log"), "a")
         self.p = subprocess.Popen(
             [java, "-Xmx160m", "-XX:+UseSerialGC", "-XX:CICompilerCount=2", "--enable-native-access=ALL-UNNAMED",

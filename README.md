@@ -26,5 +26,8 @@ node tools/e2e.mjs                    # or: npm --prefix editor/app run e2e:full
 node tools/e2e.mjs --skip-author      # the Java half only, on the last authored files (e2e/out)
 ```
 
-It needs Node 22, the WPILib 2027 install (for the adapters) and Microsoft Edge (Playwright drives it).
+It needs Node 22, JDK 25 (`JAVA_HOME`; WPILib 2027's install has one), Rust, and Microsoft Edge (Playwright drives it).
+
+Everything here is for Windows, Mac and Linux (Ubuntu 24.04 or newer, which WPILib's simulation needs). On Mac and Linux,
+Playwright's own Chromium takes Edge's place: run `npx playwright install --with-deps chromium` in `editor/app` once. `.github/workflows/suites.yml` runs the quick suites on Ubuntu for a pull request, and all but the bench's on all three when run by hand.
 

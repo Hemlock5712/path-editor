@@ -46,7 +46,7 @@ beforeAll(async () => {
   host = bundle.outputFiles[0]!.text;
   [claude, viewers] = await Promise.all([1, 2].map(() => startClaude({ cwd: top, home: join(top, "home"), viewers: true })) as [Promise<typeof claude>, Promise<typeof claude>]);
   await claude.call("open_project", { folder: root });
-  browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? "msedge" });
+  browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chromium") });
 }, 60_000);
 afterAll(async () => {
   await browser?.close();
@@ -104,7 +104,7 @@ describe("the viewer", () => {
     expect(await card.locator("body").evaluate(() => document.fonts.check('14px "Figtree Variable"') && document.fonts.size)).toBe(1);
 
     await card.locator(".v-item").nth(1).click();
-    await expect.poll(() => told.at(-1)).toMatch(/looking at/);
+    await expect.poll(() => told.at(-1), { timeout: 10_000 }).toMatch(/looking at/);
 
     await card.getByRole("button", { name: "Save as paths" }).click();
     await card.getByLabel("To the pickup").fill("CenterCycle");
@@ -112,7 +112,7 @@ describe("the viewer", () => {
     await page.screenshot({ path: "test-results/save.png", fullPage: true });
     await card.getByRole("button", { name: "Save", exact: true }).click();
     await card.getByText("Saved CenterCycle.").waitFor();
-    expect(told.at(-1)).toMatch(/The user saved CenterCycle/);
+    await expect.poll(() => told.at(-1), { timeout: 10_000 }).toMatch(/The user saved CenterCycle/);
     const before = await file("CenterCycle");
 
     await card.locator(".v-item").nth(0).click();
@@ -138,7 +138,7 @@ describe("the viewer", () => {
     expect(await card.locator(".v-item").count()).toBe(0);
     expect(await card.locator(".v-compare thead th").count()).toBe(3);
     await card.getByRole("row", { name: /Upper bump blocked/ }).getByRole("button").first().click();
-    await expect.poll(() => told.at(-1)).toMatch(/looking at Upper bump blocked, upper middle/);
+    await expect.poll(() => told.at(-1), { timeout: 10_000 }).toMatch(/looking at Upper bump blocked, upper middle/);
     expect(await card.locator(".v-why").innerText()).toMatch(/goes by the upper trench, not the upper bump/);
     expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);
     await page.screenshot({ path: "test-results/what-ifs.png", fullPage: true });
@@ -187,7 +187,7 @@ describe("the viewer", () => {
     await page.screenshot({ path: "test-results/route-save.png", fullPage: true });
     await card.getByRole("button", { name: "Save", exact: true }).click();
     await card.getByText("Saved SecondLap.").waitFor();
-    expect(told.at(-1)).toMatch(/The user saved SecondLap/);
+    await expect.poll(() => told.at(-1), { timeout: 10_000 }).toMatch(/The user saved SecondLap/);
     // the third drive, not the first: it starts where the second one ends
     const { waypoints } = JSON.parse(await file("SecondLap")) as { waypoints: { x: number; y: number }[] };
     const [from, to] = suggested.split("To").map((name) => FIELD_SPOTS.find((s) => s.name.replace(" ", "") === name.toLowerCase())!);

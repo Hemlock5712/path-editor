@@ -262,10 +262,11 @@ maven/frc/team5712/myelin-core/<version>/     the Rust planner, a zip for each p
   GitHub Pages address above. To try a build on one machine before publishing it, pass a `file:///` URL to
   `lib/build/vendordep/maven/`.
 - Publishing is copying `lib/build/vendordep/` to that web address. No task uploads anything.
-- It needs cargo with `rustup target add aarch64-unknown-linux-gnu`; the linker is WPILib's.
-- `-PrustLibraries=<folder>` adds the planner for Mac and desktop Linux: download both artifacts of the "Rust library" workflow into
-  that folder (`osxuniversal/`, `linuxx86-64/`), as alpha-9 was. Without it the
-  version has only the Systemcore and Windows.
+- It builds on Windows or Linux, and on a Mac with `-PrustLibraries`. It needs cargo with `rustup target add aarch64-unknown-linux-gnu`; the linker is WPILib's, from
+  `C:/Users/Public/wpilib/2027_alpha7` or `~/wpilib/2027_alpha7` (`-PwpilibHome=<folder>` for another).
+- `-PrustLibraries=<folder>` adds the planner for the other desktops: download the artifacts of the "Rust library" workflow into
+  that folder (`windowsx86-64/`, `osxuniversal/`, `linuxx86-64/`). Without it the version has only the Systemcore and the
+  computer it was built on. On Linux, publish the downloaded Linux one: it is built on Ubuntu 22.04, so it loads on older Linuxes too.
 - A robot project also needs WPILib's Commands v3 or v2 vendordep (WPILib doesn't allow both), and the WPILib release the
   library was built against (`wpilibVersion` in `lib/build.gradle`; `Myelin.json`'s `wpilibVersion` follows it: 2027.1-1.0-beta is `2027.1-1`).
 
