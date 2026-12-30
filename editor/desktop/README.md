@@ -17,11 +17,11 @@ There is also a native menu bar (File, Edit, View, Help) that runs the editor's 
 ## Building
 
 The app needs Rust (stable, MSVC on Windows), Node 22, and on Windows the WebView2 runtime (part of
-Windows 11). From this folder:
+Windows 11), or on Linux WebKitGTK and the other packages `.github/workflows/desktop-app.yml` installs. From this folder:
 
 ```
 npm ci --prefix ../core && npm ci --prefix ../app && npm ci
-npm run build        # the installers, in src-tauri/target/release/bundle/ (msi, nsis)
+npm run build        # the installers, in src-tauri/target/release/bundle/ (msi, nsis; deb, rpm, appimage)
 npm run dev          # the app around the Vite dev server, with hot reload
 ```
 

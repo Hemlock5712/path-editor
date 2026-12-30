@@ -29,8 +29,8 @@ npm run dev          # http://localhost:5712
 | The core's tests | `cd ../core && npm install && npm test` |
 
 The e2e test builds the app, serves it with `vite preview` and drives the installed Microsoft Edge, so no
-browser download is needed. To use Playwright's own Chromium instead: `npx playwright install chromium`, then
-`PW_CHANNEL=chromium npm run e2e`.
+browser download is needed. On Mac and Linux it drives Playwright's own Chromium: run `npx playwright install --with-deps chromium`
+once. `PW_CHANNEL` (`msedge`, `chrome` or `chromium`) picks another.
 
 Opening a folder in place needs the File System Access API (Chrome or Edge). In other browsers, **Upload**
 loads a folder and **Save** downloads a zip to unpack over the robot project.

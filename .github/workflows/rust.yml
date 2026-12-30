@@ -1,6 +1,6 @@
-# The Rust library (rust/) for Mac and desktop Linux, which can't be built on the Windows PC that publishes the
-# vendordep. Runs the Rust tests on both, and keeps the libraries as the run's artifacts. Run it by hand (Actions > Rust
-# library > Run workflow); a push that changes rust/ runs it too. It publishes nothing: download both artifacts into one
+# The Rust library (rust/) for Windows, Mac and desktop Linux: the PC that publishes the vendordep can build only its own.
+# Runs the Rust tests on each, and keeps the libraries as the run's artifacts. Run it by hand (Actions > Rust
+# library > Run workflow); a push that changes rust/ runs it too. It publishes nothing: download the artifacts into one
 # folder and pass it to `lib/gradlew -p lib vendordep -PrustLibraries=<folder>` (lib/README.md, "The vendordep").
 # Actions are pinned to commits (the comments give their tags); Rust to an exact version.
 
@@ -26,9 +26,13 @@ jobs:
           - runner: macos-latest
             platform: osxuniversal
             targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - runner: windows-latest
+            platform: windowsx86-64
+            targets: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
+        shell: bash
         working-directory: rust
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,6 +58,12 @@ jobs:
           cargo build --release --lib --target x86_64-apple-darwin
           mkdir -p out && lipo -create -output out/libmyelin_core.dylib target/*-apple-darwin/release/libmyelin_core.dylib
 
+      - name: Build (Windows)
+        if: matrix.platform == 'windowsx86-64'
+        run: |
+          cargo build --release --lib --target x86_64-pc-windows-msvc
+          mkdir -p out && cp target/x86_64-pc-windows-msvc/release/myelin_core.dll out/
+
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -63,7 +73,7 @@ jobs:
       - name: Java builds and plans paths with it
         working-directory: .
         run: |
-          sh lib/gradlew -p lib test -PmyelinLibrary="$(ls "$PWD"/rust/out/*)"
+          sh lib/gradlew -p lib test -PmyelinLibrary="$(node -p 'require("path").resolve("rust/out", require("fs").readdirSync("rust/out")[0])')"
           grep 'PosePlannerTest.*skipped="0"' lib/build/test-results/test/*PosePlannerTest.xml
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -79,7 +79,7 @@ Precision-Drive's own code (`lib/MIGRATION.md`). They show the default numbers o
 the tag tracker has since been rewritten, and the tag page's caption says so. The intake-assist scene in the same file was recorded
 from Precision-Drive-2027's code in its simulator (2026-12-23).
 
-To record the editor clip again (it builds the editor and drives Edge):
+To record the editor clip again (it builds the editor and drives Edge, or Chromium on Mac and Linux):
 
 ```
 cd editor/app && npx playwright test --config playwright.screens.config.ts clip

@@ -46,7 +46,7 @@ beforeAll(async () => {
   host = bundle.outputFiles[0]!.text;
   [claude, viewers] = await Promise.all([1, 2].map(() => startClaude({ cwd: top, home: join(top, "home"), viewers: true })) as [Promise<typeof claude>, Promise<typeof claude>]);
   await claude.call("open_project", { folder: root });
-  browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? "msedge" });
+  browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chromium") });
 }, 60_000);
 afterAll(async () => {
   await browser?.close();

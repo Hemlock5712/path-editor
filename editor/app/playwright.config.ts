@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 
 // Runs against the production build (vite preview). Uses the installed Edge so no browser download is
-// needed; set PW_CHANNEL=chromium (after `npx playwright install chromium`) to use Playwright's own.
+// needed; on Mac and Linux, Playwright's own Chromium (`npx playwright install chromium` once). PW_CHANNEL picks another.
 //
 // Each checkout gets its own port (from its path; PW_PORT overrides), and every run builds and serves
 // its own app: two checkouts or worktrees testing at once never share, or reuse, each other's server.
@@ -14,7 +14,7 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL: URL,
-    channel: process.env.PW_CHANNEL ?? "msedge",
+    channel: process.env.PW_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chromium"),
     viewport: { width: 1280, height: 800 },
   },
   webServer: {

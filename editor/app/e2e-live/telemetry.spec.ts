@@ -15,7 +15,7 @@ let server: ChildProcess;
 test.beforeAll(async () => {
   test.setTimeout(300_000);
   const gradlew = join(REPO, "lib", windows ? "gradlew.bat" : "gradlew");
-  server = spawn(gradlew, ["-p", "lib", "nt4Server", "--no-daemon", "-q", `-Pnt4Port=${PORT}`, "-Pnt4Seconds=180"], { cwd: REPO, shell: windows });
+  server = spawn(gradlew, ["-p", "lib", "nt4Server", "--no-daemon", "-q", `-Pnt4Port=${PORT}`, "-Pnt4Seconds=180"], { cwd: REPO, shell: windows, detached: !windows });
   let output = "";
   await new Promise<void>((resolve, reject) => {
     const onData = (chunk: Buffer) => {
@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 test.afterAll(() => {
   if (!server?.pid) return;
   if (windows) spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"]);
-  else server.kill("SIGTERM");
+  else if (server.exitCode === null) process.kill(-server.pid, "SIGTERM"); // the group: gradle and the server it started
 });
 
 test("the Telemetry page records runs and shows how well the robot tracks", async ({ page }) => {
