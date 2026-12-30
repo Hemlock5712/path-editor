@@ -656,7 +656,11 @@ test("Select: double-click adds a waypoint after the selected one; a single clic
   await page.goto("/");
   await expect(page.getByTestId("path-stats")).toContainText("no path yet");
   // in Select, a single click on an empty path does nothing but select nothing
-  await page.keyboard.press("v");
+  // (a page just opened on a slow computer can show before it listens for keys)
+  await expect(async () => {
+    await page.keyboard.press("v");
+    await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-checked", "true", { timeout: 1000 });
+  }).toPass();
   await clickField(page, -6, -2);
   expect(await listedWaypoints(page)).toBe(0);
   await page.keyboard.press("w");

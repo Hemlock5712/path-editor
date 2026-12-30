@@ -30,10 +30,15 @@ test("plays the simulated run to its end, and leaves the editor's playback as it
   await expect.poll(async () => Number(await timeline.getAttribute("aria-valuemax"))).toBeGreaterThan(1);
   const end = Number(await timeline.getAttribute("aria-valuemax"));
   for (const camera of ["Field", "Top", "Driver", "Follow"]) await page.getByRole("radio", { name: camera }).click();
+  // the button's names as they change: without a graphics card the run can be over before a look at it
+  const names = await page.getByTestId("run-play").evaluateHandle((button) => {
+    const seen: string[] = [];
+    new MutationObserver(() => seen.push(button.getAttribute("aria-label")!)).observe(button, { attributeFilter: ["aria-label"] });
+    return seen;
+  });
   await page.getByTestId("run-play").click();
-  await expect(page.getByTestId("run-play")).toHaveAttribute("aria-label", "Pause");
   await expect(timeline).toHaveAttribute("aria-valuenow", String(end), { timeout: 15_000 });
-  await expect(page.getByTestId("run-play")).toHaveAttribute("aria-label", "Play");
+  await expect.poll(() => names.jsonValue()).toEqual(["Pause", "Play"]);
   await page.getByTestId("view-2d").click();
   await expect(page.getByTestId("path-stats")).toBeVisible();
   expect(errors).toEqual([]);
