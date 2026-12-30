@@ -6,8 +6,10 @@ import { expect, type Page } from "@playwright/test";
  *  still moving it when the test asks. */
 export async function pointOnField(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   await expect(page.getByTestId("field")).toBeVisible();
-  const at = await page.waitForFunction(
-    async ([fx, fy]) => {
+  let at: { x: number; y: number } | null = null;
+  // (waitForFunction takes an async function's promise for its answer)
+  const look = () =>
+    page.evaluate(async ([fx, fy]) => {
       const now = () => {
         const p = (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] | null } }).pathEditorTest.toCanvas(fx!, fy!);
         const box = document.querySelector('[data-testid="field"]')?.getBoundingClientRect();
@@ -20,10 +22,9 @@ export async function pointOnField(page: Page, x: number, y: number): Promise<{ 
         if (next?.x !== first.x || next.y !== first.y) return null;
       }
       return first;
-    },
-    [x, y],
-  );
-  return (await at.jsonValue())!;
+    }, [x, y]);
+  await expect.poll(async () => (at = await look()), { intervals: [20] }).not.toBeNull();
+  return at!;
 }
 
 /** Opens a menu (project-menu, path-menu or view-menu), does something in it, and leaves it closed. */
