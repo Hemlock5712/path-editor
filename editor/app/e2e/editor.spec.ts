@@ -6,20 +6,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { makePathSpec, makeWaypoint, writePath } from "../../core/src/index.ts";
-import { closeCard, clickIn, folderFile, inMenu, installMockFolder, openList, openMore } from "./ui.ts";
+import { closeCard, clickIn, folderFile, inMenu, installMockFolder, openList, openMore, pointOnField } from "./ui.ts";
 
 const PATH_FILE = "src/main/deploy/paths/Path1.path.json";
 
 /** Canvas pixels for a field point on the red view at the default zoom (the FieldView maths). */
-async function fieldPoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
-  const box = (await page.getByTestId("field").boundingBox())!;
-  // through the view the field was last drawn with
-  const [px, py] = await page.evaluate(
-    ([fx, fy]) => (window as unknown as { pathEditorTest: { toCanvas(x: number, y: number): [number, number] } }).pathEditorTest.toCanvas(fx!, fy!),
-    [x, y],
-  );
-  return { x: box.x + px, y: box.y + py };
-}
+const fieldPoint = pointOnField;
 
 async function clickField(page: Page, x: number, y: number): Promise<void> {
   const p = await fieldPoint(page, x, y);

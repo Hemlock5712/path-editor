@@ -12,6 +12,8 @@ const URL = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
+  // GitHub's machines have no graphics card, so the 3D view can take more than the usual 5 s to open
+  expect: { timeout: process.env.CI ? 20_000 : 5_000 },
   use: {
     baseURL: URL,
     channel: process.env.PW_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chromium"),

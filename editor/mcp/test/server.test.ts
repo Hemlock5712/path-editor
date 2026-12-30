@@ -1,5 +1,5 @@
 // The built server, spoken to over stdio.
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,7 +8,8 @@ import { startClaude } from "./claude.ts";
 const PATHS = "src/main/deploy/paths";
 let root = "";
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "myelin-server-"));
+  // its real name: a Mac's /var is a link to /private/var, and the server says the real one
+  root = await realpath(await mkdtemp(join(tmpdir(), "myelin-server-")));
 });
 afterAll(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
