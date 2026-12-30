@@ -46,7 +46,7 @@ and this file when it is empty.
 
 The library is on it. Still to do:
 
-- [ ] Move the robot template (Precision-Drive's `step19-arm` is on it):
+- [ ] Move the robot template (Precision-Drive's `clean/18-drawn-auto` is on it):
       delete `.withCornerOrigin(...)`, and the rest of the list in `lib/MIGRATION.md`.
 - [ ] Move the template and Precision-Drive to 2027.0.0-beta-5 and turn the poses typed in them to red
       (`lib/MIGRATION.md`). Until then, don't save their paths in the editor: beta-4 and older can't read them.

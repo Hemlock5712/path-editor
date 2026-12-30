@@ -9,7 +9,7 @@ sidebar:
 Start from AdvantageKit's TalonFX swerve template, for Commands v3. It needs a few fixes before it compiles.
 
 :::note
-On 2026-12-29 AdvantageKit's beta release had only its Skeleton template to download. The swerve template is in
+On 2026-12-30 AdvantageKit's beta release had only its Skeleton template to download. The swerve template is in
 [AdvantageKit's source code](https://github.com/Mechanical-Advantage/AdvantageKit/tree/main/template_projects/sources/talonfx_swerve).
 Its files hold Commands v2 and v3 side by side: keep the parts marked `COMMANDS_V3`, and take `DriveCommands` from the
 `talonfx_swerve_commandsv3` folder next to it.
@@ -25,12 +25,13 @@ Its files hold Commands v2 and v3 side by side: keep the parts marked `COMMANDS_
 
 ## Take out what has no beta
 
-On 2026-12-24 two of the template's libraries had only alpha versions, and the WPILib beta refuses to build with those.
+On 2026-12-30 PathPlanner had only an alpha version, and the WPILib beta refuses to build with that.
 
 | Library | Delete |
 | --- | --- |
 | PathPlanner | Its vendordep, `LocalADStarAK`, its setup in the drive subsystem and the `deploy/pathplanner` folder |
-| Studica (the NavX gyro) | Its vendordep and `GyroIONavX` |
+
+The NavX library, Studica, has a beta now. Use 2027.1.1-beta-1 if your template came with an older one.
 
 Keep the `deploy` folder itself. [Myelin](/setup/stick-limiter/) replaces PathPlanner in step 7, and the first auto that
 drives to a spot comes in [step 10](/setup/drive-to-pose/).
