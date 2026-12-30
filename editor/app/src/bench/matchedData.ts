@@ -48,7 +48,7 @@ export const METHOD_NAMES: Record<string, string> = {
   choreo_best: "Choreo (tuned)",
   choreo: "Choreo (as shipped)",
   pp_lib: "PathPlanner (tuned)",
-  bline: "BLine",
+  bline: "BLine (tuned)",
 };
 
 export const METHOD_NOTES: Record<string, string> = {
@@ -58,7 +58,7 @@ export const METHOD_NOTES: Record<string, string> = {
   choreo_best: "Choreo's trajectory planned at 80 % of the limit, ChoreoLib's documented controller with stiffer gains, its wheel forces, then held on the end pose until it gets there",
   choreo: "Choreo's trajectory and ChoreoLib's documented controller with its wheel forces. It stops when the trajectory's time runs out",
   pp_lib: "PathPlanner's own robot library (the new-path branch), planned at 90 % of the limit, tuned, with a final hold",
-  bline: "BLine, tuned, with BLine-Web's corner speed caps and a 0.1 m handoff so it passes through the waypoints",
+  bline: "BLine's own robot library on paths its editor's Generate finished, handoffs at most 0.5 m so it passes the waypoints, tuned, with a final hold",
 };
 
 export const COURSE_NAMES: Record<string, string> = {

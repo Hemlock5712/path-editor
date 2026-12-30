@@ -1,0 +1,86 @@
+# Every suite on Linux, Mac and Windows: Rust, Java, the editor, Myelin in Claude, and the whole chain (tools/e2e.mjs).
+# Playwright drives Edge on Windows and its own Chromium on the others. Runs on a pull request, a push to master, or by hand
+# (Actions > Suites > Run workflow). It publishes nothing.
+# Actions are pinned to commits (the comments give their tags); Rust and Node to exact versions.
+
+name: Suites
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.15.1
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-16
+        with:
+          toolchain: 1.99.1
+          targets: wasm32-unknown-unknown
+
+      - name: Packages
+        run: |
+          npm ci --prefix editor/core
+          npm ci --prefix editor/app
+          npm ci --prefix editor/mcp
+
+      - name: The browser
+        if: matrix.runner != 'windows-latest'
+        working-directory: editor/app
+        run: npx playwright install --with-deps chromium
+
+      - name: Rust
+        run: |
+          cargo build --release --manifest-path rust/Cargo.toml
+          cargo test --release --manifest-path rust/Cargo.toml
+
+      - name: Browser build of the planner = native
+        run: node tools/compare_planners.mjs
+
+      - name: Java
+        if: ${{ !cancelled() }}
+        run: lib/gradlew -p lib check
+
+      - name: Editor core
+        if: ${{ !cancelled() }}
+        run: npm test --prefix editor/core
+
+      - name: Editor
+        if: ${{ !cancelled() }}
+        run: npm test --prefix editor/app
+
+      - name: Myelin in Claude
+        if: ${{ !cancelled() }}
+        run: npm test --prefix editor/mcp
+
+      - name: Editor, in the browser
+        if: ${{ !cancelled() }}
+        run: npm run e2e --prefix editor/app
+
+      - name: The whole chain
+        if: ${{ !cancelled() }}
+        run: node tools/e2e.mjs

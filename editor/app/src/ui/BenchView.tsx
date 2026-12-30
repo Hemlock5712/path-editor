@@ -146,7 +146,7 @@ const DESIGNS: readonly { key: string; label: string; plans: string; follows: st
     plans: "A smooth curve through your waypoints, with the speed along it planned up to the traction limit. The heading turns along the distance.",
     follows: "By position: it looks where the robot really is, reads the plan a moment ahead to cover the drivetrain's lag, and brakes onto the target the way DriveToPose does.",
     good: "Ends on the target every time, even when the robot is heavier, slipperier or slower to respond than the plan assumed. The same follower drives on-the-fly paths round obstacles.",
-    costs: "It rides its plan at full traction, so it strays further from the line and slips more than BLine. It turns while driving fast, so plans that spin are slower than Choreo's.",
+    costs: "It rides its plan at full traction, so it slips a little more than BLine. It turns while driving fast, so plans that spin are slower than Choreo's.",
   },
   {
     key: "choreo",
@@ -161,16 +161,16 @@ const DESIGNS: readonly { key: string; label: string; plans: string; follows: st
     label: "PathPlanner",
     plans: "No timed plan: a list of waypoints, each with a speed for its corner.",
     follows: "By position, steering for one waypoint and handing over to the next, with every command held to what the motors and grip allow.",
-    good: "Recovers fastest from a shove, and it can plan round obstacles on the robot.",
+    good: "Recovers quickly from a shove, and it can plan round obstacles on the robot.",
     costs: "Its limiter works in the robot's own frame, so a robot that is turning swings wide: it strays furthest from its line and slips the most.",
   },
   {
     key: "bline",
     label: "BLine",
-    plans: "Straight lines between the waypoints, with a radius to hand over to the next one.",
+    plans: "No timed plan: straight lines between the waypoints. Its editor picks how early to hand over to the next one, and a top speed for each.",
     follows: "By position, toward the current waypoint, with its speed changes rate-limited.",
-    good: "The cleanest line and the least slip.",
-    costs: "The slowest by far, and it has no pathfinding: it can't find its own way round obstacles.",
+    good: "The least slip, and it recovers fastest from a shove.",
+    costs: "It drives straight legs, so a winding path is where it loses time: it is last on the slalom and the figure eight. It has no pathfinding: it can't find its own way round obstacles.",
   },
 ];
 
@@ -212,7 +212,7 @@ function Differences() {
       <p className="bench-lead" data-testid="bench-differences-caveats">
         <strong>Where it isn't ahead.</strong> Choreo is level with ours once a team adds the same read-ahead to its controller and holds
         the end pose: it beats our defaults, and ours tuned the same way is within 1 % of it. Choreo's plans are also a little faster,
-        mostly on courses that turn while driving. PathPlanner recovers faster from a shove, and BLine follows the line more closely.
+        mostly on courses that turn while driving. PathPlanner and BLine recover faster from a shove, and BLine slips less.
       </p>
     </Section>
   );
@@ -484,7 +484,7 @@ function HowTested({ d, rule }: { d: MatchedData; rule: string }) {
           <strong>The followers' settings.</strong> Ours (defaults) has nothing tuned for this robot: a new robot should work without a
           sweep. Every "tuned" entry uses the settings a sweep picked as its best: the fastest that finishes every run on target and
           through every waypoint. Choreo and PathPlanner send wheel forces as well as velocities; ours sends velocities only here. BLine
-          gets each waypoint's speed capped for its corner, as a team drawing its paths would.
+          drives the handoffs and top speeds its own editor's Generate button picks, with no handoff wider than 0.5 m.
         </li>
         <li data-testid="bench-lead-note">
           <strong>Read-ahead.</strong> A drivetrain answers a command a little late, so a follower does better reading its plan a moment
@@ -492,7 +492,7 @@ function HowTested({ d, rule }: { d: MatchedData; rule: string }) {
         </li>
         <li data-testid="bench-pathplanner-note">
           <strong>PathPlanner</strong> is its own Java robot library, from the new-path branch: there is no 2027 release yet, and the
-          release may change it.
+          release may change it. <strong>BLine</strong> is its own too, 2027.0.0-beta.3.
         </li>
         <li data-testid="bench-waypoint-note">
           <strong>Through every waypoint.</strong> A clean finish also passes within 10 cm of every waypoint you drew: they are where
@@ -501,7 +501,7 @@ function HowTested({ d, rule }: { d: MatchedData; rule: string }) {
         </li>
         <li data-testid="bench-hold-note">
           <strong>Final hold.</strong> Choreo's follower runs on a clock: when the trajectory's time is up the command ends, wherever the
-          robot is. "Choreo (as shipped)" is that. The tuned entries of Choreo and PathPlanner keep pushing toward the end pose until the
+          robot is. "Choreo (as shipped)" is that. The tuned entries of Choreo, PathPlanner and BLine keep pushing toward the end pose until the
           robot is within 2 cm and 0.5° and stopped, as many teams add. Ours brakes onto the target by itself, so it needs no hold.
         </li>
         <li>

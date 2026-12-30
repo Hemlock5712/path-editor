@@ -15,6 +15,7 @@ METHODS = {
     "choreo": ("followers.choreo", "ChoreoLib", {}),
     "choreo_hybrid": ("followers.choreo", "ChoreoHybrid", {}),
     "bline_caps": ("followers.bline", "BLine", {"radius": BLINE_DEFAULT_RADIUS, "caps": True}),
+    "bline_lib": ("followers.bline_lib", "BLineLib", {}),  # BLine-Lib itself, on BLine-Web's plans
     "ours_v2": ("followers.ours_v2", "OursV2", {}),  # as shipped: the Java FollowerConfig defaults
     "pp_lib": ("followers.pathplanner_lib", "PathPlannerLib", {}),  # new-path's own Java library, as shipped
     "pp_path2": ("followers.pathplanner2", "PathPlanner2", {}),  # new-path branch (pre-release), as shipped
@@ -30,6 +31,7 @@ LABELS = {
     "choreo": "Choreo + ChoreoLib follower (as shipped)",
     "choreo_hybrid": "Choreo geometry + DriveToPose finish (hybrid prototype)",
     "bline_caps": "BLine (README gains, r 0.45 + BLine-Web corner caps)",
+    "bline_lib": "BLine-Lib, its own code, on BLine-Web's plans",
     "ours_v2": "Ours v2 (as shipped)",
     "pp_lib": "PathPlannerLib new-path (pre-release), its own code",
     "pp_path2": "PathPlanner path2 (new-path, pre-release), as shipped",

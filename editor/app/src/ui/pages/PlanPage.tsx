@@ -10,9 +10,7 @@ import type { NamedPoint } from "../../model/project.ts";
 import { editor, editProject } from "../../state/editor.ts";
 import { models, startModels } from "../../run3d/models.ts";
 import { startPreload } from "../../run3d/preload.ts";
-import { pointsOf } from "../../plan/items.ts";
 import { createPlayer, driveSeconds, totalSeconds, type Player, type Scene } from "../../plan/player.ts";
-import { allSpots } from "../../plan/spots.ts";
 import { comparisonTable, type Table } from "../../plan/table.ts";
 import type { ViewData, ViewItem } from "../../plan/wire.ts";
 import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
@@ -74,16 +72,14 @@ function Field() {
   const [picked, setPicked] = useState<string | null>(null);
   /** One just added: its name is to be typed. */
   const fresh = useRef<string | null>(null);
-  const own = useEditor((s) => s.project.namedPoints);
+  const kept = useEditor((s) => s.project.namedPoints);
+  // Claude's project may have some of its own, which stay as they are
+  const [own, fixed] = useMemo(() => [kept.filter((p) => project.namedPoints.includes(p)), project.namedPoints.filter((p) => !kept.includes(p))], [kept, project]);
   const spot = own.find((p) => p.id === picked);
-  const fixed = useMemo(() => {
-    const mine = new Set(own.map((p) => p.name));
-    return pointsOf(allSpots(project.namedPoints).filter((s) => !mine.has(s.name)));
-  }, [own, project]);
   const spots = useRef({ own, fixed });
 
   const scene = useMemo(
-    (): Scene => ({ alliance, project: shown?.project ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: pointsOf(allSpots(project.namedPoints)) } }),
+    (): Scene => ({ alliance, project: shown?.project ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: project.namedPoints } }),
     [board, project, shown, alliance],
   );
   const latest = useRef(scene);

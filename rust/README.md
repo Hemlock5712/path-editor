@@ -10,7 +10,7 @@ reading path, robot and field files, the simulator.
 | Time the planner on match-like drives | `cargo run --release --example robot_bench -- ../bench/fields/match_2026.json 1000` |
 
 Time it on a Systemcore (builds, copies to `~/myelin-bench`, runs): `../tools/robot_bench.ps1 <address>`, in
-PowerShell, after `rustup target add aarch64-unknown-linux-gnu`. It needs WPILib 2027 installed for the compiler.
+PowerShell (7 on Linux), after `rustup target add aarch64-unknown-linux-gnu`. It needs WPILib 2027 installed for the compiler.
 
 It replaced a Java version on 2026-12-22. 5,000 random paths built by both were the same, bit for bit. Building one from
 Java took 266 µs against 217 µs (median, a drawn auto route), and the first path in a new program 105 ms against 11: Java
@@ -65,7 +65,7 @@ clear: a path may come as close as its start or goal already is.
 `core/RustLibrary.java` and `plan/PosePlanner.java` call this crate (`src/robot_link.rs`) through Java 25's foreign-function API, so there is no C in
 between. One call a path or a plan. The finished path comes back as numbers and Java works nothing out
 again. A panic is caught and becomes a Java exception. `cargo build --release` makes the library,
-`target/release/myelin_core.dll` (`libmyelin_core.so` on the Systemcore). The vendordep carries it for
+`target/release/myelin_core.dll` (`libmyelin_core.so` on Linux and the Systemcore). The vendordep carries it for
 the Systemcore, Windows, Mac and Linux (`lib/README.md`, "The vendordep"). Without it `Myelin.load` stops with a message.
 
 ### From the browser

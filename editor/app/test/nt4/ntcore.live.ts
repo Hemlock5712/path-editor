@@ -24,6 +24,7 @@ function startServer(): Promise<void> {
   server = spawn(gradlew, ["-p", "lib", "nt4Server", "--no-daemon", "-q", `-Pnt4Port=${PORT}`, `-Pnt4Seconds=${SERVER_SECONDS}`], {
     cwd: REPO,
     shell: windows,
+    detached: !windows,
   });
   return new Promise((resolve, reject) => {
     const onData = (chunk: Buffer) => {
@@ -39,7 +40,7 @@ function startServer(): Promise<void> {
 function stopServer(): void {
   if (!server?.pid) return;
   if (windows) spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"]);
-  else server.kill("SIGTERM");
+  else if (server.exitCode === null) process.kill(-server.pid, "SIGTERM"); // the group: gradle and the server it started
 }
 
 const until = async (what: string, ok: () => boolean, ms = 20_000) => {

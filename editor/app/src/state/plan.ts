@@ -9,6 +9,7 @@ import { DEFAULT_BOARD, readBoard, sameSpots, type Board } from "../plan/board.t
 import { robotFrom } from "../plan/robot.ts";
 import { everySpot } from "../plan/spots.ts";
 import type { Lent, ViewData, ViewItem } from "../plan/wire.ts";
+import { asItCame, withKept } from "../model/fieldPoints.ts";
 import { withNamedPoints } from "../model/namedPoints.ts";
 import { emptyProject, makeEditorPath, uniquePathName, type EditorPath, type Project, type RobotSettings } from "../model/project.ts";
 import { editor, editProject, loadProject, notify, setActivePath } from "./editor.ts";
@@ -78,10 +79,10 @@ function keepSpots(): void {
   setBoard({ ...board, spots: namedPoints, rev: Math.max(Date.now(), board.rev + 1) });
 }
 fresh.project = () => ({ ...emptyProject(), namedPoints: plan.get().board.spots });
-if (plan.get().board.spots.length > 0) loadProject(fresh.project());
+if (!sameSpots(plan.get().board.spots, editor.get().project.namedPoints)) loadProject(fresh.project());
 editor.subscribe(keepSpots);
 
-/** A project just opened: offers it the spots kept here that it hasn't got. */
+/** A project just opened: offers it the spots made here that it hasn't got. */
 let opened: unknown = null;
 session.subscribe(() => {
   const { files, busy } = session.get();
@@ -90,7 +91,7 @@ session.subscribe(() => {
   if (files === null) return;
   const { project } = editor.get();
   const has = new Set(project.namedPoints.flatMap((p) => [p.id, p.name.toLowerCase()]));
-  const missing = plan.get().board.spots.filter((p) => !has.has(p.id) && !has.has(p.name.toLowerCase()));
+  const missing = plan.get().board.spots.filter((p) => !asItCame(p) && !has.has(p.id) && !has.has(p.name.toLowerCase()));
   if (missing.length === 0) return;
   toast(`You have ${missing.length === 1 ? "a spot" : `${missing.length} spots`} that ${files.label} doesn't.`, "info", 12000, {
     label: "Add",
@@ -108,10 +109,7 @@ export function planProject(): Omit<Lent, "label"> {
   return session.get().files === null && lent ? withLent(lent, project) : project;
 }
 /** Claude's project, with the spots kept here over its own. */
-function withLent(lent: Lent, { namedPoints: own }: Project): Lent {
-  const taken = new Set(own.map((p) => p.name.toLowerCase()));
-  return { ...lent, namedPoints: [...lent.namedPoints.filter((p) => !taken.has(p.name.toLowerCase())), ...own] };
-}
+const withLent = (lent: Lent, { namedPoints }: Project): Lent => ({ ...lent, namedPoints: withKept(lent.namedPoints, namedPoints) });
 export function usePlanProject(): { readonly project: Omit<Lent, "label">; readonly label: string | null } {
   const files = useStore(session, (s) => s.files);
   const lent = useStore(plan, (s) => s.lent);

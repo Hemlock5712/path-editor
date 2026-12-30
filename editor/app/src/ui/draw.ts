@@ -71,8 +71,6 @@ export interface LiveProgress {
 }
 
 export interface DrawModel {
-  /** The field's own spots, to show beside the project's points. */
-  readonly fieldSpots?: readonly { readonly name: string; readonly x: number; readonly y: number }[];
   readonly view: FieldView;
   readonly image: HTMLImageElement | null;
   readonly project: Project;
@@ -187,7 +185,6 @@ export function drawField(ctx: CanvasRenderingContext2D, m: DrawModel): void {
   drawHeadingGhost(ctx, m);
   drawWaypoints(ctx, m);
   drawEvents(ctx, m);
-  drawFieldSpots(ctx, m);
   drawNamedPoints(ctx, m);
   drawZoneChips(ctx, m);
   if (m.flow) drawFlow(ctx, m, m.flow, m.flowHover ?? null);
@@ -897,28 +894,6 @@ function pointName(ctx: CanvasRenderingContext2D, name: string, x: number, y: nu
   ctx.strokeText(name, x, y);
   ctx.restore();
   ctx.fillText(name, x, y);
-}
-
-/** The field's own spots, by the names the Plan page has them under: fainter than the user's, and hidden under a waypoint. */
-function drawFieldSpots(ctx: CanvasRenderingContext2D, m: DrawModel): void {
-  ctx.save();
-  ctx.globalAlpha = 0.65;
-  ctx.fillStyle = ctx.strokeStyle = COLOURS.linked;
-  ctx.lineWidth = 1.25;
-  ctx.font = `13px ${FONT}`;
-  for (const p of m.fieldSpots ?? []) {
-    if (m.active.spec.waypoints.some((w) => Math.hypot(w.xMeters - p.x, w.yMeters - p.y) < 0.01)) continue;
-    const [x, y] = m.view.toCanvas(p.x, p.y);
-    ctx.beginPath();
-    ctx.moveTo(x, y - 6);
-    ctx.lineTo(x + 6, y);
-    ctx.lineTo(x, y + 6);
-    ctx.lineTo(x - 6, y);
-    ctx.closePath();
-    ctx.stroke();
-    pointName(ctx, p.name, x + 10, y - 6);
-  }
-  ctx.restore();
 }
 
 function drawNamedPoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {

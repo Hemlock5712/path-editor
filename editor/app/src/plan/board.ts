@@ -1,6 +1,7 @@
 // What a plan is made from besides the project: Claude's settings (editor/mcp), which the Plan page shows. While they are
 // connected both have the same ones, and the newest change by either wins.
 
+import { FIELD_POINTS, withFieldPoints } from "../model/fieldPoints.ts";
 import { transformAngle, transformPoint } from "../model/mirror.ts";
 import type { NamedPoint, Project } from "../model/project.ts";
 import type { ViewState } from "../state/editor.ts";
@@ -8,13 +9,15 @@ import type { RobotAnswers } from "./robot.ts";
 import { readAnswers } from "./whatIf.ts";
 
 /** Raise it when what the page and Claude send each other changes, so an old copy of either says so. */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 /** Where the page finds Claude, on this computer. */
 export const CLAUDE_PORT = 15712;
 
 export interface Board {
   /** The alliance its spots are for. */
   readonly drawnFor: "red";
+  /** The field's points are among its spots, but for those the user deleted. */
+  readonly withField: true;
   /** When it last changed, ms: the newer one wins. */
   readonly rev: number;
   readonly pickupSeconds: number;
@@ -31,7 +34,7 @@ export interface Board {
   readonly points: { readonly of: string; readonly list: readonly NamedPoint[] } | null;
 }
 
-export const DEFAULT_BOARD: Board = { drawnFor: "red", rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, answers: {}, spots: [], points: null };
+export const DEFAULT_BOARD: Board = { drawnFor: "red", withField: true, rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, answers: {}, spots: FIELD_POINTS, points: null };
 
 /** What the page tells Claude. */
 export interface PageState {
@@ -73,15 +76,18 @@ export function readBoard(v: unknown): Board {
   const d = DEFAULT_BOARD;
   // one kept from before paths were drawn for red has blue's spots: red's are half a turn round
   const spotsOf = (list: unknown) => (v.drawnFor === "red" ? readSpots(list) : readSpots(list).map(half));
+  const spots = spotsOf(v.spots);
   return {
     drawnFor: "red",
+    withField: true,
     rev: within(v.rev, 0, Number.MAX_SAFE_INTEGER, 0),
     pickupSeconds: within(v.pickupSeconds, 0, 30, d.pickupSeconds),
     scoreSeconds: within(v.scoreSeconds, 0, 30, d.scoreSeconds),
     limitSeconds: within(v.limitSeconds, 1, 180, d.limitSeconds),
     once: v.once === true,
     answers: readAnswers(v.answers),
-    spots: spotsOf(v.spots),
+    // one kept from before they were the user's to change hasn't got them
+    spots: v.withField === true ? spots : withFieldPoints(spots),
     points: isObject(v.points) && typeof v.points.of === "string" ? { of: v.points.of, list: spotsOf(v.points.list) } : null,
   };
 }

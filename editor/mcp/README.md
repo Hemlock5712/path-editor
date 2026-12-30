@@ -5,7 +5,7 @@ Myelin's field in the conversation in 2D or 3D, and saves them into the robot pr
 
 ## Setting it up
 
-In the Claude app, on Windows or a Mac:
+In the Claude app, on Windows, a Mac or Linux:
 
 1. Download https://paths.frc5712.com/myelin.mcpb (**Add Myelin to Claude** on the Plan page).
 2. In the Claude app, open Settings, then Extensions. Some versions have it under Settings > Desktop app: click **Manage**
@@ -74,6 +74,8 @@ server, on the same computer:
 - The spots are one list, changed from either side: `edit_spots` here, or a click on the field there. With a project open in
   Myelin they are its named points, and Save writes them. With none they are kept on the computer, by the browser and in
   `page.json`. A project open only in Claude keeps its own points as they are, and changes to them go in that list.
+- They start with the field's own 8, which can be moved or deleted too. A project with no pickup of its own, or no scoring
+  spot, is planned with the field's.
 - Blue's side has its spots too, by name ("blue depot"), for stealing. They are planned to only when asked for.
 - Nothing is saved to a project over the link. "Add to my paths" puts new paths in the open project, under names nothing has.
 
@@ -129,7 +131,7 @@ keeps the quickest that stays within 5 cm of the path. That speed is saved as a 
 measured on a robot, so the speed must also hold with a spring half as soft and four times as soft. A way through the
 trench is tried too, unless the robot is given as 22.25 in or taller.
 
-Paths are drawn for red; the library turns them for blue. The spots are `bench/fields/match_2026.json`'s, and the project's
+Paths are drawn for red; the library turns them for blue. The field's spots are from `bench/fields/match_2026.json`, and the project's
 named points that have a heading.
 
 ## The viewer
@@ -139,5 +141,5 @@ plain swerve chassis of the right size for any other. `src/viewer/field-2026.web
 
 ## Checking it
 
-`npm test` builds it, then tests the search, the saving rules, the built server over stdio, the file for the Claude app (unpacked and started), the link to the Plan page, and the viewer in Edge under
+`npm test` builds it, then tests the search, the saving rules, the built server over stdio, the file for the Claude app (unpacked and started), the link to the Plan page, and the viewer in Edge (on Mac and Linux, Playwright's Chromium) under
 the page rules the MCP Apps specification sets, with a second server answering it as in the Claude app. The viewer's pictures go in `test-results/`. `app/e2e/plan.spec.ts` tests the page itself with this server on the other end, once it is built.

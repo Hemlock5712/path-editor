@@ -15,6 +15,7 @@ import {
   type Waypoint,
 } from "../../../core/src/index.ts";
 import type { Auto } from "./autos.ts";
+import { FIELD_POINTS } from "./fieldPoints.ts";
 import type { Twin } from "./mirror.ts";
 
 /** A field point shared across paths. Moving it moves every waypoint linked to it. */
@@ -326,7 +327,7 @@ export function emptyProject(): Project {
   return {
     paths: [makeEditorPath("Path1", startSpec(null), 0)],
     autos: [],
-    namedPoints: [],
+    namedPoints: FIELD_POINTS,
     field: DEFAULT_FIELD,
     robot: DEFAULT_ROBOT_SETTINGS,
     settings: DEFAULT_SETTINGS,

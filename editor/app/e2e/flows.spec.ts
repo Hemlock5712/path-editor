@@ -162,8 +162,8 @@ test("a named point: click, then its name and heading", async ({ page }) => {
   await page.getByTestId("flow-heading").fill("90");
   await page.getByTestId("flow-heading").press("Enter");
   const p = (await doc(page)).namedPoints;
-  expect(p.map((q) => q.name)).toEqual(["Score L"]);
-  expect(p[0]!.heading).toBeCloseTo(Math.PI / 2, 6);
+  expect(p.at(-1)!.name).toBe("Score L");
+  expect(p.at(-1)!.heading).toBeCloseTo(Math.PI / 2, 6);
 });
 
 test("removing things: the × on the field, right-click Delete, the Delete key and the row's trash, each undoable", async ({ page }) => {
@@ -234,7 +234,7 @@ test("mirror a path with a named point as a linked copy (four actions): the twin
   await clickField(page, 0, -1.5);
   await dblField(page, 2, -2.5);
   let d = await doc(page);
-  const score = d.namedPoints[0]!;
+  const score = d.namedPoints.at(-1)!;
   expect(d.links.at(-1)).toBe(score.id);
   await page.keyboard.press("Escape");
 

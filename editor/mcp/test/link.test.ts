@@ -137,7 +137,7 @@ describe("the link to the Plan page", () => {
       expect((await claude.call("look_at_field")).text).toMatch(/"Steal 1" \(pickup\) at 7\.60, 1\.00/);
       await soon(async () => expect((await fetch(`http://127.0.0.1:${port}/status`)).ok).toBe(true));
       const page = await openPage(port);
-      await soon(() => expect(page.last("board").spots).toMatchObject([{ name: "Steal 1" }]));
+      await soon(() => expect(page.last("board").spots.at(-1)).toMatchObject({ name: "Steal 1" }));
 
       // a page with a project open: its points are the spots, and a change goes to it by name
       const points = [{ id: "a", name: "Ours", x: 1, y: 1, heading: 0 }];

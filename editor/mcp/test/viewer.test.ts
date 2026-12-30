@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type FrameLocator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FIELD_SPOTS } from "../../app/src/plan/spots.ts";
+import { FIELD_SPOTS } from "../../app/src/model/fieldPoints.ts";
 import { startClaude } from "./claude.ts";
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
@@ -46,7 +46,7 @@ beforeAll(async () => {
   host = bundle.outputFiles[0]!.text;
   [claude, viewers] = await Promise.all([1, 2].map(() => startClaude({ cwd: top, home: join(top, "home"), viewers: true })) as [Promise<typeof claude>, Promise<typeof claude>]);
   await claude.call("open_project", { folder: root });
-  browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? "msedge" });
+  browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chromium") });
 }, 60_000);
 afterAll(async () => {
   await browser?.close();

@@ -41,5 +41,5 @@
     { "name": "save_paths", "description": "Saves paths to your project; never replaces one without asking you" }
   ],
   "keywords": ["frc", "first robotics", "swerve", "path planning"],
-  "compatibility": { "platforms": ["win32", "darwin"], "runtimes": { "node": ">=22.0.0" } }
+  "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "node": ">=22.0.0" } }
 }

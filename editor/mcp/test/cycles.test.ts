@@ -5,11 +5,12 @@ import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_S
 import { readPath, writePath } from "../../core/src/index.ts";
 import { bestPerPickup, drive, findCycles, findRoutes, inputFor, type Route, MOST_STRAY_METERS } from "../../app/src/plan/cycles.ts";
 import { robotFrom } from "../../app/src/plan/robot.ts";
-import { allSpots, everySpot, FAR_SPOTS, FIELD_SPOTS, pickSpots } from "../../app/src/plan/spots.ts";
+import { FAR_SPOTS, FIELD_SPOTS } from "../../app/src/model/fieldPoints.ts";
+import { allSpots, everySpot, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
 
 const setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_PATH_DEFAULTS, sim: DEFAULT_SETTINGS.simPreview };
-const score = FIELD_SPOTS.filter((s) => s.kind === "score");
-const pickup = FIELD_SPOTS.filter((s) => s.kind === "pickup");
+const score: readonly Spot[] = FIELD_SPOTS.filter((s) => s.kind === "score");
+const pickup: readonly Spot[] = FIELD_SPOTS.filter((s) => s.kind === "pickup");
 
 describe("spots", () => {
   it("are on red's side, with the depot and outpost where the field has them", () => {

@@ -19,7 +19,8 @@ import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/r
 import { BATTERY_ASSUMES, SAME_SECONDS } from "../../app/src/plan/gearing.ts";
 import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
 import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
-import { allSpots, changeSpots, everySpot, FAR_SPOTS, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
+import { FAR_SPOTS, withKept } from "../../app/src/model/fieldPoints.ts";
+import { allSpots, changeSpots, everySpot, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
 import { curveOf, cycleItem, pointsOf, routeItem, whatIfItems, runOf, title } from "../../app/src/plan/items.ts";
 import { casesOf, compare, type Column, type Job } from "../../app/src/plan/compare.ts";
 import { gapsOf, ridgeClearance } from "../../app/src/plan/field.ts";
@@ -131,7 +132,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   const spots = (p: Project) => allSpots(p.namedPoints);
   /** What a name may be: also the other alliance's spots. */
   const named = (p: Project) => everySpot(p.namedPoints);
-  /** Those used when Claude names none: the field's own on this side, and the user's by what they are for. */
+  /** Those used when Claude names none: the user's by what they are for. */
   const usual = (p: Project) => ({ score: spots(p).filter((s) => s.kind === "score"), pickup: spots(p).filter((s) => s.kind === "pickup") });
 
   /** The project as the Plan page has it, or as it is on disk now, with the user's answers over its robot. */
@@ -149,8 +150,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
       return { paths: open?.loaded.project.paths ?? [], autos: open?.loaded.project.autos ?? [], field, namedPoints, settings, robot: robotFrom(answers, robot) };
     }
     const p = open?.loaded.project ?? { paths: [], autos: [], namedPoints: [], field: DEFAULT_FIELD, robot: DEFAULT_ROBOT_SETTINGS, settings: DEFAULT_SETTINGS };
-    const taken = new Set(kept.map((q) => q.name.toLowerCase()));
-    return { ...p, namedPoints: [...p.namedPoints.filter((q) => !taken.has(q.name.toLowerCase())), ...kept], robot: robotFrom(answers, p.robot) };
+    return { ...p, namedPoints: withKept(p.namedPoints, kept), robot: robotFrom(answers, p.robot) };
   }
 
   const robotLine = (p: Project) => {
@@ -290,7 +290,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         changes: z
           .array(
             z.object({
-              name: z.string().min(1).max(60).describe("The spot. A name that isn't there yet adds one. One of the field's own (\"depot\") makes theirs of that name, used in its place"),
+              name: z.string().min(1).max(60).describe("The spot. A name that isn't there yet adds one. The field's own (\"depot\") are theirs to change too"),
               remove: z.boolean().optional(),
               new_name: z.string().min(1).max(60).optional(),
               for: z.enum(["pickup", "score"]).optional().describe("What the robot does there. A pickup or scoring spot joins the ones used when none are named"),
@@ -312,16 +312,17 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const project = await current();
         const label = pagesProject ? page!.project!.label : null;
         // a project open only here is as its files have it: what is changed of it is kept beside it
-        const own = label === null ? kept : project.namedPoints;
-        const ids = new Set(own.map((p) => p.id));
-        const others = everySpot(project.namedPoints.filter((p) => !ids.has(p.id)));
+        const own = label === null ? kept.filter((p) => project.namedPoints.includes(p)) : project.namedPoints;
+        const others = everySpot(project.namedPoints.filter((p) => !own.includes(p)));
         const list = changeSpots(
           own,
           changes.map((c) => ({ name: c.name, remove: c.remove, newName: c.new_name, kind: c.for, x: c.x, y: c.y, headingDegrees: c.heading_degrees, byX: c.by_x, byY: c.by_y, byDegrees: c.by_degrees })),
           others,
           project.field,
         );
-        await link.change(() => (label === null ? { spots: list } : { points: { of: label, list } }));
+        // the field's that gave way to the project's are still kept
+        const aside = kept.filter((p) => !own.includes(p) && !list.some((q) => q.name.toLowerCase() === p.name.toLowerCase()));
+        await link.change(() => (label === null ? { spots: [...aside, ...list] } : { points: { of: label, list } }));
         const now = list.filter((p) => !own.includes(p));
         const facing = (h = Number.NaN) => (Number.isNaN(h) ? "" : `, facing ${((h * 180) / Math.PI).toFixed(0)} degrees`);
         return text(
