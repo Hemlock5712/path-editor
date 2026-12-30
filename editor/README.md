@@ -55,7 +55,9 @@ the desktop app (`editor/desktop/`).
 
 ## What it reads and writes
 
-Open the robot project's root folder (the one with `build.gradle`). The editor works in:
+Open the robot project's root folder (the one with `build.gradle`, or `Cargo.toml` for a Rust robot project).
+A Rust project's files are in `deploy/paths` instead of `src/main/deploy/paths`, and it gets no
+`PathEditorNames.java` (`editor/app/src/io/rustProject.ts`). The editor works in:
 
 | File | What | Read by |
 | --- | --- | --- |

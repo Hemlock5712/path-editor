@@ -5,6 +5,7 @@ import { lastNativeFolder } from "../io/native.ts";
 import { askConfirm } from "./confirm.ts";
 import { canOpenFolders, filesFromUpload, pickFolder, type ProjectFiles } from "../io/files.ts";
 import { AUTO_SUFFIX, loadFrom, PATH_SUFFIX, PATHS_DIR, saveTo, toFiles } from "../io/projectIo.ts";
+import { rustPath, withLayout } from "../io/rustProject.ts";
 import { download, zip } from "../io/zip.ts";
 import { emptyProject, isDrawn } from "../model/project.ts";
 import { hasOldDefaultMu, SPIKE_GRIP_MU } from "../model/traction.ts";
@@ -44,9 +45,11 @@ async function confirmDiscard(): Promise<boolean> {
   return !isDirty(editor.get()) || (await askConfirm("Discard the unsaved changes?", "Discard"));
 }
 
-async function openFiles(files: ProjectFiles, writable: boolean): Promise<void> {
+async function openFiles(folder: ProjectFiles, writable: boolean): Promise<void> {
   session.set({ busy: true });
+  let files = folder;
   try {
+    files = await withLayout(folder);
     const loaded = await loadFrom(files);
     // first, so that its spots aren't taken for the ones kept with no project open
     session.set({ files, writable });
@@ -66,7 +69,7 @@ async function openFiles(files: ProjectFiles, writable: boolean): Promise<void> 
     } else {
       loadProject(emptyProject());
       session.set({ files, writable, hadField: false, hadRobot: false, knownPathFiles: new Set() });
-      notify(`No path files in ${files.label}/${PATHS_DIR}. Saving will create them there.`);
+      notify(`No path files in ${files.label}/${files.rust ? rustPath(PATHS_DIR) : PATHS_DIR}. Saving will create them there.`);
     }
   } catch (e) {
     notify(`Couldn't open ${files.label}: ${(e as Error).message}`, "error");
@@ -116,7 +119,7 @@ export async function save(): Promise<void> {
     if (canOpenFolders() && !s.files) {
       const files = await pickFolder();
       if (!files) return;
-      session.set({ files, writable: true });
+      session.set({ files: await withLayout(files), writable: true });
     } else {
       downloadZip();
       return;
@@ -145,7 +148,9 @@ export async function save(): Promise<void> {
 export function downloadZip(): void {
   const { project, view } = editor.get();
   const s = session.get();
-  download("paths.zip", zip(toFiles(project, view, { hadField: s.hadField, hadRobot: s.hadRobot })), "application/zip");
+  const rust = s.files?.rust ?? false;
+  const files = toFiles(project, view, { hadField: s.hadField, hadRobot: s.hadRobot, rust });
+  download("paths.zip", zip(rust ? new Map([...files].map(([path, text]) => [rustPath(path), text])) : files), "application/zip");
   markSaved();
   notify("Downloaded paths.zip: unzip it over the robot project's folder.");
 }
