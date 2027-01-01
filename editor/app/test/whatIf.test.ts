@@ -2,6 +2,7 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../src/model/project.ts";
+import { MOST_PRELOAD } from "../src/plan/fuel.ts";
 import { casesOf, compare, type Compared, type Job } from "../src/plan/compare.ts";
 import type { Setup } from "../src/plan/cycles.ts";
 import { gapsOf } from "../src/plan/field.ts";
@@ -95,8 +96,11 @@ it("compares autos and given stops, with no robot of the user's when there is no
     expect(route.stops.slice(1).map((s) => s.spot.kind)).toEqual(Array.from({ length: (route.stops.length - 1) / 2 }, () => ["pickup", "score"]).flat());
   }
   expect(quick!.pickups).toBe((made.played[0]!.route.stops.length - 1) / 2);
-  expect(quick!.fuel).toBe(60 * quick!.pickups);
-  const sizes = run([what("Small", { hopper: 40 }), what("Big", { hopper: 80 })], { kind: "auto", limit: 16, once: false }, false).comparison;
+  // whole loads, but for a last one there is no time for all of
+  expect(quick!.fuel).toBeGreaterThan(60 * (quick!.pickups - 1) - MOST_PRELOAD);
+  expect(quick!.fuel).toBeLessThanOrEqual(60 * quick!.pickups);
+  expect(quick!.fuel).toBeGreaterThan(slow!.fuel);
+  const sizes = run([what("Small", { hopper: 40 }), what("Big", { hopper: 80 })], { kind: "auto", limit: 9, once: false }, false).comparison;
   expect(sizes.best).toBe("Most fuel: Big.");
   expect(sizes.columns[1]!.changes).toEqual(["holds 80 fuel"]);
   expect(auto.findings).toEqual([expect.stringMatching(/^Slow intake: \d+ less fuel than "Quick intake"/)]);

@@ -148,13 +148,25 @@ form; Claude carries them, and the two servers never talk.
 - **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
   partner does. The scoring spots are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
   An auto goes straight to its first pickup, in the middle of the field to be there before other teams unless that costs
-  fuel (`any_first` lets it be anywhere), and scores what it starts with along with that one. Where a partner makes it wait before the middle, and there is
+  fuel (`any_first` lets it be anywhere), and scores what it starts with along with that one, or first where making room gets it more than 2 more. Where a partner makes it wait before the middle, and there is
   time, it scores what it starts with during the wait: only if it gets to the middle no later for it. That is how the best auto
   starts without partners too, here and in `compare_what_ifs`. Stops given without partners start at the first of them, as
   they may be teleop's.
 - A wait isn't in the saved paths: the auto has to wait there.
 
 The best auto beside two partners takes about 15 s, and every mirrored mix about 17 s.
+
+## How long a stop takes
+
+In an auto, `pickup_seconds` and `score_seconds` are for a full load of `hopper`, and less fuel takes less: a nearly empty depot, or
+the last load, which is only as big as there is time to score. What a robot starts with takes time to score too, and room until it
+has: one that holds 30 and starts with 8 picks up 22.
+
+- Left out, it picks up 10 fuel a second, which is 5712's (about 30 in 3 s).
+- Left out, it shoots as it did in its tracked bursts (`plan_alliance`), or else 4.6 a second: 5712's usual burst at Mason was 32 in
+  7 s. It may have been collecting for some of that, so this may be slow.
+- Being in the middle first is worth 2 fuel, less than these numbers can tell.
+- `find_cycles`, and stops given one by one, take the seconds as they are.
 
 ## A robot that has to set up for the bump
 
@@ -188,7 +200,7 @@ touch. `keep_clear` puts never being near enough to touch before fuel.
   from `bench/COMPARISON.md`, tuned and in simulation. A robot may be 15 cm off its path with either and 10 cm with Myelin, and
   every two robots are also checked for one being half a second out.
 - **Defaults**, each named in the answer: the editor's default robot, a load of the most it scored in one burst or else 60, 8
-  preloaded, PathPlanner, and the stop times last used.
+  preloaded, PathPlanner, and the rates under "How long a stop takes".
 - **What a team gets:** each stop's times, place and heading, and every path's waypoints, in metres from the corner at the right
   of its own wall. There are no PathPlanner or Choreo files: see `TODO.md`.
 

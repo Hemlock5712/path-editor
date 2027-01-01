@@ -136,8 +136,10 @@ describe("an alliance's autos", () => {
     const made = planAlliance([member("1", { ...only, setup: ruled }), member("2", only)], [], 12);
     const [ours, theirs] = made.planned.map((p) => p.route.legs);
     expect(ours!.length).toBeGreaterThan(1);
+    expect(ours!.some((l) => l.crosses.length > 0)).toBe(true);
     for (const l of ours!) {
-      expect(l.crosses).toEqual(["bump"]);
+      expect(l.crosses).not.toContain("trench");
+      if (l.crosses.length === 0) continue;
       expect(l.bumpLimit).toBeLessThanOrEqual(2.5);
       expect(keepsRule(l.run, ruled.robot, DEFAULT_FIELD, true)).toBe(true);
     }

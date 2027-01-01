@@ -199,7 +199,7 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
       its own trajectory, so it only needs the waypoints, and someone to press Generate.
 - [ ] How a robot takes the bump (`bump_corner_first`) is only an answer in a conversation. 5712's has to be said each time: keep it in the
       project.
-- [ ] `plan_alliance`: stops take a fixed time however much fuel there is. Needs each robot's rate.
+- [ ] Measure how fast 5712 shoots a full load: autos take 4.6 fuel a second, from bursts it may have been collecting in.
 - [ ] Partners' autos (`find_route`'s `partners`, `editor/app/src/plan/around.ts`): a draft on the 2026 field. Next: bend a path
       round a partner or slow down on the way, as today it only waits, or takes another spot or gap; check it against a match where
       all three ran; and plan two robots of our own design together. The starting line is 2026's (`startLine.ts`), as is the

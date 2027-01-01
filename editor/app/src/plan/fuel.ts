@@ -5,13 +5,17 @@
 
 import { FAR_SPOTS, FIELD_SPOTS } from "../model/fieldPoints.ts";
 import { inMiddle, type Route } from "./cycles.ts";
-import { partnerAt, type Partner } from "./partners.ts";
+import { partnerAt, type Burst, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 
 /** What a robot is taken to hold when nobody said: between the 40 and 80 most do. */
 export const USUAL_HOPPER = 60;
 /** The most a robot may start with, and what it is taken to when nobody said. */
 export const MOST_PRELOAD = 8;
+/** Fuel a second a robot picks up when nobody said: 5712's own, about 30 in 3 s. */
+export const PICKUP_PER_SECOND = 10;
+/** And shoots: 5712's usual burst at Mason was 32 in 7 s. It may have been collecting for some of that, so it may be quicker. */
+export const SCORE_PER_SECOND = 32 / 7;
 /** What a depot or an outpost starts with. */
 const STAGED = 24;
 /** The least there is in the middle, in three parts across the field. Even parts are a guess. */
@@ -43,45 +47,64 @@ function placeAt(at: { readonly x: number; readonly y: number }): Place | undefi
 export interface Loads {
   readonly fuel: number;
   readonly taken: Readonly<Record<string, number>>;
+  /** In the robot now, with what it started with. */
+  readonly aboard: number;
   /** The same for the same loads. */
   readonly key: string;
 }
 
-const loads = (fuel: number, taken: Loads["taken"]): Loads => ({ fuel, taken, key: `${fuel} ${Object.keys(taken).sort().map((k) => `${k} ${taken[k]}`).join(" ")}` });
+const loads = (fuel: number, taken: Loads["taken"], aboard = 0): Loads => ({ fuel, taken, aboard, key: `${fuel} ${aboard} ${Object.keys(taken).sort().map((k) => `${k} ${taken[k]}`).join(" ")}` });
 
 export const NO_LOADS: Loads = loads(0, {});
 
-/** With one more load from this spot; the same object when there is nothing left there. */
-export function loadAt(so: Loads, spot: Spot, hopper: number): Loads {
+/** With this much in the robot; `emptied`, once it has scored it. */
+export const holding = (so: Loads, aboard: number): Loads => loads(so.fuel, so.taken, aboard);
+export const emptied = (so: Loads): Loads => holding(so, 0);
+
+/** With one more load from this spot, `most` at most; the same object when there is nothing left there, or no room. */
+export function loadAt(so: Loads, spot: Spot, hopper: number, most = Infinity): Loads {
   const place = placeAt(spot);
   const before = place ? (so.taken[place.name] ?? 0) : 0;
-  const gets = place ? Math.min(hopper, place.holds - before) : hopper;
+  const gets = Math.min(hopper - so.aboard, most, place ? place.holds - before : Infinity);
   if (gets <= 0) return so;
-  return loads(so.fuel + gets, place ? { ...so.taken, [place.name]: before + gets } : so.taken);
+  return loads(so.fuel + gets, place ? { ...so.taken, [place.name]: before + gets } : so.taken, so.aboard + gets);
 }
 
-/** What each pickup of a route gets, in order, up to the last time it scores. What it starts with isn't one. */
-export function loadsOf(route: Route, hopper: number, gone: Loads = NO_LOADS): number[] {
-  let so = gone;
+/** How long a robot that takes this long for a full load is at it for `fuel`. */
+export const secondsFor = (fuel: number, fullLoadSeconds: number, hopper: number) => (fullLoadSeconds * fuel) / hopper;
+
+/** What each pickup of a route gets, in order, up to the last time it scores. What it starts with isn't one, but takes up room. */
+export function loadsOf(route: Route, hopper: number, gone: Loads = NO_LOADS, preload = 0): number[] {
+  let so = holding(gone, preload);
   const last = route.stops.map((s) => s.spot.kind).lastIndexOf("score");
-  return route.stops.slice(1, last + 1).filter((s) => s.spot.kind === "pickup").map(({ spot }) => {
-    const [before, next] = [so.fuel, loadAt(so, spot, hopper)];
-    so = next;
-    return next.fuel - before;
+  const out: number[] = [];
+  route.stops.slice(0, last + 1).forEach(({ spot, most }, i) => {
+    if (spot.kind === "score") so = emptied(so);
+    if (spot.kind !== "pickup" || i === 0) return;
+    const before = so.fuel;
+    so = loadAt(so, spot, hopper, most);
+    out.push(so.fuel - before);
   });
+  return out;
 }
 
-export const fuelOf = (route: Route, hopper: number, gone: Loads = NO_LOADS) => loadsOf(route, hopper, gone).reduce((a, b) => a + b, 0);
+export const fuelOf = (route: Route, hopper: number, gone: Loads = NO_LOADS, preload = 0) => loadsOf(route, hopper, gone, preload).reduce((a, b) => a + b, 0);
 
 /** What a route takes from each place, up to the last time it scores. From a spot that never runs out it is under that spot's name. */
-export function takenOn(route: Route, hopper: number, gone: Loads = NO_LOADS): Record<string, number> {
-  const loaded = loadsOf(route, hopper, gone);
+export function takenOn(route: Route, hopper: number, gone: Loads = NO_LOADS, preload = 0): Record<string, number> {
+  const loaded = loadsOf(route, hopper, gone, preload);
   const out: Record<string, number> = {};
   route.stops.slice(1).filter((s) => s.spot.kind === "pickup").slice(0, loaded.length).forEach(({ spot }, i) => {
     const name = placeAt(spot)?.name ?? `spot ${spot.name}`;
     out[name] = (out[name] ?? 0) + loaded[i]!;
   });
   return out;
+}
+
+/** Fuel a second it shoots, by its tracked bursts; null where they say nothing. */
+export function shootsPerSecond(bursts: readonly Pick<Burst, "from" | "to" | "scored">[]): number | null {
+  const [fuel, seconds] = [sum(bursts.map((b) => b.scored)), sum(bursts.map((b) => b.to - b.from))];
+  return fuel > 0 && seconds > 0 ? fuel / seconds : null;
 }
 
 /** What one tracked robot takes, by place, and the depots and outposts it may have been at with nobody looking. */

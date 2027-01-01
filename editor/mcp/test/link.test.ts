@@ -163,10 +163,13 @@ describe("the link to the Plan page", () => {
       const any = await claude.call("find_route", { stops: [{ at: "upper shot" }, { at: "any pickup" }, { at: "any pickup" }], no_repeats: true });
       expect([any.isError, /blue (?!alliance)/.test(any.text.split("Robot (")[0]!)]).toEqual([false, false]);
       const shorter = await claude.call("find_route", { limit_seconds: 7 });
-      const stops = (t: string) => t.split("\n").find((l) => l.startsWith("1. "))!.split(">").length;
-      expect(stops(shorter.text)).toBeLessThan(stops(a.text));
-      expect(a.text).toMatch(/about 128 fuel: 8 it starts with, then 60 \+ 60\.\n(.|\n)*assumed our robot holds 60/);
-      expect((await claude.call("find_route", { limit_seconds: 14, hopper: 40 })).text).toMatch(/about 88 fuel: 8 it starts with, then 40 \+ 40\./);
+      const fuel = (t: string) => Number(/about (\d+) fuel: 8 it starts with/.exec(t)![1]);
+      expect(fuel(shorter.text)).toBeLessThan(fuel(a.text));
+      // at 4.6 a second it can't have shot a whole 60
+      expect(fuel(a.text)).toBeLessThan(14 * 4.6);
+      expect(a.text).toMatch(/assumed our robot holds 60/);
+      const quick = (await claude.call("find_route", { limit_seconds: 14, hopper: 40, pickup_seconds: 1, score_seconds: 1 })).text;
+      expect(quick).toMatch(/8 it starts with, then (32|40) \+ 40/);
     } finally {
       await claude.close();
     }

@@ -11,7 +11,7 @@ import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, countsAs
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
 import { acceleration, SAME_SECONDS } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
-import { fuelOf, USUAL_HOPPER } from "./fuel.ts";
+import { fuelOf, MOST_PRELOAD, NO_LOADS, USUAL_HOPPER } from "./fuel.ts";
 import { lineStop } from "./startLine.ts";
 import { NOTHING_CHANGED, PARKED, setupOf, type WhatIf } from "./whatIf.ts";
 
@@ -51,7 +51,8 @@ export function casesOf(
     setup: setupOf(tired ? { ...whatIf, tired } : whatIf, base, spots.all),
     score: named(whatIf.score, spots.score),
     pickup: named(whatIf.pickup, spots.pickup),
-    seconds: { score: whatIf.scoreSeconds ?? seconds.score, pickup: whatIf.pickupSeconds ?? seconds.pickup },
+    // as quick for each fuel, so a bigger hopper takes longer to fill
+    seconds: { score: whatIf.scoreSeconds ?? (seconds.score * (whatIf.hopper ?? hopper)) / hopper, pickup: whatIf.pickupSeconds ?? (seconds.pickup * (whatIf.hopper ?? hopper)) / hopper },
     hopper: whatIf.hopper ?? hopper,
   }));
 }
@@ -215,7 +216,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
       cases.map((c, i): Route | null | undefined => {
         const legs = shared.legs[i]!;
         if (job.kind === "stops") return routesThrough(legs, job.stops, job.once)[0] ?? null;
-        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field), job.anyFirst, c.hopper).routes[0] ?? null;
+        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field), job.anyFirst, c.hopper, MOST_PRELOAD).routes[0] ?? null;
         const p = c.pickup.find((q) => q.name === label);
         return p && trip(legs, c, p);
       }),
@@ -235,7 +236,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
           seconds: route?.seconds ?? null,
           driveSeconds: route?.driveSeconds ?? 0,
           pickups: route ? pickupsIn(route) : 0,
-          fuel: route ? fuelOf(route, cases[i]!.hopper) : 0,
+          fuel: route ? fuelOf(route, cases[i]!.hopper, NO_LOADS, MOST_PRELOAD) : 0,
           item,
           why: i === 0 || !route || !first ? [] : whyDifferent(first, route, gaps),
         };

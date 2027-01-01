@@ -174,9 +174,9 @@ describe("the server", () => {
       expect(r.text).toMatch(/The first stop asked for isn't on it/);
       expect(r.text).toMatch(/Ours should score about \d+ fuel: 8 it starts with, then \d+\. No total for the alliance: 7166 and 8608's shots weren't tracked\./);
       expect(r.text).toMatch(/nothing at the outpost \(8608\)/);
-      expect(r.text).toMatch(/Nobody said, so it is assumed our robot holds 60 .* and starts with 8/);
+      expect(r.text).toMatch(/Nobody said, so it is assumed our robot holds 60 .* starts with 8, .* picks up 10 a second.* shoots 4\.6 a second/);
       const fuel = [{ from: 5, to: 8, scored: 23, low: 14, high: 35, runs: 9 }];
-      const told = await claude.call("find_route", { ...on, partners: [{ ...partners[0], fuel }, { ...partners[1], fuel: [] }], hopper: 30, preload: 5 });
+      const told = await claude.call("find_route", { ...on, partners: [{ ...partners[0], fuel }, { ...partners[1], fuel: [] }], hopper: 30, preload: 5, pickup_seconds: 3, score_seconds: 3 });
       expect(told.text).toMatch(/depot > .*\n.*\n.*about 29 fuel: 5 it starts with, then 24\. The alliance should score about 52: ours and 7166's 23 \(14 to 35, over 9 runs\)\. Not in it: 8608's shots weren't tracked\./);
       expect(told.text).not.toMatch(/Nobody said/);
       // one that runs through where ours wants to be
@@ -192,7 +192,7 @@ describe("the server", () => {
       const auto = await claude.call("find_route", {});
       expect(auto.text).toMatch(/1\. (upper|lower) (bump|trench) start > /);
       expect(auto.text).toMatch(/start > [\w ]*middle > .*\n.* In the middle at [\d.]+ s\./);
-      expect((await claude.call("find_route", { any_first: true, hopper: 10 })).text).toMatch(/At its first pickup at [\d.]+ s\./);
+      expect((await claude.call("find_route", { any_first: true, hopper: 10 })).text).toMatch(/At its first pickup at [\d.]+ s, having scored what it starts with first/);
       expect(auto.text).toMatch(/Fits in 20 s.*starts with its bumpers over the starting line/s);
       expect((await claude.call("find_route", { ...on, partners: [] })).text).toMatch(/1\. upper shot > /);
     } finally {
@@ -206,7 +206,8 @@ describe("the server", () => {
       const [, a, b] = mason.partners;
       const fuel = [{ from: 5, to: 8, scored: 20, low: 14, high: 35, runs: 9 }];
       const seen = (bump: string) => ({ trench: { seen: "yes", times: 116, inMatches: 19 }, bump: { seen: bump, times: 1, inMatches: 1 } });
-      const robots = [{ name: "7166", new_auto: true, path: a!.path, fuel, getsThrough: seen("rarely"), trench: false }, { name: "8608", new_auto: false, path: b!.path, fuel, getsThrough: seen("yes") }];
+      // quick enough to be worth going to the middle for
+      const robots = [{ name: "7166", new_auto: true, pickup_seconds: 1, score_seconds: 1, path: a!.path, fuel, getsThrough: seen("rarely"), trench: false }, { name: "8608", new_auto: false, path: b!.path, fuel, getsThrough: seen("yes") }];
       const r = await claude.call("plan_alliance", { robots, limit_seconds: 12 });
       expect(r.isError).toBe(false);
       expect(r.text).toMatch(/^The alliance should score about \d+ fuel in 12 s\. (No two|Some)/);
@@ -240,6 +241,21 @@ describe("the server", () => {
       const told = (await claude.call("find_cycles", cycle)).text;
       expect(told).toMatch(/at most 3 m\/s over the bump/);
       expect(told).not.toMatch(/taken to/);
+    } finally {
+      await claude.close();
+    }
+  }, 60_000);
+
+  it("plans an auto with a full load's times, and says the rates it took for granted", async () => {
+    const claude = await startClaude({ home: join(root, "rates"), cwd: root });
+    try {
+      const told = (await claude.call("find_route", { hopper: 30, preload: 8, pickup_seconds: 3, score_seconds: 6, limit_seconds: 15 })).text;
+      // all it picks up at 10 a second
+      const loads = /8 it starts with, then ([\d +]+)\./.exec(told)![1]!.split(" + ").map(Number);
+      expect(told).toMatch(new RegExp(`${(loads[0]! / 10).toFixed(2)} s at `));
+      expect(told).not.toMatch(/a second/);
+      const assumed = (await claude.call("find_route", { hopper: 30, limit_seconds: 15 })).text;
+      expect(assumed).toMatch(/picks up 10 a second, unless a time was used before and shoots 4\.6 a second/);
     } finally {
       await claude.close();
     }

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import mason from "./fixtures/partners_mason.json" with { type: "json" };
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
 import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
-import { fuelOf, goneTo, leftAt, loadsOf, NO_LOADS, scoredBy, takesOf } from "../src/plan/fuel.ts";
+import { fuelOf, goneTo, leftAt, loadsOf, NO_LOADS, scoredBy, shootsPerSecond, takesOf } from "../src/plan/fuel.ts";
 import type { Route } from "../src/plan/cycles.ts";
 import { mirrorPartner, readPartners, type Burst, type GivenPartner } from "../src/plan/partners.ts";
 
@@ -15,6 +15,19 @@ const burst = (scored: number, more: Partial<Burst> = {}): Burst => ({ from: 5, 
 const goesTo = (x: number, y: number, seconds = 2): GivenPartner => ({ name: "1", path: [[0, -4.6, y, 0.2], [1, x, y, 0.2], [1 + seconds / 2, x, y, 0.2], [1 + seconds, x, y, 0.2], [2 + seconds, -5, y, 0.2]] });
 
 describe("fuel", () => {
+  it("has room for less while it holds what it starts with, until it scores that", () => {
+    const from = { spot: { name: "start", kind: "point", x: -4.7, y: 1.3, heading: 0 }, seconds: 0 };
+    const first = { stops: [from, ...route("upper middle", "upper shot", "upper middle", "upper shot").stops], legs: [] } as unknown as Route;
+    expect(loadsOf(first, 30, NO_LOADS, 8)).toEqual([22, 30]);
+    expect(loadsOf(route("upper shot", "upper middle", "upper shot"), 30, NO_LOADS, 8)).toEqual([30]);
+  });
+
+  it("reads how fast a robot shoots from its bursts", () => {
+    expect(shootsPerSecond([{ from: 4, to: 8, scored: 20 }, { from: 15, to: 17, scored: 10 }])).toBeCloseTo(5, 9);
+    expect(shootsPerSecond([])).toBeNull();
+    expect(shootsPerSecond([{ from: 4, to: 4, scored: 20 }])).toBeNull();
+  });
+
   it("runs out at the depot and outpost, and in each part of the middle", () => {
     expect(loadsOf(route("upper shot", "depot", "upper shot", "depot", "upper shot"), 60)).toEqual([24, 0]);
     expect(loadsOf(route("upper shot", "depot", "upper shot", "depot", "upper shot"), 20)).toEqual([20, 4]);
