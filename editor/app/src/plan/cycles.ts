@@ -14,6 +14,7 @@ import { driveOf } from "../sim/drive.ts";
 import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
 import { gapsOf, goesThrough, withArms } from "./field.ts";
 import type { Spot } from "./spots.ts";
+import { lineStop } from "./startLine.ts";
 
 export interface Setup {
   readonly robot: RobotSettings;
@@ -413,13 +414,13 @@ export function findRoutes(stops: readonly RouteStop[], setup: Setup, once = fal
 export const MOST_TRIPS = 10;
 
 /**
- * The auto with the most pickups that fits in the time: scores, then goes for a pickup and back, again and again. The
- * quickest from each start, quickest first; when not even one trip fits, that one trip.
+ * The auto with the most pickups that fits in the time: from the starting line to a pickup and back to score, again and
+ * again. The quickest from each start, quickest first; when not even one trip fits, that one trip.
  */
 export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
   const plan = new Planning(setup);
   try {
-    return autoThrough(plan, score, pickup, seconds, limit, once);
+    return autoThrough(plan, score, pickup, seconds, limit, once, lineStop(setup.robot, setup.field));
   } finally {
     plan.close();
   }

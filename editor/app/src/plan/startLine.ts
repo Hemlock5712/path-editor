@@ -64,6 +64,12 @@ export function startsOnLine(robot: Size, field: FieldDoc): Spot[] {
   return PLACES.map(([name, y]) => ({ name, kind: "point", x: Math.round((line.to - SHORT_OF_EDGE - robot.bumperLengthMeters / 2) * 1000) / 1000, y, heading: 0 }));
 }
 
+/** An auto's first stop: anywhere on the line, for no time. Undefined on a field with no line: it starts at a score. */
+export function lineStop(robot: Size, field: FieldDoc): RouteStop | undefined {
+  const starts = startsOnLine(robot, field);
+  return starts.length > 0 ? starts.map((spot) => ({ spot, seconds: 0 })) : undefined;
+}
+
 /** Whether a partner starts where a robot at `s` would be, or may. */
 function taken(s: Spot, robot: Size, partner: Partner): boolean {
   const at = partnerAt(partner, 0);

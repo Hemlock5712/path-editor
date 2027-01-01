@@ -11,6 +11,7 @@ import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, quickest
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
 import { acceleration, SAME_SECONDS } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
+import { lineStop } from "./startLine.ts";
 import { NOTHING_CHANGED, PARKED, setupOf, type WhatIf } from "./whatIf.ts";
 
 /** What each what-if does: the quickest trip to every pickup, the best auto, or the stops given. */
@@ -207,7 +208,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
       cases.map((c, i): Route | null | undefined => {
         const legs = shared.legs[i]!;
         if (job.kind === "stops") return routesThrough(legs, job.stops, job.once)[0] ?? null;
-        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once).routes[0] ?? null;
+        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field)).routes[0] ?? null;
         const p = c.pickup.find((q) => q.name === label);
         return p && trip(legs, c, p);
       }),
@@ -226,7 +227,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
         return {
           seconds: route?.seconds ?? null,
           driveSeconds: route?.driveSeconds ?? 0,
-          pickups: route?.stops.filter((s) => s.spot.kind !== "score").length ?? 0,
+          pickups: route ? pickupsIn(route) : 0,
           item,
           why: i === 0 || !route || !first ? [] : whyDifferent(first, route, gaps),
         };
@@ -298,6 +299,9 @@ export function changesIn(w: WhatIf): string[] {
   ];
 }
 
+/** Where it starts isn't one. */
+const pickupsIn = (r: Route) => r.stops.slice(1).filter((s) => s.spot.kind !== "score").length;
+
 /** What stands out about a route: where it goes, how fast, how far. */
 function about(route: Route, gaps: readonly Gap[]) {
   const ways = [...new Set(route.legs.flatMap((l) => gaps.filter((g) => goesThrough(l.analysis.stations, g)).map((g) => g.name)))];
@@ -310,7 +314,7 @@ function about(route: Route, gaps: readonly Gap[]) {
     top: Math.max(...route.legs.flatMap((l) => runSpeeds(l.run).filter((_, i) => l.run.t[i]! <= l.run.arriveSeconds))),
     meters: route.legs.reduce((sum, l) => sum + PathGeometry.build(l.spec.waypoints).lengthMeters, 0),
     stopped: route.seconds - route.driveSeconds,
-    pickups: route.stops.filter((s) => s.spot.kind !== "score").length,
+    pickups: pickupsIn(route),
   };
 }
 

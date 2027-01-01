@@ -181,7 +181,10 @@ describe("the server", () => {
       expect(mixes.text).toMatch(/best 3 of 4 mixes/);
       expect(mixes.text).toMatch(/^1\. 7166.*mirrored/m);
       expect(await claude.call("find_route", { ...on, partners: [{ name: "7166", path: [[0, 4.2, 3, 0.3], [1, 0, 0, 0.3]] }] })).toMatchObject({ isError: true, text: expect.stringMatching(/"7166" starts at x = 4\.20/) });
-      // none given is as it was: from a scoring spot
+      // the best auto starts on the line with no partners too, and stops given are as they are
+      const auto = await claude.call("find_route", {});
+      expect(auto.text).toMatch(/1\. (upper|lower) (bump|trench) start > /);
+      expect(auto.text).toMatch(/Fits in 20 s.*starts with its bumpers over the starting line/s);
       expect((await claude.call("find_route", { ...on, partners: [] })).text).toMatch(/1\. upper shot > /);
     } finally {
       await claude.close();

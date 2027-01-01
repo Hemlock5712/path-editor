@@ -7,6 +7,7 @@ import type { Setup } from "../src/plan/cycles.ts";
 import { gapsOf } from "../src/plan/field.ts";
 import { whatIfItems } from "../src/plan/items.ts";
 import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
+import { mayStartAt } from "../src/plan/startLine.ts";
 import { NOTHING_CHANGED, readWhatIfs, setupOf, type WhatIf } from "../src/plan/whatIf.ts";
 
 const BASE: Setup = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, defaults: DEFAULT_SETTINGS.pathDefaults, sim: DEFAULT_SETTINGS.simPreview };
@@ -83,10 +84,17 @@ it("doesn't let a slower robot win by a luckier path, and says why it is slower"
 
 it("compares autos and given stops, with no robot of the user's when there is none yet", () => {
   const two = [what("Quick intake", { pickupSeconds: 0.5 }), what("Slow intake", { pickupSeconds: 4 })];
-  const auto = run(two, { kind: "auto", limit: 16, once: false }, false).comparison;
+  const made = run(two, { kind: "auto", limit: 16, once: false }, false);
+  const auto = made.comparison;
   expect(auto.columns.map((c) => c.name)).toEqual(["Quick intake", "Slow intake"]);
   const [quick, slow] = auto.rows[0]!.cells;
   expect(quick!.pickups).toBeGreaterThan(slow!.pickups);
+  // from the line, which isn't a pickup: a pickup and a score for each trip
+  for (const { route } of made.played) {
+    expect(mayStartAt(route.stops[0]!.spot, BASE.robot, DEFAULT_FIELD)).toBe(true);
+    expect(route.stops.slice(1).map((s) => s.spot.kind)).toEqual(Array.from({ length: (route.stops.length - 1) / 2 }, () => ["pickup", "score"]).flat());
+  }
+  expect(quick!.pickups).toBe((made.played[0]!.route.stops.length - 1) / 2);
   expect(auto.findings).toEqual([expect.stringMatching(/^Slow intake: \d fewer pickups? than "Quick intake"/)]);
   const stops = ["upper shot", "upper middle"].map((n) => spots(n).map((spot) => ({ spot, seconds: 0 })));
   expect(run([what("Tired", { tired: true })], { kind: "stops", stops, once: false }).comparison.rows[0]!.cells[1]!.seconds).toBeGreaterThan(1);

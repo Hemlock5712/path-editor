@@ -198,7 +198,6 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
       round a partner or slow down on the way, as today it only waits, or takes another spot or gap; check it against a match where
       all three ran; and plan two robots of our own design together. The starting line is 2026's (`startLine.ts`), as is the
       rule for it.
-- [ ] Autos planned without partners start at a scoring spot, which is behind the starting line: start them on it too.
 - [ ] **Claude on the web** (Joe, 2026-12-26: a goal, not an extra). It needs Myelin hosted online, as a remote MCP server a
       team adds by link. Each team's plans kept apart (today `~/.myelin/plans` is one person's), and a way to save with no
       folder to write to: download the paths, or GitHub. The viewer and the planner should carry over as they are.
