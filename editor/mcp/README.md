@@ -119,17 +119,17 @@ form; Claude carries them, and the two servers never talk.
 - **Keeping clear** is waiting at a stop, other spots, or another gap in the hub line (`app/src/plan/around.ts`). The
   quickest way to each stop isn't enough with others moving, as being there sooner can be in the way, so it keeps the best
   way to be there by every 0.05 s. It doesn't bend a path round a partner or slow down on the way.
-- **What comes first:** never touching, then never near enough to, then the most pickups, then time. It also gives a route that gets
-  more done but could touch, if there is one, and the quickest as if nobody were there. With no clear route, the first is
-  the least bad, and it says so.
+- **What comes first is the score:** never touching a partner that runs as tracked, then the most pickups, then keeping clear of
+  them however they run, then the middle first, then time. Where the best could touch, the answer also gives the one that is sure
+  to keep clear, if there is one, and the quickest as if nobody were there. Where every route touches, the first is the least bad,
+  and it says so. A pickup counts as one wherever it is: how much is there isn't known.
 - **`try_mirrored`** plans each partner as given and mirrored (y negated), in every mix, and ranks them. A mix where the two
   partners hit each other goes last.
 - **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
   partner does. The scoring spots are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
-  An auto goes straight to its first pickup, in the middle of the field to be there before other teams (`any_first` lets it be
-  anywhere), and scores what it starts with along with that one. Where a partner makes it wait before the middle, and there is
-  time, it scores what it starts with during the wait: only if it gets to the middle no later for it. With no way there
-  that is sure to keep clear, it goes elsewhere first, and offers the middle as the one that could touch. That is how the best auto
+  An auto goes straight to its first pickup, in the middle of the field to be there before other teams unless that costs a
+  pickup (`any_first` lets it be anywhere), and scores what it starts with along with that one. Where a partner makes it wait before the middle, and there is
+  time, it scores what it starts with during the wait: only if it gets to the middle no later for it. That is how the best auto
   starts without partners too, here and in `compare_what_ifs`. Stops given without partners start at the first of them, as
   they may be teleop's.
 - A wait isn't in the saved paths: the auto has to wait there. What each robot picks up isn't counted, so two may go for the same pieces.

@@ -6,7 +6,7 @@
 // it could touch, and it may wait at any stop. Every way is a path the planner made, driven in simulation as any other.
 
 import { LOOK, meetingsOf, partnersMeet, routePose, Tracked, watchSeconds, type Meeting, type Pose } from "./conflicts.ts";
-import { autoThrough, inMiddle, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
+import { autoThrough, firstPickupAt, inMiddle, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
 import { mirrorPartner, partnersEnd, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 import { freeStarts, fromLine } from "./startLine.ts";
@@ -31,10 +31,10 @@ export interface Mix {
   readonly partners: readonly Partner[];
   /** The two partners with each other; null with one. */
   readonly between: Meeting | null;
-  /** The clearest route: it never could touch where there is such a one, and else does the least. */
-  readonly clear: Option;
-  /** One that gets more done or is quicker, and never touches a partner that is where it was tracked. */
-  readonly quicker: Option | null;
+  /** The one that scores most: the most pickups of those that don't touch a partner that is where it was tracked. */
+  readonly best: Option;
+  /** Sure to keep clear where the best isn't; or else there sooner, and could touch. */
+  readonly other: Option | null;
 }
 
 /** A plan that could work with any number of ways between two places. */
@@ -213,11 +213,11 @@ function firstPickup(end: End): number {
   }
 }
 
-/** The clearest and the quickest way through the stops for one mix of partners; null when there is none at all. */
-function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Setup, once: boolean, partners: readonly Partner[], alone: Route): Pick<Mix, "clear" | "quicker"> | null {
+/** The ways through the stops worth choosing from for one mix of partners: the clearest, the most pickups, the quickest. */
+function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Setup, once: boolean, partners: readonly Partner[], alone: Route): readonly Option[] {
   const cost = new Cost(partners, setup.robot);
   // in nobody's way as it is: nothing is quicker
-  if (cost.route(alone, partners) === 0) return { clear: optionOf(alone, setup, partners), quicker: null };
+  if (cost.route(alone, partners) === 0) return [optionOf(alone, setup, partners)];
   const limit = goal.kind === "auto" ? goal.limit : Infinity;
   const count = ticks(Math.max(alone.seconds, goal.kind === "auto" ? limit : 0) + partnersEnd(partners) + SPARE);
   const counts = (s: Spot) => once && s.kind !== "score";
@@ -301,13 +301,12 @@ function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Se
       if (ends.length === before) break;
     }
   }
-  if (ends.length === 0) return null;
+  if (ends.length === 0) return [];
 
   const sooner = (a: End, b: End) => b.trips - a.trips || a.tick - b.tick || a.cost - b.cost;
   const sureIn = (e: End) => Math.floor(e.cost / SURE);
   const least = Math.min(...ends.map(sureIn));
   const safest = ends.filter((e) => sureIn(e) === least);
-  const fewest = Math.min(...safest.map((e) => e.cost));
   const best = (of: readonly End[]) => {
     const [straight, scored] = [false, true].map((first) => of.filter((e) => e.node.scored === first).reduce<End | null>((a, b) => (a && sooner(a, b) <= 0 ? a : b), null));
     if (!straight || !scored) return (straight ?? scored)!;
@@ -316,25 +315,34 @@ function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Se
     const no = (later: number) => later * TICK <= WORTH + 1e-9;
     return no(firstPickup(scored) - firstPickup(straight)) && no(scored.tick - straight.tick) ? scored : straight;
   };
-  const clear = best(safest.filter((e) => e.cost <= (fewest === 0 ? 0 : fewest + SAME_LOOKS)));
-  const quick = best(safest);
-
-  const option = (e: End) => optionOf(tightened(routeTo(e.node, e.tick), cost, partners), setup, partners);
-  const first = option(clear);
-  const second = least === 0 && quick !== clear ? option(quick) : null;
-  const gains = second !== null && second.touching === 0 && (second.pickups > first.pickups || (second.pickups === first.pickups && second.route.seconds < first.route.seconds - WORTH));
-  return { clear: first, quicker: gains ? second : null };
+  /** The best of those near them for the least time. */
+  const clearest = (of: readonly End[]) => {
+    const fewest = Math.min(...of.map((e) => e.cost));
+    return best(of.filter((e) => e.cost <= (fewest === 0 ? 0 : fewest + SAME_LOOKS)));
+  };
+  const most = Math.max(...safest.map((e) => e.trips));
+  const picked = new Set([clearest(safest), clearest(safest.filter((e) => e.trips === most)), best(safest)]);
+  return [...picked].map((e) => optionOf(tightened(routeTo(e.node, e.tick), cost, partners), setup, partners));
 }
 
-const isNear = (o: Option) => o.touching > 0 || o.near > 0;
+/** Whether `a` is the better: not touching a partner as tracked, then the most pickups, then clear of them, then the middle first, then time. */
+function betterOption(a: Option, b: Option): number {
+  const aside = ({ route }: Option) => {
+    const first = route.stops.slice(1).find((s) => s.spot.kind === "pickup");
+    return Number(first !== undefined && inMiddle([first.spot]).length === 0);
+  };
+  return differs(a.touching, b.touching) || b.pickups - a.pickups || Number(a.near > 0) - Number(b.near > 0) || aside(a) - aside(b) || a.route.seconds - b.route.seconds;
+}
 
-/** With no clear way to the middle first, a first pickup anywhere if that is clearer; the middle is then the other one offered. */
-function elsewhere(middle: Pick<Mix, "clear" | "quicker"> | null, any: Pick<Mix, "clear" | "quicker"> | null): Pick<Mix, "clear" | "quicker"> | null {
-  if (!middle || !any) return middle ?? any;
-  const [m, a] = [middle.clear, any.clear];
-  if (a.touching > m.touching || (a.touching === m.touching && (a.near > 0 || m.near === 0))) return middle;
-  const risky = middle.quicker ?? m;
-  return { clear: a, quicker: risky.touching === 0 ? risky : any.quicker };
+const differs = (x: number, y: number) => (Math.abs(x - y) > 1e-6 ? x - y : 0);
+
+function pick(options: readonly Option[]): Pick<Mix, "best" | "other"> | null {
+  const [best, ...rest] = [...options].sort(betterOption);
+  if (!best) return null;
+  if (best.touching > 0) return { best, other: null };
+  const safe = rest.filter((o) => o.touching === 0);
+  const sooner = (o: Option) => (firstPickupAt(o.route) ?? Infinity) < (firstPickupAt(best.route) ?? Infinity) - WORTH || (o.pickups === best.pickups && o.route.seconds < best.route.seconds - WORTH);
+  return { best, other: (best.near > 0 ? safe.find((o) => o.near === 0) : undefined) ?? safe.find(sooner) ?? null };
 }
 
 /** Each partner as shown and mirrored, all together; as they are given first. */
@@ -352,16 +360,12 @@ export interface Around {
   readonly failed: readonly string[];
 }
 
-/** Whether `a` is the better mix: partners that keep clear of each other, then us of them, then the most done, soonest. */
+/** Whether `a` is the better mix: partners that keep clear of each other, then the better of our routes. */
 function better(a: Mix, b: Mix): number {
   const sure = (m: Mix) => m.between?.touches.reduce((s, t) => s + (t.sure ? t.to - t.from + LOOK : 0), 0) ?? 0;
-  const differs = (x: number, y: number) => (Math.abs(x - y) > 1e-6 ? x - y : 0);
   return (
     differs(sure(a), sure(b)) ||
-    differs(a.clear.touching, b.clear.touching) ||
-    Number(a.clear.near > 0) - Number(b.clear.near > 0) ||
-    b.clear.pickups - a.clear.pickups ||
-    a.clear.route.seconds - b.clear.route.seconds
+    betterOption(a.best, b.best)
   );
 }
 
@@ -386,8 +390,10 @@ export function aroundWith(plan: Ways, goal: Goal, given: readonly Partner[], se
 
   const mixes = (tryMirrored ? mixesOf(given) : [given]).flatMap((partners): Mix[] => {
     const starts = stopsFrom(freeStarts(robot, field, partners));
-    const middle = around(plan, goal, starts, setup, once, partners, alone);
-    const found = goal.kind === "auto" && !goal.anyFirst && (!middle || isNear(middle.clear)) ? elsewhere(middle, around(plan, { ...goal, anyFirst: true }, starts, setup, once, partners, alone)) : middle;
+    const options = around(plan, goal, starts, setup, once, partners, alone);
+    // with the middle first costing a pickup, or a clear way, it may go elsewhere first
+    const asGood = options.some((o) => o.touching === 0 && o.near === 0 && o.pickups >= pickupsIn(alone));
+    const found = pick(goal.kind === "auto" && !goal.anyFirst && !asGood ? [...options, ...around(plan, { ...goal, anyFirst: true }, starts, setup, once, partners, alone)] : options);
     return found ? [{ partners, between: partners.length === 2 ? partnersMeet(partners[0]!, partners[1]!) : null, ...found }] : [];
   });
   if (mixes.length === 0) throw new Error(`No route works. ${[...new Set(plan.failed)].join(". ")}`);

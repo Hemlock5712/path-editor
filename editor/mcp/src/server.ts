@@ -13,7 +13,7 @@ import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, type NamedPoin
 import { DEFAULT_VIEW } from "../../app/src/state/editor.ts";
 import type { PathSpec } from "../../core/src/index.ts";
 import { overBump } from "../../app/src/plan/words.ts";
-import { bestPerPickup, drive, findAuto, findCycles, findRoutes, inMiddle, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
+import { bestPerPickup, drive, findAuto, findCycles, findRoutes, firstPickupAt, inMiddle, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
 import { looksLikeProject, openFolder, savePaths, undoSave, type NewPath, type OpenProject, type Undo } from "./project.ts";
 import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/robot.ts";
 import { BATTERY_ASSUMES, SAME_SECONDS } from "../../app/src/plan/gearing.ts";
@@ -196,11 +196,11 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     const names = (m: Mix) => inWords(m.partners.map(partnerName));
     const [first] = mixes;
     const options = tryMirrored
-      ? mixes.slice(0, MOST_ROUTES).map((m) => ({ mix: m, option: m.clear, title: m.partners.map(partnerName).join(", ") }))
+      ? mixes.slice(0, MOST_ROUTES).map((m) => ({ mix: m, option: m.best, title: m.partners.map(partnerName).join(", ") }))
       : [
-          { mix: first!, option: first!.clear, title: keeping(first!.clear) },
-          ...(first!.quicker ? [{ mix: first!, option: first!.quicker, title: `${first!.quicker.pickups > first!.clear.pickups ? "more pickups" : first!.quicker.route.seconds < first!.clear.route.seconds ? "quicker" : "the middle first"}, could touch` }] : []),
-          ...(first!.clear.route === alone ? [] : [{ mix: first!, option: ignoring(first!), title: "as if they weren't there" }]),
+          { mix: first!, option: first!.best, title: `${first!.other && first!.best.pickups > first!.other.pickups ? "most pickups, " : ""}${keeping(first!.best)}` },
+          ...(first!.other ? [{ mix: first!, option: first!.other, title: `${first!.other.near === 0 || first!.best.pickups > first!.other.pickups ? "" : first!.other.route.seconds < first!.best.route.seconds ? "quicker, " : "at its first pickup sooner, "}${keeping(first!.other)}` }] : []),
+          ...(first!.best.route === alone ? [] : [{ mix: first!, option: ignoring(first!), title: "as if they weren't there" }]),
         ];
     const root = open?.files.root ?? null;
     const ids = await Promise.all(options.map(({ option: { route } }) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(route.legs)].map((l) => l.spec), root } satisfies Kept))));
@@ -214,7 +214,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
       `${i + 1}. ${title[0]!.toUpperCase()}${title.slice(1)}: ${r.stops.map((s) => `${s.spot.name}${(s.wait ?? 0) >= 0.05 ? ` (wait ${s2(s.wait!)} s)` : ""}`).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
       `   ${drives(r)}${limit === undefined ? "" : ` ${within(r, limit)}`}${goal.kind === "auto" ? firstAt(r) : ""} ${against(r)}`,
       ...meetings.map((m) => `   ${meetingWords(m)}`),
-      ...(tryMirrored ? [...(mix.between ? [`   Each other, ${meetingWords(mix.between)}`] : []), ...(mix.quicker ? [`   Could be ${s2(mix.quicker.route.seconds)} s with ${mix.quicker.pickups} pickups where they could touch but wouldn't as tracked: give the partners as they are here, without try_mirrored, to see it.`] : [])] : []),
+      ...(tryMirrored ? [...(mix.between ? [`   Each other, ${meetingWords(mix.between)}`] : []), ...(mix.other ? [`   Or ${s2(mix.other.route.seconds)} s with ${mix.other.pickups} pickups, which ${keeping(mix.other)}: give the partners as they are here, without try_mirrored, to see it.`] : [])] : []),
     ]);
     const all = options.map((o) => o.option.route);
     const waits = all.some((r) => r.stops.some((s) => (s.wait ?? 0) >= 0.05));
@@ -222,13 +222,13 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     return await shown(
       viewData(project, `Beside ${inWords(partners.map((p) => p.name))}`, options.map(({ mix, option, title }, i) => routeItem(ids[i]!, option.route, { title, partners: mix.partners, meetings: option.meetings })), pointsOf(all.flatMap((r) => r.stops.map((s) => s.spot)))),
       [
-        first!.clear.touching > 0
+        first!.best.touching > 0
           ? "No route keeps from touching them: the first is the least bad."
-          : first!.clear.near > 0 ? "No route is sure to keep clear of them. The first doesn't touch them if they run as tracked, and comes near enough to for the least time." : `The first keeps clear of ${names(first!)}, also if they are half a second out.`,
+          : first!.best.near > 0 ? `The first ${first!.other?.near === 0 && first!.best.pickups > first!.other.pickups ? "gets the most pickups" : "is the best there is, as no route is sure to keep clear"}. It doesn't touch ${names(first!)} if they run as tracked, but could if they don't.${first!.other?.near === 0 && !tryMirrored ? " The second is sure to keep clear." : ""}` : `The first keeps clear of ${names(first!)}, also if they are half a second out.`,
         ...(tryMirrored ? [`Each partner as given and mirrored: the best ${options.length} of ${mixes.length} ${mixes.length === 1 ? "mix" : "mixes"}, best first (the ids in brackets are in the viewer, and save_paths takes them):`] : ["The ids in brackets are in the viewer, and save_paths takes them:"]),
         ...rows,
         ...(!tryMirrored && first!.between ? [`The partners with each other, ${meetingWords(first!.between)}${clash ? " They need to sort that out whatever we do; try_mirrored tries the other sides." : ""}`] : []),
-        ...(tryMirrored && mixes.length > options.length ? [`Not shown: ${mixes.slice(options.length).map((m) => `${names(m)} (${m.between?.touches.some((t) => t.sure) ? "they touch each other" : `ours ${keeping(m.clear)}`})`).join("; ")}.`] : []),
+        ...(tryMirrored && mixes.length > options.length ? [`Not shown: ${mixes.slice(options.length).map((m) => `${names(m)} (${m.between?.touches.some((t) => t.sure) ? "they touch each other" : `ours ${keeping(m.best)}`})`).join("; ")}.`] : []),
         ...(failed.length > 0 ? [`Left out: ${failed.join("; ")}.`] : []),
         robotLine(project),
         goal.kind === "auto" ? onLine(project, goal.anyFirst ?? false) : startLineOf(project.field) ? `Our robot starts with its bumpers over the starting line.${addedStart ? " The first stop asked for isn't on it, so it drives there from the line." : ""}` : "Myelin doesn't know this field's starting line, so ours may not start where the rules say.",
@@ -510,7 +510,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     {
       title: "Find the fastest route",
       description:
-        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". For the best auto in the time there is, leave the stops out: it finds the most pickups that fit, from the starting line: it goes straight for its first pickup, in the middle of the field, and scores what it starts with along with that. Or give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.\n\nWith partners, it plans ours to keep clear of their autos (\"an auto that works with 7166 and 8608\"): by waiting at a stop, or another spot or way through. It says what that costs, when robots would or only could touch, and plays all three together. Takes up to 20 seconds.",
+        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". For the best auto in the time there is, leave the stops out: it finds the most pickups that fit, from the starting line: it goes straight for its first pickup, in the middle of the field, and scores what it starts with along with that. Or give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.\n\nWith partners, it plans ours round their autos (\"an auto that works with 7166 and 8608\"): the most pickups without touching them as tracked, and one that is sure to keep clear if that isn't, by waiting at a stop, or another spot or way through. It says what that costs, when robots would or only could touch, and plays all three together. Takes up to 20 seconds.",
       inputSchema: z.object({
         stops: z
           .array(
@@ -527,7 +527,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           .describe("In order. The first is where the robot starts; its seconds count, for shooting before it drives off."),
         no_repeats: z.boolean().optional().describe("Go to no pickup or other point twice, so with several allowed it also finds the best order. Scoring spots may repeat."),
         limit_seconds: z.number().min(1).max(180).optional().describe("Time there is, such as the length of auto: says whether it fits, or how far it gets. With no stops and left out: what was last used, or 20"),
-        any_first: z.boolean().optional().describe("With no stops: the first pickup can be anywhere. Left out, it is in the middle of the field, to get to the game pieces there before other teams"),
+        any_first: z.boolean().optional().describe("With no stops: the first pickup can be anywhere. Left out, it is in the middle of the field, to get to the game pieces there before other teams, unless that costs a pickup"),
         partners: z
           .array(
             z.object({
@@ -828,14 +828,14 @@ const onLine = ({ field }: Project, anyFirst: boolean) =>
     startLineOf(field)
       ? "The robot starts with its bumpers over the starting line, goes for its first pickup from there, and scores what it starts with along with that one."
       : "Myelin doesn't know this field's starting line, so it starts at a scoring spot, which may not be where the rules say."
-  }${anyFirst ? "" : " That pickup is in the middle where it can be, to be there before the others: any_first lets it be anywhere."}`;
+  }${anyFirst ? "" : " That pickup is in the middle, to be there before the others, unless another gets more pickups in: any_first lets it be anywhere."}`;
 
 /** When a route is at its first pickup, and whether that is in the middle. */
 function firstAt(r: Route): string {
-  const i = r.stops.findIndex((s, k) => k > 0 && s.spot.kind === "pickup");
-  if (i < 0) return "";
-  const t = r.stops.slice(0, i).reduce((sum, s, k) => sum + s.seconds + (s.wait ?? 0) + r.legs[k]!.run.arriveSeconds, 0);
-  return ` ${inMiddle([r.stops[i]!.spot]).length > 0 ? "In the middle" : "At its first pickup"} at ${s2(t)} s${r.stops[1]!.spot.kind === "score" ? ", having scored what it starts with while it had to wait" : ""}.`;
+  const t = firstPickupAt(r);
+  if (t === null) return "";
+  const first = r.stops.slice(1).find((s) => s.spot.kind === "pickup")!;
+  return ` ${inMiddle([first.spot]).length > 0 ? "In the middle" : "At its first pickup"} at ${s2(t)} s${r.stops[1]!.spot.kind === "score" ? ", having scored what it starts with while it had to wait" : ""}.`;
 }
 
 const pickups = (r: Route) => r.stops.filter((s) => s.spot.kind === "pickup").length;

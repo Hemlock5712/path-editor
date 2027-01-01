@@ -59,8 +59,8 @@ describe("a route round partners", () => {
     const p = plan();
     const far = read({ name: "1", path: [[0, -4.6, -3.5, 0.3], [1, -4.6, -3.5, 0.3]] });
     const r = aroundWith(p, stops([start, 0], [spot("a", -7, 1.3), 1]), far, SETUP, false);
-    expect(r.mixes[0]!.clear.route).toBe(r.alone);
-    expect(r.mixes[0]!.quicker).toBeNull();
+    expect(r.mixes[0]!.best.route).toBe(r.alone);
+    expect(r.mixes[0]!.other).toBeNull();
     expect(r.addedStart).toBe(false);
   });
 
@@ -71,7 +71,7 @@ describe("a route round partners", () => {
     const { mixes: [mix], alone } = aroundWith(plan(), goal, partners, SETUP, false);
     const met = meetingsOf(alone, ROBOT, partners)[0]!;
     expect(met.touches.length).toBeGreaterThan(0);
-    const { route, near, touching } = mix!.clear;
+    const { route, near, touching } = mix!.best;
     expect([near, touching]).toEqual([0, 0]);
     expect(route.seconds).toBeCloseTo(alone.seconds + waits(route), 6);
     expect(waits(route)).toBeGreaterThan(0.5);
@@ -84,16 +84,16 @@ describe("a route round partners", () => {
     const goal = stops([start, 0], [spot("in the way", -6.2, 1.3), 2], [spot("home", -7.7, 1.3), 0]);
     const { mixes: [mix], alone } = aroundWith(plan(), goal, read(crossing(2)), SETUP, false);
     expect(meetingsOf(alone, ROBOT, read(crossing(2)))[0]!.touches.some((t) => t.sure)).toBe(true);
-    expect(mix!.clear.near + mix!.clear.touching).toBe(0);
-    expect(mix!.clear.route.stops[0]!.wait).toBeGreaterThan(1);
+    expect(mix!.best.near + mix!.best.touching).toBe(0);
+    expect(mix!.best.route.stops[0]!.wait).toBeGreaterThan(1);
   });
 
   it("is safe where it ends too, until they are done", () => {
     const goal = stops([start, 0], [[spot("near", -6.2, 1.3), spot("far", -7.7, 0.3)], 0]);
     const { mixes: [mix], alone } = aroundWith(plan(), goal, read(crossing(9)), SETUP, false);
     expect(names(alone)).toEqual(["upper bump start", "near"]);
-    expect(names(mix!.clear.route)).toEqual(["upper bump start", "far"]);
-    expect(waits(mix!.clear.route)).toBe(0);
+    expect(names(mix!.best.route)).toEqual(["upper bump start", "far"]);
+    expect(waits(mix!.best.route)).toBe(0);
   });
 
   it("takes a slower way, or another spot, where waiting wouldn't help", () => {
@@ -101,22 +101,22 @@ describe("a route round partners", () => {
     const parked = read({ name: "1", path: [[0, -4.6, 3.5, 0.05], [1, -6.2, 3.2, 0.05], [1.5, -6.2, 2.4, 0.05], [2, -6.2, 1.3, 0.05]] });
     const goal = stops([start, 0], [spot("a", -7.7, 1.3), 0]);
     const { mixes: [mix] } = aroundWith(plan([-6.2, -1.2]), goal, parked, SETUP, false);
-    expect(mix!.clear.near + mix!.clear.touching).toBe(0);
-    expect(mix!.clear.route.driveSeconds).toBeGreaterThan(lineLeg(start, spot("a", -7.7, 1.3)).run.arriveSeconds + 0.5);
+    expect(mix!.best.near + mix!.best.touching).toBe(0);
+    expect(mix!.best.route.driveSeconds).toBeGreaterThan(lineLeg(start, spot("a", -7.7, 1.3)).run.arriveSeconds + 0.5);
   });
 
   it("gives the least bad, and says so, when there is no way to miss one", () => {
     const parked = read({ name: "1", path: [[0, -4.6, 3.5, 0.1], [1, -6.2, 3, 0.1], [2, -6.2, 1.3, 0.1]] });
     const { mixes: [mix] } = aroundWith(plan(), stops([start, 0], [spot("a", -6.3, 1.3), 1]), parked, SETUP, false);
-    expect(mix!.clear.touching).toBeGreaterThan(0);
-    expect(mix!.quicker).toBeNull();
+    expect(mix!.best.touching).toBeGreaterThan(0);
+    expect(mix!.other).toBeNull();
   });
 
   it("starts on the line where no partner does, and drives to a first stop that isn't on it", () => {
     const r = aroundWith(plan(), stops([spot("upper shot", -5.6, 1.8, "score"), 1.5], [spot("a", -7, 0), 1]), read({ name: "1", path: [[0, -4.6, 1.3, 0.3], [1, -4.6, 1.3, 0.3]] }), SETUP, false);
     expect(r.addedStart).toBe(true);
-    expect(names(r.mixes[0]!.clear.route)[0]).not.toBe("upper bump start");
-    expect(names(r.mixes[0]!.clear.route).slice(1)).toEqual(["upper shot", "a"]);
+    expect(names(r.mixes[0]!.best.route)[0]).not.toBe("upper bump start");
+    expect(names(r.mixes[0]!.best.route).slice(1)).toEqual(["upper shot", "a"]);
   });
 
   it("fits an auto in the time, and offers more pickups where they only could touch", () => {
@@ -125,49 +125,59 @@ describe("a route round partners", () => {
     const near = read({ name: "1", path: [[0, -4.6, 3.5, 0.1], [1, -5.5, 3.5, 0.1], [2, -6.6, 3.5, 0.1], [3, -7.6, 2.7, 0.3], [4, -7.6, 2.5, 0.3], [5.5, -7.6, 2.5, 0.3], [7, -7.6, 2.5, 0.3], [8, -6.5, 3.5, 0.1], [9, -5, 3.5, 0.1]] });
     const { mixes: [mix], alone } = aroundWith(plan(), goal, near, SETUP, false);
     expect(alone.seconds).toBeLessThanOrEqual(15);
-    expect(mix!.clear).toMatchObject({ near: 0, touching: 0 });
-    expect(mix!.clear.route.seconds).toBeLessThanOrEqual(15);
-    expect(mix!.quicker!.touching).toBe(0);
-    expect(mix!.quicker!.near).toBeGreaterThan(0);
-    expect(mix!.quicker!.pickups).toBeGreaterThan(mix!.clear.pickups);
+    // points first: the most pickups is the best one, and the other is sure to keep clear
+    expect(mix!.best.route.seconds).toBeLessThanOrEqual(15);
+    expect(mix!.best.touching).toBe(0);
+    expect(mix!.best.near).toBeGreaterThan(0);
+    expect(mix!.other).toMatchObject({ near: 0, touching: 0 });
+    expect(mix!.best.pickups).toBeGreaterThan(mix!.other!.pickups);
   });
 
   describe("to the middle first", () => {
     const [shot, pile, middle] = [spot("shot", -5.6, 1.3, "score"), spot("pile", -7.6, 1.3, "pickup"), spot("middle", 0, 1.3, "pickup")];
     const goal: Goal = { kind: "auto", score: [shot], pickup: [pile, middle], seconds: { score: 1, pickup: 1 }, limit: 15 };
+    const middleOnly: Goal = { ...goal, pickup: [middle] };
     /** Stands in the middle until `t`, then goes. */
     const inTheWay = (t: number) => read({ name: "1", path: [[0, -4.6, 3.5, 0.05], [1, -2, 3.5, 0.05], [2, 0, 1.3, 0.05], ...Array.from({ length: Math.ceil(t) - 2 }, (_, i) => [2 + ((i + 1) * (t - 2)) / (Math.ceil(t) - 2), 0, 1.3, 0.05]), [t + 1, 0, -3.5, 0.05]] });
 
     it("though another pickup is nearer, unless told it can be any, or there is no time", () => {
       const auto = (limit: number, anyFirst?: boolean) => names(autoThrough(plan(), [shot], [pile, middle], { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }], anyFirst).routes[0]!);
-      expect(auto(15).slice(0, 5)).toEqual([start.name, "middle", "shot", "pile", "shot"]);
-      expect(auto(15, true)[1]).toBe("pile");
+      // the middle first takes longer, but 16 s is enough for three pickups either way
+      expect(auto(16).slice(0, 5)).toEqual([start.name, "middle", "shot", "pile", "shot"]);
+      expect(auto(16, true)[1]).toBe("pile");
       expect(auto(5)).toEqual([start.name, "pile", "shot"]);
+    });
+
+    it("unless another first gets more pickups in", () => {
+      const of = (limit: number) => autoThrough(plan(), [shot], [pile, middle], { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }]).routes[0]!;
+      const limits = Array.from({ length: 24 }, (_, i) => 8 + i * 0.5).map((limit) => ({ first: names(of(limit))[1], pickups: of(limit).stops.filter((s) => s.spot.kind === "pickup").length, most: autoThrough(plan(), [shot], [pile, middle], { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }], true).routes[0]!.stops.filter((s) => s.spot.kind === "pickup").length }));
+      expect(limits.every((l) => l.pickups === l.most)).toBe(true);
+      expect(new Set(limits.map((l) => l.first))).toEqual(new Set(["pile", "middle"]));
     });
 
     it("scores what it starts with in a wait it has anyway, and is there no later for it", () => {
       const partners = inTheWay(5);
-      const { route, near, touching } = aroundWith(plan(), goal, partners, SETUP, false).mixes[0]!.clear;
+      const { route, near, touching } = aroundWith(plan(), middleOnly, partners, SETUP, false).mixes[0]!.best;
       expect([near, touching]).toEqual([0, 0]);
       expect(names(route).slice(1, 3)).toEqual(["shot", "middle"]);
       const there = (r: typeof route) => r.stops.slice(0, names(r).indexOf("middle")).reduce((t, s, i) => t + s.seconds + (s.wait ?? 0) + r.legs[i]!.run.arriveSeconds, 0);
-      const straight = aroundWith(plan(), { kind: "stops", stops: [[{ spot: start, seconds: 0 }], [{ spot: middle, seconds: 1 }]] }, partners, SETUP, false).mixes[0]!.clear.route;
+      const straight = aroundWith(plan(), { kind: "stops", stops: [[{ spot: start, seconds: 0 }], [{ spot: middle, seconds: 1 }]] }, partners, SETUP, false).mixes[0]!.best.route;
       expect(waits(straight)).toBeGreaterThan(2);
       expect(there(route)).toBeLessThanOrEqual(there(straight) + 0.1);
     });
 
     it("only waits when there is no time to score", () => {
-      const { route } = aroundWith(plan(), goal, inTheWay(2.5), SETUP, false).mixes[0]!.clear;
+      const { route } = aroundWith(plan(), middleOnly, inTheWay(2.5), SETUP, false).mixes[0]!.best;
       expect(names(route)[1]).toBe("middle");
       expect(waits(route)).toBeGreaterThan(0);
     });
 
     it("goes elsewhere first when it can't get to the middle clear of them", () => {
       const parked = read({ name: "1", path: [[0, -4.6, 3.5, 0.05], [1, -2, 3.5, 0.05], [2, 0, 1.3, 0.05]] });
-      const { clear, quicker } = aroundWith(plan(), goal, parked, SETUP, false).mixes[0]!;
-      expect([clear.near, clear.touching]).toEqual([0, 0]);
-      expect(names(clear.route)[1]).toBe("pile");
-      expect(quicker).toBeNull();
+      const { best, other } = aroundWith(plan(), goal, parked, SETUP, false).mixes[0]!;
+      expect([best.near, best.touching]).toEqual([0, 0]);
+      expect(names(best.route)[1]).toBe("pile");
+      expect(other).toBeNull();
     });
   });
 
