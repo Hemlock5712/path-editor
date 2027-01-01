@@ -39,6 +39,8 @@ export interface Partner {
   readonly lengthMeters: number;
   readonly widthMeters: number;
   readonly fuel: readonly Burst[];
+  /** What it takes from each place, when that is planned and not worked out from its path (fuel.ts). */
+  readonly takes?: Readonly<Record<string, number>>;
 }
 
 export const MOST_PARTNERS = 2;

@@ -31,6 +31,7 @@
   "tools": [
     { "name": "find_cycles", "description": "Finds the fastest pickup and score cycles" },
     { "name": "find_route", "description": "Finds the fastest auto, or route through several stops" },
+    { "name": "plan_alliance", "description": "Plans the autos of a whole alliance together" },
     { "name": "compare_what_ifs", "description": "Compares robots, gearing and blocked ways side by side" },
     { "name": "look_at_field", "description": "Lists the spots and narrow gaps on the field" },
     { "name": "edit_spots", "description": "Adds, moves and removes your own spots on the field" },

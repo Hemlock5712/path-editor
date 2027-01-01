@@ -49,7 +49,7 @@ function stopOf({ spot, seconds, wait = 0 }: Route["stops"][number]): Stop {
 
 const DOING = { score: { what: "Scoring", short: "Score" }, pickup: { what: "Picking up", short: "Pick up" }, point: { what: "Stopped", short: "Stop" } } as const;
 
-export function routeItem(id: string, r: Route, beside?: { readonly title: string; readonly partners: readonly Partner[]; readonly meetings: readonly Meeting[] }): ViewItem {
+export function routeItem(id: string, r: Route, beside?: { readonly title: string; readonly partners: readonly Partner[]; readonly meetings: readonly Meeting[] } & Pick<ViewItem, "whatIf">): ViewItem {
   const known = new Set<Leg>();
   return {
     id,

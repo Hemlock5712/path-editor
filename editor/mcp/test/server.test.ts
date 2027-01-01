@@ -200,6 +200,33 @@ describe("the server", () => {
     }
   });
 
+  it("plans an alliance: one robot as scouted, one new, with what it assumed and what to type in", async () => {
+    const claude = await startClaude({ home: join(root, "alliance"), cwd: root });
+    try {
+      const [, a, b] = mason.partners;
+      const fuel = [{ from: 5, to: 8, scored: 20, low: 14, high: 35, runs: 9 }];
+      const seen = (bump: string) => ({ trench: { seen: "yes", times: 116, inMatches: 19 }, bump: { seen: bump, times: 1, inMatches: 1 } });
+      const robots = [{ name: "7166", new_auto: true, path: a!.path, fuel, getsThrough: seen("rarely"), trench: false }, { name: "8608", new_auto: false, path: b!.path, fuel, getsThrough: seen("yes") }];
+      const r = await claude.call("plan_alliance", { robots, limit_seconds: 12 });
+      expect(r.isError).toBe(false);
+      expect(r.text).toMatch(/^The alliance should score about \d+ fuel in 12 s\. (No two|Some)/);
+      expect(r.text).toMatch(/With everyone's scouted autos it is about 40 \(28 to 70\)/);
+      expect(r.text).toMatch(/not proven best: .* in 1 of 1 order,/);
+      expect(r.text).toMatch(/7166 goes over the bump, which is assumed/);
+      expect(r.text).not.toMatch(/through the trench/);
+      expect(r.text).toMatch(/- 7166: the editor's default size, weight and gearing, .*20 fuel a load, the most it was seen to score in one burst; 8 fuel to start with; .*paths with PathPlanner\./);
+      expect(r.text).toMatch(/11% longer with PathPlanner/);
+      expect(r.text).toMatch(/ {2}Path 1, .*: \([\d.]+, [\d.]+, going -?\d+, facing -?\d+\)/);
+      expect(r.text).toMatch(/^- 7166 and 8608: closest/m);
+      const wrong = async (robots: unknown[]) => (await claude.call("plan_alliance", { robots })).text;
+      expect(await wrong([{ name: "1", new_auto: false }, { name: "2", new_auto: true }])).toMatch(/"1" keeps its auto, so give its path/);
+      expect(await wrong([{ name: "1", new_auto: true }, { name: "1", new_auto: true }])).toMatch(/same name/);
+      expect(await wrong([{ name: "1", new_auto: false, path: a!.path }, { name: "2", new_auto: false, path: b!.path }])).toMatch(/nothing to plan/);
+    } finally {
+      await claude.close();
+    }
+  }, 120_000);
+
   it("asks the user before replacing, and does as they say", async () => {
     const dir = await robotProject("ask");
     let answer: { replace: boolean } | null = null;

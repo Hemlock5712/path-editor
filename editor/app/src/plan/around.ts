@@ -65,7 +65,8 @@ class Cost {
   /** The look the last partner stands still from. */
   readonly still: number;
   private readonly drives = new Map<Leg, Float64Array>();
-  private readonly stands = new Map<string, Float64Array>();
+  private readonly stands = new Map<Spot, Float64Array>();
+  private readonly poses = new Map<Leg, readonly Pose[]>();
 
   constructor(partners: readonly Partner[], private readonly robot: Setup["robot"]) {
     this.tracked = partners.map((p) => new Tracked(p));
@@ -88,9 +89,13 @@ class Cost {
     if (!costs) this.drives.set(leg, (costs = new Float64Array(last + 1).fill(-1)));
     const k = Math.min(tick, last);
     if (costs[k]! < 0) {
-      const pose = routePose({ stops: [{ spot: leg.from, seconds: 0 }, { spot: leg.to, seconds: 0 }], legs: [leg] });
+      let poses = this.poses.get(leg);
+      if (!poses) {
+        const pose = routePose({ stops: [{ spot: leg.from, seconds: 0 }, { spot: leg.to, seconds: 0 }], legs: [leg] });
+        this.poses.set(leg, (poses = Array.from({ length: Math.ceil(leg.run.arriveSeconds / LOOK) }, (_, i) => pose(i * LOOK))));
+      }
       let cost = 0;
-      for (let i = 0; i * LOOK < leg.run.arriveSeconds; i++) cost += this.at(k * PER_TICK + i, pose(i * LOOK));
+      for (let i = 0; i < poses.length; i++) cost += this.at(k * PER_TICK + i, poses[i]!);
       costs[k] = cost;
     }
     return costs[k]!;
@@ -99,12 +104,11 @@ class Cost {
   /** Standing at a spot, from one look up to another. */
   stand(s: Spot, from: number, to: number): number {
     if (to <= from) return 0;
-    const key = poseOf(s);
-    let sums = this.stands.get(key);
+    let sums = this.stands.get(s);
     if (!sums) {
       sums = new Float64Array(this.still + 2);
       for (let i = 0; i <= this.still; i++) sums[i + 1] = sums[i]! + this.at(i, s);
-      this.stands.set(key, sums);
+      this.stands.set(s, sums);
     }
     const last = this.still + 1;
     const upTo = (i: number) => (i <= last ? sums[i]! : sums[last]! + (i - last) * (sums[last]! - sums[last - 1]!));

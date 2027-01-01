@@ -194,6 +194,10 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
       (`cycles.ts`, and its height in `field.ts`), the starting line (`startLine.ts`) and the 3D floor are 2026's. A quick way to put a new field in, and a practice run of it.
 - [ ] Defense that moves. What-ifs (`compare_what_ifs`) park a robot in the way; next is one that drives at yours: how soon it
       can reach each part of a route, and what stopping or going round costs.
+- [ ] `plan_alliance`: write PathPlanner `.path` and `.auto` files, or a Choreo project, if teams want them. PathPlanner's is the
+      easier: its curves are cubic Béziers, so each of our pieces has to be fitted, and the 2027 format checked. Choreo solves
+      its own trajectory, so it only needs the waypoints, and someone to press Generate.
+- [ ] `plan_alliance`: stops take a fixed time however much fuel there is. Needs each robot's rate.
 - [ ] Partners' autos (`find_route`'s `partners`, `editor/app/src/plan/around.ts`): a draft on the 2026 field. Next: bend a path
       round a partner or slow down on the way, as today it only waits, or takes another spot or gap; check it against a match where
       all three ran; and plan two robots of our own design together. The starting line is 2026's (`startLine.ts`), as is the

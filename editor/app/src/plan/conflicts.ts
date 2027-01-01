@@ -63,6 +63,8 @@ export class Tracked {
   private readonly sure: (Disc | null)[] = [];
   private readonly could: Disc[] = [];
   private readonly window: Disc[][] = [];
+  /** A disc round all of the window's, and the sure one: clear of it is clear of them. */
+  private readonly round: Disc[] = [];
   /** From this look on it stands still. */
   readonly last: number;
 
@@ -87,12 +89,18 @@ export class Tracked {
         if (!before || Math.hypot(d.x - before.x, d.y - before.y) + Math.abs(d.r - before.r) > 0.01) around.push(d);
       }
       this.window.push(around);
+      const { x, y } = p;
+      this.round.push({ x, y, r: Math.max(inner, ...around.map((d) => Math.hypot(d.x - x, d.y - y) + d.r)) });
     }
   }
 
   /** How sure it is that a robot at a pose touches it at look `i`. */
   level(i: number, pose: Pose, robot: Size): Level {
     const k = Math.min(i, this.last);
+    const round = this.round[k]!;
+    const reach = round.r + (robot.bumperLengthMeters + robot.bumperWidthMeters) / 2;
+    const [dx, dy] = [pose.x - round.x, pose.y - round.y];
+    if (dx * dx + dy * dy > reach * reach) return 0;
     const sure = this.sure[k]!;
     if (sure && gapTo(sure.x, sure.y, pose, robot) < sure.r) return 2;
     return this.window[k]!.some((d) => gapTo(d.x, d.y, pose, robot) < d.r) ? 1 : 0;

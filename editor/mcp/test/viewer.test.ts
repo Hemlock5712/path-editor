@@ -84,7 +84,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "save_paths", "see_plan_page", "show_path"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "plan_alliance", "save_paths", "see_plan_page", "show_path"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
@@ -227,6 +227,21 @@ describe("the viewer", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("plays each new auto of an alliance among the others, and offers to save only ours", async () => {
+    const { page, card, errors } = await open("plan_alliance", { robots: [{ name: "5712", ours: true, new_auto: true }, { name: "7166", new_auto: true, robot: { length_inches: 28 } }], limit_seconds: 12 });
+    expect(await card.locator(".v-item").count()).toBe(2);
+    expect(await card.locator(".v-item").allTextContents()).toEqual([expect.stringMatching(/5712, \d+ fuel/), expect.stringMatching(/7166, \d+ fuel/)]);
+    expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(1);
+    await card.locator(".v-item").last().click();
+    expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);
+    await card.getByRole("button", { name: "Pause" }).click();
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + strip.width * 0.3, strip.y + strip.height / 2);
+    await page.screenshot({ path: "test-results/alliance.png", fullPage: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  }, 120_000);
 
   it("shows a saved path, and fits a narrow window", async () => {
     const { page, card, errors } = await open("show_path", { names: ["CenterCycle"] }, 390);

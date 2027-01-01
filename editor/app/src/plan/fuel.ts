@@ -73,6 +73,17 @@ export function loadsOf(route: Route, hopper: number, gone: Loads = NO_LOADS): n
 
 export const fuelOf = (route: Route, hopper: number, gone: Loads = NO_LOADS) => loadsOf(route, hopper, gone).reduce((a, b) => a + b, 0);
 
+/** What a route takes from each place, up to the last time it scores. From a spot that never runs out it is under that spot's name. */
+export function takenOn(route: Route, hopper: number, gone: Loads = NO_LOADS): Record<string, number> {
+  const loaded = loadsOf(route, hopper, gone);
+  const out: Record<string, number> = {};
+  route.stops.slice(1).filter((s) => s.spot.kind === "pickup").slice(0, loaded.length).forEach(({ spot }, i) => {
+    const name = placeAt(spot)?.name ?? `spot ${spot.name}`;
+    out[name] = (out[name] ?? 0) + loaded[i]!;
+  });
+  return out;
+}
+
 /** What one tracked robot takes, by place, and the depots and outposts it may have been at with nobody looking. */
 export interface Takes {
   readonly from: Readonly<Record<string, number>>;
@@ -85,7 +96,8 @@ const sum = (of: readonly number[]) => of.reduce((a, b) => a + b, 0);
 export const scoredBy = (p: Pick<Partner, "fuel">) =>
   p.fuel.length === 0 ? null : { scored: sum(p.fuel.map((b) => b.scored)), low: sum(p.fuel.map((b) => b.low)), high: sum(p.fuel.map((b) => b.high)) };
 
-export function takesOf(p: Pick<Partner, "path" | "fuel">): Takes {
+export function takesOf(p: Pick<Partner, "path" | "fuel" | "takes">): Takes {
+  if (p.takes) return { from: p.takes, unsure: [] };
   const stay = new Map<string, number>();
   const unsure = new Set<string>();
   let [visits, since] = [0, 0];
@@ -115,9 +127,9 @@ export function takesOf(p: Pick<Partner, "path" | "fuel">): Takes {
 }
 
 /** What is gone when these robots have taken theirs. */
-export function goneTo(robots: readonly Pick<Partner, "path" | "fuel">[]): Loads {
+export function goneTo(robots: readonly Pick<Partner, "path" | "fuel" | "takes">[]): Loads {
   const taken: Record<string, number> = {};
-  for (const { from } of robots.map(takesOf)) for (const [name, n] of Object.entries(from)) taken[name] = Math.min(name.includes("middle") ? MIDDLE_PART : STAGED, (taken[name] ?? 0) + n);
+  for (const { from } of robots.map(takesOf)) for (const [name, n] of Object.entries(from)) if (!name.startsWith("spot ")) taken[name] = Math.min(name.includes("middle") ? MIDDLE_PART : STAGED, (taken[name] ?? 0) + n);
   return loads(0, taken);
 }
 

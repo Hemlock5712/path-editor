@@ -51,6 +51,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `describe_robot` | Sets the robot from a few answers, for this conversation only |
 | `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
+| `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
 | `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
@@ -154,6 +155,26 @@ form; Claude carries them, and the two servers never talk.
 - A wait isn't in the saved paths: the auto has to wait there.
 
 The best auto beside two partners takes about 15 s, and every mirrored mix about 17 s.
+
+## A whole alliance's autos
+
+`plan_alliance` takes 2 or 3 `robots`. One with `new_auto: false` runs its scouted `path`; one with `new_auto: true` gets a new
+auto (`app/src/plan/alliance.ts`). First no two touch, then the alliance scores the most fuel, then the least time any two could
+touch. `keep_clear` puts never being near enough to touch before fuel.
+
+- **The search isn't exact.** Each robot is planned round the ones before it, in every order, then each again round all the
+  others while that helps, 3 rounds at most. It starts nothing new after 35 s, and says how many orders it tried. Three alike
+  robots take about 30 s, and three different ones longer, as each needs its own drives planned.
+- **Trench and bump.** `trench` and `bump` are the team's own word. Left out, they come from its height, then from
+  `getsThrough` as the hub's `scouting_autos` gives it. Only "yes" there is sure: "rarely" and "unsure" are planned as if it can,
+  and the answer says so where the route depends on it. A robot that can't is never sent that way.
+- **Path tools** (`app/src/plan/pathTools.ts`). Drives take 3% longer with Choreo and 11% with PathPlanner than with Myelin,
+  from `bench/COMPARISON.md`, tuned and in simulation. A robot may be 15 cm off its path with either and 10 cm with Myelin, and
+  every two robots are also checked for one being half a second out.
+- **Defaults**, each named in the answer: the editor's default robot, a load of the most it scored in one burst or else 60, 8
+  preloaded, PathPlanner, and the stop times last used.
+- **What a team gets:** each stop's times, place and heading, and every path's waypoints, in metres from the corner at the right
+  of its own wall. There are no PathPlanner or Choreo files: see `TODO.md`.
 
 ## The rules it saves by
 
