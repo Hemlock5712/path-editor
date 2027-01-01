@@ -3,8 +3,9 @@
 import { z } from "zod";
 import type { Can, Planned, Together } from "../../app/src/plan/alliance.ts";
 import { unsureOf } from "../../app/src/plan/alliance.ts";
+import type { RobotSettings } from "../../app/src/model/project.ts";
 import { meetingWords } from "../../app/src/plan/conflicts.ts";
-import { stopsOf, waypointsOf } from "../../app/src/plan/handout.ts";
+import { stopsOf, turnsOf, waypointsOf } from "../../app/src/plan/handout.ts";
 import type { Leg } from "../../app/src/plan/cycles.ts";
 import { TIMES_AS_LONG, TOOL_NAMES } from "../../app/src/plan/pathTools.ts";
 
@@ -43,7 +44,7 @@ export function handoutOf(p: Planned, field: { readonly lengthMeters: number; re
   return [
     `${p.member.name}:`,
     ...stopsOf(p.route).map((s, i) => `  ${s2(s.from)} to ${s2(s.to)} s: ${DOES[s.does]} at ${s.name} (${at(s.x, s.y)}, facing ${degrees(s.heading)})${drives[i] ? `, then path ${drives[i]}` : ""}`),
-    ...[...known].map(([l, n]) => `  Path ${n}, ${l.from.name} to ${l.to.name}, ${s2(l.run.arriveSeconds)} s${l.bumpLimit === null ? "" : `, at most ${l.bumpLimit} m/s over the bump`}: ${waypointsOf(l).map((w) => `(${at(w.x, w.y)}, going ${degrees(w.direction)}, facing ${degrees(w.heading)})`).join(" ")}`),
+    ...[...known].map(([l, n]) => `  Path ${n}, ${l.from.name} to ${l.to.name}, ${s2(l.run.arriveSeconds)} s${l.bumpLimit === null ? "" : `, at most ${l.bumpLimit} m/s over the bump`}: ${waypointsOf(l).map((w) => `(${at(w.x, w.y)}, going ${degrees(w.direction)}, facing ${degrees(w.heading)})`).join(" ")}${turnsOf(l).length > 0 ? `; turned on the way, by rotation targets: ${turnsOf(l).map((t) => `facing ${degrees(t.heading)} at (${at(t.x, t.y)})`).join(", ")}` : ""}`),
   ];
 }
 
@@ -53,6 +54,23 @@ export const meetingsIn = ({ meetings }: Together) => meetings.map((m) => `- ${m
 /** Ways through that nobody is sure of. */
 export const unsureIn = (planned: readonly Planned[]) =>
   planned.flatMap((p) => unsureOf(p).map((by) => `${p.member.name} goes ${by === "bump" ? "over the bump" : "through the trench"}, which is assumed, as nobody is sure it can: ask them, and give ${by}: false if not.`));
+
+/** What a crossing of the bump rests on that the team may not have said. */
+export function bumpLines(name: string, { bump }: Pick<RobotSettings, "bump">, sideGiven: boolean): string[] {
+  const speed = bump?.maxMetersPerSecond ? [] : ["its speed over the bump is the quickest that kept it on its path in simulation, which says nothing about damage: ask for the fastest they will take it, and give bump_max_speed"];
+  const facing = !bump?.cornerFirst
+    ? ["it is taken to cross the bump facing any way: ask if it has to go corner first with its intake behind, and give bump_corner_first"]
+    : sideGiven ? [] : [`its intake is taken to be at the ${bump.cornerFirst}, and goes over the bump last: give intake_side if it isn't`];
+  return [...facing, ...speed].length > 0 ? [`For ${name}, ${[...facing, ...speed].join("; and ")}.`] : [];
+}
+
+/** The same for an alliance, robots it is the same for together. */
+export function bumpNotes(planned: readonly Planned[], sideGiven: (name: string) => boolean): string[] {
+  const over = planned.filter((p) => p.route.legs.some((l) => l.crosses.includes("bump"))).map(({ member: m }) => ({ name: m.name, lines: (who: string) => bumpLines(who, m.setup.robot, sideGiven(m.name)) }));
+  const alike = new Map<string, typeof over>();
+  for (const o of over) alike.set(o.lines("").join(), [...(alike.get(o.lines("").join()) ?? []), o]);
+  return [...alike.values()].flatMap((some) => some[0]!.lines(some.map((o) => o.name).join(" and ") + (some.length > 1 ? ", each" : "")));
+}
 
 /** Where the times of the path tools come from. */
 export function toolLine(planned: readonly Planned[]): string[] {

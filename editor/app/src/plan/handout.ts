@@ -1,5 +1,6 @@
 // What a partner team needs to make a planned auto in PathPlanner or Choreo by hand: where it is when, and waypoints to type.
 
+import { PathGeometry } from "../../../core/src/index.ts";
 import type { Leg, Route } from "./cycles.ts";
 
 export interface Timed {
@@ -44,5 +45,16 @@ export function waypointsOf({ spec, analysis }: Pick<Leg, "spec" | "analysis">):
     from = at;
     const [a, b] = [Math.max(0, at - 1), Math.min(x.length - 1, at + 1)];
     return { x: w.xMeters, y: w.yMeters, direction: Math.atan2(y[b]! - y[a]!, x[b]! - x[a]!), heading: Number.isFinite(w.headingRadians) ? w.headingRadians : heading[at]! };
+  });
+}
+
+/** Where a drive has to face some way between its waypoints, as over a bump (bumpRule.ts). */
+export function turnsOf({ spec, analysis }: Pick<Leg, "spec" | "analysis">): Omit<Typed, "direction">[] {
+  const { s, x, y } = analysis.stations;
+  const curve = PathGeometry.build(spec.waypoints);
+  return spec.rotationTargets.map((t) => {
+    const at = Number.isNaN(t.waypoint) ? t.meters : curve.sAtWaypoint(t.waypoint);
+    const i = Math.max(0, s.findIndex((v) => v >= at - 1e-6));
+    return { x: x[i]!, y: y[i]!, heading: t.headingRadians };
   });
 }

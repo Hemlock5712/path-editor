@@ -78,6 +78,8 @@ export class BumpGround implements Ground {
   private readonly tiltInertia: number;
   private readonly spring: number;
   private readonly damper: number;
+  /** Along a wheel from its lowest point, and how much higher the tread is there. */
+  private readonly tread: readonly (readonly [number, number])[];
   private z = 0;
   private zv = 0;
   private tx = 0;
@@ -101,6 +103,11 @@ export class BumpGround implements Ground {
     options: BumpOptions = {},
   ) {
     this.half = robot.moduleRadiusMeters / Math.SQRT2;
+    const r = robot.wheelRadiusMeters;
+    this.tread = Array.from({ length: WHEEL_SAMPLES }, (_, i) => {
+      const dx = (r * (i + 1)) / WHEEL_SAMPLES;
+      return [dx, r - Math.sqrt(Math.max(0, r * r - dx * dx))] as const;
+    });
     this.cap = Math.min(grip, simFloorCapMetersPerSecondSquared(robot.frictionCoefficient, robot));
     this.tiltInertia = robot.momentOfInertiaKgM2 * TILT_INERTIA_SHARE;
     this.sag = options.sagMeters ?? SAG_METERS;
@@ -110,13 +117,16 @@ export class BumpGround implements Ground {
 
   /** Where a wheel's lowest point sits when the round wheel rests on the ground here. */
   private wheelHeight(x: number, y: number): number {
+    // most wheels most of the time have no bump under them, and bumps are apart, so there is one at most
     const r = this.robot.wheelRadiusMeters;
-    let top = groundHeight(this.bumps, x, y);
-    for (let i = 1; i <= WHEEL_SAMPLES; i++) {
-      const dx = (r * i) / WHEEL_SAMPLES;
-      const drop = r - Math.sqrt(Math.max(0, r * r - dx * dx));
-      top = Math.max(top, groundHeight(this.bumps, x + dx, y) - drop, groundHeight(this.bumps, x - dx, y) - drop);
-    }
+    const b = this.bumps.find((b) => Math.abs(y - b.y) <= b.halfWidthMeters && Math.abs(x - b.x) <= b.halfLengthMeters + r);
+    if (!b) return 0;
+    const height = (x: number) => {
+      const along = Math.abs(x - b.x);
+      return along <= b.halfLengthMeters ? Math.max(0, b.heightMeters - along * b.slope) : 0;
+    };
+    let top = height(x);
+    for (const [dx, drop] of this.tread) top = Math.max(top, height(x + dx) - drop, height(x - dx) - drop);
     return top;
   }
 

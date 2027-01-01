@@ -7,7 +7,7 @@ import { PathGeometry } from "../../../core/src/index.ts";
 import { analyse, CHECKS } from "../compute/analysis.ts";
 import type { Obstacle } from "../model/project.ts";
 import { runSpeeds } from "../run3d/run.ts";
-import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
+import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, countsAs, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
 import { acceleration, SAME_SECONDS } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
@@ -131,7 +131,7 @@ class Shared {
     this.setups = setups.map(asItFinds);
     const rest = ({ field: _, heightMeters: __, ...s }: Setup) => JSON.stringify(s);
     const things = (s: Setup) => new Set(s.field.obstacles.map((o) => JSON.stringify(o)));
-    const shape = (s: Setup) => JSON.stringify({ ...s, robot: [s.robot.bumperLengthMeters, s.robot.bumperWidthMeters] });
+    const shape = (s: Setup) => JSON.stringify({ ...s, robot: [s.robot.bumperLengthMeters, s.robot.bumperWidthMeters, s.robot.bump] });
     this.scouts = this.setups.map((s, i) => {
       const alike = this.setups.flatMap((e, j) => (shape(e) === shape(s) ? [j] : [])).sort((a, b) => this.setups[a]!.robot.config.maxWheelMetersPerSecond - this.setups[b]!.robot.config.maxWheelMetersPerSecond);
       return [alike[0], alike[alike.length >> 1], alike.at(-1)].includes(i);
@@ -194,7 +194,7 @@ class Shared {
       tried.add(other.shape.spec);
       const shape = this.clear(other.shape, i);
       const driven = shape && quickestOf([shape], this.setups[i]!)?.driven;
-      if (driven && (!best || driven.run.arriveSeconds < best.run.arriveSeconds)) best = { from, to, ...driven };
+      if (driven && (!best || countsAs(driven, this.setups[i]!) < countsAs(best, this.setups[i]!))) best = { from, to, ...driven };
     }
     this.last.set(key, best);
     return best;

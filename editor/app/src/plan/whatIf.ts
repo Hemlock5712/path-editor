@@ -7,6 +7,7 @@ import type { Setup } from "./cycles.ts";
 import { gapsOf, type Gap } from "./field.ts";
 import { tired } from "./gearing.ts";
 import { moduleById } from "./modules.ts";
+import { SIDES, type Side } from "./bumpRule.ts";
 import { ANSWERS, robotFrom, type RobotAnswers } from "./robot.ts";
 
 /** Somewhere a robot is parked: a gap or a spot by name, or a place, metres. */
@@ -50,6 +51,8 @@ export function readAnswers(v: unknown): RobotAnswers {
   const a = isObject(v) ? v : {};
   return {
     ...(MOTOR_NAMES.includes(a.motor as MotorName) ? { motor: a.motor as MotorName } : {}),
+    ...(typeof a.bumpCornerFirst === "boolean" ? { bumpCornerFirst: a.bumpCornerFirst } : {}),
+    ...(SIDES.includes(a.intakeSide as Side) ? { intakeSide: a.intakeSide as Side } : {}),
     ...Object.fromEntries(ANSWERS.flatMap((k) => (typeof a[k] === "number" && (a[k] as number) > 0 ? [[k, a[k]]] : []))),
   };
 }

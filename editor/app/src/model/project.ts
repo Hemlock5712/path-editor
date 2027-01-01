@@ -2,6 +2,7 @@
 // writePath(spec). Everything else here (named points, links, colours, view) is editor-only and lives
 // in the sidecar .pathproject.json, never in the path files.
 
+import type { BumpRule } from "../plan/bumpRule.ts";
 import {
   DEFAULT_ROBOT,
   makePathSpec,
@@ -83,6 +84,8 @@ export interface RobotSettings {
    * FollowerConfig.fromRobotFile): the robot reads them at boot and the Sim preview follows with them.
    */
   readonly follower: FollowerOptions;
+  /** How it has to take the bumps: only the Plan page's planner looks at it, and it isn't in robot.json. */
+  readonly bump?: BumpRule | undefined;
   /** Keys the editor doesn't know, kept on save. */
   readonly extra: Readonly<Record<string, unknown>>;
 }

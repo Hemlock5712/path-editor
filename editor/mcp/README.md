@@ -156,6 +156,21 @@ form; Claude carries them, and the two servers never talk.
 
 The best auto beside two partners takes about 15 s, and every mirrored mix about 17 s.
 
+## A robot that has to set up for the bump
+
+Some robots bottom out on the bump and get stuck unless they cross it turned 45 degrees, a corner first, with the intake behind.
+`bump_corner_first`, `intake_side` (left out: the front) and `bump_max_speed` say so, in `describe_robot`, in a what-if's `robot` and
+for each robot of `plan_alliance`. The path may cross at any angle; the rule is which way the robot faces.
+
+- Two headings do each way, 45 degrees to either side. It takes the one that needs less turning, if there is room, and is turned
+  from 5 cm before its first wheel is on the ramp until its last is off. The turn is in the path as rotation targets, so its time counts.
+- A path that breaks the rule is never used: the plan may be 1 degree off, and the simulated robot 3 (`app/src/plan/bumpRule.ts`).
+- From the line by a bump it starts already turned.
+- It is never planned flat out over the bump. With no `bump_max_speed`, its speed is the quickest that kept it within 5 cm of its path
+  in simulation, which says nothing about damage.
+- The bump has to save more than 0.1 s at each crossing, or it goes by the trench.
+- They aren't in `robot.json`: say them again in a new conversation, unless the Plan page still has them.
+
 ## A whole alliance's autos
 
 `plan_alliance` takes 2 or 3 `robots`. One with `new_auto: false` runs its scouted `path`; one with `new_auto: true` gets a new
@@ -163,11 +178,12 @@ auto (`app/src/plan/alliance.ts`). First no two touch, then the alliance scores 
 touch. `keep_clear` puts never being near enough to touch before fuel.
 
 - **The search isn't exact.** Each robot is planned round the ones before it, in every order, then each again round all the
-  others while that helps, 3 rounds at most. It starts nothing new after 35 s, and says how many orders it tried. Three alike
+  others while that helps, 3 rounds at most. It starts nothing new after 40 s, and says how many orders it tried. Three alike
   robots take about 30 s, and three different ones longer, as each needs its own drives planned.
 - **Trench and bump.** `trench` and `bump` are the team's own word. Left out, they come from its height, then from
   `getsThrough` as the hub's `scouting_autos` gives it. Only "yes" there is sure: "rarely" and "unsure" are planned as if it can,
   and the answer says so where the route depends on it. A robot that can't is never sent that way.
+- **How it takes the bump** is in `robot`, each robot's own: see below.
 - **Path tools** (`app/src/plan/pathTools.ts`). Drives take 3% longer with Choreo and 11% with PathPlanner than with Myelin,
   from `bench/COMPARISON.md`, tuned and in simulation. A robot may be 15 cm off its path with either and 10 cm with Myelin, and
   every two robots are also checked for one being half a second out.

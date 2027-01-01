@@ -6,7 +6,7 @@
 // it could touch, and it may wait at any stop. Every way is a path the planner made, driven in simulation as any other.
 
 import { LOOK, meetingsOf, partnersMeet, routePose, Tracked, watchSeconds, type Meeting, type Pose } from "./conflicts.ts";
-import { autoThrough, firstPickupAt, inMiddle, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
+import { autoThrough, countsAs, firstPickupAt, inMiddle, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
 import { fuelOf, goneTo, loadAt, NO_LOADS, USUAL_HOPPER, type Loads } from "./fuel.ts";
 import { mirrorPartner, partnersEnd, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
@@ -224,8 +224,8 @@ function firstPickup(end: End): number {
   }
 }
 
-/** The ways through the stops worth choosing from for one mix of partners: the clearest, the most fuel, the quickest. */
-function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Setup, once: boolean, partners: readonly Partner[], alone: Route): readonly Option[] {
+/** The ways through the stops worth choosing from for one mix of partners: the clearest, the most fuel, the quickest. `preferring`: near ties go to the trench. */
+function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Setup, once: boolean, partners: readonly Partner[], alone: Route, preferring = true): readonly Option[] {
   const cost = new Cost(partners, setup.robot);
   // in nobody's way as it is: nothing is quicker
   const gone = goneTo(partners);
@@ -270,7 +270,7 @@ function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Se
         if (!node) made.set(key, (node = nodeOf(stop, been, count, scored, loads)));
         for (const leg of plan.ways(from.stop.spot, stop.spot)) {
           const arrives = Math.ceil(leg.run.arriveSeconds / LOOK);
-          const takes = ticks(leg.run.arriveSeconds + stop.seconds);
+          const takes = ticks((preferring ? countsAs(leg, setup) : leg.run.arriveSeconds) + stop.seconds);
           for (let t = 0; t + takes < count; t++) {
             const so = from.cost[t]!;
             if (so >= node.cost[t + takes]!) continue;
@@ -406,7 +406,10 @@ export function aroundWith(plan: Ways, goal: Goal, given: readonly Partner[], se
 
   const mixes = (tryMirrored ? mixesOf(given) : [given]).flatMap((partners): Mix[] => {
     const starts = stopsFrom(freeStarts(robot, field, partners));
-    const options = around(plan, goal, starts, setup, once, partners, alone);
+    const first = around(plan, goal, starts, setup, once, partners, alone);
+    // what it takes to prefer the trench in a near tie mustn't cost a load at the very end
+    const short = setup.robot.bump?.cornerFirst && !first.some((o) => o.touching === 0 && o.fuel >= fuelFor(goal, alone));
+    const options = short ? [...first, ...around(plan, goal, starts, setup, once, partners, alone, false)] : first;
     // with the middle first costing fuel, or a clear way, it may go elsewhere first
     const asGood = options.some((o) => o.touching === 0 && o.near === 0 && o.fuel >= fuelFor(goal, alone));
     const found = pick(goal.kind === "auto" && !goal.anyFirst && !asGood ? [...options, ...around(plan, { ...goal, anyFirst: true }, starts, setup, once, partners, alone)] : options);

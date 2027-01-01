@@ -227,6 +227,24 @@ describe("the server", () => {
     }
   }, 120_000);
 
+  it("takes how a robot crosses the bump, and says what it took for granted", async () => {
+    const claude = await startClaude({ home: join(root, "corner"), cwd: root });
+    try {
+      const cycle = { pickup: ["middle"], score: ["lower shot"] };
+      expect((await claude.call("find_cycles", cycle)).text).toMatch(/taken to cross the bump facing any way: ask/);
+      expect((await claude.call("describe_robot", { bump_corner_first: true })).text).toMatch(/corner first, with its intake \(front\) behind/);
+      const assumed = (await claude.call("find_cycles", cycle)).text;
+      expect(assumed).toMatch(/over the bump \(held to [\d.]+ m\/s back\)/);
+      expect(assumed).toMatch(/its intake is taken to be at the front.*; and its speed over the bump is the quickest.*give bump_max_speed/);
+      await claude.call("describe_robot", { intake_side: "front", bump_max_speed: 3 });
+      const told = (await claude.call("find_cycles", cycle)).text;
+      expect(told).toMatch(/at most 3 m\/s over the bump/);
+      expect(told).not.toMatch(/taken to/);
+    } finally {
+      await claude.close();
+    }
+  }, 60_000);
+
   it("asks the user before replacing, and does as they say", async () => {
     const dir = await robotProject("ask");
     let answer: { replace: boolean } | null = null;

@@ -3,6 +3,7 @@
 
 import type { FieldDoc, RobotSettings } from "../model/project.ts";
 import { bumpsOf } from "../sim/bump.ts";
+import { headingsOver } from "./bumpRule.ts";
 import type { RouteStop } from "./cycles.ts";
 import { partnerAt, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
@@ -45,6 +46,8 @@ function touch(a: readonly XY[], b: readonly XY[]): boolean {
 
 type Size = Pick<RobotSettings, "bumperLengthMeters" | "bumperWidthMeters">;
 
+type Starter = Size & Pick<RobotSettings, "bump">;
+
 /** Whether a robot may start a match at a spot. True on a field with no line. */
 export function mayStartAt(s: Spot, robot: Size, field: FieldDoc): boolean {
   const line = startLineOf(field);
@@ -57,15 +60,21 @@ export function mayStartAt(s: Spot, robot: Size, field: FieldDoc): boolean {
   return !bumpsOf(field).some((b) => touch(corners, [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]): XY => [b.x + i! * b.halfLengthMeters, b.y + j! * b.halfWidthMeters])));
 }
 
-/** Places for our robot to start, facing the middle of the field. */
-export function startsOnLine(robot: Size, field: FieldDoc): Spot[] {
+/** Places for our robot to start, facing the middle of the field; before a bump it has to take corner first, turned for it. */
+export function startsOnLine(robot: Starter, field: FieldDoc): Spot[] {
   const line = startLineOf(field);
   if (!line) return [];
-  return PLACES.map(([name, y]) => ({ name, kind: "point", x: Math.round((line.to - SHORT_OF_EDGE - robot.bumperLengthMeters / 2) * 1000) / 1000, y, heading: 0 }));
+  const intake = robot.bump?.cornerFirst;
+  return PLACES.flatMap(([name, y]) =>
+    (intake && name.includes("bump") ? headingsOver(intake, 1) : [0]).map((heading): Spot => {
+      const ahead = (Math.abs(Math.cos(heading)) * robot.bumperLengthMeters + Math.abs(Math.sin(heading)) * robot.bumperWidthMeters) / 2;
+      return { name, kind: "point", x: Math.round((line.to - SHORT_OF_EDGE - ahead) * 1000) / 1000, y, heading };
+    }),
+  );
 }
 
 /** An auto's first stop: anywhere on the line, for no time. Undefined on a field with no line: it starts at a score. */
-export function lineStop(robot: Size, field: FieldDoc): RouteStop | undefined {
+export function lineStop(robot: Starter, field: FieldDoc): RouteStop | undefined {
   const starts = startsOnLine(robot, field);
   return starts.length > 0 ? starts.map((spot) => ({ spot, seconds: 0 })) : undefined;
 }
@@ -80,7 +89,7 @@ function taken(s: Spot, robot: Size, partner: Partner): boolean {
 }
 
 /** The places on the line no partner starts at; all of them where there is none. Empty on a field with no line. */
-export function freeStarts(robot: Size, field: FieldDoc, partners: readonly Partner[]): Spot[] {
+export function freeStarts(robot: Starter, field: FieldDoc, partners: readonly Partner[]): Spot[] {
   const all = startsOnLine(robot, field);
   const free = all.filter((s) => !partners.some((p) => taken(s, robot, p)));
   return free.length > 0 ? free : all;

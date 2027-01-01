@@ -7,6 +7,8 @@ import { Able, planAlliance, planTogether, unsureOf, type Member, type Together 
 import type { Ways } from "../src/plan/around.ts";
 import { routePose } from "../src/plan/conflicts.ts";
 import { poseOf, type Leg, type Setup } from "../src/plan/cycles.ts";
+import { keepsRule } from "../src/plan/bumpRule.ts";
+import { robotFrom } from "../src/plan/robot.ts";
 import { stopsOf, waypointsOf } from "../src/plan/handout.ts";
 import { partnerAt, readPartners } from "../src/plan/partners.ts";
 import { TIMES_AS_LONG } from "../src/plan/pathTools.ts";
@@ -126,6 +128,20 @@ describe("an alliance's autos", () => {
     const late = plan([member("1"), member("2")], [], false, 0);
     expect(late.orders).toEqual({ tried: 1, of: 2 });
     expect(late.planned).toHaveLength(2);
+  }, 60_000);
+
+  it("lets one robot have its own way over the bump, and the other none", () => {
+    const ruled = { ...SETUP, robot: robotFrom({ bumpCornerFirst: true, bumpMetersPerSecond: 2.5 }) };
+    const only = { pickup: named("upper middle", "lower middle"), score: named("upper shot", "lower shot"), trench: "no" } as const;
+    const made = planAlliance([member("1", { ...only, setup: ruled }), member("2", only)], [], 12);
+    const [ours, theirs] = made.planned.map((p) => p.route.legs);
+    expect(ours!.length).toBeGreaterThan(1);
+    for (const l of ours!) {
+      expect(l.crosses).toEqual(["bump"]);
+      expect(l.bumpLimit).toBeLessThanOrEqual(2.5);
+      expect(keepsRule(l.run, ruled.robot, DEFAULT_FIELD, true)).toBe(true);
+    }
+    expect(theirs!.some((l) => !keepsRule(l.run, ruled.robot, DEFAULT_FIELD, true))).toBe(true);
   }, 60_000);
 
   it("gives times and waypoints to type in, and keeps to what a robot can with the real planner", () => {

@@ -187,7 +187,9 @@ export function planTogether(members: readonly Member[], fixed: readonly Partner
     differs(a.touching, b.touching) || (keepClear ? Number(a.near > 0) - Number(b.near > 0) : 0) || differs(b.fuel, a.fuel) || differs(a.near, b.near) || differs(seconds(a), seconds(b));
 
   let best: Judged | null = null;
-  const all = orders(members.length);
+  // the biggest loads choose first in the first one, in case there is no time for more: each of theirs counts for most
+  const smallest = [...members.keys()].sort((a, b) => members[a]!.hopper - members[b]!.hopper);
+  const all = orders(members.length).map((order) => order.map((i) => smallest[i]!));
   let tried = 0;
   for (const order of all) {
     if (best && late()) break;
@@ -200,6 +202,7 @@ export function planTogether(members: readonly Member[], fixed: readonly Partner
   for (let round = 0; round < MOST_ROUNDS && !late(); round++) {
     const before: Judged = best!;
     for (const i of members.keys()) {
+      if (late()) break;
       const now: readonly Planned[] = best!.planned;
       const judged = judge(now.map((p, k) => (k === i ? planOne(i, now.filter((_, j) => j !== i)) : p)));
       if (better(judged, best!) < 0) best = judged;

@@ -1,6 +1,7 @@
 // Plan: what Claude plans, on the field. The user asks Claude (editor/mcp) in plain words; this page connects to it, says
 // what to ask, and shows the answer: each route playing, what-ifs side by side, and why they differ.
 
+import { ruleInWords } from "../../plan/bumpRule.ts";
 import { Check, Copy, Plug, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -232,14 +233,14 @@ function Questions() {
 function PlannedWith() {
   const board = useStore(plan, (s) => s.board);
   const { project, label } = usePlanProject();
-  const { config: c, bumperLengthMeters, bumperWidthMeters } = planRobot(board, project.robot);
+  const { config: c, bumperLengthMeters, bumperWidthMeters, bump } = planRobot(board, project.robot);
   const { heightInches } = board.answers;
   const inches = (m: number) => Number((m / 0.0254).toFixed(1));
   return (
     <section aria-label="Your robot" data-testid="plan-robot">
       <h3>{label ?? "Your robot"}</h3>
       <p className="hint">
-        {[`${inches(bumperLengthMeters)} x ${inches(bumperWidthMeters)} in`, ...(heightInches === undefined ? [] : [`${heightInches} in tall`]), `${(c.massKg / 0.45359237).toFixed(0)} lb`, `${c.driveGearRatio.toFixed(2)}:1`, `${c.maxWheelMetersPerSecond.toFixed(1)} m/s`].join(" · ")}
+        {[`${inches(bumperLengthMeters)} x ${inches(bumperWidthMeters)} in`, ...(heightInches === undefined ? [] : [`${heightInches} in tall`]), `${(c.massKg / 0.45359237).toFixed(0)} lb`, `${c.driveGearRatio.toFixed(2)}:1`, `${c.maxWheelMetersPerSecond.toFixed(1)} m/s`, ...(bump ? [ruleInWords(bump)] : [])].join(" · ")}
       </p>
       {Object.keys(board.answers).length > 0 && (
         <button type="button" className="plan-link" onClick={putRobotBack} data-testid="plan-robot-back">

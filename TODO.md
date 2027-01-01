@@ -197,6 +197,8 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
 - [ ] `plan_alliance`: write PathPlanner `.path` and `.auto` files, or a Choreo project, if teams want them. PathPlanner's is the
       easier: its curves are cubic Béziers, so each of our pieces has to be fitted, and the 2027 format checked. Choreo solves
       its own trajectory, so it only needs the waypoints, and someone to press Generate.
+- [ ] How a robot takes the bump (`bump_corner_first`) is only an answer in a conversation. 5712's has to be said each time: keep it in the
+      project.
 - [ ] `plan_alliance`: stops take a fixed time however much fuel there is. Needs each robot's rate.
 - [ ] Partners' autos (`find_route`'s `partners`, `editor/app/src/plan/around.ts`): a draft on the 2026 field. Next: bend a path
       round a partner or slow down on the way, as today it only waits, or takes another spot or gap; check it against a match where

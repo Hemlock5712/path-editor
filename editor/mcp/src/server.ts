@@ -15,6 +15,7 @@ import type { PathSpec } from "../../core/src/index.ts";
 import { overBump } from "../../app/src/plan/words.ts";
 import { bestPerPickup, drive, findAuto, findCycles, findRoutes, firstPickupAt, inMiddle, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
 import { looksLikeProject, openFolder, savePaths, undoSave, type NewPath, type OpenProject, type Undo } from "./project.ts";
+import { SIDES } from "../../app/src/plan/bumpRule.ts";
 import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/robot.ts";
 import { BATTERY_ASSUMES, SAME_SECONDS } from "../../app/src/plan/gearing.ts";
 import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
@@ -25,7 +26,7 @@ import { fuelOf, goneTo, leftAt, loadsOf, MOST_PRELOAD, NO_LOADS, scoredBy, take
 import { planAlliance, type Member } from "../../app/src/plan/alliance.ts";
 import { TOOL_NAMES, TOOLS } from "../../app/src/plan/pathTools.ts";
 import { TRENCH_HEIGHT_METERS } from "../../app/src/plan/cycles.ts";
-import { canIt, getsThrough, handoutOf, meetingsIn, rowOf, toolLine, unsureIn } from "./alliance.ts";
+import { canIt, getsThrough, handoutOf, meetingsIn, rowOf, toolLine, bumpLines, bumpNotes, unsureIn } from "./alliance.ts";
 import { meetingsOf, meetingWords } from "../../app/src/plan/conflicts.ts";
 import { partnerName, readPartners, type Burst, type Partner } from "../../app/src/plan/partners.ts";
 import { startLineOf } from "../../app/src/plan/startLine.ts";
@@ -48,7 +49,7 @@ const ROBOT_MODEL_METERS = 0.8575;
 /** Shown side by side in the viewer. */
 const MOST_SHOWN = 5;
 /** Stops looking for a better alliance after this long, seconds: some apps give a tool a minute. */
-const ALLIANCE_SECONDS = 35;
+const ALLIANCE_SECONDS = 40;
 /** Routes are long, so fewer. */
 const MOST_ROUTES = 3;
 /** Undos and questions kept in memory. */
@@ -61,9 +62,10 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. For the best auto it counts fuel, so ask how much their robot holds and starts with: their own numbers beat what it assumes.
 - An auto that works with our alliance partners' is find_route with partners. Their paths come from scouting, such as the team hub's scouting_autos, which gives them in the form it takes: pass them on unchanged, and don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
-- A whole alliance's autos, where partners can make new ones on the spot, is plan_alliance: say which robots keep their scouted auto and which get a new one. Ask each team for its robot, its load and whether it fits the trench and climbs the bump; the answer says what it assumed.
+- A whole alliance's autos, where partners can make new ones on the spot, is plan_alliance: say which robots keep their scouted auto and which get a new one. Ask each team for its robot, its load, and whether it fits the trench and how it climbs the bump; the answer says what it assumed.
 - Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is a taller robot. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
 - Myelin can't do moving defenders, pushing or collisions, or fuel that opponents take: say so rather than guess.
+- Some robots get stuck on the bump unless they cross it turned 45 degrees with the intake behind, and most have a speed they won't go over there: ask before planning over a bump, and give bump_corner_first, intake_side and bump_max_speed.
 - Gearing is compare_what_ifs too: give it their swerve module and it tries every ratio that is sold. Ask which module and drive motors they have. Run it again with tired_battery before recommending one.
 - The user's own spots: edit_spots adds, moves and removes them, and the user does the same on the Plan page, so look_at_field for where they are now. The other alliance's are there by name ("blue depot"), for stealing: use them only when asked.
 - Leave out the pickups the team won't use: short trips hide what a faster robot does.
@@ -92,6 +94,9 @@ const robotShape = {
   wheel_diameter_inches: z.number().min(2).max(8).optional(),
   stator_current_amps: z.number().min(20).max(400).optional().describe("The drive motors' stator current limit"),
   drive_motor: z.enum(MOTOR_NAMES).optional().describe("Four of these drive it"),
+  bump_corner_first: z.boolean().optional().describe("It has to cross the bump turned 45 degrees, a corner first, with its intake behind, or it can bottom out and get stuck. Every bump crossing then keeps to that, both ways"),
+  intake_side: z.enum(SIDES).optional().describe("The side of the robot its intake is on, for bump_corner_first. Left out: the front"),
+  bump_max_speed: z.number().min(0.3).max(10).optional().describe("The fastest it may go over the bump, m/s, in the team's own word"),
 };
 const burstsShape = z
   .array(z.object({ from: z.number(), to: z.number(), scored: z.number(), low: z.number(), high: z.number(), runs: z.number() }))
@@ -108,6 +113,9 @@ const answersIn = (a: z.infer<z.ZodObject<typeof robotShape>>): RobotAnswers =>
       wheelDiameterInches: a.wheel_diameter_inches,
       statorCurrentAmps: a.stator_current_amps,
       motor: a.drive_motor,
+      bumpCornerFirst: a.bump_corner_first,
+      intakeSide: a.intake_side,
+      bumpMetersPerSecond: a.bump_max_speed,
     }).filter(([, v]) => v !== undefined),
   );
 
@@ -250,17 +258,18 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         fuelLine(given, partners),
         `Assumes these stops: ${[...new Set(all.flatMap((r) => r.stops.filter((s) => s.seconds > 0).map((s) => `${s.seconds} s at ${s.spot.name}`)))].join(", ") || "none"}. Partners are from match video: where they face isn't known, and they stay where their paths end. Opponents aren't looked at.`,
         ...(waits ? ["A wait isn't in a saved path: their auto has to wait there that long."] : []),
-        ...crossingNotes(all.flatMap((r) => r.legs)),
+        ...crossingNotes(all.flatMap((r) => r.legs), project.robot),
       ].join("\n"),
     );
   };
 
   /** What to know about times that cross the hub line. */
-  const crossingNotes = (legs: readonly Leg[]) => [
+  const crossingNotes = (legs: readonly Leg[], robot: Project["robot"]) => [
     ...(answers.heightInches === undefined && legs.some((l) => l.crosses.includes("trench")) ? ["The trench needs a robot under 22.25 in tall: ask how tall theirs is."] : []),
     ...(legs.some((l) => l.crosses.includes("bump"))
       ? ["Times are the simulated robot's, over the bumps: each bump speed is the quickest that kept it within 5 cm of the path. How springy the robot is there is a guess, not measured on theirs."]
       : []),
+    ...(legs.some((l) => l.crosses.includes("bump")) ? bumpLines("the robot", robot, answers.intakeSide !== undefined) : []),
   ];
 
   /**
@@ -510,7 +519,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             ...(found.failed.length > 0 ? [`Left out: ${found.failed.join("; ")}.`] : []),
             robotLine(project),
             `Assumes ${stops.pickup} s stopped to pick up and ${stops.score} s to score, starting and ending each drive at rest, and nobody in the way.`,
-            ...crossingNotes(found.cycles.flatMap((c) => [c.out, c.back])),
+            ...crossingNotes(found.cycles.flatMap((c) => [c.out, c.back]), project.robot),
           ].join("\n"),
         );
       } catch (e) {
@@ -603,7 +612,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             robotLine(project),
             ...(stops ? [] : [onLine(project, anyFirst), fuelLine(a)]),
             `Assumes these stops: ${[...new Set(best.flatMap((r) => r.stops.slice(stops ? 0 : 1).map((s) => `${s.seconds} s at ${s.spot.name}`)))].join(", ")}. Every drive starts and ends at rest, and nobody is in the way.`,
-            ...crossingNotes(best.flatMap((r) => r.legs)),
+            ...crossingNotes(best.flatMap((r) => r.legs), project.robot),
           ].join("\n"),
         );
       } catch (e) {
@@ -688,7 +697,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             name: r.name, tool, hopper, preload: r.preload ?? MOST_PRELOAD,
             setup: { ...base, robot, heightMeters, defaults: { ...defaults, maxMetersPerSecond: Math.min(defaults.maxMetersPerSecond, r.max_speed ?? Infinity) } },
             trench: canIt("trench", r.trench, heightMeters !== undefined && heightMeters >= TRENCH_HEIGHT_METERS, r.getsThrough),
-            bump: canIt("bump", r.bump, false, r.getsThrough),
+            bump: canIt("bump", r.bump ?? (robot.bump ? true : undefined), false, r.getsThrough),
             seconds: { pickup: r.pickup_seconds ?? b.pickupSeconds, score: r.score_seconds ?? b.scoreSeconds },
             score: field.score, pickup: field.pickup,
           };
@@ -723,6 +732,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             "Any two robots:",
             ...meetingsIn(made),
             ...unsureIn(made.planned),
+            ...bumpNotes(made.planned, (name) => a.robots.some((r) => r.name === name && (r.robot?.intake_side ?? (r.ours ? answers.intakeSide : undefined)) !== undefined)),
             ...(Object.keys(gone.taken).length > 0 ? [`Taken to be picked up by the scouted autos, roughly: ${Object.entries(gone.taken).map(([place, n]) => `${n} at the ${place}`).join(", ")}.`] : []),
             "",
             "To type in: metres from the corner at the right of their own wall, as PathPlanner and Choreo drew a blue auto through 2026, and degrees, 0 away from that wall. Check that the start shows on the starting line. A wait is part of a stop's time.",
@@ -832,7 +842,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             ...(job.kind === "auto" ? [onLine(project, a.any_first ?? false), fuelLine({ hopper: a.hopper, preload: 0 })] : []),
             ...(module ? [`${module.name}'s ratios are from ${module.source}.`] : []),
             `${a.tired_battery ? "All on a tired battery. " : ""}Assumes ${seconds.pickup} s stopped to pick up and ${seconds.score} s to score where a what-if doesn't say. A parked robot never moves, and nobody else is in the way. Differences of ${SAME_SECONDS} s a trip or less mean nothing. To save a path, find it with find_cycles or find_route.${a.tired_battery || module || whatIfs.some((w) => w.tired) ? ` ${BATTERY_ASSUMES}` : ""}`,
-            ...crossingNotes(routes.flatMap((r) => r.legs)),
+            ...crossingNotes(routes.flatMap((r) => r.legs), project.robot),
           ].join("\n"),
         );
       } catch (e) {

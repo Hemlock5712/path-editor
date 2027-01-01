@@ -3,7 +3,7 @@
 // the simulated drivetrain, over the bumps (app/src/sim). Optimise sees a flat floor, so how fast to take a bump, and
 // whether to go round by the trench, is settled here by driving each choice.
 
-import { BUMPERS, makeConstraintZone, makeWaypoint, PathGeometry, plannerNumbers, rust, RustPanic, RustPosePlanner, type PathSpec } from "../../../core/src/index.ts";
+import { BUMPERS, makeConstraintZone, makeRotationTarget, makeWaypoint, PathGeometry, plannerNumbers, rust, RustPanic, RustPosePlanner, type PathSpec } from "../../../core/src/index.ts";
 import { analyse, CHECKS, type Analysis, type AnalysisInput } from "../compute/analysis.ts";
 import { findPath } from "../compute/findPath.ts";
 import { DEFAULT_OPTIONS } from "../compute/optimiser.ts";
@@ -12,6 +12,7 @@ import { draftSpec, makeEditorPath, type FieldDoc, type PathDefaults, type Robot
 import { bumpsOf, SAG_METERS } from "../sim/bump.ts";
 import { driveOf } from "../sim/drive.ts";
 import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
+import { counted, headingsOver, keepsRule, onBumps, wrap } from "./bumpRule.ts";
 import { gapsOf, goesThrough, withArms } from "./field.ts";
 import type { Spot } from "./spots.ts";
 import { loadAt, NO_LOADS, USUAL_HOPPER, type Loads } from "./fuel.ts";
@@ -61,6 +62,8 @@ export interface Search {
 const EVALUATIONS = [150, 1000];
 /** By way of the trench is rarely quicker: one look. */
 const TRENCH_EVALUATIONS = [150];
+/** Turned for a bump, a path that was shaped already. */
+const TURNED_EVALUATIONS = 150;
 
 export function inputFor(spec: PathSpec, { robot, field }: Pick<Setup, "robot" | "field">): AnalysisInput {
   return {
@@ -147,11 +150,16 @@ export type Driven = Pick<Leg, "spec" | "analysis" | "crosses" | "run" | "bumpLi
 /** The quickest way to drive a path that keeps to it, or null. Looks no further than what could arrive before `beat`. */
 function quickestRun(spec: PathSpec, analysis: Analysis, setup: Setup, beat = Infinity): Driven | null {
   const crosses = crossing(analysis);
+  const { robot, field } = setup;
+  if (!keepsRule(analysis.stations, robot, field)) return null;
   const flatOut = drive(spec, setup);
   if (!flatOut.ok) return null;
-  const tries: Driven[] = [{ spec, analysis, crosses, run: flatOut, bumpLimit: null }];
+  const most = robot.bump?.maxMetersPerSecond ?? Infinity;
+  const free = Math.min(robot.config.maxWheelMetersPerSecond, spec.maxMetersPerSecond);
+  // one that has to set up for the bump, or has a limit on it, never takes it flat out
+  const tries: Driven[] = flatOut.bump && (robot.bump?.cornerFirst || most < free) ? [] : [{ spec, analysis, crosses, run: flatOut, bumpLimit: null }];
   if (flatOut.bump) {
-    for (const limit of BUMP_SPEEDS) {
+    for (const limit of [...(most < free ? [most] : []), ...BUMP_SPEEDS.filter((v) => v < most)]) {
       if (limit >= Math.min(setup.robot.config.maxWheelMetersPerSecond, spec.maxMetersPerSecond)) continue;
       const held = heldOverBump(spec, analysis, setup, limit);
       const run = drive(held, setup);
@@ -161,7 +169,7 @@ function quickestRun(spec: PathSpec, analysis: Analysis, setup: Setup, beat = In
       if (beat + AHEAD_SECONDS < run.planSeconds || tries.some((t) => holds(t.run) && t.run.arriveSeconds + AHEAD_SECONDS < run.planSeconds)) break;
     }
   }
-  for (const t of tries.filter((q) => holds(q.run) && q.run.arriveSeconds < beat).sort((a, b) => a.run.arriveSeconds - b.run.arriveSeconds)) {
+  for (const t of tries.filter((q) => holds(q.run) && keepsRule(q.run, robot, field, true) && q.run.arriveSeconds < beat).sort((a, b) => a.run.arriveSeconds - b.run.arriveSeconds)) {
     if (t.run.bump && !OTHER_SAGS.every((sag) => holds(drive(t.spec, setup, sag)))) continue;
     if (t.bumpLimit === null) return t;
     const now = analyse(inputFor(t.spec, setup));
@@ -170,24 +178,65 @@ function quickestRun(spec: PathSpec, analysis: Analysis, setup: Setup, beat = In
   return null;
 }
 
+/** A path's ways over the bumps with the robot turned as it has to be for them, the one that turns least first. */
+function* turnedOver({ spec, analysis }: Shape, { robot, field }: Setup): Generator<PathSpec> {
+  const intake = robot.bump!.cornerFirst!;
+  const { s, heading } = analysis.stations;
+  const on = onBumps(analysis.stations, robot, field);
+  const curve = PathGeometry.build(spec.waypoints);
+  const last = spec.waypoints.length - 1;
+  const [starts, ends] = [heading[0]!, heading.at(-1)!];
+  let sets: number[][] = [[]];
+  for (const o of on) sets = sets.flatMap((set) => headingsOver(intake, o.way).map((h) => [...set, h]));
+  const turning = (set: readonly number[]) => [...set, ends].reduce((sum, h, i) => sum + Math.abs(wrap(h - (i === 0 ? starts : set[i - 1]!))), 0);
+  const waypoints = spec.waypoints.map((w, i) => (i === 0 || i === last ? w : { ...w, headingRadians: Number.NaN }));
+  for (const set of sets.sort((a, b) => turning(a) - turning(b))) {
+    const rotationTargets = on.flatMap((o, i) => [o.from, o.to].map((k) => round5(waypointAtS(curve, s[k]!))).filter((at) => at > 0 && at < last).map((at) => makeRotationTarget(at, Number.NaN, set[i]!)));
+    yield { ...spec, waypoints, rotationTargets };
+  }
+}
+
 /** The paths worth driving between two points, by way of `via`: clear, and on the points asked for. */
-function shapedPaths(from: Spot, to: Spot, via: readonly Spot[], evaluations: readonly number[], setup: Setup, planners: Planners): { spec: PathSpec; analysis: Analysis }[] {
+function shapedPaths(from: Spot, to: Spot, via: readonly Spot[], evaluations: readonly number[], setup: Setup, planners: Planners): Shape[] {
   const spec = draftSpec({
     waypoints: [from, ...via, to].map((s) => makeWaypoint(s.x, s.y, Number.NaN, 1, s.heading)),
     maxMetersPerSecond: setup.defaults.maxMetersPerSecond,
     maxMetersPerSecondSquared: setup.defaults.maxMetersPerSecondSquared,
     headingMode: setup.defaults.headingMode,
   });
-  const path = makeEditorPath("Leg", spec, 0);
-  const out: { spec: PathSpec; analysis: Analysis }[] = [];
-  for (const maxEvaluations of evaluations) {
-    const search = findPath({ path, input: inputFor(spec, setup), field: setup.field, options: { ...DEFAULT_OPTIONS, maxEvaluations } }, planners.get);
+  const shaped = (spec: PathSpec, maxEvaluations: number): PathSpec | null => {
+    const search = findPath({ path: makeEditorPath("Leg", spec, 0), input: inputFor(spec, setup), field: setup.field, options: { ...DEFAULT_OPTIONS, maxEvaluations } }, planners.get);
     let step = search.next();
     while (!step.done) step = search.next();
     const { result, moved } = step.value;
-    if (!result.clear || moved.length > 0) continue;
-    const analysis = analyse(inputFor(step.value.path.spec, setup));
-    if (analysis.ok && analysis.minClearanceMeters >= CHECKS.bumperMarginMeters - 1e-6) out.push({ spec: step.value.path.spec, analysis });
+    return !result.clear || moved.length > 0 ? null : step.value.path.spec;
+  };
+  const clear = (spec: PathSpec): Shape | null => {
+    const analysis = analyse(inputFor(spec, setup));
+    return analysis.ok && analysis.minClearanceMeters >= CHECKS.bumperMarginMeters - 1e-6 ? { spec, analysis } : null;
+  };
+  /** As it has to be over the bumps: turned, shaped again for the room that takes, and turned again where that curve meets them. */
+  const ruled = (shape: Shape): Shape | null => {
+    for (const turned of turnedOver(shape, setup)) {
+      const again = shaped(turned, TURNED_EVALUATIONS);
+      const curve = again && analyse(inputFor(again, setup));
+      if (!again || !curve?.ok) continue;
+      const kept = turned.rotationTargets[0]!.headingRadians;
+      for (const spec of turnedOver({ spec: again, analysis: curve }, setup)) {
+        const made = spec.rotationTargets[0]?.headingRadians === kept ? clear(spec) : null;
+        if (made && keepsRule(made.analysis.stations, robot, field)) return made;
+      }
+    }
+    return null;
+  };
+  const { robot, field } = setup;
+  const out: Shape[] = [];
+  for (const maxEvaluations of evaluations) {
+    const found = shaped(spec, maxEvaluations);
+    const shape = found && clear(found);
+    if (!shape) continue;
+    const made = robot.bump?.cornerFirst && onBumps(shape.analysis.stations, robot, field).length > 0 ? ruled(shape) : shape;
+    if (made) out.push(made);
   }
   return out;
 }
@@ -211,7 +260,7 @@ export function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners
     const end = Math.sign(from.x) * HUB_LINE;
     const at = (x: number) => [...bumpsOf(setup.field).filter((b) => b.x * x > 0).map((b) => b.y), ...(fitsTrench ? [TRENCH_LANE, -TRENCH_LANE] : [])].map((y): Spot => ({ name: "way", kind: "point", x, y, heading }));
     for (const near of at(end)) for (const far of at(-end)) paths.push(...shapedPaths(from, to, [near, far], TRENCH_EVALUATIONS, setup, planners));
-  } else if (fitsTrench && bumpsOf(setup.field).length > 0 && paths.some((p) => crossing(p.analysis).includes("bump"))) {
+  } else if (fitsTrench && bumpsOf(setup.field).length > 0 && (paths.some((p) => crossing(p.analysis).includes("bump")) || (setup.robot.bump?.cornerFirst && [HUB_LINE, -HUB_LINE].some((x) => from.x < x !== to.x < x)))) {
     // Optimise takes the bump as flat, so it never goes round by the trench unless that is on the way
     const x = Math.sign(from.x + to.x || 1) * HUB_LINE;
     const side = Math.sign(from.y + to.y || 1);
@@ -220,10 +269,13 @@ export function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners
   return paths.filter((p) => fitsTrench || !crossing(p.analysis).includes("trench"));
 }
 
+/** How long a drive counts as when one is picked: near ties go to the trench for a robot that has to set up for the bump. */
+export const countsAs = ({ run, crosses }: Pick<Leg, "run" | "crosses">, { robot }: Pick<Setup, "robot">) => run.arriveSeconds + counted(crosses, robot);
+
 export function quickestOf(paths: readonly Shape[], setup: Setup): { shape: Shape; driven: Driven } | null {
   let best: { shape: Shape; driven: Driven } | null = null;
   for (const shape of paths) {
-    const beat = best?.driven.run.arriveSeconds ?? Infinity;
+    const beat = (best ? countsAs(best.driven, setup) : Infinity) - counted(crossing(shape.analysis), setup.robot);
     if (beat + AHEAD_SECONDS < shape.analysis.totalTimeSeconds) continue;
     const driven = quickestRun(shape.spec, shape.analysis, setup, beat);
     if (driven) best = { shape, driven };
