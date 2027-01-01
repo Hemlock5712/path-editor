@@ -11,6 +11,7 @@ import { drawField, type DrawModel } from "../ui/draw.ts";
 import { FieldView } from "../ui/fieldView.ts";
 import { runSpeeds } from "../run3d/run.ts";
 import type { CameraMode } from "../run3d/scene.ts";
+import { PARTNER_COLOURS, partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
 import { spotEditor, type SpotEditing } from "./spotEdit.ts";
 import type { Stop, ViewItem, ViewLeg } from "./wire.ts";
 
@@ -53,6 +54,9 @@ const MOST_ZOOM = 2.2;
 export const totalSeconds = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.seconds + (l.then?.seconds ?? 0), i.before?.seconds ?? 0);
 export const driveSeconds = (i: ViewItem) => i.legs.reduce((sum, l) => sum + l.seconds, 0);
 
+/** How long it plays for: until the partners are done too. */
+export const clockSeconds = (i: ViewItem) => Math.max(totalSeconds(i), partnersEnd(i.partners ?? []));
+
 /** Drawn as the active path while there is none. */
 const NOTHING = makeEditorPath("Plan", draftSpec({ waypoints: [], maxMetersPerSecond: 1, maxMetersPerSecondSquared: 1 }), 0);
 
@@ -62,6 +66,8 @@ export type DrivenAs = { readonly robot: RobotSettings; readonly parked: readonl
 export interface Stage {
   /** `on` is what a what-if drives as, among which parked robots; left out: the scene's robot, alone. */
   show(leg: ViewLeg, into: number, on?: DrivenAs): void;
+  /** The partners at a time; none for a plan without. */
+  partners(partners: readonly Partner[], t: number): void;
   camera(mode: CameraMode): void;
   draw(): void;
   dispose(): void;
@@ -126,6 +132,61 @@ function drawParked(ctx: CanvasRenderingContext2D, view: FieldView, parked: read
   }
 }
 
+/** Partners' paths, dashed, and where each one is: a disc, as which way it faces isn't known, in a ring as far as it may be off. */
+function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: readonly Partner[], t: number): void {
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = "round";
+  partners.forEach((p, i) => {
+    const colour = PARTNER_COLOURS[i % PARTNER_COLOURS.length]!;
+    ctx.strokeStyle = colour;
+    for (let k = 1; k < p.path.length; k++) {
+      const [a, b] = [p.path[k - 1]!, p.path[k]!];
+      const unseen = !partnerAt(p, (a.t + b.t) / 2).seen;
+      ctx.globalAlpha = unseen ? 0.35 : 0.85;
+      ctx.lineWidth = unseen ? 1.5 : 3;
+      ctx.setLineDash(unseen ? [1, 6] : [7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(...view.toCanvas(a.x, a.y));
+      ctx.lineTo(...view.toCanvas(b.x, b.y));
+      ctx.stroke();
+    }
+  });
+  ctx.setLineDash([]);
+  partners.forEach((p, i) => {
+    const colour = PARTNER_COLOURS[i % PARTNER_COLOURS.length]!;
+    const now = partnerAt(p, t);
+    const [x, y] = view.toCanvas(now.x, now.y);
+    const radius = ((p.lengthMeters + p.widthMeters) / 4) * view.scale;
+    const disc = (r: number) => {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+    };
+    ctx.strokeStyle = ctx.fillStyle = colour;
+    disc(radius + now.off * view.scale);
+    ctx.globalAlpha = 0.14;
+    ctx.fill();
+    disc(radius);
+    ctx.globalAlpha = now.seen ? 0.8 : 0.3;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.font = "700 13px 'Figtree Variable', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(15, 16, 18, 0.85)";
+    // one's over it and the other's under it, so both read when the robots meet
+    const name = partnerName(p);
+    const by = (radius + 11) * (i % 2 === 0 ? -1 : 1);
+    ctx.strokeText(name, x, y + by);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(name, x, y + by);
+  });
+  ctx.restore();
+}
+
 export function createPlayer(options: PlayerOptions): Player {
   let scene = options.scene;
   let item: ViewItem | null = null;
@@ -135,7 +196,7 @@ export function createPlayer(options: PlayerOptions): Player {
   let frame = 0;
   let gone = false;
   const curves = new Map<PathSpec, PathGeometry>();
-  const end = () => (item ? totalSeconds(item) : 0);
+  const end = () => (item ? clockSeconds(item) : 0);
 
   /** Which of a stop's things the robot is doing. */
   function doingAt(stop: Stop, into: number): string {
@@ -249,7 +310,7 @@ export function createPlayer(options: PlayerOptions): Player {
 
   // ---------------------------------------------------------------- the timeline, as the editor's
 
-  const percent = (time: number) => `${Math.min(100, Math.max(0, (time / (item ? totalSeconds(item) : 1)) * 100))}%`;
+  const percent = (time: number) => `${Math.min(100, Math.max(0, (time / (item ? clockSeconds(item) : 1)) * 100))}%`;
   let speedAt: (time: number) => number = () => 0;
 
   function timeline(): void {
@@ -258,7 +319,7 @@ export function createPlayer(options: PlayerOptions): Player {
       speedAt = () => 0;
       return;
     }
-    const end = totalSeconds(item);
+    const end = clockSeconds(item);
     const [times, speeds]: [number[], number[]] = [[], []];
     const marks: Node[] = [];
     let from = 0;
@@ -300,6 +361,10 @@ export function createPlayer(options: PlayerOptions): Player {
       }
       from += l.seconds;
       stopFor(l.then);
+    }
+    if (from < end) {
+      times.push(from, end);
+      speeds.push(0, 0);
     }
     const top = Math.max(0.5, ...speeds);
     const line = times.map((time, i) => `${((time / end) * 1000).toFixed(1)},${(100 - (speeds[i]! / top) * 76).toFixed(1)}`).join(" ");
@@ -353,6 +418,7 @@ export function createPlayer(options: PlayerOptions): Player {
     host.setAttribute("aria-label", item ? `${item.title}: ${doing.toLowerCase()}` : "The field");
     if (!host.hidden) {
       if (now) three?.show(now.leg, now.into, item!.whatIf);
+      three?.partners(item?.partners ?? [], t);
       return;
     }
     draw2d(width, height ?? stage.clientHeight, changing() ? null : now);
@@ -369,6 +435,7 @@ export function createPlayer(options: PlayerOptions): Player {
     const points = over ? edit!.points() : spots();
     const shown = over ? [[-field.lengthMeters / 2, -field.widthMeters / 2] as const, [field.lengthMeters / 2, field.widthMeters / 2] as const] : [
       ...(item?.legs ?? []).flatMap((l) => Array.from(l.analysis.stations.x, (x, i) => flip.toRaw(...flip.toCanvas(x, l.analysis.stations.y[i]!)))),
+      ...(item?.partners ?? []).flatMap((p) => p.path.map((q) => flip.toRaw(...flip.toCanvas(q.x, q.y)))),
       ...(item ? [] : points).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
     ];
     if (shown.length === 0) shown.push([0, 0]);
@@ -416,7 +483,10 @@ export function createPlayer(options: PlayerOptions): Player {
     };
     drawField(ctx, model);
     if (over) edit!.draw(ctx, view, data.robot);
-    else drawParked(ctx, view, item?.whatIf?.parked ?? []);
+    else {
+      drawParked(ctx, view, item?.whatIf?.parked ?? []);
+      drawPartners(ctx, view, item?.partners ?? [], t);
+    }
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
   }
 

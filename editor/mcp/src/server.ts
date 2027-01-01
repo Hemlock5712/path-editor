@@ -20,6 +20,8 @@ import { BATTERY_ASSUMES, SAME_SECONDS } from "../../app/src/plan/gearing.ts";
 import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
 import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
 import { FAR_SPOTS, withKept } from "../../app/src/model/fieldPoints.ts";
+import { partnerName, readPartners } from "../../app/src/plan/partners.ts";
+import { freeStarts, fromLine, startLineOf } from "../../app/src/plan/startLine.ts";
 import { allSpots, changeSpots, everySpot, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
 import { curveOf, cycleItem, pointsOf, routeItem, whatIfItems, runOf, title } from "../../app/src/plan/items.ts";
 import { casesOf, compare, type Column, type Job } from "../../app/src/plan/compare.ts";
@@ -178,6 +180,11 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     sim: p.settings.simPreview,
     heightMeters: answers.heightInches === undefined ? undefined : answers.heightInches * 0.0254,
   });
+
+  const partnersIn = (given: readonly { name: string; path: number[][]; mirrored?: boolean | undefined; length_inches?: number | undefined; width_inches?: number | undefined }[], { robot, field }: Project) => {
+    const line = startLineOf(field);
+    return readPartners(given.map((p) => ({ name: p.name, path: p.path, mirrored: p.mirrored, lengthInches: p.length_inches, widthInches: p.width_inches })), robot, field, line && (line.from + line.to) / 2);
+  };
 
   /** What to know about times that cross the hub line. */
   const crossingNotes = (legs: readonly Leg[]) => [
@@ -467,6 +474,18 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           .describe("In order. The first is where the robot starts; its seconds count, for shooting before it drives off."),
         no_repeats: z.boolean().optional().describe("Go to no pickup or other point twice, so with several allowed it also finds the best order. Scoring spots may repeat."),
         limit_seconds: z.number().min(1).max(180).optional().describe("Time there is, such as the length of auto: says whether it fits, or how far it gets. With no stops and left out: what was last used, or 20"),
+        partners: z
+          .array(
+            z.object({
+              name: z.string().describe("What to call it, such as its team number"),
+              path: z.array(z.array(z.number())).describe("[[seconds from the start of auto, x, y, off], ...]: metres from the field's centre with our own alliance's wall at -x, and about how far from there it may really be. As the team hub's scouting_autos gives it: pass it on as it is"),
+              mirrored: z.boolean().optional().describe("It runs the same auto from the other side: y is negated"),
+              length_inches: z.number().optional().describe("With bumpers. Left out: our robot's size"),
+              width_inches: z.number().optional(),
+            }),
+          )
+          .optional()
+          .describe("Our alliance partners' autos, at most 2, to plan ours beside"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: VIEWER } },
@@ -486,7 +505,11 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         if (page) await link.change(() => ({ once, ...(limit === undefined ? {} : { limitSeconds: limit }) }));
         await link.busy("Finding the fastest route");
         const field = usual(project);
-        const found = stops ? findRoutes(stops, setupFor(project), once) : findAuto(field.score, field.pickup, stopped, limit!, setupFor(project), once);
+        const partners = a.partners?.length ? partnersIn(a.partners, project) : undefined;
+        const starts = partners ? freeStarts(project.robot, project.field, partners) : [];
+        const found = stops
+          ? findRoutes(partners ? fromLine(stops, starts, project.robot, project.field) : stops, setupFor(project), once)
+          : findAuto(field.score, field.pickup, stopped, limit!, setupFor(project), once, starts.length > 0 ? starts.map((s) => ({ spot: s, seconds: 0 })) : undefined);
         const best = found.routes.slice(0, MOST_ROUTES);
         if (best.length === 0) throw new Error(`No route works. ${found.failed.join(". ")}${found.failed.length > 0 ? "." : ""}`);
         const root = open?.files.root ?? null;
@@ -496,12 +519,13 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           `   Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses.length > 0 ? ` (${l.crosses.join(", ")}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.${limit === undefined ? "" : ` ${within(r, limit)}`}`,
         ]);
         return await shown(
-          viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r)), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
+          viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r, partners)), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
           [
             "The fastest route from each start, fastest first (the ids in brackets are in the viewer, and save_paths takes them):",
             ...rows,
             ...(found.failed.length > 0 ? [`Left out: ${[...new Set(found.failed)].join("; ")}.`] : []),
             robotLine(project),
+            ...(partners ? [`Beside ${inWords(partners.map(partnerName))}, as they were tracked.`] : []),
             `Assumes these stops: ${[...new Set(best.flatMap((r) => r.stops.map((s) => `${s.seconds} s at ${s.spot.name}`)))].join(", ")}. Every drive starts and ends at rest, and nobody is in the way.`,
             ...crossingNotes(best.flatMap((r) => r.legs)),
           ].join("\n"),

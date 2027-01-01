@@ -8,6 +8,7 @@ import { chromium, type Browser, type FrameLocator, type Page } from "playwright
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FIELD_SPOTS } from "../../app/src/model/fieldPoints.ts";
 import { startClaude } from "./claude.ts";
+import mason from "../../app/test/fixtures/partners_mason.json" with { type: "json" };
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
 const HOST = `
@@ -192,6 +193,35 @@ describe("the viewer", () => {
     const { waypoints } = JSON.parse(await file("SecondLap")) as { waypoints: { x: number; y: number }[] };
     const [from, to] = suggested.split("To").map((name) => FIELD_SPOTS.find((s) => s.name.replace(" ", "") === name.toLowerCase())!);
     for (const [w, spot] of [[waypoints[0]!, from!], [waypoints.at(-1)!, to!]] as const) expect(Math.hypot(w.x - spot.x, w.y - spot.y)).toBeLessThan(0.001);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("plays partners' autos beside the route, in 2D and 3D, until they are done", async () => {
+    const partners = mason.partners.filter((p) => p.name !== "5712");
+    const { page, card, errors } = await open("find_route", { stops: [{ at: "upper shot" }, { at: "middle" }, { at: "upper shot" }], partners });
+    await card.getByRole("button", { name: "Pause" }).click();
+    const head = card.getByRole("slider");
+    expect(await head.getAttribute("aria-valuemax")).toBe("19.50");
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + strip.width * (2.25 / 19.5), strip.y + strip.height / 2);
+    await page.screenshot({ path: "test-results/partners.png", fullPage: true });
+    // both of their colours are on the field
+    const has = await card.locator("canvas").first().evaluate((c: HTMLCanvasElement) => {
+      const px = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      const near = (r: number, g: number, b: number) => {
+        let n = 0;
+        for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i]! - r) + Math.abs(px[i + 1]! - g) + Math.abs(px[i + 2]! - b) < 90) n++;
+        return n;
+      };
+      return [near(0xc7, 0x7d, 0xff), near(0x4a, 0xde, 0x80)];
+    });
+    for (const n of has) expect(n).toBeGreaterThan(200);
+    await card.getByRole("radio", { name: "3D" }).click();
+    await card.locator(".run-canvas canvas").waitFor();
+    await card.getByRole("radio", { name: "Field" }).click();
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: "test-results/partners-3d.png", fullPage: true });
     expect(errors).toEqual([]);
     await page.close();
   });

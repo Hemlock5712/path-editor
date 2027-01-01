@@ -6,6 +6,7 @@ import { runOnField, runPoseAt } from "../run3d/run.ts";
 import { RunScene, type CameraMode } from "../run3d/scene.ts";
 import { wheelsAt, wheelTrack, type WheelTrack } from "../run3d/wheels.ts";
 import type { SimPreview } from "../sim/preview.ts";
+import { PARTNER_COLOURS, partnerAt, partnerName, type Partner } from "./partners.ts";
 import type { DrivenAs, Scene, Stage } from "./player.ts";
 import type { ViewLeg, ViewRun } from "./wire.ts";
 
@@ -26,6 +27,7 @@ export class Stage3D implements Stage {
   private gone = false;
   private on: DrivenAs | undefined;
   private robotModel: Model | null = null;
+  private beside: readonly Partner[] = [];
 
   /** Throws where the browser can't draw 3D. */
   constructor(host: HTMLElement, private readonly data: Scene, load: StageModels) {
@@ -76,6 +78,15 @@ export class Stage3D implements Stage {
       this.scene.setPath({ x: line.map((p) => p.x), y: line.map((p) => p.y), v, top: (on?.robot ?? this.data.project.robot).config.maxWheelMetersPerSecond, events: [] });
     }
     this.scene.setRun(runPoseAt(this.run!, into), [], [], {}, wheelsAt(this.wheels, this.run!, into));
+  }
+
+  partners(partners: readonly Partner[], t: number): void {
+    const at = (p: { readonly x: number; readonly y: number }) => flipPoint(this.frame, p);
+    if (partners !== this.beside && partners.length + this.beside.length > 0) {
+      this.scene.setBeside(partners.map((p, i) => ({ name: partnerName(p), colour: PARTNER_COLOURS[i % PARTNER_COLOURS.length]!, radiusMeters: (p.lengthMeters + p.widthMeters) / 4, line: p.path.map(at) })));
+    }
+    this.beside = partners;
+    if (partners.length > 0) this.scene.moveBeside(partners.map((p) => at(partnerAt(p, t))));
   }
 
   camera(mode: CameraMode): void {

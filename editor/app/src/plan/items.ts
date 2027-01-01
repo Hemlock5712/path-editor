@@ -5,6 +5,7 @@ import { makeEditorPath, type NamedPoint } from "../model/project.ts";
 import type { SimPreview } from "../sim/preview.ts";
 import type { Compared } from "./compare.ts";
 import type { Cycle, Leg, Route } from "./cycles.ts";
+import type { Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 import type { Stop, ViewItem, ViewLeg, ViewRun } from "./wire.ts";
 import { overBump } from "./words.ts";
@@ -37,13 +38,14 @@ function legItem(l: Leg, then: Stop, save: ViewLeg["save"]): ViewLeg {
 
 const DOING = { score: { what: "Scoring", short: "Score" }, pickup: { what: "Picking up", short: "Pick up" }, point: { what: "Stopped", short: "Stop" } } as const;
 
-export function routeItem(id: string, r: Route): ViewItem {
+export function routeItem(id: string, r: Route, partners?: readonly Partner[]): ViewItem {
   const known = new Set<Leg>();
   return {
     id,
     title: `from ${r.stops[0]!.spot.name}`,
     note: `${r.seconds.toFixed(2)} s`,
     stops: r.stops.map((s) => s.spot.name),
+    ...(partners ? { partners } : {}),
     before: { ...DOING[r.stops[0]!.spot.kind], seconds: r.stops[0]!.seconds },
     legs: r.legs.map((l, i) => {
       const { spot, seconds } = r.stops[i + 1]!;

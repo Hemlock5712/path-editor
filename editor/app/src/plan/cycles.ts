@@ -386,23 +386,24 @@ const MOST_TRIPS = 10;
 
 /**
  * The auto with the most pickups that fits in the time: scores, then goes for a pickup and back, again and again. The
- * quickest from each start, quickest first; when not even one trip fits, that one trip.
+ * quickest from each start, quickest first; when not even one trip fits, that one trip. `from`: starts at one of these
+ * instead, goes for its first pickup from there, and scores what it started with along with that.
  */
-export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
+export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false, from?: RouteStop): { routes: readonly Route[]; failed: readonly string[] } {
   const plan = new Planning(setup);
   try {
-    return autoThrough(plan, score, pickup, seconds, limit, once);
+    return autoThrough(plan, score, pickup, seconds, limit, once, from);
   } finally {
     plan.close();
   }
 }
 
-export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean): { routes: readonly Route[]; failed: readonly string[] } {
+export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean, from?: RouteStop): { routes: readonly Route[]; failed: readonly string[] } {
   const [shoot, grab] = [score.map((spot) => ({ spot, seconds: seconds.score })), pickup.map((spot) => ({ spot, seconds: seconds.pickup }))];
   let best: Route[] = [];
   let failed: readonly string[] = [];
   for (let trips = 1; trips <= MOST_TRIPS; trips++) {
-    const routes = routesThrough(plan, [shoot, ...Array.from({ length: trips }, () => [grab, shoot]).flat()], once);
+    const routes = routesThrough(plan, [from ?? shoot, ...Array.from({ length: trips }, () => [grab, shoot]).flat()], once);
     if (trips === 1) failed = [...plan.failed];
     if (trips > 1 && !(routes[0] && routes[0].seconds <= limit)) break;
     best = trips === 1 ? routes : routes.filter((r) => r.seconds <= limit);
