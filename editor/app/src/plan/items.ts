@@ -5,6 +5,7 @@ import { makeEditorPath, type NamedPoint } from "../model/project.ts";
 import type { SimPreview } from "../sim/preview.ts";
 import type { Compared } from "./compare.ts";
 import type { Cycle, Leg, Route } from "./cycles.ts";
+import type { Meeting } from "./conflicts.ts";
 import type { Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 import type { Stop, ViewItem, ViewLeg, ViewRun } from "./wire.ts";
@@ -36,22 +37,32 @@ function legItem(l: Leg, then: Stop, save: ViewLeg["save"]): ViewLeg {
   };
 }
 
+const WAITING = { what: "Waiting", short: "Wait" };
+
+/** What a route does at a stop: its own thing, then any waiting. */
+function stopOf({ spot, seconds, wait = 0 }: Route["stops"][number]): Stop {
+  const does = { ...DOING[spot.kind], seconds };
+  if (wait <= 0) return does;
+  const waits = { ...WAITING, seconds: wait };
+  return seconds <= 0 ? waits : { ...does, seconds: seconds + wait, parts: [does, waits] };
+}
+
 const DOING = { score: { what: "Scoring", short: "Score" }, pickup: { what: "Picking up", short: "Pick up" }, point: { what: "Stopped", short: "Stop" } } as const;
 
-export function routeItem(id: string, r: Route, partners?: readonly Partner[]): ViewItem {
+export function routeItem(id: string, r: Route, beside?: { readonly partners: readonly Partner[]; readonly meetings: readonly Meeting[] }): ViewItem {
   const known = new Set<Leg>();
   return {
     id,
     title: `from ${r.stops[0]!.spot.name}`,
     note: `${r.seconds.toFixed(2)} s`,
     stops: r.stops.map((s) => s.spot.name),
-    ...(partners ? { partners } : {}),
-    before: { ...DOING[r.stops[0]!.spot.kind], seconds: r.stops[0]!.seconds },
+    ...beside,
+    before: stopOf(r.stops[0]!),
     legs: r.legs.map((l, i) => {
-      const { spot, seconds } = r.stops[i + 1]!;
+      const { spot } = r.stops[i + 1]!;
       const again = known.has(l);
       known.add(l);
-      return legItem(l, { ...DOING[spot.kind], seconds }, again ? null : { label: `${known.size}. To ${spot.name}`, name: `${pascal(l.from.name)}To${pascal(l.to.name)}` });
+      return legItem(l, stopOf(r.stops[i + 1]!), again ? null : { label: `${known.size}. To ${spot.name}`, name: `${pascal(l.from.name)}To${pascal(l.to.name)}` });
     }),
   };
 }

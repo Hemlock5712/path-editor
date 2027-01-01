@@ -327,12 +327,12 @@ export function findCycles(score: readonly Spot[], pickup: readonly Spot[], setu
 export type RouteStop = readonly { readonly spot: Spot; readonly seconds: number }[];
 
 export interface Route {
-  /** In order, the start first. */
-  readonly stops: readonly { readonly spot: Spot; readonly seconds: number }[];
+  /** In order, the start first. `wait` is for a partner to get out of the way, once it is done there, seconds. */
+  readonly stops: readonly { readonly spot: Spot; readonly seconds: number; readonly wait?: number }[];
   /** Between them: one fewer. A leg driven twice is the same object. */
   readonly legs: readonly Leg[];
   readonly driveSeconds: number;
-  /** Driving and stopped. */
+  /** Driving, stopped and waiting. */
   readonly seconds: number;
 }
 

@@ -11,6 +11,7 @@ import { drawField, type DrawModel } from "../ui/draw.ts";
 import { FieldView } from "../ui/fieldView.ts";
 import { runSpeeds } from "../run3d/run.ts";
 import type { CameraMode } from "../run3d/scene.ts";
+import { touchWords, type Meeting } from "./conflicts.ts";
 import { PARTNER_COLOURS, partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
 import { spotEditor, type SpotEditing } from "./spotEdit.ts";
 import type { Stop, ViewItem, ViewLeg } from "./wire.ts";
@@ -132,8 +133,10 @@ function drawParked(ctx: CanvasRenderingContext2D, view: FieldView, parked: read
   }
 }
 
+const touchAt = (m: Meeting | undefined, t: number) => m?.touches.filter((c) => t >= c.from - 0.03 && t <= c.to + 0.03).sort((a, b) => Number(b.sure) - Number(a.sure))[0];
+
 /** Partners' paths, dashed, and where each one is: a disc, as which way it faces isn't known, in a ring as far as it may be off. */
-function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: readonly Partner[], t: number): void {
+function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: readonly Partner[], t: number, meetings: readonly Meeting[]): void {
   ctx.save();
   ctx.lineJoin = ctx.lineCap = "round";
   partners.forEach((p, i) => {
@@ -169,8 +172,10 @@ function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: 
     ctx.globalAlpha = now.seen ? 0.8 : 0.3;
     ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#ffffff";
+    // red while it touches ours, amber while it could
+    const touch = touchAt(meetings[i], t);
+    ctx.lineWidth = touch ? 5 : 2;
+    ctx.strokeStyle = touch ? (touch.sure ? "#ef4444" : "#f59e0b") : "#ffffff";
     ctx.stroke();
     ctx.font = "700 13px 'Figtree Variable', system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -366,6 +371,13 @@ export function createPlayer(options: PlayerOptions): Player {
       times.push(from, end);
       speeds.push(0, 0);
     }
+    for (const m of item.meetings ?? []) {
+      for (const c of m.touches) {
+        const mark = el("span", { class: c.sure ? "v-touch sure" : "v-touch", title: `${m.with} ${touchWords(c)}` });
+        Object.assign(mark.style, { left: percent(c.from), width: percent(Math.max(0.1, c.to - c.from)) });
+        marks.push(mark);
+      }
+    }
     const top = Math.max(0.5, ...speeds);
     const line = times.map((time, i) => `${((time / end) * 1000).toFixed(1)},${(100 - (speeds[i]! / top) * 76).toFixed(1)}`).join(" ");
     const chart = el("div", { "aria-hidden": "true" });
@@ -413,7 +425,12 @@ export function createPlayer(options: PlayerOptions): Player {
     head.replaceChildren(...(t > 0 && t < end() && now?.driving ? [el("span", { class: t > end() * 0.85 ? "before" : "" }, `${speed.toFixed(1)} m/s`)] : []));
     clock.textContent = `${t.toFixed(2)} s`;
     doingNow.textContent = doing;
-    note.textContent = now?.leg.note ?? "";
+    const touches = (item?.meetings ?? []).flatMap((m) => {
+      const c = touchAt(m, t);
+      return c ? [{ ...c, with: m.with }] : [];
+    });
+    note.textContent = touches.length > 0 ? touches.map((c) => `${c.sure ? "Touches" : "Could touch"} ${c.with}`).join(", ") : (now?.leg.note ?? "");
+    note.classList.toggle("v-touching", touches.length > 0);
     options.onTime?.(t, playing);
     host.setAttribute("aria-label", item ? `${item.title}: ${doing.toLowerCase()}` : "The field");
     if (!host.hidden) {
@@ -485,7 +502,7 @@ export function createPlayer(options: PlayerOptions): Player {
     if (over) edit!.draw(ctx, view, data.robot);
     else {
       drawParked(ctx, view, item?.whatIf?.parked ?? []);
-      drawPartners(ctx, view, item?.partners ?? [], t);
+      drawPartners(ctx, view, item?.partners ?? [], t, item?.meetings ?? []);
     }
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
   }

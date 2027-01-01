@@ -20,6 +20,7 @@ import { BATTERY_ASSUMES, SAME_SECONDS } from "../../app/src/plan/gearing.ts";
 import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
 import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
 import { FAR_SPOTS, withKept } from "../../app/src/model/fieldPoints.ts";
+import { meetingsOf, meetingWords, partnersMeet } from "../../app/src/plan/conflicts.ts";
 import { partnerName, readPartners } from "../../app/src/plan/partners.ts";
 import { freeStarts, fromLine, startLineOf } from "../../app/src/plan/startLine.ts";
 import { allSpots, changeSpots, everySpot, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
@@ -514,18 +515,20 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         if (best.length === 0) throw new Error(`No route works. ${found.failed.join(". ")}${found.failed.length > 0 ? "." : ""}`);
         const root = open?.files.root ?? null;
         const ids = await Promise.all(best.map((r) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(r.legs)].map((l) => l.spec), root } satisfies Kept))));
+        const meetings = partners && best.map((r) => meetingsOf(r, project.robot, partners));
         const rows = best.flatMap((r, i) => [
           `${i + 1}. ${r.stops.map((s) => s.spot.name).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
           `   Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses.length > 0 ? ` (${l.crosses.join(", ")}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.${limit === undefined ? "" : ` ${within(r, limit)}`}`,
+          ...(meetings?.[i]!.map((m) => `   ${meetingWords(m)}`) ?? []),
         ]);
         return await shown(
-          viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r, partners)), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
+          viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r, partners && { partners, meetings: meetings![i]! })), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
           [
             "The fastest route from each start, fastest first (the ids in brackets are in the viewer, and save_paths takes them):",
             ...rows,
             ...(found.failed.length > 0 ? [`Left out: ${[...new Set(found.failed)].join("; ")}.`] : []),
             robotLine(project),
-            ...(partners ? [`Beside ${inWords(partners.map(partnerName))}, as they were tracked.`] : []),
+            ...(partners ? [`Beside ${inWords(partners.map(partnerName))}, as they were tracked.`, ...(partners.length === 2 ? [`Each other, ${meetingWords(partnersMeet(partners[0]!, partners[1]!))}`] : [])] : []),
             `Assumes these stops: ${[...new Set(best.flatMap((r) => r.stops.map((s) => `${s.seconds} s at ${s.spot.name}`)))].join(", ")}. Every drive starts and ends at rest, and nobody is in the way.`,
             ...crossingNotes(best.flatMap((r) => r.legs)),
           ].join("\n"),

@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import mason from "./fixtures/partners_mason.json" with { type: "json" };
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
 import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
+import { meetingsOf, meetingWords, partnersMeet } from "../src/plan/conflicts.ts";
+import type { Leg, Route } from "../src/plan/cycles.ts";
 import { partnerAt, readPartners, type GivenPartner } from "../src/plan/partners.ts";
 import { freeStarts, fromLine, mayStartAt, startLineOf, startsOnLine } from "../src/plan/startLine.ts";
 
@@ -83,5 +85,60 @@ describe("where we start", () => {
     expect(fromLine(stops, starts, ROBOT, DEFAULT_FIELD).slice(1)).toEqual(stops);
     const own = [[{ spot: starts[1]!, seconds: 2 }, ...stops[0]!], stops[1]!];
     expect(fromLine(own, starts, ROBOT, DEFAULT_FIELD)).toEqual([[{ spot: starts[1]!, seconds: 2 }], stops[1]!]);
+  });
+});
+
+/** A route that waits, then drives straight from one place to another at a speed, as the simulated run has it. */
+function straight(from: readonly [number, number], to: readonly [number, number], speed: number, wait = 0): Route {
+  const seconds = Math.hypot(to[0] - from[0], to[1] - from[1]) / speed;
+  const t = Array.from({ length: Math.ceil(seconds / 0.02) + 1 }, (_, i) => i * 0.02);
+  const at = (i: 0 | 1) => t.map((s) => from[i] + Math.min(1, s / seconds) * (to[i] - from[i]));
+  const run = { t, x: at(0), y: at(1), heading: t.map(() => 0), bump: null, arriveSeconds: seconds };
+  const spot = ([x, y]: readonly [number, number]) => ({ name: "", kind: "point" as const, x, y, heading: 0 });
+  return { stops: [{ spot: spot(from), seconds: 0, wait }, { spot: spot(to), seconds: 0 }], legs: [{ run } as unknown as Leg], driveSeconds: seconds, seconds: seconds + wait };
+}
+
+describe("when robots touch", () => {
+  /** Stands for 3 s, then goes down the field at 2 m/s. */
+  const [crosser] = read({ name: "1", path: [[0, -4.6, 3, 0.1], [1, -4.6, 3, 0.1], [2, -4.6, 3, 0.1], [3, -4.6, 3, 0.1], [4, -4.6, 1, 0.1], [5, -4.6, -1, 0.1], [6, -4.6, -3, 0.1]] });
+
+  it("tells would from could, and looks on while ours is stopped", () => {
+    // ours is at its stop, in the partner's way, from 1 s on
+    const [m] = meetingsOf(straight([-7, 0], [-4.6, 0], 2.4), ROBOT, [crosser!]);
+    expect(m!.closest).toEqual({ meters: expect.closeTo(0, 2), t: expect.closeTo(4.5, 2) });
+    const sure = m!.touches.filter((t) => t.sure);
+    expect(sure).toHaveLength(1);
+    // within 0.85 m at 2 m/s: from 0.425 s before they meet to 0.425 s after
+    expect(sure[0]!.from).toBeCloseTo(4.1, 1);
+    expect(sure[0]!.to).toBeCloseTo(4.9, 1);
+    expect(m!.touches[0]).toMatchObject({ sure: false });
+    expect(meetingWords(m!)).toMatch(/would touch from 4\.1 to 4\.9 s/);
+  });
+
+  it("says why it isn't sure: how far off it may be, when, or that nobody saw it", () => {
+    const beside = (off: number) => meetingsOf(straight([-6, 3], [-5.9, 3], 1), ROBOT, read({ name: "1", path: [[0, -4.6, 3, off], [1, -4.6, 3, off]] }))[0]!;
+    expect(beside(0.1).touches).toEqual([]);
+    expect(beside(0.3).touches).toMatchObject([{ sure: false, why: "place" }]);
+    // ours is gone half a second before the partner is there
+    const close = meetingsOf(straight([-7, 1], [-1, 1], 3, 2.3), ROBOT, [crosser!])[0]!;
+    expect(close.touches.length).toBeGreaterThan(0);
+    expect(close.touches.every((t) => t.why === "timing" && !t.sure)).toBe(true);
+    const unseen = read({ name: "1", path: [[0, -4.6, 3, 0.1], [4, -4.6, -3, 0.1]] });
+    const across = meetingsOf(straight([-7, 0], [-4.6, 0], 2.4), ROBOT, unseen)[0]!;
+    expect(across.closest.meters).toBeLessThan(0.1);
+    expect(across.touches.every((t) => !t.sure)).toBe(true);
+    expect(across.touches.some((t) => t.why === "unseen")).toBe(true);
+  });
+
+  it("finds that 7166 and 8608 as they ran hit each other, and with one mirrored don't", () => {
+    const [a, b, m] = [read(scouted("7166"))[0]!, read(scouted("8608"))[0]!, read(scouted("7166", { mirrored: true }))[0]!];
+    const hit = partnersMeet(a, b);
+    const [p, q] = [partnerAt(a, 2.25), partnerAt(b, 2.25)];
+    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(0.21, 2);
+    expect(hit.closest).toEqual({ meters: expect.closeTo(0.2, 2), t: expect.closeTo(2.3, 2) });
+    expect(hit.touches.some((t) => t.sure)).toBe(true);
+    const apart = partnersMeet(m, b);
+    expect(apart.closest.meters).toBeCloseTo(2.48, 2);
+    expect(apart.touches.some((t) => t.sure)).toBe(false);
   });
 });
