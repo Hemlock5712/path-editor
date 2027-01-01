@@ -196,7 +196,7 @@ export function partnersMeet(a: Partner, b: Partner): Meeting {
   return { with: `${partnerName(a)} and ${partnerName(b)}`, closest: closestOf(count, (i) => [partnerAt(a, i * LOOK), partnerAt(b, i * LOOK)]), touches: stretches(levels, (i) => why[i]!) };
 }
 
-const BECAUSE: Record<Why, string> = { place: "nearer than it may be off", unseen: "nobody saw it then", timing: `only if the timing is up to ${TIME_OFF} s out` };
+const BECAUSE: Record<Why, string> = { place: "if it is off by as much as it may be", unseen: "nobody saw where it was", timing: `only if the timing is up to ${TIME_OFF} s out` };
 
 /** When two robots touch, or could, in words: "would touch from 2.1 to 2.6 s". */
 export const touchWords = (t: Touch) => `${t.sure ? "would touch" : "could touch"} ${t.to - t.from < 0.1 ? `at ${t.from.toFixed(1)} s` : `from ${t.from.toFixed(1)} to ${t.to.toFixed(1)} s`}${t.sure ? "" : ` (${BECAUSE[t.why]})`}`;

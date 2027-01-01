@@ -253,12 +253,14 @@ function PlannedWith() {
 // ------------------------------------------------------------------------------ the answer
 
 function TimeSplit({ item }: { item: ViewItem }) {
-  const stops = [...(item.before ? [item.before] : []), ...item.legs.flatMap((l) => l.then ?? [])];
-  const [scoring, pickup] = [stops.filter((s) => s.short === "Score"), stops.filter((s) => s.short !== "Score")].map((some) => some.reduce((sum, s) => sum + s.seconds, 0)) as [number, number];
+  const stops = [...(item.before ? [item.before] : []), ...item.legs.flatMap((l) => l.then ?? [])].flatMap((s) => s.parts ?? [s]);
+  const of = (short: string) => stops.filter((s) => s.short === short);
+  const [scoring, waiting, pickup] = [of("Score"), of("Wait"), stops.filter((s) => s.short !== "Score" && s.short !== "Wait")].map((some) => some.reduce((sum, s) => sum + s.seconds, 0)) as [number, number, number];
   const parts = [
     ["drive", "Driving", driveSeconds(item)],
     ["pickup", "Picking up", pickup],
     ["score", "Scoring", scoring],
+    ...(waiting > 0 ? [["wait", "Waiting", waiting] as const] : []),
   ] as const;
   return (
     <section className="plan-split" aria-label="Where the time goes">

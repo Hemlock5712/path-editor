@@ -200,6 +200,8 @@ describe("the viewer", () => {
   it("plays partners' autos beside the route, in 2D and 3D, until they are done", async () => {
     const partners = mason.partners.filter((p) => p.name !== "5712");
     const { page, card, errors } = await open("find_route", { stops: [{ at: "upper shot" }, { at: "middle" }, { at: "upper shot" }], partners });
+    await card.locator(".v-item").last().click(); // as if they weren't there: it meets them
+    expect(await card.locator(".v-touch").count()).toBeGreaterThan(0);
     await card.getByRole("button", { name: "Pause" }).click();
     const head = card.getByRole("slider");
     expect(await head.getAttribute("aria-valuemax")).toBe("19.50");

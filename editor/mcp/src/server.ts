@@ -20,9 +20,10 @@ import { BATTERY_ASSUMES, SAME_SECONDS } from "../../app/src/plan/gearing.ts";
 import { MODULE_IDS, moduleById } from "../../app/src/plan/modules.ts";
 import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
 import { FAR_SPOTS, withKept } from "../../app/src/model/fieldPoints.ts";
-import { meetingsOf, meetingWords, partnersMeet } from "../../app/src/plan/conflicts.ts";
-import { partnerName, readPartners } from "../../app/src/plan/partners.ts";
-import { freeStarts, fromLine, startLineOf } from "../../app/src/plan/startLine.ts";
+import { planAround, type Goal, type Mix, type Option } from "../../app/src/plan/around.ts";
+import { meetingsOf, meetingWords } from "../../app/src/plan/conflicts.ts";
+import { partnerName, readPartners, type Partner } from "../../app/src/plan/partners.ts";
+import { startLineOf } from "../../app/src/plan/startLine.ts";
 import { allSpots, changeSpots, everySpot, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
 import { curveOf, cycleItem, pointsOf, routeItem, whatIfItems, runOf, title } from "../../app/src/plan/items.ts";
 import { casesOf, compare, type Column, type Job } from "../../app/src/plan/compare.ts";
@@ -52,6 +53,7 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - The user may have Myelin's Plan page open beside you: what you plan plays there, and the robot and field of the project open there are what the tools plan with. There they can only change their spots: you do the rest of the setting up. see_plan_page says what they are looking at.
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. Myelin plans paths between places; it doesn't count game pieces.
+- An auto that works with our alliance partners' is find_route with partners. Their paths come from scouting, such as the team hub's scouting_autos, which gives them in the form it takes: pass them on unchanged, and don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
 - Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is a taller robot. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
 - Myelin can't do moving defenders, pushing or collisions, or game pieces: say so rather than guess.
 - Gearing is compare_what_ifs too: give it their swerve module and it tries every ratio that is sold. Ask which module and drive motors they have. Run it again with tired_battery before recommending one.
@@ -185,6 +187,58 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   const partnersIn = (given: readonly { name: string; path: number[][]; mirrored?: boolean | undefined; length_inches?: number | undefined; width_inches?: number | undefined }[], { robot, field }: Project) => {
     const line = startLineOf(field);
     return readPartners(given.map((p) => ({ name: p.name, path: p.path, mirrored: p.mirrored, lengthInches: p.length_inches, widthInches: p.width_inches })), robot, field, line && (line.from + line.to) / 2);
+  };
+
+  /** find_route with partners: our routes among theirs. */
+  const beside = async (project: Project, goal: Goal, partners: readonly Partner[], once: boolean, tryMirrored: boolean, limit: number | undefined): Promise<CallToolResult> => {
+    const { mixes, alone, addedStart, failed } = planAround(goal, partners, setupFor(project), once, tryMirrored);
+    const ignoring = (m: Mix): Option => ({ route: alone, meetings: meetingsOf(alone, project.robot, m.partners), touching: 0, near: 0, pickups: pickups(alone) });
+    const names = (m: Mix) => inWords(m.partners.map(partnerName));
+    const [first] = mixes;
+    const options = tryMirrored
+      ? mixes.slice(0, MOST_ROUTES).map((m) => ({ mix: m, option: m.clear, title: m.partners.map(partnerName).join(", ") }))
+      : [
+          { mix: first!, option: first!.clear, title: keeping(first!.clear) },
+          ...(first!.quicker ? [{ mix: first!, option: first!.quicker, title: `${first!.quicker.pickups > first!.clear.pickups ? "more pickups" : "quicker"}, could touch` }] : []),
+          ...(first!.clear.route === alone ? [] : [{ mix: first!, option: ignoring(first!), title: "as if they weren't there" }]),
+        ];
+    const root = open?.files.root ?? null;
+    const ids = await Promise.all(options.map(({ option: { route } }) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(route.legs)].map((l) => l.spec), root } satisfies Kept))));
+    const against = (r: Route) => {
+      const [more, longer] = [pickups(r) - pickups(alone), r.seconds - alone.seconds];
+      if (r === alone) return "The quickest there is with nobody there.";
+      const time = Math.abs(longer) < 0.05 ? "as long" : `${s2(Math.abs(longer))} s ${longer > 0 ? "longer" : "shorter"}`;
+      return `Against the quickest with nobody there: ${more === 0 ? "" : `${Math.abs(more)} ${more > 0 ? "more" : "fewer"} ${Math.abs(more) === 1 ? "pickup" : "pickups"}, `}${time}.`;
+    };
+    const rows = options.flatMap(({ mix, option: { route: r, meetings }, title }, i) => [
+      `${i + 1}. ${title[0]!.toUpperCase()}${title.slice(1)}: ${r.stops.map((s) => `${s.spot.name}${(s.wait ?? 0) >= 0.05 ? ` (wait ${s2(s.wait!)} s)` : ""}`).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
+      `   ${drives(r)}${limit === undefined ? "" : ` ${within(r, limit)}`} ${against(r)}`,
+      ...meetings.map((m) => `   ${meetingWords(m)}`),
+      ...(tryMirrored ? [...(mix.between ? [`   Each other, ${meetingWords(mix.between)}`] : []), ...(mix.quicker ? [`   Could be ${s2(mix.quicker.route.seconds)} s with ${mix.quicker.pickups} pickups where they could touch but wouldn't as tracked: give the partners as they are here, without try_mirrored, to see it.`] : [])] : []),
+    ]);
+    const all = options.map((o) => o.option.route);
+    const waits = all.some((r) => r.stops.some((s) => (s.wait ?? 0) >= 0.05));
+    const clash = first!.between?.touches.some((t) => t.sure);
+    return await shown(
+      viewData(project, `Beside ${inWords(partners.map((p) => p.name))}`, options.map(({ mix, option, title }, i) => routeItem(ids[i]!, option.route, { title, partners: mix.partners, meetings: option.meetings })), pointsOf(all.flatMap((r) => r.stops.map((s) => s.spot)))),
+      [
+        first!.clear.touching > 0
+          ? "No route keeps from touching them: the first is the least bad."
+          : first!.clear.near > 0 ? "No route is sure to keep clear of them. The first doesn't touch them if they run as tracked, and comes near enough to for the least time." : `The first keeps clear of ${names(first!)}, also if they are half a second out.`,
+        ...(tryMirrored ? [`Each partner as given and mirrored: the best ${options.length} of ${mixes.length} ${mixes.length === 1 ? "mix" : "mixes"}, best first (the ids in brackets are in the viewer, and save_paths takes them):`] : ["The ids in brackets are in the viewer, and save_paths takes them:"]),
+        ...rows,
+        ...(!tryMirrored && first!.between ? [`The partners with each other, ${meetingWords(first!.between)}${clash ? " They need to sort that out whatever we do; try_mirrored tries the other sides." : ""}`] : []),
+        ...(tryMirrored && mixes.length > options.length ? [`Not shown: ${mixes.slice(options.length).map((m) => `${names(m)} (${m.between?.touches.some((t) => t.sure) ? "they touch each other" : `ours ${keeping(m.clear)}`})`).join("; ")}.`] : []),
+        ...(failed.length > 0 ? [`Left out: ${failed.join("; ")}.`] : []),
+        robotLine(project),
+        ...(startLineOf(project.field)
+          ? [`Our robot starts with its bumpers over the starting line.${addedStart ? " The first stop asked for isn't on it, so it drives there from the line." : goal.kind === "auto" ? " It goes for its first pickup from there, and scores what it starts with along with that one." : ""}`]
+          : ["Myelin doesn't know this field's starting line, so ours may not start where the rules say."]),
+        `Assumes these stops: ${[...new Set(all.flatMap((r) => r.stops.filter((s) => s.seconds > 0).map((s) => `${s.seconds} s at ${s.spot.name}`)))].join(", ") || "none"}. Partners are from match video: where they face isn't known, and they stay where their paths end. Opponents aren't looked at.`,
+        ...(waits ? ["A wait isn't in a saved path: their auto has to wait there that long."] : []),
+        ...crossingNotes(all.flatMap((r) => r.legs)),
+      ].join("\n"),
+    );
   };
 
   /** What to know about times that cross the hub line. */
@@ -458,7 +512,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     {
       title: "Find the fastest route",
       description:
-        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". For the best auto in the time there is, leave the stops out: it finds the most pickups that fit. Or give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.",
+        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". For the best auto in the time there is, leave the stops out: it finds the most pickups that fit. Or give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.\n\nWith partners, it plans ours to keep clear of their autos (\"an auto that works with 7166 and 8608\"): by waiting at a stop, or another spot or way through. It says what that costs, when robots would or only could touch, and plays all three together. Takes up to 20 seconds.",
       inputSchema: z.object({
         stops: z
           .array(
@@ -486,7 +540,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             }),
           )
           .optional()
-          .describe("Our alliance partners' autos, at most 2, to plan ours beside"),
+          .describe("Our alliance partners' autos, at most 2, to keep clear of. Our robot then starts over its starting line, where neither of them does"),
+        try_mirrored: z.boolean().optional().describe("With partners: try each as given and mirrored, in every mix, and rank them. Only a mix those teams can run is any use, so ask them"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: VIEWER } },
@@ -506,29 +561,26 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         if (page) await link.change(() => ({ once, ...(limit === undefined ? {} : { limitSeconds: limit }) }));
         await link.busy("Finding the fastest route");
         const field = usual(project);
-        const partners = a.partners?.length ? partnersIn(a.partners, project) : undefined;
-        const starts = partners ? freeStarts(project.robot, project.field, partners) : [];
-        const found = stops
-          ? findRoutes(partners ? fromLine(stops, starts, project.robot, project.field) : stops, setupFor(project), once)
-          : findAuto(field.score, field.pickup, stopped, limit!, setupFor(project), once, starts.length > 0 ? starts.map((s) => ({ spot: s, seconds: 0 })) : undefined);
+        if (a.partners?.length) {
+          const goal: Goal = stops ? { kind: "stops", stops } : { kind: "auto", score: field.score, pickup: field.pickup, seconds: stopped, limit: limit! };
+          return await beside(project, goal, partnersIn(a.partners, project), once, a.try_mirrored ?? false, limit);
+        }
+        const found = stops ? findRoutes(stops, setupFor(project), once) : findAuto(field.score, field.pickup, stopped, limit!, setupFor(project), once);
         const best = found.routes.slice(0, MOST_ROUTES);
         if (best.length === 0) throw new Error(`No route works. ${found.failed.join(". ")}${found.failed.length > 0 ? "." : ""}`);
         const root = open?.files.root ?? null;
         const ids = await Promise.all(best.map((r) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(r.legs)].map((l) => l.spec), root } satisfies Kept))));
-        const meetings = partners && best.map((r) => meetingsOf(r, project.robot, partners));
         const rows = best.flatMap((r, i) => [
           `${i + 1}. ${r.stops.map((s) => s.spot.name).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
-          `   Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses.length > 0 ? ` (${l.crosses.join(", ")}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.${limit === undefined ? "" : ` ${within(r, limit)}`}`,
-          ...(meetings?.[i]!.map((m) => `   ${meetingWords(m)}`) ?? []),
+          `   ${drives(r)}${limit === undefined ? "" : ` ${within(r, limit)}`}`,
         ]);
         return await shown(
-          viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r, partners && { partners, meetings: meetings![i]! })), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
+          viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r)), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
           [
             "The fastest route from each start, fastest first (the ids in brackets are in the viewer, and save_paths takes them):",
             ...rows,
             ...(found.failed.length > 0 ? [`Left out: ${[...new Set(found.failed)].join("; ")}.`] : []),
             robotLine(project),
-            ...(partners ? [`Beside ${inWords(partners.map(partnerName))}, as they were tracked.`, ...(partners.length === 2 ? [`Each other, ${meetingWords(partnersMeet(partners[0]!, partners[1]!))}`] : [])] : []),
             `Assumes these stops: ${[...new Set(best.flatMap((r) => r.stops.map((s) => `${s.seconds} s at ${s.spot.name}`)))].join(", ")}. Every drive starts and ends at rest, and nobody is in the way.`,
             ...crossingNotes(best.flatMap((r) => r.legs)),
           ].join("\n"),
@@ -766,6 +818,14 @@ function crossed(c: Cycle): string {
 }
 
 const inWords = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+const pickups = (r: Route) => r.stops.filter((s) => s.spot.kind === "pickup").length;
+
+/** How a route gets on with the partners, as a title. */
+const keeping = (o: Option) => (o.touching > 0 ? "touches them" : o.near > 0 ? "could touch them" : "keeps clear");
+
+/** Each drive's time and how it crosses the hub line. */
+const drives = (r: Route) => `Drives: ${r.legs.map((l) => `${s2(l.run.arriveSeconds)} s${l.crosses.length > 0 ? ` (${l.crosses.join(", ")}${l.bumpLimit === null ? "" : `, held to ${l.bumpLimit} m/s`})` : ""}`).join(", ")}.`;
 
 /** Whether a route fits in the time there is, or the last stop it is done with by then. */
 function within(r: Route, limit: number): string {

@@ -1,0 +1,344 @@
+// Plans our route round partners' autos: which spots, which way and where to wait.
+//
+// With nothing else moving, the quickest way to a stop is all that later stops need (cycles.ts). With partners moving it
+// isn't: getting there sooner can mean standing there as one drives through, and a slower way can miss it. So this keeps the
+// best way to be done at each place by each twentieth of a second, where best is the least time touching, then the least time
+// it could touch, and it may wait at any stop. Every way is a path the planner made, driven in simulation as any other.
+
+import { LOOK, meetingsOf, partnersMeet, routePose, Tracked, watchSeconds, type Meeting, type Pose } from "./conflicts.ts";
+import { autoThrough, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
+import { mirrorPartner, partnersEnd, type Partner } from "./partners.ts";
+import type { Spot } from "./spots.ts";
+import { freeStarts, fromLine } from "./startLine.ts";
+
+/** What to drive: the stops given, or the auto with the most pickups in the time. */
+export type Goal =
+  | { readonly kind: "stops"; readonly stops: readonly RouteStop[] }
+  | { readonly kind: "auto"; readonly score: readonly Spot[]; readonly pickup: readonly Spot[]; readonly seconds: { readonly score: number; readonly pickup: number }; readonly limit: number };
+
+/** A route, and how it gets on with the partners. */
+export interface Option {
+  readonly route: Route;
+  readonly meetings: readonly Meeting[];
+  /** Seconds it touches a partner, if they are as they were tracked, and seconds it only could. */
+  readonly touching: number;
+  readonly near: number;
+  readonly pickups: number;
+}
+
+/** Our routes beside the partners, each run as shown or mirrored. */
+export interface Mix {
+  readonly partners: readonly Partner[];
+  /** The two partners with each other; null with one. */
+  readonly between: Meeting | null;
+  /** The clearest route: it never could touch where there is such a one, and else does the least. */
+  readonly clear: Option;
+  /** One that gets more done or is quicker, and never touches a partner that is where it was tracked. */
+  readonly quicker: Option | null;
+}
+
+/** A plan that could work with any number of ways between two places. */
+export interface Ways extends Legs {
+  ways(from: Spot, to: Spot): readonly Leg[];
+}
+
+/** The times planned with are this far apart, seconds, and this many looks. */
+const TICK = LOOK;
+const PER_TICK = Math.round(TICK / LOOK);
+/** One touch counts for more than any number of could-touches. */
+const SURE = 1e6;
+/** Could-touches this close are the same, looks: half a second. */
+const SAME_LOOKS = 10;
+/** Room after the partners are done to finish in, seconds, over what the route takes alone. */
+const SPARE = 10;
+/** Less than this isn't quicker, seconds. */
+const WORTH = 0.1;
+
+const ticks = (seconds: number) => Math.ceil(seconds / TICK - 1e-6);
+
+/** What it costs to be somewhere among the partners. Kept: the same drives are asked about again and again. */
+class Cost {
+  private readonly tracked: readonly Tracked[];
+  /** The look the last partner stands still from. */
+  readonly still: number;
+  private readonly drives = new Map<Leg, Float64Array>();
+  private readonly stands = new Map<string, Float64Array>();
+
+  constructor(partners: readonly Partner[], private readonly robot: Setup["robot"]) {
+    this.tracked = partners.map((p) => new Tracked(p));
+    this.still = Math.max(0, ...this.tracked.map((t) => t.last));
+  }
+
+  at(look: number, pose: Pose): number {
+    let cost = 0;
+    for (const t of this.tracked) {
+      const level = t.level(look, pose, this.robot);
+      cost += level === 2 ? SURE : level;
+    }
+    return cost;
+  }
+
+  /** Driving a leg from a tick on. */
+  drive(leg: Leg, tick: number): number {
+    const last = Math.ceil(this.still / PER_TICK);
+    let costs = this.drives.get(leg);
+    if (!costs) this.drives.set(leg, (costs = new Float64Array(last + 1).fill(-1)));
+    const k = Math.min(tick, last);
+    if (costs[k]! < 0) {
+      const pose = routePose({ stops: [{ spot: leg.from, seconds: 0 }, { spot: leg.to, seconds: 0 }], legs: [leg] });
+      let cost = 0;
+      for (let i = 0; i * LOOK < leg.run.arriveSeconds; i++) cost += this.at(k * PER_TICK + i, pose(i * LOOK));
+      costs[k] = cost;
+    }
+    return costs[k]!;
+  }
+
+  /** Standing at a spot, from one look up to another. */
+  stand(s: Spot, from: number, to: number): number {
+    if (to <= from) return 0;
+    const key = poseOf(s);
+    let sums = this.stands.get(key);
+    if (!sums) {
+      sums = new Float64Array(this.still + 2);
+      for (let i = 0; i <= this.still; i++) sums[i + 1] = sums[i]! + this.at(i, s);
+      this.stands.set(key, sums);
+    }
+    const last = this.still + 1;
+    const upTo = (i: number) => (i <= last ? sums[i]! : sums[last]! + (i - last) * (sums[last]! - sums[last - 1]!));
+    return upTo(to) - upTo(from);
+  }
+
+  /** A whole route, until it and the partners are done. */
+  route(r: Route, partners: readonly Partner[]): number {
+    const pose = routePose(r);
+    let cost = 0;
+    for (let i = 0; i * LOOK <= watchSeconds(r, partners); i++) cost += this.at(i, pose(i * LOOK));
+    return cost;
+  }
+}
+
+/** The best way to be done at one place by every tick. */
+interface Node {
+  readonly stop: RouteStop[number];
+  readonly been: readonly string[];
+  /** By tick; Infinity where it can't be. */
+  readonly cost: Float64Array;
+  /** How it got to be done there at a tick: null when it was done before, and waited. */
+  readonly how: (readonly [from: Node, left: number, leg: Leg] | null)[];
+}
+
+const nodeOf = (stop: RouteStop[number], been: readonly string[], count: number): Node => ({ stop, been, cost: new Float64Array(count).fill(Infinity), how: Array<null>(count).fill(null) });
+
+/** Having been done there for a while is a way to be there still. */
+function waitOn(node: Node, cost: Cost): void {
+  for (let t = 1; t < node.cost.length; t++) {
+    const waited = node.cost[t - 1]! + cost.stand(node.stop.spot, (t - 1) * PER_TICK, t * PER_TICK);
+    if (waited > node.cost[t]! || waited === Infinity) continue;
+    // the same cost: having waited is as good, and only one of them waits for nothing
+    if (waited === node.cost[t]! && node.how[t]) continue;
+    node.cost[t] = waited;
+    node.how[t] = null;
+  }
+}
+
+function routeTo(node: Node, tick: number): Route {
+  const stops: { spot: Spot; seconds: number; wait: number }[] = [];
+  const legs: Leg[] = [];
+  let [n, left]: [Node, number] = [node, tick];
+  for (;;) {
+    let done = left;
+    while (done > 0 && !n.how[done] && n.cost[done - 1]! < Infinity) done--;
+    const how = n.how[done];
+    const ready = how ? how[1] * TICK + how[2].run.arriveSeconds + n.stop.seconds : n.stop.seconds;
+    // it waits for nothing at the end
+    stops.unshift({ ...n.stop, wait: n === node ? 0 : Math.max(0, left * TICK - ready) });
+    if (!how) break;
+    legs.unshift(how[2]);
+    [n, left] = [how[0], how[1]];
+  }
+  return timed(stops, legs);
+}
+
+function timed(stops: readonly { readonly spot: Spot; readonly seconds: number; readonly wait: number }[], legs: readonly Leg[]): Route {
+  const driveSeconds = legs.reduce((sum, l) => sum + l.run.arriveSeconds, 0);
+  return {
+    stops: stops.map(({ wait, ...s }) => (wait > 1e-6 ? { ...s, wait } : s)),
+    legs,
+    driveSeconds,
+    seconds: driveSeconds + stops.reduce((sum, s) => sum + s.seconds + s.wait, 0),
+  };
+}
+
+/** The same route with no wait longer than it has to be: the search waits out the rest of each tick. */
+function tightened(route: Route, cost: Cost, partners: readonly Partner[]): Route {
+  const most = cost.route(route, partners);
+  let best = route;
+  for (const i of route.stops.keys()) {
+    const waits = best.stops.map((s) => s.wait ?? 0);
+    for (let w = 0; w < waits[i]! - 1e-9; w += LOOK) {
+      const tried = timed(best.stops.map((s, k) => ({ spot: s.spot, seconds: s.seconds, wait: k === i ? w : waits[k]! })), best.legs);
+      if (cost.route(tried, partners) > most) continue;
+      best = tried;
+      break;
+    }
+  }
+  return best;
+}
+
+const pickupsIn = (r: Route) => r.stops.filter((s) => s.spot.kind === "pickup").length;
+
+function optionOf(route: Route, setup: Setup, partners: readonly Partner[]): Option {
+  const meetings = meetingsOf(route, setup.robot, partners);
+  const total = (sure: boolean) => meetings.reduce((sum, m) => sum + m.touches.reduce((s, t) => s + (t.sure === sure ? t.to - t.from + LOOK : 0), 0), 0);
+  return { route, meetings, touching: total(true), near: total(false), pickups: pickupsIn(route) };
+}
+
+interface End {
+  readonly node: Node;
+  readonly tick: number;
+  readonly cost: number;
+  readonly trips: number;
+}
+
+/** The clearest and the quickest way through the stops for one mix of partners; null when there is none at all. */
+function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Setup, once: boolean, partners: readonly Partner[], alone: Route): Pick<Mix, "clear" | "quicker"> | null {
+  const cost = new Cost(partners, setup.robot);
+  // in nobody's way as it is: nothing is quicker
+  if (cost.route(alone, partners) === 0) return { clear: optionOf(alone, setup, partners), quicker: null };
+  const limit = goal.kind === "auto" ? goal.limit : Infinity;
+  const count = ticks(Math.max(alone.seconds, goal.kind === "auto" ? limit : 0) + partnersEnd(partners) + SPARE);
+  const counts = (s: Spot) => once && s.kind !== "score";
+
+  let layer = new Map<string, Node>();
+  for (const stop of stopsOf[0]!) {
+    if (!plan.fits(stop.spot)) continue;
+    const node = nodeOf(stop, counts(stop.spot) ? [poseOf(stop.spot)] : [], count);
+    const ready = ticks(stop.seconds);
+    if (ready < count) node.cost[ready] = cost.stand(stop.spot, 0, ready * PER_TICK);
+    waitOn(node, cost);
+    layer.set(poseOf(stop.spot), node);
+  }
+
+  const ends: End[] = [];
+  /** Every way to be done for good now, staying there as the partners go on. */
+  const finish = (trips: number, within: number) => {
+    for (const node of layer.values()) {
+      for (let t = 0; t < count && t * TICK < within - 1e-6; t++) {
+        if (node.how[t] && node.cost[t]! < Infinity) ends.push({ node, tick: t, trips, cost: node.cost[t]! + cost.stand(node.stop.spot, t * PER_TICK, Math.max(cost.still + 1, t * PER_TICK)) });
+      }
+    }
+  };
+  const next = (choices: RouteStop) => {
+    const made = new Map<string, Node>();
+    for (const from of layer.values()) {
+      for (const stop of choices) {
+        const here = poseOf(stop.spot);
+        if (!plan.fits(stop.spot) || poseOf(from.stop.spot) === here || from.been.includes(here)) continue;
+        const been = counts(stop.spot) ? [...from.been, here].sort() : from.been;
+        const key = `${here} ${been.join(" ")}`;
+        let node = made.get(key);
+        if (!node) made.set(key, (node = nodeOf(stop, been, count)));
+        for (const leg of plan.ways(from.stop.spot, stop.spot)) {
+          const arrives = Math.ceil(leg.run.arriveSeconds / LOOK);
+          const takes = ticks(leg.run.arriveSeconds + stop.seconds);
+          for (let t = 0; t + takes < count; t++) {
+            const so = from.cost[t]!;
+            if (so >= node.cost[t + takes]!) continue;
+            const total = so + cost.drive(leg, t) + cost.stand(stop.spot, t * PER_TICK + arrives, (t + takes) * PER_TICK);
+            if (total >= node.cost[t + takes]!) continue;
+            node.cost[t + takes] = total;
+            node.how[t + takes] = [from, t, leg];
+          }
+        }
+      }
+    }
+    for (const node of made.values()) waitOn(node, cost);
+    layer = made;
+  };
+
+  if (goal.kind === "stops") {
+    for (const s of stopsOf.slice(1)) next(s);
+    finish(0, Infinity);
+  } else {
+    const [grab, shoot] = [goal.pickup.map((spot) => ({ spot, seconds: goal.seconds.pickup })), goal.score.map((spot) => ({ spot, seconds: goal.seconds.score }))];
+    for (let trips = 1; trips <= MOST_TRIPS && layer.size > 0; trips++) {
+      next(grab);
+      next(shoot);
+      const before = ends.length;
+      finish(trips, limit);
+      // not even one trip fits: that one trip, as without partners
+      if (trips === 1 && ends.length === 0) finish(trips, Infinity);
+      if (ends.length === before) break;
+    }
+  }
+  if (ends.length === 0) return null;
+
+  const sooner = (a: End, b: End) => b.trips - a.trips || a.tick - b.tick || a.cost - b.cost;
+  const sureIn = (e: End) => Math.floor(e.cost / SURE);
+  const least = Math.min(...ends.map(sureIn));
+  const safest = ends.filter((e) => sureIn(e) === least);
+  const fewest = Math.min(...safest.map((e) => e.cost));
+  const clear = safest.filter((e) => e.cost <= (fewest === 0 ? 0 : fewest + SAME_LOOKS)).reduce((a, b) => (sooner(a, b) <= 0 ? a : b));
+  const quick = safest.reduce((a, b) => (sooner(a, b) <= 0 ? a : b));
+
+  const option = (e: End) => optionOf(tightened(routeTo(e.node, e.tick), cost, partners), setup, partners);
+  const first = option(clear);
+  const second = least === 0 && quick !== clear ? option(quick) : null;
+  const gains = second !== null && second.touching === 0 && (second.pickups > first.pickups || (second.pickups === first.pickups && second.route.seconds < first.route.seconds - WORTH));
+  return { clear: first, quicker: gains ? second : null };
+}
+
+/** Each partner as shown and mirrored, all together; as they are given first. */
+function mixesOf(partners: readonly Partner[]): (readonly Partner[])[] {
+  return partners.reduce<(readonly Partner[])[]>((mixes, p) => mixes.flatMap((m) => [[...m, p], [...m, mirrorPartner(p)]]), [[]]);
+}
+
+export interface Around {
+  /** Best first. */
+  readonly mixes: readonly Mix[];
+  /** The quickest route with nobody else on the field, from the same places on the line. */
+  readonly alone: Route;
+  /** Our robot drives to its first stop from the line, as that stop isn't on it. */
+  readonly addedStart: boolean;
+  readonly failed: readonly string[];
+}
+
+/** Whether `a` is the better mix: partners that keep clear of each other, then us of them, then the most done, soonest. */
+function better(a: Mix, b: Mix): number {
+  const sure = (m: Mix) => m.between?.touches.reduce((s, t) => s + (t.sure ? t.to - t.from + LOOK : 0), 0) ?? 0;
+  const differs = (x: number, y: number) => (Math.abs(x - y) > 1e-6 ? x - y : 0);
+  return (
+    differs(sure(a), sure(b)) ||
+    differs(a.clear.touching, b.clear.touching) ||
+    Number(a.clear.near > 0) - Number(b.clear.near > 0) ||
+    b.clear.pickups - a.clear.pickups ||
+    a.clear.route.seconds - b.clear.route.seconds
+  );
+}
+
+/** Our best routes beside the partners. `tryMirrored`: with each of them as given and mirrored. Throws where there is no route at all. */
+export function planAround(goal: Goal, given: readonly Partner[], setup: Setup, once: boolean, tryMirrored = false): Around {
+  const plan = new Planning(setup);
+  try {
+    return aroundWith(plan, goal, given, setup, once, tryMirrored);
+  } finally {
+    plan.close();
+  }
+}
+
+export function aroundWith(plan: Ways, goal: Goal, given: readonly Partner[], setup: Setup, once: boolean, tryMirrored = false): Around {
+  const { robot, field } = setup;
+  const at = (spots: readonly Spot[], seconds: number) => spots.map((spot) => ({ spot, seconds }));
+  const stopsFrom = (starts: readonly Spot[]): readonly RouteStop[] =>
+    goal.kind === "stops" ? fromLine(goal.stops, starts, robot, field) : [starts.length > 0 ? at(starts, 0) : at(goal.score, goal.seconds.score)];
+  const everywhere = stopsFrom(freeStarts(robot, field, []));
+  const alone = (goal.kind === "stops" ? routesThrough(plan, everywhere, once) : autoThrough(plan, goal.score, goal.pickup, goal.seconds, goal.limit, once, everywhere[0]).routes)[0];
+  if (!alone) throw new Error(`No route works, partners or not. ${[...new Set(plan.failed)].join(". ")}`);
+
+  const mixes = (tryMirrored ? mixesOf(given) : [given]).flatMap((partners): Mix[] => {
+    const found = around(plan, goal, stopsFrom(freeStarts(robot, field, partners)), setup, once, partners, alone);
+    return found ? [{ partners, between: partners.length === 2 ? partnersMeet(partners[0]!, partners[1]!) : null, ...found }] : [];
+  });
+  if (mixes.length === 0) throw new Error(`No route works. ${[...new Set(plan.failed)].join(". ")}`);
+  return { mixes: mixes.sort(better), alone, addedStart: goal.kind === "stops" && everywhere.length > goal.stops.length, failed: [...new Set(plan.failed)] };
+}

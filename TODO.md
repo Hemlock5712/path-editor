@@ -191,10 +191,14 @@ It finds the fastest cycle, and the fastest route through several points of inte
 Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points. Next, in this order:
 
 - [ ] **The 2027 field, before kickoff (2027-01-09).** The spots (`bench/fields/match_2026.json`), the bumps, the trench
-      (`cycles.ts`, and its height in `field.ts`) and the 3D floor are 2026's. A quick way to put a new field in, and a practice run of it.
+      (`cycles.ts`, and its height in `field.ts`), the starting line (`startLine.ts`) and the 3D floor are 2026's. A quick way to put a new field in, and a practice run of it.
 - [ ] Defense that moves. What-ifs (`compare_what_ifs`) park a robot in the way; next is one that drives at yours: how soon it
-      can reach each part of a route, and what stopping or going round costs. Then where two robots' routes meet, and timing
-      a whole alliance's routes together.
+      can reach each part of a route, and what stopping or going round costs.
+- [ ] Partners' autos (`find_route`'s `partners`, `editor/app/src/plan/around.ts`): a draft on the 2026 field. Next: bend a path
+      round a partner or slow down on the way, as today it only waits, or takes another spot or gap; check it against a match where
+      all three ran; and plan two robots of our own design together. The starting line is 2026's (`startLine.ts`), as is the
+      rule for it.
+- [ ] Autos planned without partners start at a scoring spot, which is behind the starting line: start them on it too.
 - [ ] **Claude on the web** (Joe, 2026-12-26: a goal, not an extra). It needs Myelin hosted online, as a remote MCP server a
       team adds by link. Each team's plans kept apart (today `~/.myelin/plans` is one person's), and a way to save with no
       folder to write to: download the paths, or GitHub. The viewer and the planner should carry over as they are.

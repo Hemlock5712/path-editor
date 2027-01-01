@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import mason from "../../app/test/fixtures/partners_mason.json" with { type: "json" };
 import { startClaude } from "./claude.ts";
 
 const PATHS = "src/main/deploy/paths";
@@ -152,6 +153,36 @@ describe("the server", () => {
       const other = await claude.call("find_route", { stops, no_repeats: true, limit_seconds: 60 });
       expect(other.text).not.toMatch(/upper shot > ([\w ]+) > upper shot > \1 > upper shot:/);
       expect(other.text).toMatch(/Fits in 60 s, with [\d.]+ s left/);
+    } finally {
+      await claude.close();
+    }
+  });
+
+  it("plans beside partners' autos, says when they could touch, and what keeping clear costs", async () => {
+    const empty = join(root, "partners");
+    await mkdir(empty);
+    const claude = await startClaude({ home: join(root, "partners-home"), cwd: empty });
+    try {
+      const partners = mason.partners.filter((p) => p.name !== "5712");
+      const on = { stops: [{ at: "upper shot" }, { at: "any pickup" }, { at: "upper shot" }] };
+      const r = await claude.call("find_route", { ...on, partners });
+      expect(r.isError).toBe(false);
+      expect(r.text).toMatch(/^The first keeps clear of 7166 and 8608/);
+      expect(r.text).toMatch(/upper bump start > upper shot > [\w ]+ > upper shot: .*\[route-/);
+      expect(r.text).toMatch(/7166: closest [\d.]+ m between centres, at [\d.]+ s; clear all the way/);
+      expect(r.text).toMatch(/The partners with each other, 7166 and 8608: closest 0\.20 m .* would touch from .*try_mirrored/);
+      expect(r.text).toMatch(/The first stop asked for isn't on it/);
+      // one that runs through where ours wants to be
+      const lower = { stops: [{ at: "lower shot" }, { at: "lower middle" }, { at: "lower shot" }], partners: [partners[1]] };
+      const held = await claude.call("find_route", lower);
+      expect(held.text).toMatch(/Against the quickest with nobody there: [\d.]+ s longer/);
+      expect(held.text).toMatch(/As if they weren't there: .*(would|could) touch/s);
+      const mixes = await claude.call("find_route", { ...on, partners, try_mirrored: true });
+      expect(mixes.text).toMatch(/best 3 of 4 mixes/);
+      expect(mixes.text).toMatch(/^1\. 7166.*mirrored/m);
+      expect(await claude.call("find_route", { ...on, partners: [{ name: "7166", path: [[0, 4.2, 3, 0.3], [1, 0, 0, 0.3]] }] })).toMatchObject({ isError: true, text: expect.stringMatching(/"7166" starts at x = 4\.20/) });
+      // none given is as it was: from a scoring spot
+      expect((await claude.call("find_route", { ...on, partners: [] })).text).toMatch(/1\. upper shot > /);
     } finally {
       await claude.close();
     }

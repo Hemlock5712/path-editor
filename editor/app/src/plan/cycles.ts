@@ -12,7 +12,7 @@ import { draftSpec, makeEditorPath, type FieldDoc, type PathDefaults, type Robot
 import { bumpsOf, SAG_METERS } from "../sim/bump.ts";
 import { driveOf } from "../sim/drive.ts";
 import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
-import { withArms } from "./field.ts";
+import { gapsOf, goesThrough, withArms } from "./field.ts";
 import type { Spot } from "./spots.ts";
 
 export interface Setup {
@@ -278,6 +278,7 @@ export class Planning implements Legs {
   readonly failed: string[] = [];
   private readonly planners = new Planners();
   private readonly legs = new Map<string, Leg | null>();
+  private readonly others = new Map<string, Leg[]>();
   readonly fits: (s: Spot) => boolean;
 
   private readonly setup: Setup;
@@ -295,10 +296,37 @@ export class Planning implements Legs {
     return leg;
   }
 
+  /** The quickest way between two, then the quickest by each other gap in the hub line that isn't far round. */
+  ways(from: Spot, to: Spot): readonly Leg[] {
+    const key = `${poseOf(from)} ${poseOf(to)}`;
+    let ways = this.others.get(key);
+    if (ways) return ways;
+    const quickest = this.leg(from, to);
+    ways = quickest ? [quickest] : [];
+    const line = [HUB_LINE, -HUB_LINE].filter((x) => from.x < x !== to.x < x);
+    if (quickest && line.length === 1) {
+      const took = gapsOf(this.setup.field, WIDEST_GAP).filter((g) => Math.abs(g.x - line[0]!) < 1);
+      const by = new Set(took.filter((g) => goesThrough(quickest.analysis.stations, g)));
+      const length = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+      for (const g of took) {
+        if (by.has(g) || length(from, g) + length(g, to) - length(from, to) > MOST_ROUND) continue;
+        const way: Spot = { name: g.name, kind: "point", x: g.x, y: g.y, heading: squareBetween(from.heading, to.heading) };
+        const best = quickestOf(shapedPaths(from, to, [way], TRENCH_EVALUATIONS, this.setup, this.planners), this.setup);
+        if (best) ways.push({ from, to, ...best.driven });
+      }
+    }
+    this.others.set(key, ways);
+    return ways;
+  }
+
   close(): void {
     this.planners.close();
   }
 }
+
+/** Gaps in the hub line are narrower than this, and a way round by one is no more than this much further, metres. */
+const WIDEST_GAP = 2.5;
+const MOST_ROUND = 4;
 
 /** Where a spot is, whatever it is called. */
 export const poseOf = (s: Spot) => `${s.x},${s.y},${s.heading}`;
@@ -382,22 +410,22 @@ export function findRoutes(stops: readonly RouteStop[], setup: Setup, once = fal
 }
 
 /** Trips tried for an auto. */
-const MOST_TRIPS = 10;
+export const MOST_TRIPS = 10;
 
 /**
  * The auto with the most pickups that fits in the time: scores, then goes for a pickup and back, again and again. The
- * quickest from each start, quickest first; when not even one trip fits, that one trip. `from`: starts at one of these
- * instead, goes for its first pickup from there, and scores what it started with along with that.
+ * quickest from each start, quickest first; when not even one trip fits, that one trip.
  */
-export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false, from?: RouteStop): { routes: readonly Route[]; failed: readonly string[] } {
+export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
   const plan = new Planning(setup);
   try {
-    return autoThrough(plan, score, pickup, seconds, limit, once, from);
+    return autoThrough(plan, score, pickup, seconds, limit, once);
   } finally {
     plan.close();
   }
 }
 
+/** `from`: starts at one of these, not at a score, and goes for its first pickup with what it starts with still in it. */
 export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean, from?: RouteStop): { routes: readonly Route[]; failed: readonly string[] } {
   const [shoot, grab] = [score.map((spot) => ({ spot, seconds: seconds.score })), pickup.map((spot) => ({ spot, seconds: seconds.pickup }))];
   let best: Route[] = [];

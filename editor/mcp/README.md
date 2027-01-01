@@ -49,7 +49,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | --- | --- |
 | `open_project` | Reads a project's robot, field, paths and named points |
 | `describe_robot` | Sets the robot from a few answers, for this conversation only |
-| `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time |
+| `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
@@ -103,6 +103,35 @@ different sizes, weights and gearing. Which gearing is `module`: a what-if for e
 Four ways blocked over the whole field take about 12 s, three different robots about 25 s, and every ratio of a
 module about 30 s.
 
+## Beside partners' autos
+
+`find_route` takes up to 2 `partners`, each `{ name, path, mirrored?, length_inches?, width_inches? }`, and plans our route
+among them. `path` is `[[t, x, y, off], ...]`: seconds from the start of auto, metres from the field's centre with our own
+wall at -x, and about how far from there the robot may really be. The team hub's `scouting_autos` tool gives them in this
+form; Claude carries them, and the two servers never talk.
+
+- **Would touch, or could.** They would where our bumpers, in the simulated run, come within half the partner's narrow side
+  of where it was tracked. They could where its corners may reach (its heading isn't known), within `off`, with its timing
+  up to 0.5 s out, or while nobody saw it. Points over 1.5 s apart are such a gap: there it may be off by 2 m more for each
+  second from the nearer point, which is a guess.
+- **Ours is looked at all through,** stopped and after its last stop too, until the partners are done. A partner stays where
+  its path ends.
+- **Keeping clear** is waiting at a stop, other spots, or another gap in the hub line (`app/src/plan/around.ts`). The
+  quickest way to each stop isn't enough with others moving, as being there sooner can be in the way, so it keeps the best
+  way to be there by every 0.05 s. It doesn't bend a path round a partner or slow down on the way.
+- **What comes first:** never touching, then never near enough to, then the most pickups, then time. It also gives a route that gets
+  more done but could touch, if there is one, and the quickest as if nobody were there. With no clear route, the first is
+  the least bad, and it says so.
+- **`try_mirrored`** plans each partner as given and mirrored (y negated), in every mix, and ranks them. A mix where the two
+  partners hit each other goes last.
+- **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
+  partner does. The scoring spots are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
+  An auto goes straight to its first pickup, and scores what it starts with along with that one. Without partners, routes
+  still start at the scoring spots.
+- A wait isn't in the saved paths: the auto has to wait there. What each robot picks up isn't counted, so two may go for the same pieces.
+
+The best auto beside two partners takes about 15 s, and every mirrored mix about 17 s.
+
 ## The rules it saves by
 
 - **A path is only replaced on your yes.** Claude has no tool that can. The viewer asks, or Claude Code puts the
@@ -124,7 +153,7 @@ Deleting the folder is safe: old viewers then ask for the plan to be found again
 
 Each leg is the path that would be saved, from the editor's Optimise path, and its time is a simulated run of it: the
 robot's follower on the editor's simulated drivetrain (`app/src/sim`), over the bumps. They assume a stop at both ends and
-an empty field.
+an empty field, but for any partners given.
 
 Optimise sees a flat floor, so the search drives each path at 13 bump speeds from 4.5 to 1.5 m/s, and at full speed, and
 keeps the quickest that stays within 5 cm of the path. That speed is saved as a slow zone. The bounce is a guess until it is
