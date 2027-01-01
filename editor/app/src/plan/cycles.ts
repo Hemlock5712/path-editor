@@ -414,28 +414,41 @@ export function findRoutes(stops: readonly RouteStop[], setup: Setup, once = fal
 export const MOST_TRIPS = 10;
 
 /**
- * The auto with the most pickups that fits in the time: from the starting line to a pickup and back to score, again and
- * again. The quickest from each start, quickest first; when not even one trip fits, that one trip.
+ * The auto with the most pickups that fits in the time: from the starting line to a pickup in the middle and back
+ * to score, then to any pickup and back, again and again. The quickest from each start, quickest first; when not even one trip fits, that one trip.
  */
-export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false): { routes: readonly Route[]; failed: readonly string[] } {
+export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false, anyFirst = false): { routes: readonly Route[]; failed: readonly string[] } {
   const plan = new Planning(setup);
   try {
-    return autoThrough(plan, score, pickup, seconds, limit, once, lineStop(setup.robot, setup.field));
+    return autoThrough(plan, score, pickup, seconds, limit, once, lineStop(setup.robot, setup.field), anyFirst);
   } finally {
     plan.close();
   }
 }
 
-/** `from`: starts at one of these, not at a score, and goes for its first pickup with what it starts with still in it. */
-export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean, from?: RouteStop): { routes: readonly Route[]; failed: readonly string[] } {
+/** The pickups in the middle of the field, which every team is after: past our hub line, and not past theirs. */
+export const inMiddle = (spots: readonly Spot[]) => spots.filter((s) => Math.abs(s.x) < HUB_LINE);
+
+/**
+ * `from`: starts at one of these, not at a score, and goes for its first pickup with what it starts with still in it. That
+ * pickup is in the middle, to be there before the others, unless there is no way to or no time; `anyFirst`: it can be any.
+ */
+export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean, from?: RouteStop, anyFirst = false): { routes: readonly Route[]; failed: readonly string[] } {
   const [shoot, grab] = [score.map((spot) => ({ spot, seconds: seconds.score })), pickup.map((spot) => ({ spot, seconds: seconds.pickup }))];
-  let best: Route[] = [];
-  let failed: readonly string[] = [];
-  for (let trips = 1; trips <= MOST_TRIPS; trips++) {
-    const routes = routesThrough(plan, [from ?? shoot, ...Array.from({ length: trips }, () => [grab, shoot]).flat()], once);
-    if (trips === 1) failed = [...plan.failed];
-    if (trips > 1 && !(routes[0] && routes[0].seconds <= limit)) break;
-    best = trips === 1 ? routes : routes.filter((r) => r.seconds <= limit);
+  const through = (first: RouteStop, trips: number) => routesThrough(plan, [from ?? shoot, first, shoot, ...Array.from({ length: trips - 1 }, () => [grab, shoot]).flat()], once);
+  const fits = (routes: readonly Route[]) => routes[0] !== undefined && routes[0].seconds <= limit;
+  const middle = anyFirst ? [] : inMiddle(pickup).map((spot) => ({ spot, seconds: seconds.pickup }));
+  let first = middle.length > 0 ? middle : grab;
+  let best = through(first, 1);
+  if (first !== grab && !fits(best)) {
+    const other = through(grab, 1);
+    if (fits(other) || best.length === 0) [first, best] = [grab, other];
+  }
+  const failed = [...plan.failed];
+  for (let trips = 2; trips <= MOST_TRIPS; trips++) {
+    const routes = through(first, trips);
+    if (!fits(routes)) break;
+    best = routes.filter((r) => r.seconds <= limit);
   }
   return { routes: best, failed };
 }

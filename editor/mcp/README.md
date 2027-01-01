@@ -126,7 +126,10 @@ form; Claude carries them, and the two servers never talk.
   partners hit each other goes last.
 - **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
   partner does. The scoring spots are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
-  An auto goes straight to its first pickup, and scores what it starts with along with that one. That is how the best auto
+  An auto goes straight to its first pickup, in the middle of the field to be there before other teams (`any_first` lets it be
+  anywhere), and scores what it starts with along with that one. Where a partner makes it wait before the middle, and there is
+  time, it scores what it starts with during the wait: only if it gets to the middle no later for it. With no way there
+  that is sure to keep clear, it goes elsewhere first, and offers the middle as the one that could touch. That is how the best auto
   starts without partners too, here and in `compare_what_ifs`. Stops given without partners start at the first of them, as
   they may be teleop's.
 - A wait isn't in the saved paths: the auto has to wait there. What each robot picks up isn't counted, so two may go for the same pieces.

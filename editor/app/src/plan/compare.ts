@@ -15,7 +15,7 @@ import { lineStop } from "./startLine.ts";
 import { NOTHING_CHANGED, PARKED, setupOf, type WhatIf } from "./whatIf.ts";
 
 /** What each what-if does: the quickest trip to every pickup, the best auto, or the stops given. */
-export type Job = { readonly kind: "pickups" } | { readonly kind: "auto"; readonly limit: number; readonly once: boolean } | { readonly kind: "stops"; readonly stops: readonly RouteStop[]; readonly once: boolean };
+export type Job = { readonly kind: "pickups" } | { readonly kind: "auto"; readonly limit: number; readonly once: boolean; readonly anyFirst?: boolean } | { readonly kind: "stops"; readonly stops: readonly RouteStop[]; readonly once: boolean };
 
 /** A what-if ready to plan. */
 export interface Case {
@@ -208,7 +208,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
       cases.map((c, i): Route | null | undefined => {
         const legs = shared.legs[i]!;
         if (job.kind === "stops") return routesThrough(legs, job.stops, job.once)[0] ?? null;
-        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field)).routes[0] ?? null;
+        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field), job.anyFirst).routes[0] ?? null;
         const p = c.pickup.find((q) => q.name === label);
         return p && trip(legs, c, p);
       }),

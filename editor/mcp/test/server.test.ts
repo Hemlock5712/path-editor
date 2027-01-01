@@ -184,6 +184,8 @@ describe("the server", () => {
       // the best auto starts on the line with no partners too, and stops given are as they are
       const auto = await claude.call("find_route", {});
       expect(auto.text).toMatch(/1\. (upper|lower) (bump|trench) start > /);
+      expect(auto.text).toMatch(/start > [\w ]*middle > .*\n.* In the middle at [\d.]+ s\./);
+      expect((await claude.call("find_route", { any_first: true })).text).toMatch(/At its first pickup at [\d.]+ s\./);
       expect(auto.text).toMatch(/Fits in 20 s.*starts with its bumpers over the starting line/s);
       expect((await claude.call("find_route", { ...on, partners: [] })).text).toMatch(/1\. upper shot > /);
     } finally {

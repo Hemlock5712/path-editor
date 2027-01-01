@@ -5,7 +5,7 @@ import mason from "./fixtures/partners_mason.json" with { type: "json" };
 import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../src/model/project.ts";
 import { aroundWith, type Around, type Goal, type Ways } from "../src/plan/around.ts";
 import { meetingsOf } from "../src/plan/conflicts.ts";
-import { poseOf, type Leg, type Setup } from "../src/plan/cycles.ts";
+import { autoThrough, poseOf, type Leg, type Setup } from "../src/plan/cycles.ts";
 import { partnerName, readPartners, type GivenPartner } from "../src/plan/partners.ts";
 import type { Spot, SpotKind } from "../src/plan/spots.ts";
 import { startsOnLine } from "../src/plan/startLine.ts";
@@ -130,6 +130,45 @@ describe("a route round partners", () => {
     expect(mix!.quicker!.touching).toBe(0);
     expect(mix!.quicker!.near).toBeGreaterThan(0);
     expect(mix!.quicker!.pickups).toBeGreaterThan(mix!.clear.pickups);
+  });
+
+  describe("to the middle first", () => {
+    const [shot, pile, middle] = [spot("shot", -5.6, 1.3, "score"), spot("pile", -7.6, 1.3, "pickup"), spot("middle", 0, 1.3, "pickup")];
+    const goal: Goal = { kind: "auto", score: [shot], pickup: [pile, middle], seconds: { score: 1, pickup: 1 }, limit: 15 };
+    /** Stands in the middle until `t`, then goes. */
+    const inTheWay = (t: number) => read({ name: "1", path: [[0, -4.6, 3.5, 0.05], [1, -2, 3.5, 0.05], [2, 0, 1.3, 0.05], ...Array.from({ length: Math.ceil(t) - 2 }, (_, i) => [2 + ((i + 1) * (t - 2)) / (Math.ceil(t) - 2), 0, 1.3, 0.05]), [t + 1, 0, -3.5, 0.05]] });
+
+    it("though another pickup is nearer, unless told it can be any, or there is no time", () => {
+      const auto = (limit: number, anyFirst?: boolean) => names(autoThrough(plan(), [shot], [pile, middle], { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }], anyFirst).routes[0]!);
+      expect(auto(15).slice(0, 5)).toEqual([start.name, "middle", "shot", "pile", "shot"]);
+      expect(auto(15, true)[1]).toBe("pile");
+      expect(auto(5)).toEqual([start.name, "pile", "shot"]);
+    });
+
+    it("scores what it starts with in a wait it has anyway, and is there no later for it", () => {
+      const partners = inTheWay(5);
+      const { route, near, touching } = aroundWith(plan(), goal, partners, SETUP, false).mixes[0]!.clear;
+      expect([near, touching]).toEqual([0, 0]);
+      expect(names(route).slice(1, 3)).toEqual(["shot", "middle"]);
+      const there = (r: typeof route) => r.stops.slice(0, names(r).indexOf("middle")).reduce((t, s, i) => t + s.seconds + (s.wait ?? 0) + r.legs[i]!.run.arriveSeconds, 0);
+      const straight = aroundWith(plan(), { kind: "stops", stops: [[{ spot: start, seconds: 0 }], [{ spot: middle, seconds: 1 }]] }, partners, SETUP, false).mixes[0]!.clear.route;
+      expect(waits(straight)).toBeGreaterThan(2);
+      expect(there(route)).toBeLessThanOrEqual(there(straight) + 0.1);
+    });
+
+    it("only waits when there is no time to score", () => {
+      const { route } = aroundWith(plan(), goal, inTheWay(2.5), SETUP, false).mixes[0]!.clear;
+      expect(names(route)[1]).toBe("middle");
+      expect(waits(route)).toBeGreaterThan(0);
+    });
+
+    it("goes elsewhere first when it can't get to the middle clear of them", () => {
+      const parked = read({ name: "1", path: [[0, -4.6, 3.5, 0.05], [1, -2, 3.5, 0.05], [2, 0, 1.3, 0.05]] });
+      const { clear, quicker } = aroundWith(plan(), goal, parked, SETUP, false).mixes[0]!;
+      expect([clear.near, clear.touching]).toEqual([0, 0]);
+      expect(names(clear.route)[1]).toBe("pile");
+      expect(quicker).toBeNull();
+    });
   });
 
   it("ranks every mix of mirrored and not, with partners that hit each other last", () => {
