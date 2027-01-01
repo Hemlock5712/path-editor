@@ -14,7 +14,7 @@ export const USUAL_HOPPER = 60;
 export const MOST_PRELOAD = 8;
 /** Fuel a second a robot picks up when nobody said: 5712's own, about 30 in 3 s. */
 export const PICKUP_PER_SECOND = 10;
-/** And shoots: 5712's usual burst at Mason was 32 in 7 s. It may have been collecting for some of that, so it may be quicker. */
+/** And shoots: 5712's usual burst at Mason was 32 in 7 s. That reads slow: the team says 30 in about 3 s. */
 export const SCORE_PER_SECOND = 32 / 7;
 /** What a depot or an outpost starts with. */
 const STAGED = 24;

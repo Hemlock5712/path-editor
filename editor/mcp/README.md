@@ -164,7 +164,7 @@ has: one that holds 30 and starts with 8 picks up 22.
 
 - Left out, it picks up 10 fuel a second, which is 5712's (about 30 in 3 s).
 - Left out, it shoots as it did in its tracked bursts (`plan_alliance`), or else 4.6 a second: 5712's usual burst at Mason was 32 in
-  7 s. It may have been collecting for some of that, so this may be slow.
+  7 s. Bursts read slow, as robots collect during them: the team says 5712 shoots 30 in about 3 s. So ask.
 - Being in the middle first is worth 2 fuel, less than these numbers can tell.
 - `find_cycles`, and stops given one by one, take the seconds as they are.
 
