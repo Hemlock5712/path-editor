@@ -11,6 +11,7 @@ import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, quickest
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
 import { acceleration, SAME_SECONDS } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
+import { fuelOf, USUAL_HOPPER } from "./fuel.ts";
 import { lineStop } from "./startLine.ts";
 import { NOTHING_CHANGED, PARKED, setupOf, type WhatIf } from "./whatIf.ts";
 
@@ -24,6 +25,8 @@ export interface Case {
   readonly score: readonly Spot[];
   readonly pickup: readonly Spot[];
   readonly seconds: { readonly score: number; readonly pickup: number };
+  /** Fuel it holds. */
+  readonly hopper: number;
 }
 
 /** The what-ifs, ready: the user's robot as it is first, unless it is left out. Throws when one names somewhere that isn't there. */
@@ -35,6 +38,7 @@ export function casesOf(
   seconds: Case["seconds"],
   /** All of them on a battery that sags. */
   tired = false,
+  hopper = USUAL_HOPPER,
 ): Case[] {
   const named = (names: readonly string[] | undefined, otherwise: readonly Spot[]) =>
     names?.map((n) => {
@@ -48,6 +52,7 @@ export function casesOf(
     score: named(whatIf.score, spots.score),
     pickup: named(whatIf.pickup, spots.pickup),
     seconds: { score: whatIf.scoreSeconds ?? seconds.score, pickup: whatIf.pickupSeconds ?? seconds.pickup },
+    hopper: whatIf.hopper ?? hopper,
   }));
 }
 
@@ -72,6 +77,8 @@ export interface Cell {
   readonly seconds: number | null;
   readonly driveSeconds: number;
   readonly pickups: number;
+  /** What they get (fuel.ts). */
+  readonly fuel: number;
   /** What to play for it. */
   readonly item: string;
   /** How it differs from the first what-if's. */
@@ -208,7 +215,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
       cases.map((c, i): Route | null | undefined => {
         const legs = shared.legs[i]!;
         if (job.kind === "stops") return routesThrough(legs, job.stops, job.once)[0] ?? null;
-        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field), job.anyFirst).routes[0] ?? null;
+        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field), job.anyFirst, c.hopper).routes[0] ?? null;
         const p = c.pickup.find((q) => q.name === label);
         return p && trip(legs, c, p);
       }),
@@ -228,6 +235,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
           seconds: route?.seconds ?? null,
           driveSeconds: route?.driveSeconds ?? 0,
           pickups: route ? pickupsIn(route) : 0,
+          fuel: route ? fuelOf(route, cases[i]!.hopper) : 0,
           item,
           why: i === 0 || !route || !first ? [] : whyDifferent(first, route, gaps),
         };
@@ -294,6 +302,7 @@ export function changesIn(w: WhatIf): string[] {
     ...(w.pickup ? [`picks up at ${list(w.pickup)}`] : []),
     ...(w.scoreSeconds === undefined ? [] : [`${w.scoreSeconds} s to score`]),
     ...(w.pickupSeconds === undefined ? [] : [`${w.pickupSeconds} s to pick up`]),
+    ...(w.hopper === undefined ? [] : [`holds ${w.hopper} fuel`]),
     ...(w.maxMetersPerSecond === undefined ? [] : [`at most ${w.maxMetersPerSecond} m/s`]),
     ...(w.maxMetersPerSecondSquared === undefined ? [] : [`at most ${w.maxMetersPerSecondSquared} m/s²`]),
   ];
@@ -340,12 +349,12 @@ export function whyDifferent(first: Route, route: Route, gaps: readonly Gap[]): 
 
 /** The quickest of those that can do every row. */
 function bestOf({ job, columns, rows }: Omit<Comparison, "best" | "findings">): string | null {
-  const able = columns.flatMap((c, i) => (c.total === null ? [] : [{ name: c.name, total: c.total, pickups: job === "auto" ? rows[0]!.cells[i]!.pickups : 0 }]));
+  const able = columns.flatMap((c, i) => (c.total === null ? [] : [{ name: c.name, total: c.total, fuel: job === "auto" ? rows[0]!.cells[i]!.fuel : 0 }]));
   if (columns.length < 2 || able.length === 0) return null;
-  const [first, ...rest] = able.sort((a, b) => b.pickups - a.pickups || a.total - b.total);
-  const near = rest.filter((c) => c.pickups === first!.pickups && c.total - first!.total <= SAME_SECONDS * rows.length + 1e-9);
+  const [first, ...rest] = able.sort((a, b) => b.fuel - a.fuel || a.total - b.total);
+  const near = rest.filter((c) => c.fuel === first!.fuel && c.total - first!.total <= SAME_SECONDS * rows.length + 1e-9);
   if (near.length === columns.length - 1) return "Too close to call.";
-  return `Quickest: ${first!.name}.${near.length > 0 ? ` ${near.length > 2 ? `${near.length} more are` : `${near.map((c) => c.name).join(" and ")} ${near.length === 1 ? "is" : "are"}`} too close to call.` : ""}`;
+  return `${able.some((c) => c.fuel !== first!.fuel) ? "Most fuel" : "Quickest"}: ${first!.name}.${near.length > 0 ? ` ${near.length > 2 ? `${near.length} more are` : `${near.map((c) => c.name).join(" and ")} ${near.length === 1 ? "is" : "are"}`} too close to call.` : ""}`;
 }
 
 /** A line for each what-if after the first: what it can't do, how much slower it is, and where and why most of that is. */
@@ -357,10 +366,10 @@ function findingsOf({ job, columns, rows }: Omit<Comparison, "best" | "findings"
     const cut = lost.length === 0 ? "" : job === "pickups" ? ` can't get to ${list(lost)}.` : " has no way to do it.";
     if (shared === 0) return `${name}:${cut || ` "${first}" has no way to do it.`}`;
     const over = job === "pickups" ? shared === 1 ? ` over ${cut ? "the other" : "1"} trip` : ` over ${cut ? "the other " : ""}${shared} trips` : "";
-    const picks = rows[0]!.cells[i]!.pickups - rows[0]!.cells[0]!.pickups;
+    const more = rows[0]!.cells[i]!.fuel - rows[0]!.cells[0]!.fuel;
     const close = Math.abs(gap) <= SAME_SECONDS * shared + 1e-9;
     const result =
-      job === "auto" && picks !== 0 ? `${Math.abs(picks)} ${picks > 0 ? "more" : "fewer"} ${Math.abs(picks) === 1 ? "pickup" : "pickups"} than "${first}"` : close ? `about the same as "${first}"${over}` : `${slower(gap)} than "${first}"${over}`;
+      job === "auto" && more !== 0 ? `${Math.abs(more)} ${more > 0 ? "more" : "less"} fuel than "${first}"` : close ? `about the same as "${first}"${over}` : `${slower(gap)} than "${first}"${over}`;
     const by = rows
       .flatMap((r) => (r.cells[i]?.seconds != null && r.cells[0]?.seconds != null ? [{ label: r.label, cell: r.cells[i]!, gap: r.cells[i]!.seconds! - r.cells[0]!.seconds! }] : []))
       .filter((r) => r.cell.why.length > 0 && Math.abs(r.gap) > SAME_SECONDS * (close ? shared : 1))

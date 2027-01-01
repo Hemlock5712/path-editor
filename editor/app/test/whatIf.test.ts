@@ -95,7 +95,11 @@ it("compares autos and given stops, with no robot of the user's when there is no
     expect(route.stops.slice(1).map((s) => s.spot.kind)).toEqual(Array.from({ length: (route.stops.length - 1) / 2 }, () => ["pickup", "score"]).flat());
   }
   expect(quick!.pickups).toBe((made.played[0]!.route.stops.length - 1) / 2);
-  expect(auto.findings).toEqual([expect.stringMatching(/^Slow intake: \d fewer pickups? than "Quick intake"/)]);
+  expect(quick!.fuel).toBe(60 * quick!.pickups);
+  const sizes = run([what("Small", { hopper: 40 }), what("Big", { hopper: 80 })], { kind: "auto", limit: 16, once: false }, false).comparison;
+  expect(sizes.best).toBe("Most fuel: Big.");
+  expect(sizes.columns[1]!.changes).toEqual(["holds 80 fuel"]);
+  expect(auto.findings).toEqual([expect.stringMatching(/^Slow intake: \d+ less fuel than "Quick intake"/)]);
   const stops = ["upper shot", "upper middle"].map((n) => spots(n).map((spot) => ({ spot, seconds: 0 })));
   expect(run([what("Tired", { tired: true })], { kind: "stops", stops, once: false }).comparison.rows[0]!.cells[1]!.seconds).toBeGreaterThan(1);
 }, 60_000);

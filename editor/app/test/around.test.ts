@@ -6,6 +6,8 @@ import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_S
 import { aroundWith, type Around, type Goal, type Ways } from "../src/plan/around.ts";
 import { meetingsOf } from "../src/plan/conflicts.ts";
 import { autoThrough, poseOf, type Leg, type Setup } from "../src/plan/cycles.ts";
+import { fuelOf, loadsOf } from "../src/plan/fuel.ts";
+import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
 import { partnerName, readPartners, type GivenPartner } from "../src/plan/partners.ts";
 import type { Spot, SpotKind } from "../src/plan/spots.ts";
 import { startsOnLine } from "../src/plan/startLine.ts";
@@ -119,13 +121,13 @@ describe("a route round partners", () => {
     expect(names(r.mixes[0]!.best.route).slice(1)).toEqual(["upper shot", "a"]);
   });
 
-  it("fits an auto in the time, and offers more pickups where they only could touch", () => {
-    const goal: Goal = { kind: "auto", score: [spot("shot", -5.6, 1.3, "score")], pickup: [spot("pile", -7.6, 1.3, "pickup")], seconds: { score: 1, pickup: 1 }, limit: 15 };
+  it("fits an auto in the time, and gets the most fuel where they only could touch", () => {
+    const goal: Goal = { kind: "auto", score: [spot("shot", -5.6, 1.3, "score")], pickup: [spot("pile", -7.6, 0, "pickup")], seconds: { score: 1, pickup: 1 }, limit: 15 };
     // by the pile for a while in the middle of auto, nearly near enough to touch
-    const near = read({ name: "1", path: [[0, -4.6, 3.5, 0.1], [1, -5.5, 3.5, 0.1], [2, -6.6, 3.5, 0.1], [3, -7.6, 2.7, 0.3], [4, -7.6, 2.5, 0.3], [5.5, -7.6, 2.5, 0.3], [7, -7.6, 2.5, 0.3], [8, -6.5, 3.5, 0.1], [9, -5, 3.5, 0.1]] });
+    const near = read({ name: "1", path: [[0, -4.6, 3.5, 0.1], [1, -5.5, 3.5, 0.1], [2, -6.6, 3.5, 0.1], [3, -7.6, 1.4, 0.3], [4, -7.6, 1.2, 0.3], [5.5, -7.6, 1.2, 0.3], [7, -7.6, 1.2, 0.3], [8, -6.5, 3.5, 0.1], [9, -5, 3.5, 0.1]] });
     const { mixes: [mix], alone } = aroundWith(plan(), goal, near, SETUP, false);
     expect(alone.seconds).toBeLessThanOrEqual(15);
-    // points first: the most pickups is the best one, and the other is sure to keep clear
+    // points first: the most fuel is the best one, and the other is sure to keep clear
     expect(mix!.best.route.seconds).toBeLessThanOrEqual(15);
     expect(mix!.best.touching).toBe(0);
     expect(mix!.best.near).toBeGreaterThan(0);
@@ -134,7 +136,7 @@ describe("a route round partners", () => {
   });
 
   describe("to the middle first", () => {
-    const [shot, pile, middle] = [spot("shot", -5.6, 1.3, "score"), spot("pile", -7.6, 1.3, "pickup"), spot("middle", 0, 1.3, "pickup")];
+    const [shot, pile, middle] = [spot("shot", -5.6, 1.3, "score"), spot("pile", -7.6, 0, "pickup"), spot("middle", 0, 1.3, "pickup")];
     const goal: Goal = { kind: "auto", score: [shot], pickup: [pile, middle], seconds: { score: 1, pickup: 1 }, limit: 15 };
     const middleOnly: Goal = { ...goal, pickup: [middle] };
     /** Stands in the middle until `t`, then goes. */
@@ -148,11 +150,26 @@ describe("a route round partners", () => {
       expect(auto(5)).toEqual([start.name, "pile", "shot"]);
     });
 
-    it("unless another first gets more pickups in", () => {
-      const of = (limit: number) => autoThrough(plan(), [shot], [pile, middle], { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }]).routes[0]!;
-      const limits = Array.from({ length: 24 }, (_, i) => 8 + i * 0.5).map((limit) => ({ first: names(of(limit))[1], pickups: of(limit).stops.filter((s) => s.spot.kind === "pickup").length, most: autoThrough(plan(), [shot], [pile, middle], { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }], true).routes[0]!.stops.filter((s) => s.spot.kind === "pickup").length }));
-      expect(limits.every((l) => l.pickups === l.most)).toBe(true);
+    it("unless another first gets more fuel", () => {
+      const of = (limit: number, anyFirst = false) => autoThrough(plan(), [shot], [pile, middle], { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }], anyFirst).routes[0]!;
+      const limits = Array.from({ length: 24 }, (_, i) => 8 + i * 0.5).map((limit) => ({ first: names(of(limit))[1], fuel: fuelOf(of(limit), 60), most: fuelOf(of(limit, true), 60) }));
+      expect(limits.every((l) => l.fuel === l.most)).toBe(true);
       expect(new Set(limits.map((l) => l.first))).toEqual(new Set(["pile", "middle"]));
+    });
+
+    it("goes to the depot once, as it is empty then, and as often as it takes with a small hopper", () => {
+      const depot = { ...FIELD_SPOTS.find((s) => s.name === "depot")! };
+      const auto = (hopper: number, pickup: Spot[], limit = 20) => autoThrough(plan(), [shot], pickup, { score: 1, pickup: 1 }, limit, false, [{ spot: start, seconds: 0 }], false, hopper).routes[0]!;
+      expect(loadsOf(auto(60, [depot]), 60)).toEqual([24]);
+      expect(loadsOf(auto(10, [depot]), 10)).toEqual([10, 10, 4]);
+      // further, and worth it: a load there is more than twice the depot's
+      const both = auto(60, [depot, middle]);
+      expect(names(both).filter((n) => n === "depot").length).toBeLessThanOrEqual(1);
+      expect(loadsOf(both, 60).filter((n) => n === 60).length).toBeGreaterThanOrEqual(2);
+      // beside a partner too
+      const far = read({ name: "1", path: [[0, -4.6, 3.5, 0.05], [1, -5.6, 1.3, 0.05], [2, -5.6, 3.5, 0.05]] });
+      const beside = aroundWith(plan(), { ...goal, pickup: [depot], limit: 20 }, far, SETUP, false).mixes[0]!.best;
+      expect([beside.fuel, beside.pickups]).toEqual([24, 1]);
     });
 
     it("scores what it starts with in a wait it has anyway, and is there no later for it", () => {

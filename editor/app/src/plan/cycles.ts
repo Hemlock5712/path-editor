@@ -14,6 +14,7 @@ import { driveOf } from "../sim/drive.ts";
 import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
 import { gapsOf, goesThrough, withArms } from "./field.ts";
 import type { Spot } from "./spots.ts";
+import { loadAt, NO_LOADS, USUAL_HOPPER, type Loads } from "./fuel.ts";
 import { lineStop } from "./startLine.ts";
 
 export interface Setup {
@@ -414,13 +415,13 @@ export function findRoutes(stops: readonly RouteStop[], setup: Setup, once = fal
 export const MOST_TRIPS = 10;
 
 /**
- * The auto with the most pickups that fits in the time: from the starting line to a pickup in the middle and back
+ * The auto that picks up the most fuel in the time (fuel.ts): from the starting line to a pickup in the middle and back
  * to score, then to any pickup and back, again and again. The quickest from each start, quickest first; when not even one trip fits, that one trip.
  */
-export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false, anyFirst = false): { routes: readonly Route[]; failed: readonly string[] } {
+export function findAuto(score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, setup: Setup, once = false, anyFirst = false, hopper = USUAL_HOPPER): { routes: readonly Route[]; failed: readonly string[] } {
   const plan = new Planning(setup);
   try {
-    return autoThrough(plan, score, pickup, seconds, limit, once, lineStop(setup.robot, setup.field), anyFirst);
+    return autoThrough(plan, score, pickup, seconds, limit, once, lineStop(setup.robot, setup.field), anyFirst, hopper);
   } finally {
     plan.close();
   }
@@ -437,28 +438,55 @@ export const inMiddle = (spots: readonly Spot[]) => spots.filter((s) => Math.abs
 
 /**
  * `from`: starts at one of these, not at a score, and goes for its first pickup with what it starts with still in it. That
- * pickup is in the middle, to be there before the others, unless another gets more pickups in; `anyFirst`: it can be any.
+ * pickup is in the middle, to be there before the others, unless another gets more fuel; `anyFirst`: it can be any.
  */
-export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean, from?: RouteStop, anyFirst = false): { routes: readonly Route[]; failed: readonly string[] } {
-  const [shoot, grab] = [score.map((spot) => ({ spot, seconds: seconds.score })), pickup.map((spot) => ({ spot, seconds: seconds.pickup }))];
-  const through = (first: RouteStop, trips: number) => routesThrough(plan, [from ?? shoot, first, shoot, ...Array.from({ length: trips - 1 }, () => [grab, shoot]).flat()], once);
-  const fits = (routes: readonly Route[]) => routes[0] !== undefined && routes[0].seconds <= limit;
-  const most = (first: RouteStop) => {
-    let [best, done] = [through(first, 1), 0];
-    if (fits(best)) done = 1;
-    for (let trips = 2; done === trips - 1 && trips <= MOST_TRIPS; trips++) {
-      const routes = through(first, trips);
-      if (!fits(routes)) break;
-      [best, done] = [routes.filter((r) => r.seconds <= limit), trips];
-    }
-    return { best, done };
-  };
+export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly Spot[], seconds: { readonly score: number; readonly pickup: number }, limit: number, once: boolean, from?: RouteStop, anyFirst = false, hopper = USUAL_HOPPER): { routes: readonly Route[]; failed: readonly string[] } {
+  const usable = (spots: readonly Spot[], s: number) => spots.filter((spot) => plan.fits(spot)).map((spot) => ({ spot, seconds: s }));
+  const [shoot, grab, middle] = [usable(score, seconds.score), usable(pickup, seconds.pickup), anyFirst ? [] : usable(inMiddle(pickup), seconds.pickup)];
+  const starts = (from ?? shoot).filter((s) => plan.fits(s.spot));
+  const most = (first: RouteStop) => starts.flatMap((start) => mostFuel(plan, start, first, grab, shoot, limit, once, hopper) ?? []).sort(moreFuel);
   const any = most(grab);
-  const middle = anyFirst ? [] : inMiddle(pickup).map((spot) => ({ spot, seconds: seconds.pickup }));
-  const there = middle.length > 0 ? most(middle) : null;
-  const best = there && there.best.length > 0 && there.done >= any.done ? there.best : any.best;
-  const failed = [...plan.failed];
-  return { routes: best, failed };
+  const there = middle.length > 0 ? most(middle) : [];
+  const routes = there[0] && there[0].fuel >= any[0]!.fuel ? there : any;
+  const stuck = starts.filter((s) => !any.some((r) => r.stops[0] === s)).map((s) => `from "${s.spot.name}": no clear way to a pickup and back`);
+  return { routes, failed: [...plan.failed, ...stuck] };
+}
+
+/** `fuel`: 0 for one that doesn't fit in the time. */
+type Auto = Route & { readonly fuel: number };
+const moreFuel = (a: Auto, b: Auto) => b.fuel - a.fuel || a.seconds - b.seconds;
+
+/** The auto from one start that picks up the most fuel in the time, the quickest of those; the quickest one trip when none fits. */
+function mostFuel(plan: Legs, start: RouteStop[number], first: RouteStop, grab: RouteStop, shoot: RouteStop, limit: number, once: boolean, hopper: number): Auto | null {
+  type Way = Route & { readonly been: readonly string[]; readonly loads: Loads };
+  /** The quickest to each place with each set of loads, which all that comes after depends on. */
+  const on = (ways: readonly Way[], choices: RouteStop, collects: boolean): Way[] => {
+    const next = new Map<string, Way>();
+    for (const way of ways) {
+      for (const c of choices) {
+        const [spot, here] = [way.stops.at(-1)!.spot, poseOf(c.spot)];
+        if (poseOf(spot) === here || way.been.includes(here)) continue;
+        const loads = collects ? loadAt(way.loads, c.spot, hopper) : way.loads;
+        if (collects && loads === way.loads) continue;
+        const leg = plan.leg(spot, c.spot);
+        if (!leg) continue;
+        const been = collects && once ? [...way.been, here].sort() : way.been;
+        const seconds = way.seconds + leg.run.arriveSeconds + c.seconds;
+        const key = `${here} ${been.join(" ")} ${loads.key}`;
+        if (seconds < (next.get(key)?.seconds ?? Infinity)) next.set(key, { stops: [...way.stops, c], legs: [...way.legs, leg], driveSeconds: way.driveSeconds + leg.run.arriveSeconds, seconds, been, loads });
+      }
+    }
+    return [...next.values()];
+  };
+  let ways: Way[] = [{ stops: [start], legs: [], driveSeconds: 0, seconds: start.seconds, been: [], loads: NO_LOADS }];
+  let best: Auto | null = null;
+  for (let trips = 1; trips <= MOST_TRIPS && ways.length > 0; trips++) {
+    const all = on(on(ways, trips === 1 ? first : grab, true), shoot, false);
+    ways = all.filter((w) => w.seconds <= limit);
+    const made = (ways.length > 0 ? ways : trips === 1 ? all : []).map(({ been: _, loads, ...route }): Auto => ({ ...route, fuel: ways.length > 0 ? loads.fuel : 0 }));
+    for (const auto of made) if (!best || moreFuel(auto, best) < 0) best = auto;
+  }
+  return best;
 }
 
 /** The quickest cycle for each pickup, quickest first: the ones worth looking at side by side. */

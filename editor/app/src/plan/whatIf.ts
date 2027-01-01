@@ -25,6 +25,8 @@ export interface WhatIf {
   readonly pickup?: readonly string[] | undefined;
   readonly scoreSeconds?: number | undefined;
   readonly pickupSeconds?: number | undefined;
+  /** Fuel it holds. */
+  readonly hopper?: number | undefined;
   /** Held to this all the way, such as for a careful driver. */
   readonly maxMetersPerSecond?: number | undefined;
   readonly maxMetersPerSecondSquared?: number | undefined;
@@ -57,7 +59,7 @@ export function readWhatIfs(v: unknown): readonly WhatIf[] {
   return v.filter(isObject).slice(0, MOST_WHAT_IFS).map((w, i): WhatIf => {
     const some = {
       score: names(w.score), pickup: names(w.pickup),
-      scoreSeconds: within(w.scoreSeconds, 0, 30), pickupSeconds: within(w.pickupSeconds, 0, 30),
+      scoreSeconds: within(w.scoreSeconds, 0, 30), pickupSeconds: within(w.pickupSeconds, 0, 30), hopper: within(w.hopper, 1, 500),
       maxMetersPerSecond: within(w.maxMetersPerSecond, 0.1, 20), maxMetersPerSecondSquared: within(w.maxMetersPerSecondSquared, 0.1, 50),
     };
     return {

@@ -152,7 +152,7 @@ describe("the link to the Plan page", () => {
     }
   });
 
-  it("finds the most pickups that fit in the time", async () => {
+  it("finds the most fuel in the time", async () => {
     const claude = await startClaude({ home: join(root, "auto"), cwd: root });
     try {
       const a = await claude.call("find_route", { limit_seconds: 14 });
@@ -165,6 +165,8 @@ describe("the link to the Plan page", () => {
       const shorter = await claude.call("find_route", { limit_seconds: 7 });
       const stops = (t: string) => t.split("\n").find((l) => l.startsWith("1. "))!.split(">").length;
       expect(stops(shorter.text)).toBeLessThan(stops(a.text));
+      expect(a.text).toMatch(/Picks up 120 fuel: 60 \+ 60\.\n(.|\n)*a hopper of 60, which nobody said/);
+      expect((await claude.call("find_route", { limit_seconds: 14, hopper: 40 })).text).toMatch(/Picks up 80 fuel: 40 \+ 40\./);
     } finally {
       await claude.close();
     }
