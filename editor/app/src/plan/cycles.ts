@@ -434,7 +434,7 @@ export function firstPickupAt(r: Route): number | null {
 }
 
 /** The pickups in the middle of the field, which every team is after: past our hub line, and not past theirs. */
-export const inMiddle = (spots: readonly Spot[]) => spots.filter((s) => Math.abs(s.x) < HUB_LINE);
+export const inMiddle = <S extends { readonly x: number }>(spots: readonly S[]) => spots.filter((s) => Math.abs(s.x) < HUB_LINE);
 
 /**
  * `from`: starts at one of these, not at a score, and goes for its first pickup with what it starts with still in it. That

@@ -105,18 +105,20 @@ module about 30 s.
 
 ## The best auto
 
-With no stops, `find_route` finds the auto that picks up the most fuel in the time (`app/src/plan/fuel.ts`), and so does
+With no stops, `find_route` finds the auto that should score the most fuel in the time (`app/src/plan/fuel.ts`), and so does
 `compare_what_ifs` with `on: "auto"`.
 
-- **Where the fuel is.** The depot and the outpost have 24 each (the 2026 manual, 6.3) and are empty after that. The middle, and
-  any other spot, fills the hopper every time.
-- **`hopper`** is how much the robot holds: 60 when left out, as most hold 40 to 80. Each what-if can have its own.
-- **Not counted:** the 8 it may start with, nor the room they take; what partners and opponents take; and that a fuller hopper takes
-  longer to fill and to score, as every stop takes the time given.
+- **Where the fuel is** (the 2026 manual, 6.3.4). The depot and the outpost have 24 each. The middle has 360 or more, taken as
+  120 in each of its upper, middle and lower parts: even parts are a guess. Each pickup gets a full load or what is left there.
+  A spot of the user's anywhere else never runs out.
+- **Our robot.** `hopper` is how much it holds: 60 when left out, as most hold 40 to 80. `preload` is what it starts with: 8, the
+  most allowed, when left out. The answer says which were assumed. Each what-if can have its own hopper.
+- **Not counted:** misses, what opponents take, the room the preload takes in the first load, and that a fuller robot takes longer
+  to fill and to score, as every stop takes the time given.
 
 ## Beside partners' autos
 
-`find_route` takes up to 2 `partners`, each `{ name, path, mirrored?, length_inches?, width_inches? }`, and plans our route
+`find_route` takes up to 2 `partners`, each `{ name, path, mirrored?, length_inches?, width_inches?, fuel? }`, and plans our route
 among them. `path` is `[[t, x, y, off], ...]`: seconds from the start of auto, metres from the field's centre with our own
 wall at -x, and about how far from there the robot may really be. The team hub's `scouting_autos` tool gives them in this
 form; Claude carries them, and the two servers never talk.
@@ -134,6 +136,12 @@ form; Claude carries them, and the two servers never talk.
   them however they run, then the middle first, then time. Where the best could touch, the answer also gives the one that is sure
   to keep clear, if there is one, and the quickest as if nobody were there. Where every route touches, the first is the least bad,
   and it says so.
+- **Partners' fuel.** `fuel` is `[{ from, to, scored, low, high, runs }, ...]`, one for each time it shot: the median it scored over
+  its runs, and their range. It may be empty or left out. The answer adds them to ours for the alliance, and says whose is missing.
+- **What they take** is worked out from their paths, and is rough. One within 1 m of a depot's or outpost's spot for 0.5 s takes
+  all 24. One in the middle takes what it scores less 8 and what it got elsewhere, or 60 a visit with no `fuel`, shared over the
+  parts it was in by time. It is gone from the start for ours, even if we would be there first: it is no gain for the alliance.
+  Where nobody saw whether one was at a depot or outpost, the answer says so and takes it as not.
 - **`try_mirrored`** plans each partner as given and mirrored (y negated), in every mix, and ranks them. A mix where the two
   partners hit each other goes last.
 - **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
@@ -143,7 +151,7 @@ form; Claude carries them, and the two servers never talk.
   time, it scores what it starts with during the wait: only if it gets to the middle no later for it. That is how the best auto
   starts without partners too, here and in `compare_what_ifs`. Stops given without partners start at the first of them, as
   they may be teleop's.
-- A wait isn't in the saved paths: the auto has to wait there. What partners pick up isn't counted, so two may go for the same fuel.
+- A wait isn't in the saved paths: the auto has to wait there.
 
 The best auto beside two partners takes about 15 s, and every mirrored mix about 17 s.
 

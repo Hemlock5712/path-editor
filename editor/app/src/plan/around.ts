@@ -7,7 +7,7 @@
 
 import { LOOK, meetingsOf, partnersMeet, routePose, Tracked, watchSeconds, type Meeting, type Pose } from "./conflicts.ts";
 import { autoThrough, firstPickupAt, inMiddle, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
-import { fuelOf, loadAt, NO_LOADS, USUAL_HOPPER, type Loads } from "./fuel.ts";
+import { fuelOf, goneTo, loadAt, NO_LOADS, USUAL_HOPPER, type Loads } from "./fuel.ts";
 import { mirrorPartner, partnersEnd, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 import { freeStarts, fromLine } from "./startLine.ts";
@@ -192,13 +192,13 @@ function tightened(route: Route, cost: Cost, partners: readonly Partner[]): Rout
 }
 
 const hopperOf = (goal: Goal) => (goal.kind === "auto" ? (goal.hopper ?? USUAL_HOPPER) : USUAL_HOPPER);
-const fuelFor = (goal: Goal, route: Route) => (goal.kind === "auto" ? fuelOf(route, hopperOf(goal)) : 0);
+const fuelFor = (goal: Goal, route: Route, gone = NO_LOADS) => (goal.kind === "auto" ? fuelOf(route, hopperOf(goal), gone) : 0);
 const pickupsIn = (r: Route) => r.stops.filter((s) => s.spot.kind === "pickup").length;
 
 function optionOf(route: Route, goal: Goal, setup: Setup, partners: readonly Partner[]): Option {
   const meetings = meetingsOf(route, setup.robot, partners);
   const total = (sure: boolean) => meetings.reduce((sum, m) => sum + m.touches.reduce((s, t) => s + (t.sure === sure ? t.to - t.from + LOOK : 0), 0), 0);
-  return { route, meetings, touching: total(true), near: total(false), pickups: pickupsIn(route), fuel: fuelFor(goal, route) };
+  return { route, meetings, touching: total(true), near: total(false), pickups: pickupsIn(route), fuel: fuelFor(goal, route, goneTo(partners)) };
 }
 
 interface End {
@@ -224,7 +224,8 @@ function firstPickup(end: End): number {
 function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Setup, once: boolean, partners: readonly Partner[], alone: Route): readonly Option[] {
   const cost = new Cost(partners, setup.robot);
   // in nobody's way as it is: nothing is quicker
-  if (cost.route(alone, partners) === 0) return [optionOf(alone, goal, setup, partners)];
+  const gone = goneTo(partners);
+  if (cost.route(alone, partners) === 0 && fuelFor(goal, alone, gone) === fuelFor(goal, alone)) return [optionOf(alone, goal, setup, partners)];
   const limit = goal.kind === "auto" ? goal.limit : Infinity;
   const count = ticks(Math.max(alone.seconds, goal.kind === "auto" ? limit : 0) + partnersEnd(partners) + SPARE);
   const counts = (s: Spot) => once && s.kind !== "score";
@@ -232,7 +233,7 @@ function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Se
   let layer = new Map<string, Node>();
   for (const stop of stopsOf[0]!) {
     if (!plan.fits(stop.spot)) continue;
-    const node = nodeOf(stop, counts(stop.spot) ? [poseOf(stop.spot)] : [], count);
+    const node = nodeOf(stop, counts(stop.spot) ? [poseOf(stop.spot)] : [], count, false, gone);
     const ready = ticks(stop.seconds);
     if (ready < count) node.cost[ready] = cost.stand(stop.spot, 0, ready * PER_TICK);
     waitOn(node, cost);

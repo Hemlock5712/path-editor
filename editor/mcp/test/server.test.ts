@@ -172,6 +172,13 @@ describe("the server", () => {
       expect(r.text).toMatch(/7166: closest [\d.]+ m between centres, at [\d.]+ s; clear all the way/);
       expect(r.text).toMatch(/The partners with each other, 7166 and 8608: closest 0\.20 m .* would touch from .*try_mirrored/);
       expect(r.text).toMatch(/The first stop asked for isn't on it/);
+      expect(r.text).toMatch(/Ours should score about \d+ fuel: 8 it starts with, then \d+\. No total for the alliance: 7166 and 8608's shots weren't tracked\./);
+      expect(r.text).toMatch(/nothing at the outpost \(8608\)/);
+      expect(r.text).toMatch(/Nobody said, so it is assumed our robot holds 60 .* and starts with 8/);
+      const fuel = [{ from: 5, to: 8, scored: 23, low: 14, high: 35, runs: 9 }];
+      const told = await claude.call("find_route", { ...on, partners: [{ ...partners[0], fuel }, { ...partners[1], fuel: [] }], hopper: 30, preload: 5 });
+      expect(told.text).toMatch(/depot > .*\n.*\n.*about 29 fuel: 5 it starts with, then 24\. The alliance should score about 52: ours and 7166's 23 \(14 to 35, over 9 runs\)\. Not in it: 8608's shots weren't tracked\./);
+      expect(told.text).not.toMatch(/Nobody said/);
       // one that runs through where ours wants to be
       const lower = { stops: [{ at: "lower shot" }, { at: "lower middle" }, { at: "lower shot" }], partners: [partners[1]] };
       const held = await claude.call("find_route", lower);

@@ -1,6 +1,16 @@
 // Partners' autos, tracked from match video: where each robot is at a time, and how sure that is. The team hub's
 // scouting_autos tool gives the paths, and Claude carries them here.
 
+/** One time it shot, as the hub's `fuel` has it: when, and what it scored, the median of its runs, with their range. */
+export interface Burst {
+  readonly from: number;
+  readonly to: number;
+  readonly scored: number;
+  readonly low: number;
+  readonly high: number;
+  readonly runs: number;
+}
+
 /** A partner as the caller gives it. */
 export interface GivenPartner {
   readonly name: string;
@@ -10,6 +20,8 @@ export interface GivenPartner {
   readonly mirrored?: boolean | undefined;
   readonly lengthInches?: number | undefined;
   readonly widthInches?: number | undefined;
+  /** Left out or empty: its shots weren't tracked. */
+  readonly fuel?: readonly Burst[] | null | undefined;
 }
 
 export interface PartnerPoint {
@@ -26,6 +38,7 @@ export interface Partner {
   readonly path: readonly PartnerPoint[];
   readonly lengthMeters: number;
   readonly widthMeters: number;
+  readonly fuel: readonly Burst[];
 }
 
 export const MOST_PARTNERS = 2;
@@ -80,7 +93,13 @@ export function readPartners(
     const first = path[0]!;
     if (line !== null && Math.abs(first.x - line) > Math.hypot(lengthMeters, widthMeters) / 2 + first.off)
       throw new Error(`"${name}" starts at x = ${metres(first.x)}, and every robot starts on its starting line, x = ${metres(line)}. Paths are in metres from the field's centre with our own wall at -x`);
-    return { name, mirrored: g.mirrored === true, path, lengthMeters, widthMeters };
+    const fuel = g.fuel ?? [];
+    fuel.forEach((b, k) => {
+      const where = `"${name}", fuel ${k + 1}`;
+      if (![b.from, b.to, b.scored, b.low, b.high, b.runs].every((n) => Number.isFinite(n) && n >= 0)) throw new Error(`${where}: from, to, scored, low, high and runs should each be a number, 0 or more`);
+      if (b.to < b.from) throw new Error(`${where}: it ends at ${b.to} s, before it starts at ${b.from} s`);
+    });
+    return { name, mirrored: g.mirrored === true, path, lengthMeters, widthMeters, fuel };
   });
 }
 

@@ -172,6 +172,17 @@ describe("a route round partners", () => {
       expect([beside.fuel, beside.pickups]).toEqual([24, 1]);
     });
 
+    it("leaves the depot to a partner that picks up there", () => {
+      const depot = { ...FIELD_SPOTS.find((s) => s.name === "depot")! };
+      // there and gone before we could be in its way
+      const first = read({ name: "1", path: [[0, -4.6, 3.5, 0.05], [1, -7.4, 2.6, 0.05], [1.6, -7.4, 2.6, 0.05], [2.2, -7.4, 2.6, 0.05], [3, -7.4, 3.7, 0.05], [4, -5, 3.7, 0.05]] });
+      const both: Goal = { ...goal, pickup: [depot, pile], hopper: 20, limit: 12 };
+      const { mixes: [mix], alone } = aroundWith(plan(), both, first, SETUP, false);
+      expect(names(alone)).toContain("depot");
+      expect(names(mix!.best.route)).not.toContain("depot");
+      expect(mix!.best.fuel).toBeGreaterThan(0);
+    });
+
     it("scores what it starts with in a wait it has anyway, and is there no later for it", () => {
       const partners = inTheWay(5);
       const { route, near, touching } = aroundWith(plan(), middleOnly, partners, SETUP, false).mixes[0]!.best;
