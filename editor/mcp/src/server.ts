@@ -25,7 +25,8 @@ import { planAround, type Goal, type Mix, type Option } from "../../app/src/plan
 import { fuelOf, goneTo, leftAt, loadsOf, MOST_PRELOAD, NO_LOADS, PICKUP_PER_SECOND, SCORE_PER_SECOND, scoredBy, shootsPerSecond, takesOf, USUAL_HOPPER, type Loads } from "../../app/src/plan/fuel.ts";
 import { planAlliance, type Member } from "../../app/src/plan/alliance.ts";
 import { TOOL_NAMES, TOOLS } from "../../app/src/plan/pathTools.ts";
-import { TRENCH_HEIGHT_METERS } from "../../app/src/plan/cycles.ts";
+import { SEASON } from "../../app/src/season/current.ts";
+import { fitsTrench } from "../../app/src/plan/cycles.ts";
 import { canIt, getsThrough, handoutOf, meetingsIn, rowOf, toolLine, bumpLines, bumpNotes, unsureIn } from "./alliance.ts";
 import { meetingsOf, meetingWords } from "../../app/src/plan/conflicts.ts";
 import { partnerName, readPartners, type Burst, type Partner } from "../../app/src/plan/partners.ts";
@@ -85,10 +86,13 @@ interface Kept {
 }
 
 /** A robot in a few answers, as the tools take it. */
+/** How tall a robot may be to fit the trench; null on a field with none. */
+const TRENCH_INCHES = SEASON.crossing && Number((SEASON.crossing.trenchHeightMeters / 0.0254).toFixed(2));
+
 const robotShape = {
   length_inches: z.number().min(10).max(60).optional().describe("Front to back, with bumpers"),
   width_inches: z.number().min(10).max(60).optional().describe("Side to side, with bumpers. Left out: the same as the length"),
-  height_inches: z.number().min(5).max(80).optional().describe("At its tallest while driving: under 22.25 fits the trench"),
+  height_inches: z.number().min(5).max(80).optional().describe(`At its tallest while driving${TRENCH_INCHES ? `: under ${TRENCH_INCHES} fits the trench` : ""}`),
   weight_pounds: z.number().min(20).max(250).optional().describe("With battery and bumpers"),
   drive_gear_ratio: z.number().min(2).max(20).optional().describe("Motor turns per wheel turn, such as 6.75"),
   wheel_diameter_inches: z.number().min(2).max(8).optional(),
@@ -272,7 +276,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
 
   /** What to know about times that cross the hub line. */
   const crossingNotes = (legs: readonly Leg[], robot: Project["robot"]) => [
-    ...(answers.heightInches === undefined && legs.some((l) => l.crosses.includes("trench")) ? ["The trench needs a robot under 22.25 in tall: ask how tall theirs is."] : []),
+    ...(answers.heightInches === undefined && legs.some((l) => l.crosses.includes("trench")) ? [`The trench needs a robot under ${TRENCH_INCHES} in tall: ask how tall theirs is.`] : []),
     ...(legs.some((l) => l.crosses.includes("bump"))
       ? ["Times are the simulated robot's, over the bumps: each bump speed is the quickest that kept it within 5 cm of the path. How springy the robot is there is a guess, not measured on theirs."]
       : []),
@@ -542,7 +546,9 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     {
       title: "Find the fastest route",
       description:
-        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". For the best auto in the time there is, leave the stops out: it finds the one that picks up the most fuel, from the starting line: our depot and outpost have 24 each, and the middle about 360, less what partners pick up. It goes straight for its first pickup, in the middle of the field, and scores what it starts with along with that. Or give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.\n\nWith partners, it plans ours round their autos (\"an auto that works with 7166 and 8608\"): the most fuel without touching them as tracked, and one that is sure to keep clear if that isn't, by waiting at a stop, or another spot or way through. It says what that costs, when robots would or only could touch, and plays all three together. Takes up to 20 seconds.",
+        "Answers \"what's our fastest auto?\", \"how long do three cycles in a row take?\" and \"what's the quickest way through these points?\". For the best auto in the time there is, leave the stops out: it finds the one that picks up the most fuel, from the starting line, less what partners pick up. " +
+        SEASON.pieces.inWords +
+        " It goes straight for its first pickup, in the middle of the field, and scores what it starts with along with that. Or give the stops in order, the start first; where a stop has several spots, it picks the ones that make the whole route quickest. Plans and simulates each drive as find_cycles does, gives the best route from each place it can start, and shows them on the field in the viewer. Stops fully at each stop. Takes about ten seconds with every spot allowed.\n\nWith partners, it plans ours round their autos (\"an auto that works with 7166 and 8608\"): the most fuel without touching them as tracked, and one that is sure to keep clear if that isn't, by waiting at a stop, or another spot or way through. It says what that costs, when robots would or only could touch, and plays all three together. Takes up to 20 seconds.",
       inputSchema: z.object({
         stops: z
           .array(
@@ -712,7 +718,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           return {
             name: r.name, tool, hopper, preload: r.preload ?? MOST_PRELOAD,
             setup: { ...base, robot, heightMeters, defaults: { ...defaults, maxMetersPerSecond: Math.min(defaults.maxMetersPerSecond, r.max_speed ?? Infinity) } },
-            trench: canIt("trench", r.trench, heightMeters !== undefined && heightMeters >= TRENCH_HEIGHT_METERS, r.getsThrough),
+            trench: canIt("trench", r.trench, !fitsTrench(heightMeters), r.getsThrough),
             bump: canIt("bump", r.bump ?? (robot.bump ? true : undefined), false, r.getsThrough),
             seconds,
             score: field.score, pickup: field.pickup,
@@ -759,7 +765,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             "Assumed, so ask each team:",
             ...assumed.map((x) => `- ${x}`),
             ...toolLine(made.planned),
-            "The depot and the outpost have 24 fuel each, and the middle 360, taken roughly as 120 in each of its upper, middle and lower parts. Misses and what opponents do aren't counted.",
+            `${SEASON.pieces.inWords} Misses and what opponents do aren't counted.`,
             ...(legs.some((l) => l.crosses.includes("bump")) ? ["Times over the bump are simulated, with a guess at how springy each robot is."] : []),
           ].join("\n"),
         );
@@ -1060,7 +1066,7 @@ function leftFor(partners: readonly Partner[]): string[] {
 function fuelLine({ hopper, preload, pickup_seconds, score_seconds }: OurFuel, partners: readonly Partner[] = []): string {
   const assumed = [...(hopper === undefined ? [`holds ${USUAL_HOPPER} (most hold 40 to 80)`] : []), ...(preload === undefined ? [`starts with ${MOST_PRELOAD}, the most allowed`] : []), ...(pickup_seconds === undefined ? [`picks up ${PICKUP_PER_SECOND} a second, unless a time was used before`] : []), ...(score_seconds === undefined ? [`shoots ${SCORE_PER_SECOND.toFixed(1)} a second, unless a time was used before`] : [])];
   return [
-    `Fuel: each pickup fills it up to ${hopper ?? USUAL_HOPPER}, or takes what is left there, or what there is time to score. The depot and the outpost have 24 each, and the middle 360, taken roughly as 120 in each of its upper, middle and lower parts.`,
+    `Fuel: each pickup fills it up to ${hopper ?? USUAL_HOPPER}, or takes what is left there, or what there is time to score. ${SEASON.pieces.inWords}`,
     ...(assumed.length > 0 ? [`Nobody said, so it is assumed our robot ${inWords(assumed)}: ask, as the team's own numbers beat these.`] : []),
     ...(partners.length > 0 ? [`What partners take is rough too: all of a depot or outpost they stop at, and in the middle what they score but didn't get elsewhere${partners.some((p) => p.fuel.length === 0) ? `, or ${USUAL_HOPPER} a visit where their shots weren't tracked` : ""}. It is taken as gone from the start.`] : []),
     "A stop takes as long as its fuel does. Opponents' pickups and our misses aren't counted."

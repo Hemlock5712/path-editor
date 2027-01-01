@@ -1,34 +1,32 @@
-// How much fuel an auto scores, from the 2026 manual, 6.3.4: 24 in each depot and each outpost, 360 or more in the middle, and
-// at most 8 in a robot at the start. Every place runs out, and other robots on the field take from them too. What a robot
-// takes is worked out from where it was tracked, so it is rough, and taken to be gone for us from the start: what a partner
-// would have picked up is no gain for the alliance when we get there first.
+// How much fuel an auto scores. What each place has, and what a robot may start with, is the season's (editor/app/src/season/).
+// Places run out, and other robots on the field take from them too. What a robot takes is worked out from where it was tracked,
+// so it is rough, and taken to be gone for us from the start: what a partner would have picked up is no gain for the alliance
+// when we get there first.
 
 import { FAR_SPOTS, FIELD_SPOTS } from "../model/fieldPoints.ts";
+import { SEASON } from "../season/current.ts";
 import { inMiddle, type Route } from "./cycles.ts";
 import { partnerAt, type Burst, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 
-/** What a robot is taken to hold when nobody said: between the 40 and 80 most do. */
-export const USUAL_HOPPER = 60;
+const { stores, middle } = SEASON.pieces;
+/** What a robot is taken to hold when nobody said. */
+export const USUAL_HOPPER = SEASON.pieces.usualHopper;
 /** The most a robot may start with, and what it is taken to when nobody said. */
-export const MOST_PRELOAD = 8;
-/** Fuel a second a robot picks up when nobody said: 5712's own, about 30 in 3 s. */
-export const PICKUP_PER_SECOND = 10;
-/** And shoots: 5712's usual burst at Mason was 32 in 7 s. That reads slow: the team says 30 in about 3 s. */
-export const SCORE_PER_SECOND = 32 / 7;
-/** What a depot or an outpost starts with. */
-const STAGED = 24;
-/** The least there is in the middle, in three parts across the field. Even parts are a guess. */
-const MIDDLE_PART = 360 / 3;
-/** The middle one of the three reaches this far from the centre, metres: halfway to the spots either side. */
-const MIDDLE_EDGE = 1.25;
-/** A robot this close to a depot's or an outpost's spot picks up there, metres, when it is there this long, seconds. */
+export const MOST_PRELOAD = SEASON.pieces.mostPreload;
+/** Fuel a second a robot picks up when nobody said, and shoots. */
+export const PICKUP_PER_SECOND = SEASON.pieces.pickupPerSecond;
+export const SCORE_PER_SECOND = SEASON.pieces.scorePerSecond;
+/** A robot this close to a store's spot (a depot, an outpost) picks up there, metres, when it is there this long, seconds. */
 const NEAR = 1;
 const STAYS = 0.5;
 /** The times looked at are this far apart, seconds. */
 const LOOK = 0.1;
 
-const STORES = [...FIELD_SPOTS, ...FAR_SPOTS].filter((s) => /(depot|outpost)$/.test(s.name));
+const STORES = [...FIELD_SPOTS, ...FAR_SPOTS].filter((s) => s.name in stores);
+const isStore = (name: string) => name in stores;
+/** What a place starts with. */
+const holdsOf = (name: string) => stores[name] ?? middle?.parts.find((p) => p.name === name)?.holds ?? 0;
 
 interface Place {
   readonly name: string;
@@ -38,9 +36,9 @@ interface Place {
 /** Where the fuel at a point comes from; undefined for a spot of the user's that is somewhere else, which never runs out. */
 function placeAt(at: { readonly x: number; readonly y: number }): Place | undefined {
   const store = STORES.find((s) => Math.hypot(s.x - at.x, s.y - at.y) < NEAR);
-  if (store) return { name: store.name, holds: STAGED };
+  if (store) return { name: store.name, holds: holdsOf(store.name) };
   if (inMiddle([at]).length === 0) return undefined;
-  return { name: at.y > MIDDLE_EDGE ? "upper middle" : at.y < -MIDDLE_EDGE ? "lower middle" : "middle", holds: MIDDLE_PART };
+  return middle?.parts.find((p) => at.y > p.above);
 }
 
 /** What has been picked up, and how much is gone from each place. */
@@ -129,21 +127,20 @@ export function takesOf(p: Pick<Partner, "path" | "fuel" | "takes">): Takes {
     const at = partnerAt(p, i * LOOK);
     if (!at.seen) for (const s of STORES) if (Math.hypot(s.x - at.x, s.y - at.y) < NEAR + at.off) unsure.add(s.name);
     const place = placeAt(at);
-    if (place && (at.seen || place.holds !== STAGED)) stay.set(place.name, (stay.get(place.name) ?? 0) + LOOK);
+    if (place && (at.seen || !isStore(place.name))) stay.set(place.name, (stay.get(place.name) ?? 0) + LOOK);
     // each time it goes to the middle
-    since = place?.holds === MIDDLE_PART ? since + LOOK : 0;
+    since = place && !isStore(place.name) ? since + LOOK : 0;
     if (since >= STAYS && since < STAYS + LOOK) visits++;
   }
   const from: Record<string, number> = {};
-  const isStore = (name: string) => STORES.some((s) => s.name === name);
-  for (const [name, seconds] of stay) if (isStore(name) && seconds >= STAYS - 1e-9) from[name] = STAGED;
+  for (const [name, seconds] of stay) if (isStore(name) && seconds >= STAYS - 1e-9) from[name] = holdsOf(name);
   const scored = scoredBy(p);
   // all it scores that it didn't start with or get elsewhere; not tracked: a usual load each time
   const swept = visits === 0 ? 0 : scored ? Math.max(0, scored.scored - MOST_PRELOAD - sum(Object.values(from))) : visits * USUAL_HOPPER;
   const parts = [...stay].filter(([name]) => !isStore(name));
   const seconds = sum(parts.map(([, s]) => s));
   for (const [name, s] of parts) {
-    const gets = Math.min(MIDDLE_PART, Math.round((swept * s) / seconds));
+    const gets = Math.min(holdsOf(name), Math.round((swept * s) / seconds));
     if (gets > 0) from[name] = gets;
   }
   return { from, unsure: [...unsure].filter((name) => !(name in from)) };
@@ -152,9 +149,9 @@ export function takesOf(p: Pick<Partner, "path" | "fuel" | "takes">): Takes {
 /** What is gone when these robots have taken theirs. */
 export function goneTo(robots: readonly Pick<Partner, "path" | "fuel" | "takes">[]): Loads {
   const taken: Record<string, number> = {};
-  for (const { from } of robots.map(takesOf)) for (const [name, n] of Object.entries(from)) if (!name.startsWith("spot ")) taken[name] = Math.min(name.includes("middle") ? MIDDLE_PART : STAGED, (taken[name] ?? 0) + n);
+  for (const { from } of robots.map(takesOf)) for (const [name, n] of Object.entries(from)) if (!name.startsWith("spot ")) taken[name] = Math.min(holdsOf(name), (taken[name] ?? 0) + n);
   return loads(0, taken);
 }
 
 /** What is left at a place, of what it had. */
-export const leftAt = (gone: Loads, name: string) => (name.includes("middle") ? MIDDLE_PART : STAGED) - (gone.taken[name] ?? 0);
+export const leftAt = (gone: Loads, name: string) => holdsOf(name) - (gone.taken[name] ?? 0);

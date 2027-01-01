@@ -16,6 +16,7 @@ import {
   type Waypoint,
 } from "../../../core/src/index.ts";
 import type { Auto } from "./autos.ts";
+import { SEASON } from "../season/current.ts";
 import { FIELD_POINTS } from "./fieldPoints.ts";
 import type { Twin } from "./mirror.ts";
 
@@ -127,59 +128,11 @@ export interface Project {
   readonly settings: ProjectSettings;
 }
 
-/**
- * The 2026 field's (REBUILT) solid elements, as obstacles, in the WPILib 2027 field frame: centre origin, metres,
- * +X towards the blue alliance wall (blue at x > 0). Positions
- * from WPILib's 2026-rebuilt-welded AprilTag layout (allwpilib fields/.../2026-rebuilt-welded.csv,
- * c610ffd17f); sizes from the game manual's nominal dimensions.
- *
- *   - HUB: a 47 in square, its centre where its four faces' tags put it (x ±3.645, y 0).
- *   - TOWER: 49.25 in wide by 45 in deep against the alliance wall, centred on its two tags (y +0.073 blue,
- *     -0.073 red): the uprights and supports can't be driven through.
- *   - TRENCH: robots up to 22.25 in tall drive under each arm (a 50.34 in lane along the guardrail), so the
- *     lane is free; the rest of the 65.65 in trench, beside the BUMP, is the arm's solid support, 47 in deep
- *     like the hub. (Taller robots: add the lanes as obstacles.)
- *   - Not obstacles: the BUMPS (6.5 in ramps at 15°, driven over), the DEPOTS (a 1 in barrier), and the
- *     OUTPOSTS (part of the wall; the field's size is to their inward faces). The walls themselves are
- *     checked as the field's edge.
- */
-const IN = 0.0254;
-const rect = (name: string, x0: number, x1: number, y0: number, y1: number): Obstacle => ({
-  name,
-  polygon: [
-    [r5(x0), r5(y0)],
-    [r5(x1), r5(y0)],
-    [r5(x1), r5(y1)],
-    [r5(x0), r5(y1)],
-  ],
-});
-function r5(v: number): number {
-  return Math.round(v * 1e5) / 1e5;
-}
-const HUB_X = 3.645;
-const HUB_HALF = (47 / 2) * IN;
-const FIELD_HALF_X = 16.54 / 2;
-const TOWER_DEPTH = 45 * IN;
-const TOWER_HALF_W = (49.25 / 2) * IN;
-const TOWER_Y = 0.073;
-const TRENCH_SUPPORT_Y0 = HUB_HALF + 73 * IN; // the bump's outer edge
-const TRENCH_SUPPORT_Y1 = 8.07 / 2 - 50.34 * IN; // where the lane under the arm begins
-
-export const FIELD_2026_OBSTACLES: readonly Obstacle[] = [
-  rect("blue hub", HUB_X - HUB_HALF, HUB_X + HUB_HALF, -HUB_HALF, HUB_HALF),
-  rect("red hub", -HUB_X - HUB_HALF, -HUB_X + HUB_HALF, -HUB_HALF, HUB_HALF),
-  rect("blue tower", FIELD_HALF_X - TOWER_DEPTH, FIELD_HALF_X, TOWER_Y - TOWER_HALF_W, TOWER_Y + TOWER_HALF_W),
-  rect("red tower", -FIELD_HALF_X, -FIELD_HALF_X + TOWER_DEPTH, -TOWER_Y - TOWER_HALF_W, -TOWER_Y + TOWER_HALF_W),
-  rect("blue trench, upper support", HUB_X - HUB_HALF, HUB_X + HUB_HALF, TRENCH_SUPPORT_Y0, TRENCH_SUPPORT_Y1),
-  rect("blue trench, lower support", HUB_X - HUB_HALF, HUB_X + HUB_HALF, -TRENCH_SUPPORT_Y1, -TRENCH_SUPPORT_Y0),
-  rect("red trench, upper support", -HUB_X - HUB_HALF, -HUB_X + HUB_HALF, TRENCH_SUPPORT_Y0, TRENCH_SUPPORT_Y1),
-  rect("red trench, lower support", -HUB_X - HUB_HALF, -HUB_X + HUB_HALF, -TRENCH_SUPPORT_Y1, -TRENCH_SUPPORT_Y0),
-];
-
+/** The season's field, with its solid elements. */
 export const DEFAULT_FIELD: FieldDoc = {
-  lengthMeters: 16.54,
-  widthMeters: 8.07,
-  obstacles: FIELD_2026_OBSTACLES,
+  lengthMeters: SEASON.lengthMeters,
+  widthMeters: SEASON.widthMeters,
+  obstacles: SEASON.obstacles,
   extra: {},
   fieldExtra: {},
 };

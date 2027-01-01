@@ -2,32 +2,19 @@
 // The scoring spots are well behind the line, so none of them is a place to start.
 
 import type { FieldDoc, RobotSettings } from "../model/project.ts";
+import { seasonOf } from "../season/current.ts";
+import type { StartLine } from "../season/season.ts";
 import { bumpsOf } from "../sim/bump.ts";
 import { headingsOver } from "./bumpRule.ts";
 import type { RouteStop } from "./cycles.ts";
 import { partnerAt, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 
-const IN = 0.0254;
-/** The alliance zone, 158.6 in deep, ends with the line's far edge: the line is tape, 2 in wide, and part of the zone. */
-const ZONE = 158.6 * IN;
-const TAPE = 2 * IN;
 /** How far short of the far edge we put our bumpers: 3 cm over the tape, 2 cm off the bump. */
 const SHORT_OF_EDGE = 0.02;
-/** Where along the line, y: in a trench's lane, and in front of a bump beside the hub, which leaves the most room to a robot by the trench. */
-const PLACES = [
-  ["upper trench start", 3.4],
-  ["upper bump start", 1.3],
-  ["lower bump start", -1.3],
-  ["lower trench start", -3.4],
-] as const;
 
-/** Red's starting line, x from and to, metres. Only the 2026 field has one here. */
-export function startLineOf(field: Pick<FieldDoc, "lengthMeters" | "widthMeters">): { readonly from: number; readonly to: number } | null {
-  if (bumpsOf(field).length === 0) return null;
-  const to = ZONE - field.lengthMeters / 2;
-  return { from: to - TAPE, to };
-}
+/** Red's starting line. Null on a field with none. */
+export const startLineOf = (field: Pick<FieldDoc, "lengthMeters" | "widthMeters">): StartLine | null => seasonOf(field)?.startLine ?? null;
 
 type XY = readonly [number, number];
 
@@ -65,8 +52,8 @@ export function startsOnLine(robot: Starter, field: FieldDoc): Spot[] {
   const line = startLineOf(field);
   if (!line) return [];
   const intake = robot.bump?.cornerFirst;
-  return PLACES.flatMap(([name, y]) =>
-    (intake && name.includes("bump") ? headingsOver(intake, 1) : [0]).map((heading): Spot => {
+  return line.places.flatMap(({ name, y, atBump }) =>
+    (intake && atBump ? headingsOver(intake, 1) : [0]).map((heading): Spot => {
       const ahead = (Math.abs(Math.cos(heading)) * robot.bumperLengthMeters + Math.abs(Math.sin(heading)) * robot.bumperWidthMeters) / 2;
       return { name, kind: "point", x: Math.round((line.to - SHORT_OF_EDGE - ahead) * 1000) / 1000, y, heading };
     }),

@@ -9,6 +9,7 @@ import { findPath } from "../compute/findPath.ts";
 import { DEFAULT_OPTIONS } from "../compute/optimiser.ts";
 import { round5, waypointAtS } from "../model/positions.ts";
 import { draftSpec, makeEditorPath, type FieldDoc, type PathDefaults, type RobotSettings, type SimPreviewSettings } from "../model/project.ts";
+import { SEASON } from "../season/current.ts";
 import { bumpsOf, SAG_METERS } from "../sim/bump.ts";
 import { driveOf } from "../sim/drive.ts";
 import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
@@ -35,7 +36,7 @@ export interface Leg {
   readonly to: Spot;
   readonly spec: PathSpec;
   readonly analysis: Analysis;
-  /** Each hub line it crosses, in order: over the bump or through the trench. */
+  /** Each line it crosses, in order: over the bump or through the trench. */
   readonly crosses: readonly ("bump" | "trench")[];
   /** The simulated run: the leg's time is when it arrives. */
   readonly run: SimPreview;
@@ -100,23 +101,22 @@ export class Planners {
   }
 }
 
-/** The hub line, and where the bump ends and the trench's lane begins (editor/app/src/ui/fieldArt.ts), metres. */
-const HUB_LINE = 3.645;
-const BUMP_EDGE = 2.6;
+/** What is crossed between the field's ends and its middle, and the lines it is on. */
+const CROSSING = SEASON.crossing;
+const LINES = CROSSING ? [CROSSING.x, -CROSSING.x] : [];
 
 export function crossing(a: Analysis): Leg["crosses"] {
   const { x, y } = a.stations;
   const out: ("bump" | "trench")[] = [];
+  if (!CROSSING) return out;
   for (let i = 1; i < x.length; i++) {
-    for (const line of [HUB_LINE, -HUB_LINE]) if (x[i - 1]! < line !== x[i]! < line) out.push(Math.abs(y[i]!) < BUMP_EDGE ? "bump" : "trench");
+    for (const line of LINES) if (x[i - 1]! < line !== x[i]! < line) out.push(Math.abs(y[i]!) < CROSSING.bumpTo ? "bump" : "trench");
   }
   return out;
 }
 
-/** The trench's room under its arm: 22.25 in. */
-export const TRENCH_HEIGHT_METERS = 0.565;
-/** The middle of a trench's lane, metres from the field's centre line. */
-const TRENCH_LANE = 3.4;
+/** Whether a robot of this height, metres, gets under a trench's arm. One nobody gave the height of is taken to. */
+export const fitsTrench = (heightMeters: number | undefined) => heightMeters === undefined || heightMeters < (CROSSING?.trenchHeightMeters ?? Infinity);
 
 /** Speeds tried over a bump, m/s, and how far off the path it may come: the room the plan leaves round everything. */
 const BUMP_SPEEDS = [4.5, 4.25, 4, 3.75, 3.5, 3.25, 3, 2.75, 2.5, 2.25, 2, 1.75, 1.5];
@@ -250,23 +250,24 @@ export const squareBetween = (from: number, to: number) => Math.round((from + Ma
 
 /** The paths worth driving from one place to another: also by way of each of `ways`, where they are given. */
 export function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners, ways?: readonly Spot[]): Shape[] {
-  const endToEnd = Math.abs(from.x) > HUB_LINE && Math.abs(to.x) > HUB_LINE && from.x * to.x < 0;
+  const endToEnd = CROSSING !== null && Math.abs(from.x) > CROSSING.x && Math.abs(to.x) > CROSSING.x && from.x * to.x < 0;
   if (ways && !endToEnd) return [[], ...ways.map((w) => [w])].flatMap((via) => shapedPaths(from, to, via, TRENCH_EVALUATIONS, setup, planners));
   const paths = shapedPaths(from, to, [], EVALUATIONS, setup, planners);
-  const fitsTrench = setup.heightMeters === undefined || setup.heightMeters < TRENCH_HEIGHT_METERS;
+  if (!CROSSING) return paths;
+  const fits = fitsTrench(setup.heightMeters);
   const heading = squareBetween(from.heading, to.heading);
   if (endToEnd) {
     // from one end to the other the search settles on whichever way it meets first: try every pair of ways through
-    const end = Math.sign(from.x) * HUB_LINE;
-    const at = (x: number) => [...bumpsOf(setup.field).filter((b) => b.x * x > 0).map((b) => b.y), ...(fitsTrench ? [TRENCH_LANE, -TRENCH_LANE] : [])].map((y): Spot => ({ name: "way", kind: "point", x, y, heading }));
+    const end = Math.sign(from.x) * CROSSING.x;
+    const at = (x: number) => [...bumpsOf(setup.field).filter((b) => b.x * x > 0).map((b) => b.y), ...(fits ? [CROSSING.trenchLane, -CROSSING.trenchLane] : [])].map((y): Spot => ({ name: "way", kind: "point", x, y, heading }));
     for (const near of at(end)) for (const far of at(-end)) paths.push(...shapedPaths(from, to, [near, far], TRENCH_EVALUATIONS, setup, planners));
-  } else if (fitsTrench && bumpsOf(setup.field).length > 0 && (paths.some((p) => crossing(p.analysis).includes("bump")) || (setup.robot.bump?.cornerFirst && [HUB_LINE, -HUB_LINE].some((x) => from.x < x !== to.x < x)))) {
+  } else if (fits && bumpsOf(setup.field).length > 0 && (paths.some((p) => crossing(p.analysis).includes("bump")) || (setup.robot.bump?.cornerFirst && LINES.some((x) => from.x < x !== to.x < x)))) {
     // Optimise takes the bump as flat, so it never goes round by the trench unless that is on the way
-    const x = Math.sign(from.x + to.x || 1) * HUB_LINE;
+    const x = Math.sign(from.x + to.x || 1) * CROSSING.x;
     const side = Math.sign(from.y + to.y || 1);
-    paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * TRENCH_LANE, heading }], TRENCH_EVALUATIONS, setup, planners));
+    paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * CROSSING.trenchLane, heading }], TRENCH_EVALUATIONS, setup, planners));
   }
-  return paths.filter((p) => fitsTrench || !crossing(p.analysis).includes("trench"));
+  return paths.filter((p) => fits || !crossing(p.analysis).includes("trench"));
 }
 
 /** How long a drive counts as when one is picked: near ties go to the trench for a robot that has to set up for the bump. */
@@ -350,14 +351,14 @@ export class Planning implements Legs {
     return leg;
   }
 
-  /** The quickest way between two, then the quickest by each other gap in the hub line that isn't far round. */
+  /** The quickest way between two, then the quickest by each other gap in the line it crosses that isn't far round. */
   ways(from: Spot, to: Spot): readonly Leg[] {
     const key = `${poseOf(from)} ${poseOf(to)}`;
     let ways = this.others.get(key);
     if (ways) return ways;
     const quickest = this.leg(from, to);
     ways = quickest ? [quickest] : [];
-    const line = [HUB_LINE, -HUB_LINE].filter((x) => from.x < x !== to.x < x);
+    const line = LINES.filter((x) => from.x < x !== to.x < x);
     if (quickest && line.length === 1) {
       const took = gapsOf(this.setup.field, WIDEST_GAP).filter((g) => Math.abs(g.x - line[0]!) < 1);
       const by = new Set(took.filter((g) => goesThrough(quickest.analysis.stations, g)));
@@ -485,8 +486,8 @@ export function firstPickupAt(r: Route): number | null {
   return i < 0 ? null : r.stops.slice(0, i).reduce((sum, s, k) => sum + s.seconds + (s.wait ?? 0) + r.legs[k]!.run.arriveSeconds, 0);
 }
 
-/** The pickups in the middle of the field, which every team is after: past our hub line, and not past theirs. */
-export const inMiddle = <S extends { readonly x: number }>(spots: readonly S[]) => spots.filter((s) => Math.abs(s.x) < HUB_LINE);
+/** The pickups in the middle of the field, which every team is after. */
+export const inMiddle = <S extends { readonly x: number }>(spots: readonly S[]) => spots.filter((s) => Math.abs(s.x) < (SEASON.pieces.middle?.reach ?? 0));
 
 /**
  * `seconds` are for a full load, `hopper` of them: less takes less. The last load is as big as there is time for.
@@ -509,7 +510,7 @@ export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly
 export const inTime = ({ seconds }: Pick<Route, "seconds">, limit: number) => seconds <= limit + 1e-6;
 
 /** Being in the middle first, before the others, is worth this much fuel. */
-export const MIDDLE_WORTH = 2;
+export const MIDDLE_WORTH = SEASON.pieces.middleFirstWorth;
 
 /** `fuel`: 0 for one that doesn't fit in the time. */
 type Auto = Route & { readonly fuel: number };

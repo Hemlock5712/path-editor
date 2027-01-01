@@ -3,14 +3,15 @@
 
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DRIVE, DEFAULT_ROBOT, makePathSpec, makeWaypoint, type PathSpec } from "../../core/src/index.ts";
-import { airTimes, bumpsOf, FIELD_2026_BUMPS, groundHeight, type Stance } from "../src/sim/bump.ts";
+import { airTimes, bumpsOf, groundHeight, type Stance } from "../src/sim/bump.ts";
 import { bumpWords } from "../src/sim/bumpWords.ts";
 import { DEFAULT_FIELD } from "../src/model/project.ts";
 import { simulate, type SimPreview } from "../src/sim/preview.ts";
 
+const BUMPS = bumpsOf(DEFAULT_FIELD);
 const robot = { ...DEFAULT_ROBOT, maxWheelMetersPerSecond: 4.1 };
 
-function drive(spec: PathSpec, bumps = FIELD_2026_BUMPS): SimPreview {
+function drive(spec: PathSpec, bumps = BUMPS): SimPreview {
   const r = simulate({ spec, robot, drive: DEFAULT_DRIVE, shove: null, bumps });
   if (!r.ok) throw new Error(r.error);
   return r;
@@ -22,10 +23,10 @@ const curve = (v: number) => path([[6.9, 3], [5.4, 1.7], [3.65, 1.52], [2, 1.52]
 
 describe("the bumps", () => {
   it("are where and how high the field's CAD has them", () => {
-    expect(groundHeight(FIELD_2026_BUMPS, 3.645, 1.5)).toBeCloseTo(0.165, 3);
-    expect(groundHeight(FIELD_2026_BUMPS, 3.3, 1.5)).toBeCloseTo(0.074, 2);
-    expect(groundHeight(FIELD_2026_BUMPS, 4.03, -1.5)).toBeCloseTo(0.062, 2);
-    for (const [x, y] of [[4.3, 1.5], [3.645, 0.5], [3.645, 2.5], [0, 0]] as const) expect(groundHeight(FIELD_2026_BUMPS, x, y)).toBe(0);
+    expect(groundHeight(BUMPS, 3.645, 1.5)).toBeCloseTo(0.165, 3);
+    expect(groundHeight(BUMPS, 3.3, 1.5)).toBeCloseTo(0.074, 2);
+    expect(groundHeight(BUMPS, 4.03, -1.5)).toBeCloseTo(0.062, 2);
+    for (const [x, y] of [[4.3, 1.5], [3.645, 0.5], [3.645, 2.5], [0, 0]] as const) expect(groundHeight(BUMPS, x, y)).toBe(0);
   });
 
   it("are only on a field the size of 2026's", () => {
@@ -77,7 +78,7 @@ describe("a run across a bump", () => {
   it("doesn't depend on the integration step", () => {
     const spec = curve(4.1);
     const at = (substepSeconds: number) => {
-      const r = simulate({ spec, robot, drive: { ...DEFAULT_DRIVE, substepSeconds }, shove: null, bumps: FIELD_2026_BUMPS });
+      const r = simulate({ spec, robot, drive: { ...DEFAULT_DRIVE, substepSeconds }, shove: null, bumps: BUMPS });
       if (!r.ok) throw new Error(r.error);
       return r;
     };
