@@ -2,6 +2,7 @@
 // points), found from the field's own shapes, so a new field has them as soon as its obstacles are in.
 
 import type { FieldDoc, Obstacle } from "../model/project.ts";
+import { seasonOf } from "../season/current.ts";
 import { bumpsOf, type Bump } from "../sim/bump.ts";
 
 type XY = readonly [number, number];
@@ -15,12 +16,8 @@ export interface Roof {
   readonly heightMeters: number;
 }
 
-const IN = 0.0254;
-/** The 2026 trench arms, over the lane between each trench's block and the wall: 22.25 in up. */
-const ROOFS_2026: readonly Roof[] = [3.645, -3.645].flatMap((x) => [1, -1].map((side) => ({ x, from: side * (8.07 / 2 - 50.34 * IN), to: (side * 8.07) / 2, heightMeters: 22.25 * IN })));
-
-/** The field's arms: the 2026 field's where its bumps are. */
-export const roofsOf = (field: FieldDoc): readonly Roof[] => (bumpsOf(field).length > 0 ? ROOFS_2026 : []);
+/** The field's arms: the season's, for a field of its size. */
+export const roofsOf = (field: FieldDoc): readonly Roof[] => seasonOf(field)?.roofs ?? [];
 
 /** The field as a robot too tall for its arms finds it: each one in the way. */
 export function withArms(field: FieldDoc, heightMeters: number): FieldDoc {

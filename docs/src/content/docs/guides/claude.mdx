@@ -34,6 +34,10 @@ install.
 | --- | --- |
 | Your fastest cycle | "What's our fastest cycle from the middle?" |
 | An auto | "What's our best 20 second auto?" |
+| An auto beside your partners | "Make an auto that works with 7166 and 8608 at 2026mimas." Claude looks up what they ran in FRC Vision Scout's public tracking. |
+| A robot that can get stuck on the bump | "We have to cross the bump at 45 degrees with our intake behind, at 2.5 m/s at most." |
+| Autos for a whole alliance | "Plan autos for us, 7166 and 8608 together. 8608 keeps the one it has." |
+| Where a team drives | "Where did 5712 drive at 2026mimas?" A heat map, its usual trips and where it shoots from. |
 | A gear ratio | "Which MK4i gearing is best for us?" |
 | Where defense hurts | "Where are we easiest to block?" |
 
@@ -54,8 +58,8 @@ A path you already have is never replaced without asking you.
 
 ## Good to know
 
-- **Times are simulated.** They assume an empty field and a stop at both ends of each path.
-- **It does not plan for moving defenders, pushing or game pieces.** A parked robot is as close as it gets.
+- **Times are simulated.** They assume a stop at both ends of each path, and an empty field except for partners you give it.
+- **It does not plan for moving defenders, pushing or fuel that others take.** A parked robot is as close as it gets.
 - **It does not update itself.** When the Plan page says **Update Myelin in Claude**, download the file again and
   install it over the old one.
 - **It has not been tried on a Mac or on Linux yet.**

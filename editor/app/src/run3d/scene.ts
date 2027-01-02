@@ -28,6 +28,15 @@ export interface PathLine {
   readonly events: readonly { readonly x: number; readonly y: number }[];
 }
 
+/** A robot known only by where it was: a drum of its size in its colour, with its name over it. */
+export interface Beside {
+  readonly name: string;
+  readonly colour: string;
+  readonly radiusMeters: number;
+  /** Where it goes. */
+  readonly line: readonly { readonly x: number; readonly y: number }[];
+}
+
 export interface Pose3 {
   readonly x: number;
   readonly y: number;
@@ -92,8 +101,34 @@ function meshOf(mesh: CondensedMesh, robot: boolean): THREE.Group {
   return group;
 }
 
+/** A name that always faces the camera. */
+function label(name: string): THREE.Sprite {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d")!;
+  const font = "700 56px 'Figtree Variable', system-ui, sans-serif";
+  ctx.font = font;
+  [canvas.width, canvas.height] = [Math.ceil(ctx.measureText(name).width) + 32, 80];
+  ctx.font = font; // a new size starts it afresh
+  ctx.fillStyle = "rgba(15, 16, 18, 0.8)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(name, canvas.width / 2, canvas.height / 2 + 4);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, toneMapped: false }));
+  sprite.scale.set((0.28 * canvas.width) / canvas.height, 0.28, 1);
+  sprite.renderOrder = 2;
+  return sprite;
+}
+
 function dispose(root: THREE.Object3D): void {
   root.traverse((o) => {
+    if (o instanceof THREE.Sprite) {
+      o.material.map?.dispose();
+      o.material.dispose();
+    }
     if (!(o instanceof THREE.Mesh)) return;
     (o.geometry as THREE.BufferGeometry).dispose();
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -121,6 +156,8 @@ export class RunScene {
   private field = new THREE.Group();
   private path = new THREE.Group();
   private parked = new THREE.Group();
+  private beside = new THREE.Group();
+  private besideRobots: THREE.Group[] = [];
   private markers: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   private parts: Part[] = [];
   /** The plain chassis's wheels (none on a model: its wheels are part of its body). */
@@ -278,6 +315,42 @@ export class RunScene {
       this.parked.add(body);
     }
     this.scene.add(this.parked);
+    this.changed = true;
+  }
+
+  /** Robots that move beside ours, and the lines they follow. */
+  setBeside(robots: readonly Beside[]): void {
+    dispose(this.beside);
+    this.beside = new THREE.Group();
+    this.besideRobots = robots.map(({ name, colour, radiusMeters, line }, i) => {
+      const points = line.map((p) => new THREE.Vector3(p.x, p.y, 0.04 + groundHeight(this.bumps, p.x, p.y)));
+      const dashes = new THREE.Group();
+      for (let k = 1; k < points.length; k++) {
+        const [a, b] = [points[k - 1]!, points[k]!];
+        const length = a.distanceTo(b);
+        if (length < 0.05) continue;
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(length * 0.7, 0.05, 0.015), new THREE.MeshBasicMaterial({ color: colour, toneMapped: false }));
+        dash.position.copy(a).add(b).multiplyScalar(0.5);
+        dash.quaternion.setFromUnitVectors(AXES.x, b.clone().sub(a).normalize());
+        dashes.add(dash);
+      }
+      const robot = new THREE.Group();
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(radiusMeters, radiusMeters, 0.4, 40), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7, transparent: true, opacity: 0.85 }));
+      drum.rotation.x = Math.PI / 2;
+      drum.position.z = 0.25;
+      const tag = label(name);
+      tag.position.z = 0.75 + 0.35 * i; // both read when the robots meet
+      robot.add(drum, tag);
+      this.beside.add(dashes, robot);
+      return robot;
+    });
+    this.scene.add(this.beside);
+    this.changed = true;
+  }
+
+  /** Where each of them is now. */
+  moveBeside(at: readonly { readonly x: number; readonly y: number }[]): void {
+    this.besideRobots.forEach((r, i) => at[i] && r.position.set(at[i].x, at[i].y, groundHeight(this.bumps, at[i].x, at[i].y)));
     this.changed = true;
   }
 
@@ -443,6 +516,7 @@ export class RunScene {
     this.controls.dispose();
     dispose(this.field);
     dispose(this.path);
+    dispose(this.beside);
     dispose(this.robot);
     this.scene.environment?.dispose();
     this.renderer.dispose();

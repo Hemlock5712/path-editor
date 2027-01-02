@@ -1,6 +1,8 @@
 // What the server sends the viewer, and how: JSON that keeps NaN, Infinity and arrays of numbers.
 
 import type { Comparison } from "./compare.ts";
+import type { Meeting } from "./conflicts.ts";
+import type { Partner } from "./partners.ts";
 import type { Analysis } from "../compute/analysis.ts";
 import type { SimPreview } from "../sim/preview.ts";
 import type { EditorPath, Obstacle, Project, RobotSettings } from "../model/project.ts";
@@ -48,6 +50,10 @@ export interface ViewItem {
   readonly stops?: readonly string[];
   /** Its row and what-if in the comparison, and what it drives as, among which parked robots. */
   readonly whatIf?: { readonly row: number; readonly column: number; readonly robot: RobotSettings; readonly parked: readonly Obstacle[] };
+  /** The robots that play beside it, on the same clock: a partner's auto as it was tracked. */
+  readonly partners?: readonly Partner[];
+  /** When it touches each of them, or could. */
+  readonly meetings?: readonly Meeting[];
   readonly legs: readonly ViewLeg[];
 }
 

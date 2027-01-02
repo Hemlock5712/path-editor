@@ -49,8 +49,11 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | --- | --- |
 | `open_project` | Reads a project's robot, field, paths and named points |
 | `describe_robot` | Sets the robot from a few answers, for this conversation only |
-| `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time |
+| `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
+| `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
+| `team_map` | Where teams drive at an event, from the same data: a heat map, their usual trips and where they shoot from, in auto and in teleop |
+| `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
 | `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
@@ -103,6 +106,133 @@ different sizes, weights and gearing. Which gearing is `module`: a what-if for e
 Four ways blocked over the whole field take about 12 s, three different robots about 25 s, and every ratio of a
 module about 30 s.
 
+## The best auto
+
+With no stops, `find_route` finds the auto that should score the most fuel in the time (`app/src/plan/fuel.ts`), and so does
+`compare_what_ifs` with `on: "auto"`.
+
+- **Where the fuel is** (the 2026 manual, 6.3.4). The depot and the outpost have 24 each. The middle has 360 or more, taken as
+  120 in each of its upper, middle and lower parts: even parts are a guess. Each pickup gets a full load or what is left there.
+  A spot of the user's anywhere else never runs out.
+- **Our robot.** `hopper` is how much it holds: 60 when left out, as most hold 40 to 80. `preload` is what it starts with: 8, the
+  most allowed, when left out. The answer says which were assumed. Each what-if can have its own hopper.
+- **Not counted:** misses, what opponents take, the room the preload takes in the first load, and that a fuller robot takes longer
+  to fill and to score, as every stop takes the time given.
+
+## Beside partners' autos
+
+`find_route` takes up to 2 `partners`, each `{ name, path, mirrored?, length_inches?, width_inches?, fuel? }`, and plans our route
+among them. `path` is `[[t, x, y, off], ...]`: seconds from the start of auto, metres from the field's centre with our own
+wall at -x, and about how far from there the robot may really be. `scouted` is an id from `scouted_autos` in place
+of `path`, and brings its `fuel` too; anything else given wins over it.
+
+- **Would touch, or could.** They would where our bumpers, in the simulated run, come within half the partner's narrow side
+  of where it was tracked. They could where its corners may reach (its heading isn't known), within `off`, with its timing
+  up to 0.5 s out, or while nobody saw it. Points over 1.5 s apart are such a gap: there it may be off by 2 m more for each
+  second from the nearer point, which is a guess.
+- **Ours is looked at all through,** stopped and after its last stop too, until the partners are done. A partner stays where
+  its path ends.
+- **Keeping clear** is waiting at a stop, other spots, or another gap in the hub line (`app/src/plan/around.ts`). The
+  quickest way to each stop isn't enough with others moving, as being there sooner can be in the way, so it keeps the best
+  way to be there by every 0.05 s. It doesn't bend a path round a partner or slow down on the way.
+- **What comes first is the score:** never touching a partner that runs as tracked, then the most fuel, then keeping clear of
+  them however they run, then the middle first, then time. Where the best could touch, the answer also gives the one that is sure
+  to keep clear, if there is one, and the quickest as if nobody were there. Where every route touches, the first is the least bad,
+  and it says so.
+- **Partners' fuel.** `fuel` is `[{ from, to, scored, low, high, runs }, ...]`, one for each time it shot: the median it scored over
+  its runs, and their range. It may be empty or left out. The answer adds them to ours for the alliance, and says whose is missing.
+- **What they take** is worked out from their paths, and is rough. One within 1 m of a depot's or outpost's spot for 0.5 s takes
+  all 24. One in the middle takes what it scores less 8 and what it got elsewhere, or 60 a visit with no `fuel`, shared over the
+  parts it was in by time. It is gone from the start for ours, even if we would be there first: it is no gain for the alliance.
+  Where nobody saw whether one was at a depot or outpost, the answer says so and takes it as not.
+- **`try_mirrored`** plans each partner as given and mirrored (y negated), in every mix, and ranks them. A mix where the two
+  partners hit each other goes last.
+- **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
+  partner does. The scoring spots are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
+  An auto goes straight to its first pickup, in the middle of the field to be there before other teams unless that costs
+  fuel (`any_first` lets it be anywhere), and scores what it starts with along with that one, or first where making room gets it more than 2 more. Where a partner makes it wait before the middle, and there is
+  time, it scores what it starts with during the wait: only if it gets to the middle no later for it. That is how the best auto
+  starts without partners too, here and in `compare_what_ifs`. Stops given without partners start at the first of them, as
+  they may be teleop's.
+- A wait isn't in the saved paths: the auto has to wait there.
+
+The best auto beside two partners takes about 15 s, and every mirrored mix about 17 s.
+
+## Where scouted autos come from
+
+`scouted_autos` reads [FRC Vision Scout](https://frcscout.app)'s tracks of match video (`src/visionScout.ts`). They are free to use.
+The one request it makes is for the event's file, `https://data.frcscout.app/downloads/<event>.zip`, with an event's code such as `2026mimas`.
+
+- **The first look at an event downloads its file**, 38 MB for Mason. What is kept is where each robot drove, about 2 MB in
+  `~/.myelin/vision-scout`. It looks for a newer file after 6 hours, and uses what it has when there is no internet.
+- **Only what was seen counts.** Points they filled in are left out, and so are robots whose team they aren't sure of.
+- **Runs that stay within 1 m of each other on average are one auto**, mirrored ones too. It is given as the run in the middle of them.
+- **How good it is.** At Mason, the only event tried, 473 of 552 robot autos could be used. Typical runs of three teams were 0.3 to
+  0.6 m from a second tracking of the same matches. `off` is at least 0.4 m, and more where the runs differ. Fuel is their estimate, and can read low.
+- Only the season Myelin is set to (`app/src/season/current.ts`).
+
+## Teams' maps
+
+`team_map` draws up to 6 teams from that data (`app/src/plan/teamMap.ts`), with their own wall on the left whichever side they were on.
+It shows in the conversation, and not on the Plan page yet.
+
+- **Heat map:** seconds a match in each place, spread by 0.4 m, which is about how far off a position is.
+- **Trips:** from leaving its own end until back in it, put together by the gaps it took and the part of the middle it was in. The line
+  drawn is one real trip, the one most like the others. A trip through a gap nobody saw isn't counted.
+- **Shots:** at its own goal, and passes. Shots whose purpose couldn't be told are left out, so there were more.
+- **What it is good for.** At Mason, maps from half of a team's matches were like the other half's: 0.72 in teleop, where 1 is the same and
+  other teams' are 0.39 (the middle of 40 teams; 0.67 and 0.06 in auto). Trips repeat less. The most common one was 27% of a team's teleop trips, and it was
+  the same in both halves for 13 of the 40.
+- It is what they did, not what they will do.
+
+## How long a stop takes
+
+In an auto, `pickup_seconds` and `score_seconds` are for a full load of `hopper`, and less fuel takes less: a nearly empty depot, or
+the last load, which is only as big as there is time to score. What a robot starts with takes time to score too, and room until it
+has: one that holds 30 and starts with 8 picks up 22.
+
+- Left out, it picks up 10 fuel a second, which is 5712's (about 30 in 3 s).
+- Left out, it shoots as it did in its tracked bursts (`plan_alliance`), or else 4.6 a second: 5712's usual burst at Mason was 32 in
+  7 s. Bursts read slow, as robots collect during them: the team says 5712 shoots 30 in about 3 s. So ask.
+- Being in the middle first is worth 2 fuel, less than these numbers can tell.
+- `find_cycles`, and stops given one by one, take the seconds as they are.
+
+## A robot that has to set up for the bump
+
+Some robots bottom out on the bump and get stuck unless they cross it turned 45 degrees, a corner first, with the intake behind.
+`bump_corner_first`, `intake_side` (left out: the front) and `bump_max_speed` say so, in `describe_robot`, in a what-if's `robot` and
+for each robot of `plan_alliance`. The path may cross at any angle; the rule is which way the robot faces.
+
+- Two headings do each way, 45 degrees to either side. It takes the one that needs less turning, if there is room, and is turned
+  from 5 cm before its first wheel is on the ramp until its last is off. The turn is in the path as rotation targets, so its time counts.
+- A path that breaks the rule is never used: the plan may be 1 degree off, and the simulated robot 3 (`app/src/plan/bumpRule.ts`).
+- From the line by a bump it starts already turned.
+- It is never planned flat out over the bump. With no `bump_max_speed`, its speed is the quickest that kept it within 5 cm of its path
+  in simulation, which says nothing about damage.
+- The bump has to save more than 0.1 s at each crossing, or it goes by the trench.
+- They aren't in `robot.json`: say them again in a new conversation, unless the Plan page still has them.
+
+## A whole alliance's autos
+
+`plan_alliance` takes 2 or 3 `robots`. One with `new_auto: false` runs its `scouted` auto, or the `path` given; one with `new_auto: true` gets a new
+auto (`app/src/plan/alliance.ts`). First no two touch, then the alliance scores the most fuel, then the least time any two could
+touch. `keep_clear` puts never being near enough to touch before fuel.
+
+- **The search isn't exact.** Each robot is planned round the ones before it, in every order, then each again round all the
+  others while that helps, 3 rounds at most. It starts nothing new after 40 s, and says how many orders it tried. Three alike
+  robots take about 30 s, and three different ones longer, as each needs its own drives planned.
+- **Trench and bump.** `trench` and `bump` are the team's own word. Left out, they come from its height, then from
+  where its `scouted` auto was seen to go. Only "yes" there is sure: "rarely" and "unsure" are planned as if it can,
+  and the answer says so where the route depends on it. A robot that can't is never sent that way.
+- **How it takes the bump** is in `robot`, each robot's own: see below.
+- **Path tools** (`app/src/plan/pathTools.ts`). Drives take 3% longer with Choreo and 11% with PathPlanner than with Myelin,
+  from `bench/COMPARISON.md`, tuned and in simulation. A robot may be 15 cm off its path with either and 10 cm with Myelin, and
+  every two robots are also checked for one being half a second out.
+- **Defaults**, each named in the answer: the editor's default robot, a load of the most it scored in one burst or else 60, 8
+  preloaded, PathPlanner, and the rates under "How long a stop takes".
+- **What a team gets:** each stop's times, place and heading, and every path's waypoints, in metres from the corner at the right
+  of its own wall. There are no PathPlanner or Choreo files: see `TODO.md`.
+
 ## The rules it saves by
 
 - **A path is only replaced on your yes.** Claude has no tool that can. The viewer asks, or Claude Code puts the
@@ -124,7 +254,7 @@ Deleting the folder is safe: old viewers then ask for the plan to be found again
 
 Each leg is the path that would be saved, from the editor's Optimise path, and its time is a simulated run of it: the
 robot's follower on the editor's simulated drivetrain (`app/src/sim`), over the bumps. They assume a stop at both ends and
-an empty field.
+an empty field, but for any partners given.
 
 Optimise sees a flat floor, so the search drives each path at 13 bump speeds from 4.5 to 1.5 m/s, and at full speed, and
 keeps the quickest that stays within 5 cm of the path. That speed is saved as a slow zone. The bounce is a guess until it is

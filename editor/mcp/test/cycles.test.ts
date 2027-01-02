@@ -1,7 +1,7 @@
 import "../../core/src/rustInNode.ts";
 import { describe, expect, it } from "vitest";
 import { analyse } from "../../app/src/compute/analysis.ts";
-import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, FIELD_2026_OBSTACLES } from "../../app/src/model/project.ts";
+import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../../app/src/model/project.ts";
 import { readPath, writePath } from "../../core/src/index.ts";
 import { bestPerPickup, drive, findCycles, findRoutes, inputFor, type Route, MOST_STRAY_METERS } from "../../app/src/plan/cycles.ts";
 import { robotFrom } from "../../app/src/plan/robot.ts";
@@ -97,7 +97,7 @@ describe("cycles", () => {
   });
 
   it("says why a spot can't be used", () => {
-    const [x, y] = FIELD_2026_OBSTACLES[0]!.polygon[0]!;
+    const [x, y] = DEFAULT_FIELD.obstacles[0]!.polygon[0]!;
     const bad = findCycles([{ name: "in the hub", kind: "point", x: x + 0.5, y: y + 0.5, heading: 0 }], pickup.slice(0, 1), setup);
     expect(bad.cycles).toEqual([]);
     expect(bad.failed[0]).toMatch(/in the hub.*inside something/);

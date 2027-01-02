@@ -7,14 +7,16 @@ import { PathGeometry } from "../../../core/src/index.ts";
 import { analyse, CHECKS } from "../compute/analysis.ts";
 import type { Obstacle } from "../model/project.ts";
 import { runSpeeds } from "../run3d/run.ts";
-import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
+import { asItFinds, autoThrough, inputFor, inTime, legShapes, Planners, poseOf, countsAs, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
 import { acceleration, SAME_SECONDS } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
+import { fuelOf, MOST_PRELOAD, NO_LOADS, USUAL_HOPPER } from "./fuel.ts";
+import { lineStop } from "./startLine.ts";
 import { NOTHING_CHANGED, PARKED, setupOf, type WhatIf } from "./whatIf.ts";
 
 /** What each what-if does: the quickest trip to every pickup, the best auto, or the stops given. */
-export type Job = { readonly kind: "pickups" } | { readonly kind: "auto"; readonly limit: number; readonly once: boolean } | { readonly kind: "stops"; readonly stops: readonly RouteStop[]; readonly once: boolean };
+export type Job = { readonly kind: "pickups" } | { readonly kind: "auto"; readonly limit: number; readonly once: boolean; readonly anyFirst?: boolean } | { readonly kind: "stops"; readonly stops: readonly RouteStop[]; readonly once: boolean };
 
 /** A what-if ready to plan. */
 export interface Case {
@@ -23,6 +25,8 @@ export interface Case {
   readonly score: readonly Spot[];
   readonly pickup: readonly Spot[];
   readonly seconds: { readonly score: number; readonly pickup: number };
+  /** Fuel it holds. */
+  readonly hopper: number;
 }
 
 /** The what-ifs, ready: the user's robot as it is first, unless it is left out. Throws when one names somewhere that isn't there. */
@@ -34,6 +38,7 @@ export function casesOf(
   seconds: Case["seconds"],
   /** All of them on a battery that sags. */
   tired = false,
+  hopper = USUAL_HOPPER,
 ): Case[] {
   const named = (names: readonly string[] | undefined, otherwise: readonly Spot[]) =>
     names?.map((n) => {
@@ -46,7 +51,9 @@ export function casesOf(
     setup: setupOf(tired ? { ...whatIf, tired } : whatIf, base, spots.all),
     score: named(whatIf.score, spots.score),
     pickup: named(whatIf.pickup, spots.pickup),
-    seconds: { score: whatIf.scoreSeconds ?? seconds.score, pickup: whatIf.pickupSeconds ?? seconds.pickup },
+    // as quick for each fuel, so a bigger hopper takes longer to fill
+    seconds: { score: whatIf.scoreSeconds ?? (seconds.score * (whatIf.hopper ?? hopper)) / hopper, pickup: whatIf.pickupSeconds ?? (seconds.pickup * (whatIf.hopper ?? hopper)) / hopper },
+    hopper: whatIf.hopper ?? hopper,
   }));
 }
 
@@ -71,6 +78,10 @@ export interface Cell {
   readonly seconds: number | null;
   readonly driveSeconds: number;
   readonly pickups: number;
+  /** What they get (fuel.ts); 0 for an auto that isn't done in the time. */
+  readonly fuel: number;
+  /** An auto that isn't done in the time. */
+  readonly late?: true;
   /** What to play for it. */
   readonly item: string;
   /** How it differs from the first what-if's. */
@@ -123,7 +134,7 @@ class Shared {
     this.setups = setups.map(asItFinds);
     const rest = ({ field: _, heightMeters: __, ...s }: Setup) => JSON.stringify(s);
     const things = (s: Setup) => new Set(s.field.obstacles.map((o) => JSON.stringify(o)));
-    const shape = (s: Setup) => JSON.stringify({ ...s, robot: [s.robot.bumperLengthMeters, s.robot.bumperWidthMeters] });
+    const shape = (s: Setup) => JSON.stringify({ ...s, robot: [s.robot.bumperLengthMeters, s.robot.bumperWidthMeters, s.robot.bump] });
     this.scouts = this.setups.map((s, i) => {
       const alike = this.setups.flatMap((e, j) => (shape(e) === shape(s) ? [j] : [])).sort((a, b) => this.setups[a]!.robot.config.maxWheelMetersPerSecond - this.setups[b]!.robot.config.maxWheelMetersPerSecond);
       return [alike[0], alike[alike.length >> 1], alike.at(-1)].includes(i);
@@ -186,7 +197,7 @@ class Shared {
       tried.add(other.shape.spec);
       const shape = this.clear(other.shape, i);
       const driven = shape && quickestOf([shape], this.setups[i]!)?.driven;
-      if (driven && (!best || driven.run.arriveSeconds < best.run.arriveSeconds)) best = { from, to, ...driven };
+      if (driven && (!best || countsAs(driven, this.setups[i]!) < countsAs(best, this.setups[i]!))) best = { from, to, ...driven };
     }
     this.last.set(key, best);
     return best;
@@ -207,7 +218,7 @@ export function compare(cases: readonly Case[], job: Job): Compared {
       cases.map((c, i): Route | null | undefined => {
         const legs = shared.legs[i]!;
         if (job.kind === "stops") return routesThrough(legs, job.stops, job.once)[0] ?? null;
-        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once).routes[0] ?? null;
+        if (job.kind === "auto") return autoThrough(legs, c.score, c.pickup, c.seconds, job.limit, job.once, lineStop(c.setup.robot, c.setup.field), job.anyFirst, c.hopper, MOST_PRELOAD).routes[0] ?? null;
         const p = c.pickup.find((q) => q.name === label);
         return p && trip(legs, c, p);
       }),
@@ -223,12 +234,15 @@ export function compare(cases: readonly Case[], job: Job): Compared {
         const { whatIf, setup } = cases[i]!;
         if (route) played.push({ id: item, title: job.kind === "pickups" ? `${whatIf.name}, ${label}` : whatIf.name, row: r, column: i, route, setup, parked: setup.field.obstacles.filter((o) => o.name.startsWith(PARKED)) });
         const first = routes[r]![0];
+        const late = job.kind === "auto" && route !== null && !inTime(route, job.limit);
         return {
           seconds: route?.seconds ?? null,
           driveSeconds: route?.driveSeconds ?? 0,
-          pickups: route?.stops.filter((s) => s.spot.kind !== "score").length ?? 0,
+          pickups: route ? pickupsIn(route) : 0,
+          fuel: route && !late ? fuelOf(route, cases[i]!.hopper, NO_LOADS, MOST_PRELOAD) : 0,
+          ...(late && { late }),
           item,
-          why: i === 0 || !route || !first ? [] : whyDifferent(first, route, gaps),
+          why: i === 0 || !route || !first ? [] : [...(late ? ["takes longer than there is"] : []), ...whyDifferent(first, route, gaps)],
         };
       }),
     }));
@@ -293,10 +307,14 @@ export function changesIn(w: WhatIf): string[] {
     ...(w.pickup ? [`picks up at ${list(w.pickup)}`] : []),
     ...(w.scoreSeconds === undefined ? [] : [`${w.scoreSeconds} s to score`]),
     ...(w.pickupSeconds === undefined ? [] : [`${w.pickupSeconds} s to pick up`]),
+    ...(w.hopper === undefined ? [] : [`holds ${w.hopper} fuel`]),
     ...(w.maxMetersPerSecond === undefined ? [] : [`at most ${w.maxMetersPerSecond} m/s`]),
     ...(w.maxMetersPerSecondSquared === undefined ? [] : [`at most ${w.maxMetersPerSecondSquared} m/s²`]),
   ];
 }
+
+/** Where it starts isn't one. */
+const pickupsIn = (r: Route) => r.stops.slice(1).filter((s) => s.spot.kind !== "score").length;
 
 /** What stands out about a route: where it goes, how fast, how far. */
 function about(route: Route, gaps: readonly Gap[]) {
@@ -310,7 +328,7 @@ function about(route: Route, gaps: readonly Gap[]) {
     top: Math.max(...route.legs.flatMap((l) => runSpeeds(l.run).filter((_, i) => l.run.t[i]! <= l.run.arriveSeconds))),
     meters: route.legs.reduce((sum, l) => sum + PathGeometry.build(l.spec.waypoints).lengthMeters, 0),
     stopped: route.seconds - route.driveSeconds,
-    pickups: route.stops.filter((s) => s.spot.kind !== "score").length,
+    pickups: pickupsIn(route),
   };
 }
 
@@ -336,12 +354,13 @@ export function whyDifferent(first: Route, route: Route, gaps: readonly Gap[]): 
 
 /** The quickest of those that can do every row. */
 function bestOf({ job, columns, rows }: Omit<Comparison, "best" | "findings">): string | null {
-  const able = columns.flatMap((c, i) => (c.total === null ? [] : [{ name: c.name, total: c.total, pickups: job === "auto" ? rows[0]!.cells[i]!.pickups : 0 }]));
+  const able = columns.flatMap((c, i) => (c.total === null ? [] : [{ name: c.name, total: c.total, fuel: job === "auto" ? rows[0]!.cells[i]!.fuel : 0, late: rows[0]!.cells[i]!.late === true }]));
   if (columns.length < 2 || able.length === 0) return null;
-  const [first, ...rest] = able.sort((a, b) => b.pickups - a.pickups || a.total - b.total);
-  const near = rest.filter((c) => c.pickups === first!.pickups && c.total - first!.total <= SAME_SECONDS * rows.length + 1e-9);
-  if (near.length === columns.length - 1) return "Too close to call.";
-  return `Quickest: ${first!.name}.${near.length > 0 ? ` ${near.length > 2 ? `${near.length} more are` : `${near.map((c) => c.name).join(" and ")} ${near.length === 1 ? "is" : "are"}`} too close to call.` : ""}`;
+  const none = able.every((c) => c.late) ? "No auto is done in the time. " : "";
+  const [first, ...rest] = able.sort((a, b) => b.fuel - a.fuel || a.total - b.total);
+  const near = rest.filter((c) => c.fuel === first!.fuel && c.total - first!.total <= SAME_SECONDS * rows.length + 1e-9);
+  if (near.length === columns.length - 1) return `${none}Too close to call.`;
+  return `${none}${able.some((c) => c.fuel !== first!.fuel) ? "Most fuel" : "Quickest"}: ${first!.name}.${near.length > 0 ? ` ${near.length > 2 ? `${near.length} more are` : `${near.map((c) => c.name).join(" and ")} ${near.length === 1 ? "is" : "are"}`} too close to call.` : ""}`;
 }
 
 /** A line for each what-if after the first: what it can't do, how much slower it is, and where and why most of that is. */
@@ -353,10 +372,10 @@ function findingsOf({ job, columns, rows }: Omit<Comparison, "best" | "findings"
     const cut = lost.length === 0 ? "" : job === "pickups" ? ` can't get to ${list(lost)}.` : " has no way to do it.";
     if (shared === 0) return `${name}:${cut || ` "${first}" has no way to do it.`}`;
     const over = job === "pickups" ? shared === 1 ? ` over ${cut ? "the other" : "1"} trip` : ` over ${cut ? "the other " : ""}${shared} trips` : "";
-    const picks = rows[0]!.cells[i]!.pickups - rows[0]!.cells[0]!.pickups;
+    const more = rows[0]!.cells[i]!.fuel - rows[0]!.cells[0]!.fuel;
     const close = Math.abs(gap) <= SAME_SECONDS * shared + 1e-9;
     const result =
-      job === "auto" && picks !== 0 ? `${Math.abs(picks)} ${picks > 0 ? "more" : "fewer"} ${Math.abs(picks) === 1 ? "pickup" : "pickups"} than "${first}"` : close ? `about the same as "${first}"${over}` : `${slower(gap)} than "${first}"${over}`;
+      job === "auto" && more !== 0 ? `${Math.abs(more)} ${more > 0 ? "more" : "less"} fuel than "${first}"` : close ? `about the same as "${first}"${over}` : `${slower(gap)} than "${first}"${over}`;
     const by = rows
       .flatMap((r) => (r.cells[i]?.seconds != null && r.cells[0]?.seconds != null ? [{ label: r.label, cell: r.cells[i]!, gap: r.cells[i]!.seconds! - r.cells[0]!.seconds! }] : []))
       .filter((r) => r.cell.why.length > 0 && Math.abs(r.gap) > SAME_SECONDS * (close ? shared : 1))

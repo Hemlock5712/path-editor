@@ -243,6 +243,10 @@
   background: #ffaa5c;
 }
 
+.plan-page .wait {
+  background: var(--muted);
+}
+
 .plan-split dl {
   margin: 0;
 }

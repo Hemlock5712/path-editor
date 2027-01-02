@@ -8,6 +8,7 @@ import { chromium, type Browser, type FrameLocator, type Page } from "playwright
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FIELD_SPOTS } from "../../app/src/model/fieldPoints.ts";
 import { startClaude } from "./claude.ts";
+import { MADE_UP } from "../../app/test/madeUpPartners.ts";
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
 const HOST = `
@@ -83,7 +84,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "save_paths", "see_plan_page", "show_path"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "plan_alliance", "save_paths", "scouted_autos", "see_plan_page", "show_path", "team_map"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
@@ -196,11 +197,81 @@ describe("the viewer", () => {
     await page.close();
   });
 
+  it("plays partners' autos beside the route, in 2D and 3D, until they are done", async () => {
+    const partners = MADE_UP.filter((p) => p.name !== "99901");
+    const { page, card, errors } = await open("find_route", { stops: [{ at: "upper shot" }, { at: "middle" }, { at: "upper shot" }], partners });
+    await card.locator(".v-item").last().click(); // as if they weren't there: it meets them
+    expect(await card.locator(".v-touch").count()).toBeGreaterThan(0);
+    await card.getByRole("button", { name: "Pause" }).click();
+    const head = card.getByRole("slider");
+    expect(await head.getAttribute("aria-valuemax")).toBe("19.50");
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + strip.width * (2.25 / 19.5), strip.y + strip.height / 2);
+    await page.screenshot({ path: "test-results/partners.png", fullPage: true });
+    // both of their colours are on the field
+    const has = await card.locator("canvas").first().evaluate((c: HTMLCanvasElement) => {
+      const px = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      const near = (r: number, g: number, b: number) => {
+        let n = 0;
+        for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i]! - r) + Math.abs(px[i + 1]! - g) + Math.abs(px[i + 2]! - b) < 90) n++;
+        return n;
+      };
+      return [near(0xc7, 0x7d, 0xff), near(0x4a, 0xde, 0x80)];
+    });
+    for (const n of has) expect(n).toBeGreaterThan(200);
+    await card.getByRole("radio", { name: "3D" }).click();
+    await card.locator(".run-canvas canvas").waitFor();
+    await card.getByRole("radio", { name: "Field" }).click();
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: "test-results/partners-3d.png", fullPage: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("plays each new auto of an alliance among the others, and offers to save only ours", async () => {
+    const { page, card, errors } = await open("plan_alliance", { robots: [{ name: "5712", ours: true, new_auto: true }, { name: "99902", new_auto: true, robot: { length_inches: 28 } }], limit_seconds: 12 });
+    expect(await card.locator(".v-item").count()).toBe(2);
+    expect(await card.locator(".v-item").allTextContents()).toEqual([expect.stringMatching(/5712, \d+ fuel/), expect.stringMatching(/99902, \d+ fuel/)]);
+    expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(1);
+    await card.locator(".v-item").last().click();
+    expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);
+    await card.getByRole("button", { name: "Pause" }).click();
+    const strip = (await card.locator(".strip").boundingBox())!;
+    await page.mouse.click(strip.x + strip.width * 0.3, strip.y + strip.height / 2);
+    await page.screenshot({ path: "test-results/alliance.png", fullPage: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  }, 120_000);
+
   it("shows a saved path, and fits a narrow window", async () => {
     const { page, card, errors } = await open("show_path", { names: ["CenterCycle"] }, 390);
     expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);
     expect(await card.locator("body").evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
     await page.screenshot({ path: "test-results/narrow.png", fullPage: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("draws where a team drives, its trips and its shots, on a phone too", async () => {
+    // one that goes out by the upper trench and back by the lower one, over and over
+    const loop = [[-6, 0], [-4.6, 3.4], [-2, 3.4], [0, 2], [0, -2], [-2, -3.4], [-4.6, -3.4], [-6, -2]];
+    const cm = Array.from({ length: 320 }, (_, i) => loop[Math.floor(i / 2) % loop.length]!.map((v) => 100 * v)).flat();
+    const event = { kept: 2, event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 2, left: [], runs: [], drives: ["qm1", "qm2"].flatMap((match, at) => ["99901", "99902"].map((team) => ({ team, match, at, cm, shots: [[60, 9, 0], [72, 0, 4]] }))) };
+    await mkdir(join(temporary, "home", "vision-scout"), { recursive: true });
+    await writeFile(join(temporary, "home", "vision-scout", "2026fake.json"), JSON.stringify(event));
+    const { page, card, errors } = await open("team_map", { event: "2026fake", teams: [99901, 99902] }, 390);
+    const drawn = async () => (await card.locator("canvas").screenshot()).toString("base64");
+    await card.getByText("In its own end").waitFor();
+    await page.screenshot({ path: "test-results/team-map-time.png" });
+    const heat = await drawn();
+    await card.getByRole("radio", { name: "Trips" }).click();
+    await card.getByRole("button", { name: /out by the upper trench, middle, back by the lower trench/ }).click();
+    expect(await drawn()).not.toBe(heat);
+    await page.screenshot({ path: "test-results/team-map-trips.png" });
+    await card.getByRole("radio", { name: "Shots" }).click();
+    await card.getByText("9.0 a match").waitFor();
+    await card.getByRole("button", { name: /99902/ }).click();
+    expect(await card.locator("main").evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });

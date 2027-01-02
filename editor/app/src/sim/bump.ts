@@ -1,4 +1,4 @@
-// The 2026 field's bumps under the simulated robot: it climbs, tilts, can leave the ground at the top, and has
+// The field's bumps under the simulated robot: it climbs, tilts, can leave the ground at the top, and has
 // only the grip its wheels' load gives it, so none in the air. The simulated run's time and drift then include
 // the bump; the plan and the robot's own code know nothing of it.
 //
@@ -8,6 +8,7 @@
 
 import { GRAVITY, type Ground, type GroundState, type RobotConfig } from "../../../core/src/index.ts";
 import type { FieldDoc } from "../model/project.ts";
+import { seasonOf } from "../season/current.ts";
 import { simFloorCapMetersPerSecondSquared } from "../model/traction.ts";
 
 /** Two ramps along x that meet at a ridge. */
@@ -21,18 +22,8 @@ export interface Bump {
   readonly slope: number;
 }
 
-const IN = 0.0254;
-const SLOPE = Math.tan((15 * Math.PI) / 180);
-
-/** Between each hub and its trenches: 6.5 in high, 15° ramps, 47 in long, 73 in wide (checked against the field's CAD). */
-export const FIELD_2026_BUMPS: readonly Bump[] = [3.645, -3.645].flatMap((x) =>
-  [1, -1].map((side) => ({ x, y: side * (23.5 + 36.5) * IN, halfLengthMeters: 23.5 * IN, halfWidthMeters: 36.5 * IN, heightMeters: 6.5 * IN, slope: SLOPE })),
-);
-
-/** The field's bumps: the 2026 field's, for a field of its size; another field has none. */
-export function bumpsOf(field: Pick<FieldDoc, "lengthMeters" | "widthMeters">): readonly Bump[] {
-  return Math.abs(field.lengthMeters - 16.54) < 0.06 && Math.abs(field.widthMeters - 8.07) < 0.06 ? FIELD_2026_BUMPS : [];
-}
+/** The field's bumps: the season's, for a field of its size; another field has none. */
+export const bumpsOf = (field: Pick<FieldDoc, "lengthMeters" | "widthMeters">): readonly Bump[] => seasonOf(field)?.bumps ?? [];
 
 /** The floor's height at a point, metres. */
 export function groundHeight(bumps: readonly Bump[], x: number, y: number): number {
@@ -78,6 +69,8 @@ export class BumpGround implements Ground {
   private readonly tiltInertia: number;
   private readonly spring: number;
   private readonly damper: number;
+  /** Along a wheel from its lowest point, and how much higher the tread is there. */
+  private readonly tread: readonly (readonly [number, number])[];
   private z = 0;
   private zv = 0;
   private tx = 0;
@@ -101,6 +94,11 @@ export class BumpGround implements Ground {
     options: BumpOptions = {},
   ) {
     this.half = robot.moduleRadiusMeters / Math.SQRT2;
+    const r = robot.wheelRadiusMeters;
+    this.tread = Array.from({ length: WHEEL_SAMPLES }, (_, i) => {
+      const dx = (r * (i + 1)) / WHEEL_SAMPLES;
+      return [dx, r - Math.sqrt(Math.max(0, r * r - dx * dx))] as const;
+    });
     this.cap = Math.min(grip, simFloorCapMetersPerSecondSquared(robot.frictionCoefficient, robot));
     this.tiltInertia = robot.momentOfInertiaKgM2 * TILT_INERTIA_SHARE;
     this.sag = options.sagMeters ?? SAG_METERS;
@@ -110,13 +108,16 @@ export class BumpGround implements Ground {
 
   /** Where a wheel's lowest point sits when the round wheel rests on the ground here. */
   private wheelHeight(x: number, y: number): number {
+    // most wheels most of the time have no bump under them, and bumps are apart, so there is one at most
     const r = this.robot.wheelRadiusMeters;
-    let top = groundHeight(this.bumps, x, y);
-    for (let i = 1; i <= WHEEL_SAMPLES; i++) {
-      const dx = (r * i) / WHEEL_SAMPLES;
-      const drop = r - Math.sqrt(Math.max(0, r * r - dx * dx));
-      top = Math.max(top, groundHeight(this.bumps, x + dx, y) - drop, groundHeight(this.bumps, x - dx, y) - drop);
-    }
+    const b = this.bumps.find((b) => Math.abs(y - b.y) <= b.halfWidthMeters && Math.abs(x - b.x) <= b.halfLengthMeters + r);
+    if (!b) return 0;
+    const height = (x: number) => {
+      const along = Math.abs(x - b.x);
+      return along <= b.halfLengthMeters ? Math.max(0, b.heightMeters - along * b.slope) : 0;
+    };
+    let top = height(x);
+    for (const [dx, drop] of this.tread) top = Math.max(top, height(x + dx) - drop, height(x - dx) - drop);
     return top;
   }
 

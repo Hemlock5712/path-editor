@@ -152,19 +152,29 @@ describe("the link to the Plan page", () => {
     }
   });
 
-  it("finds the most pickups that fit in the time", async () => {
+  it("finds the most fuel in the time", async () => {
     const claude = await startClaude({ home: join(root, "auto"), cwd: root });
     try {
       const a = await claude.call("find_route", { limit_seconds: 14 });
       expect(a.isError).toBe(false);
       const whole = Number(/([\d.]+) s in all/.exec(a.text)![1]);
       expect(whole).toBeLessThanOrEqual(14);
+      expect(a.text).toMatch(/later trips' are less sure/);
+      // it has a way from every start
+      expect(a.text).not.toMatch(/no clear way/);
+      const late = (await claude.call("find_route", { limit_seconds: 2 })).text;
+      expect(late).toMatch(/Too long for 2 s.*It isn't done in the time, so no fuel is counted\./);
       // blue's spots are only for asking for by name
       const any = await claude.call("find_route", { stops: [{ at: "upper shot" }, { at: "any pickup" }, { at: "any pickup" }], no_repeats: true });
       expect([any.isError, /blue (?!alliance)/.test(any.text.split("Robot (")[0]!)]).toEqual([false, false]);
       const shorter = await claude.call("find_route", { limit_seconds: 7 });
-      const stops = (t: string) => t.split("\n").find((l) => l.startsWith("1. "))!.split(">").length;
-      expect(stops(shorter.text)).toBeLessThan(stops(a.text));
+      const fuel = (t: string) => Number(/about (\d+) fuel: 8 it starts with/.exec(t)![1]);
+      expect(fuel(shorter.text)).toBeLessThan(fuel(a.text));
+      // at 4.6 a second it can't have shot a whole 60
+      expect(fuel(a.text)).toBeLessThan(14 * 4.6);
+      expect(a.text).toMatch(/assumed our robot holds 60/);
+      const quick = (await claude.call("find_route", { limit_seconds: 14, hopper: 40, pickup_seconds: 1, score_seconds: 1 })).text;
+      expect(quick).toMatch(/8 it starts with, then (32|40) \+ 40/);
     } finally {
       await claude.close();
     }

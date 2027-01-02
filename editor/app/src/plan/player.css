@@ -52,6 +52,23 @@
   background: rgba(251, 191, 36, 0.14);
 }
 
+/* our robot touches a partner (red), or could */
+.v-touch {
+  position: absolute;
+  top: 0;
+  height: 7px;
+  background: repeating-linear-gradient(135deg, var(--warning) 0 4px, transparent 4px 7px);
+}
+
+.v-touch.sure {
+  z-index: 1;
+  background: #ef4444;
+}
+
+.bottom-foot .v-touching {
+  color: var(--warning);
+}
+
 /* an auto's path, by name, and where the next step starts */
 .v-leg {
   position: absolute;
