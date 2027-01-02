@@ -155,6 +155,14 @@ export interface ServerOptions {
   readonly port?: number;
 }
 
+/** What launcher.ts says of a newer version, for the user. */
+const UPDATES: Record<string, string> = {
+  auto: "It updates itself, and no newer version is waiting.",
+  ready: "A newer version is here: it runs once Claude is closed fully and opened again.",
+  failed: "It couldn't look for a newer version, or fetch it. It tries again at the next start. If that keeps failing, install https://paths.frc5712.com/myelin.mcpb again.",
+  reinstall: "A newer version is out that has to be installed by hand: https://paths.frc5712.com/myelin.mcpb",
+};
+
 export function createServer({ viewer, robotModel, folder = null, port = 0 }: ServerOptions): McpServer {
   const server = new McpServer({ name: "myelin", title: "Myelin", version }, { instructions: INSTRUCTIONS });
 
@@ -429,6 +437,17 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         ].join("\n"),
       );
     },
+  );
+
+  server.registerTool(
+    "myelin_version",
+    {
+      title: "Myelin's version",
+      description: "Which version of Myelin this is, and whether a newer one is waiting for a restart. Call it when the user asks about Myelin's version or updating it.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => text(`Myelin ${version}. ${UPDATES[process.env.MYELIN_UPDATE_STATE ?? ""] ?? "This copy doesn't update itself."}`),
   );
 
   const place = z.union([z.number(), z.string()]).optional();

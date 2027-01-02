@@ -88,6 +88,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
 | `show_path` | Shows paths the project already has |
 | `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show |
+| `myelin_version` | Says which version this is, and whether a newer one is waiting for a restart |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |
 
 `viewer_data`, `viewer_save` and `viewer_undo` are the viewer's own. An app that shows viewers doesn't offer them to

@@ -258,8 +258,16 @@ describe("releasing", () => {
       expect(claude.client.getServerVersion()!.version).toBe(REAL);
       expect((await claude.client.listTools()).tools.length).toBeGreaterThan(10);
       expect(onDisk("1.0.1", "GOOD")).toBe(true);
+      expect((await claude.call("myelin_version")).text).toBe(`Myelin ${REAL}. It updates itself, and no newer version is waiting.`);
     } finally {
       await claude.close();
+    }
+    await release("1.0.2", standIn("1.0.2"));
+    const next = await open();
+    try {
+      await soon(async () => expect((await next.call("myelin_version")).text).toMatch(/A newer version is here/));
+    } finally {
+      await next.close();
     }
   });
 });

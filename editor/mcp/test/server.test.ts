@@ -88,6 +88,7 @@ describe("the server", () => {
       expect(r.text).toMatch(/view-[0-9a-f-]{36}/);
       // each what-if has its own robot: the one described is as it was
       expect((await claude.call("see_plan_page")).text).toMatch(/No Plan page/);
+      expect((await claude.call("myelin_version")).text).toMatch(/^Myelin [\d.]+\. This copy doesn't update itself\.$/);
       expect((await claude.call("look_at_field")).text).toMatch(/too tall for the trench\./);
       const route = await claude.call("compare_what_ifs", { stops: ["upper shot", "upper middle"], with_current: false, what_ifs: [{ name: "Light", robot: { weight_pounds: 90 } }, { name: "Heavy", robot: { weight_pounds: 150 } }] });
       expect(route.text).toMatch(/^Heavy: .*"Light"/m);
