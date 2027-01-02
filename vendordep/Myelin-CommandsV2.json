@@ -5,9 +5,9 @@
     "uuid": "5712a5e2-7a11-4d0e-9b2f-6d79656c696e",
     "wpilibVersion": "2027.1-1",
     "mavenUrls": [
-        "https://hemlock5712.github.io/path-editor/vendordep/maven/"
+        "https://hemlock5712.github.io/Mylein/vendordep/maven/"
     ],
-    "jsonUrl": "https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json",
+    "jsonUrl": "https://hemlock5712.github.io/Mylein/vendordep/Myelin-CommandsV2.json",
     "requires": [
         {
             "uuid": "111e20f7-815e-48f8-9dd6-e675ce75b266",
