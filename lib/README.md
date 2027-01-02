@@ -186,12 +186,14 @@ Commands vendordep, and WPILib 2027.1-1.0-beta):
     https://hemlock5712.github.io/Mylein/vendordep/Myelin.json
     https://hemlock5712.github.io/Mylein/vendordep/Myelin-CommandsV2.json
 
-Version 2027.0.0-beta-7 is there since 2027-01-02. An event with no command stops the robot code as it starts
-(lib/MIGRATION.md). Every step of Precision-Drive-2027 from 7 on builds from this address, and step 18 runs both autos, the
-rail and the hub tag in sim on red, blue and no alliance. It has not run on a Systemcore.
+Version 2027.0.0-beta-8 is there since 2027-01-02. A robot that starts behind its path speeds up on the way to the start.
+Robot code needs no change. Every step of Precision-Drive-2027 from 7 on builds from this address, and step 18 runs both
+autos, the rail and the hub tag in sim on red, blue and no alliance. It has not run on a Systemcore.
 
 The repository was renamed from `path-editor` to `Mylein` on 2027-01-01, and GitHub Pages doesn't redirect: every
 `Myelin.json` before beta-7 has the old address, where nothing is any more. Renaming it again breaks beta-7's the same way.
+
+beta-7 (2027-01-02): an event with no command stops the robot code as it starts (lib/MIGRATION.md).
 
 beta-6 (2026-12-28): `Myelin.load` takes how to set the pose, an auto sets it as it starts,
 `addAutos` and `buildAutoChooser` list the editor's autos, and more is logged (lib/MIGRATION.md). From the published
