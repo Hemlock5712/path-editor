@@ -2,12 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 import type { Partner } from "../src/plan/partners.ts";
-import { filledIn, later, meetingsIn, otherSide, runTogether, sharedIn, together, troubleIn, type Asked, type RunAuto } from "../src/plan/together.ts";
+import { filledIn, hardlyMoves, later, meetingsIn, otherSide, runTogether, sharedIn, together, troubleIn, type Asked, type RunAuto } from "../src/plan/together.ts";
 import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
 
 const auto = (team: string, id: string, points: readonly (readonly [number, number, number])[], fuel: number | null = 20, runs = 3): RunAuto => {
   const robot: Partner = { name: team, mirrored: false, path: filledIn(points).map(([t, x, y]) => ({ t: t!, x: x!, y: y!, off: 0.4 })), lengthMeters: 0.85, widthMeters: 0.85, fuel: fuel === null ? [] : [{ from: 14, to: 18, scored: fuel, low: fuel, high: fuel, runs: 1 }] };
-  return { id, team, robot, runs, scored: fuel === null ? null : { mid: fuel, low: fuel / 2, high: 2 * fuel }, wait: 0 };
+  return { id, team, robot, runs, flipped: 0, scored: fuel === null ? null : { mid: fuel, low: fuel / 2, high: 2 * fuel }, wait: 0 };
 };
 /** Stands still all auto. */
 const stands = (team: string, x: number, y: number, fuel = 20, id = `${team} ${x} ${y}`) => auto(team, id, [[0, x, y], [20, x, y]], fuel);
@@ -35,16 +35,35 @@ describe("autos run together", () => {
     const away = auto("2", "away", [[0, -6, 0], [1.8, -6, 0], [2.8, -4, 0], [20, -4, 0]]);
     const t = together([crosses("1", -6), away]);
     expect(t.verdict).not.toBe("collides");
-    expect(troubleIn(t)[0]).toMatch(/they collide if 2 is half a second late/);
+    expect(troubleIn(t)[0]).toMatch(/they touch if 2 is half a second late/);
   });
 
   it("ranks the sets that keep clear by what they score, and leaves the others out", () => {
     const [low, high] = [stands("3", 0, 3, 5, "low"), stands("3", -6, 0.2, 50, "high")];
     const a = ask([[stands("1", -6, 0)], [stands("2", 0, 0)], [low, high]]);
-    expect(a.counts).toEqual({ clear: 1, close: 0, collides: 1 });
+    expect(a.counts).toEqual({ clear: 1, close: 0, brief: 0, collides: 1 });
     expect(a.sets.map((s) => s.autos[2]!.id)).toEqual(["low"]);
     expect(a.sets[0]!.fuel).toBe(45);
     expect(ask([[stands("1", -6, 0)], [stands("2", 0, 0)], [low, high]], { allow: "collides" }).sets[0]!.autos[2]!.id).toBe("high");
+  });
+
+  it("shows a touch of a second or less as a warning, with the best that never touches", () => {
+    // passes across 1's corner: nearer than 0.85 m for a moment
+    const clips = auto("2", "clips", [[0, -6.8, 3], [3, -6.8, 0], [6, -6.8, -3]], 50);
+    const a = ask([[stands("1", -6, 0)], [clips, stands("2", 0, 0, 10, "away")]], { allow: "brief" });
+    expect(a.sets.map((s) => [s.autos[1]!.id, s.verdict])).toEqual([["clips", "brief"], ["away", "clear"]]);
+    expect(troubleIn(a.sets[0]!)[0]).toMatch(/^1 and 2 touch at .*, for 0\.\d s: a bump/);
+    expect(a.untouched!.autos[1]!.id).toBe("away");
+    expect(ask([[stands("1", -6, 0)], [stands("2", 0, 0)]], { allow: "brief" }).untouched).toBeNull();
+  });
+
+  it("never has two start in the same place, and doesn't count a set turned round as another", () => {
+    const leaves = (team: string, y: number) => auto(team, `${team} leaves`, [[0, -4.7, y], [1, -2, 3 * y], [20, 0, 3 * y]], 30);
+    const a = ask([[leaves("1", 1)], [leaves("2", 1.2)]], { allow: "brief" });
+    expect([a.sets, a.fixes.every((f) => f.mirrored)]).toEqual([[], true]);
+    expect(troubleIn(together([leaves("1", 1), leaves("2", 1.2)]))[0]).toMatch(/start in the same place/);
+    const both = (team: string, x: number) => [stands(team, x, 2), otherSide(stands(team, x, 2))];
+    expect(ask([both("1", -6), both("2", 0)], { allow: "brief" }).sets.length).toBe(2);
   });
 
   it("takes any team in an open place, each set of teams once, and no team twice", () => {
@@ -69,6 +88,14 @@ describe("autos run together", () => {
     expect(sharedIn(t)).toEqual(["1 and 2 both pick up at the depot, which has 24: 24 fewer counted."]);
   });
 
+  it("doesn't count a depot that isn't on the other side, unless the team did it there", () => {
+    const depot = FIELD_SPOTS.find((s) => s.name === "depot")!;
+    const a = stands("1", depot.x, depot.y, 30);
+    expect([otherSide(a).scored!.mid, otherSide({ ...a, flipped: 1 }).scored!.mid, otherSide(stands("1", 0, 2, 30)).scored!.mid]).toEqual([6, 30, 30]);
+    // turned round it is near the outpost, and still gets nothing there
+    expect(otherSide(stands("1", depot.x, depot.y + 0.6, 30)).robot.takes).toEqual({});
+  });
+
   it("finds the least change that frees a set that would score more", () => {
     const leaves = auto("2", "leaves", [[0, -6, 0], [3, -6, 0], [4, -4, 0], [20, -4, 0]], 60);
     const { fixes, sets } = ask([[crosses("1", -6)], [leaves]]);
@@ -80,12 +107,17 @@ describe("autos run together", () => {
     expect(ask([[stands("1", -6, 0)], [stands("2", -6, 0.2)]]).fixes).toEqual([]);
   });
 
+  it("tells an auto that broke from one that drove", () => {
+    expect([hardlyMoves(stands("1", -6, 0)), hardlyMoves(crosses("2", -6))]).toEqual([true, false]);
+  });
+
   it("starts later with less scored, and runs from the other side", () => {
     const a = crosses("1", -6);
     // shoots 14 to 18 s: 4 s later it has 2 of its 4 s left
     expect(later(a, 4).scored!.mid).toBeCloseTo(10, 6);
     expect(later(a, 1).scored!.mid).toBe(20);
     expect(later(a, 1).robot.path.slice(0, 2)).toMatchObject([{ t: 0, y: 3 }, { t: 1, y: 3 }]);
+    expect(otherSide({ ...a, runs: 7, flipped: 2 }).flipped).toBe(5);
     expect(otherSide(a).robot).toMatchObject({ mirrored: true, path: [{ y: -3 }, {}, {}, {}, {}, {}, {}] });
   });
 });

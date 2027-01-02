@@ -185,7 +185,7 @@ function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: 
     ctx.lineWidth = 4;
     ctx.strokeStyle = "rgba(15, 16, 18, 0.85)";
     // one's over it and the other's under it, so both read when the robots meet
-    const name = partnerName(p);
+    const name = `${partnerName(p)}${now.seen ? "" : ", not seen"}`;
     const by = (radius + 11) * (i % 2 === 0 ? -1 : 1);
     ctx.strokeText(name, x, y + by);
     ctx.fillStyle = "#ffffff";
