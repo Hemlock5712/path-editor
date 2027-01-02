@@ -162,7 +162,7 @@ class StartsTest {
         throw new AssertionError("the real robot's pose was set");
       }, () -> {
         throw new AssertionError("the real robot's velocity was read");
-      }, sent::add);
+      }, sent::add).allowUnboundEvents(); // (v2's scheduler is shared with the next test)
       assertEquals(List.of(), sent);
       assertEquals(0, tables.getTopics().length, "nothing was logged");
     } finally {

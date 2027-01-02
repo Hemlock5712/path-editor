@@ -38,5 +38,5 @@ How long a command takes in the preview is not here. The robot does not use it, 
 | Situation | Result |
 | --- | --- |
 | A path that is not in the folder, an unknown step or another `schema` | Boot fails with `IllegalStateException`, naming the file |
-| A command with no binding | `requireAllEventsBound()` and `myelin.auto` throw `IllegalStateException` |
+| A command with no binding | The robot code stops as it starts with `IllegalStateException`, naming the command |
 | The editor cannot read it | The editor says so when it opens the project, and leaves the file as it is |

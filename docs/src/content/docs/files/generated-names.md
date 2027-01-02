@@ -99,8 +99,7 @@ Myelin myelin = Myelin.load(drive, () -> drive.getPose(), p -> drive.setPose(p),
 
 // intake.lower() and shooter.shoot() stand for your own commands
 myelin.on(Events.INTAKE_DOWN, intake.lower())
-    .on(Events.SHOOT, shooter.shoot())
-    .requireAllEventsBound();
+    .on(Events.SHOOT, shooter.shoot());
 
 Command auto = myelin.follow(Paths.TO_MIDDLE);
 Command score = myelin.driveTo(Points.SCORE_L, Rotation2d.k180deg);

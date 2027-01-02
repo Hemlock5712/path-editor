@@ -1,3 +1,15 @@
+# An event with no command stops the robot code (2027-01-02, for 2027.0.0-beta-7, not published yet)
+
+The library now checks by itself, in the scheduler's first loop, that every event the paths use and every command the autos
+run has a command. An event with none fails there, as the robot code starts, and the error names it.
+
+| Was | Now |
+|---|---|
+| `.requireAllEventsBound()` at the end of the `on` chain | nothing: take it out. Left in, it still works, and checks right there |
+| no check, unless it was called | `myelin.allowUnboundEvents()`, for a robot where some events are meant to have no command |
+
+Call `on` in the robot's constructor, or the constructors it calls: one made later is too late for the check.
+
 # Autos on the Driver Station's list, and start poses (2026-12-28, published as 2027.0.0-beta-6)
 
 `Myelin.load` takes how to set the robot's pose, after how to read it:

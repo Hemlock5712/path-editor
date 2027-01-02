@@ -26,8 +26,7 @@ Myelin myelin = Myelin.load(
 
 // intake.lower() and shooter.shoot() are commands from your own code
 myelin.on(Events.INTAKE_DOWN, intake.lower())
-    .on(Events.SHOOT, shooter.shoot())
-    .requireAllEventsBound();                          // fails at boot if an event has no command
+    .on(Events.SHOOT, shooter.shoot());                // an event with no command fails at boot
 
 PathCommand toMiddle = myelin.follow(Paths.TO_MIDDLE);                                // a drawn path
 PathCommand toSpot = myelin.driveTo(new Pose2d(-6.0, -2.5, Rotation2d.ZERO));    // written for red
@@ -76,7 +75,8 @@ The options may be set in any order, before or after you build commands. A goal 
 | --- | --- | --- |
 | `on(EventId event, Command command)` | this `Myelin` | Runs `command` whenever a path fires this event, on every path that uses it. Binding the same name again replaces the earlier command. |
 | `on(String eventName, Command command)` | this `Myelin` | The same, by the event's name as the editor shows it. |
-| `requireAllEventsBound()` | this `Myelin` | Throws `IllegalStateException` listing the events, and the autos' commands, with no command, if there are any. Call it after the last `on`. |
+| `allowUnboundEvents()` | this `Myelin` | Turns off the check that every event has a command. An event with none then does nothing. An auto still needs a command for each step. |
+| `requireAllEventsBound()` | this `Myelin` | Makes the check now, for a test of your bindings. Robot code does not need it. |
 
 ## Commands
 
@@ -173,8 +173,8 @@ A `deploy/paths` folder that does not exist is not an error. The library loads w
 
 - **The field frame** is WPILib 2027's: the origin at the field center, +X toward the blue alliance wall.
 - **Starting a drawn path does no path work.** The command follows the object built at load, on either alliance. Nothing is rebuilt for blue.
-- **End the `on` chain with `requireAllEventsBound()`.** Without it, an event with no command does nothing and says nothing.
-- **An event's command is looked up when the event fires**, so an `on` after a command was built still counts.
+- **Every event needs a command.** In the scheduler's first loop, just after the robot's constructor, the library throws `IllegalStateException` listing the events, and the autos' commands, that have none. `allowUnboundEvents()` turns this off.
+- **An event's command is looked up when the event fires**, so an `on` after a path command was built still counts.
 - **The alliance is read when a command starts**, not when it is built.
 - **With no `field.json` the library knows no walls.** On a real field, deploy the field file so planned paths stay inside the walls and around the obstacles.
 - **On-the-fly paths are planned at 4 m/s and 6 m/s²** unless `robot.json` sets `onTheFlyMaxMetersPerSecond` and `onTheFlyMaxMetersPerSecondSquared`.

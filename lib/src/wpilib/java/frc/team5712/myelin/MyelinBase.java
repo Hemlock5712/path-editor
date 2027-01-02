@@ -22,6 +22,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.wpilib.driverstation.RobotState;
+import org.wpilib.event.EventLoop;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -47,6 +48,8 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   final Supplier<ChassisVelocities> fieldVelocity;
   final DriveOutput output;
   private final Map<String, C> eventCommands = new HashMap<>();
+  /** The check that every event has a command is still to come. */
+  private boolean checksEvents;
   FollowerConfig settings;
   FieldFrame blueFrame = FieldFrame.BLUE_HALF_TURN;
   DoubleSupplier clock = Timer::getTimestamp;
@@ -203,14 +206,36 @@ public abstract class MyelinBase<M extends MyelinBase<M, C, P>, C, P extends C> 
   }
 
   /**
-   * Fails unless every event the paths use, and every command the autos run, has a command: call it after the
-   * {@code on(...)}s, so a forgotten one is a boot error and not a path that silently does nothing.
+   * Lets events have no command: they do nothing when a path fires them. Without this, the scheduler's first loop, as the
+   * robot code starts, fails if an event the paths use or a command the autos run has no command ({@link #on}), so a
+   * forgotten one can't go unnoticed. An {@link #auto} still needs a command for each of its steps.
+   */
+  public M allowUnboundEvents() {
+    checksEvents = false;
+    return self();
+  }
+
+  /** Checks the events in the first time {@code loop} is polled, which is once the robot's constructor is done. */
+  final M checkEventsIn(EventLoop loop) {
+    checksEvents = true;
+    loop.bind(() -> {
+      if (checksEvents) {
+        checksEvents = false;
+        requireAllEventsBound();
+      }
+    });
+    return self();
+  }
+
+  /**
+   * Makes now the check that is otherwise made in the scheduler's first loop: fails unless every event the paths use, and
+   * every command the autos run, has a command. Robot code doesn't need it; a test of its bindings can use it.
    */
   public M requireAllEventsBound() {
     Set<String> unbound = unboundEventNames();
     if (!unbound.isEmpty()) {
       throw new IllegalStateException("events with no command bound: " + String.join(", ", unbound)
-          + " (bind each with myelin.on(Events.X, command))");
+          + " (bind each with myelin.on(Events.X, command), or call myelin.allowUnboundEvents() if that is meant)");
     }
     return self();
   }

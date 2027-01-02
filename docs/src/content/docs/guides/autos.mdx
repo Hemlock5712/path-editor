@@ -28,8 +28,7 @@ command finishes.
 import static frc.robot.PathEditorNames.*;
 
 myelin.on(Events.SHOOT, shooter.shoot())       // the same names as events on a path
-    .on(Events.INTAKE_DOWN, intake.lower())
-    .requireAllEventsBound();
+    .on(Events.INTAKE_DOWN, intake.lower());
 
 // Every auto on the Driver Station's list, by its name. Bind first, then add
 myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));

@@ -500,7 +500,8 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())        // an event drawn in the ed
 - **The alliance, for robot code:** `isRed()` (unknown counts as red), `forAlliance(redPose)` (a red pose turned or mirrored for
   blue) and `driverForward()` (the heading the driver's forward faces).
 - **`myelin.on(event, command)`** binds an event to a command once, for every path.
-  `requireAllEventsBound()` fails if any event the files use has nothing bound; `unboundEventNames()` lists them.
+  In the scheduler's first loop, as the robot code starts, it fails if any event the files use has nothing bound;
+  `allowUnboundEvents()` turns that off, `requireAllEventsBound()` checks at once, and `unboundEventNames()` lists them.
 - **`PathCommand`** (Commands v3) runs the follower in its coroutine and forks event commands as children. It
   reads the alliance when it starts and sends zero at the end. A path that ends still moving (a rolling end)
   sends no zero: it leaves its last command, and a path that starts within 0.1 s carries on from it, so paths
