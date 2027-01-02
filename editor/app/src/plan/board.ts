@@ -5,11 +5,12 @@ import { FIELD_POINTS, withFieldPoints } from "../model/fieldPoints.ts";
 import { transformAngle, transformPoint } from "../model/mirror.ts";
 import type { NamedPoint, Project } from "../model/project.ts";
 import type { ViewState } from "../state/editor.ts";
-import type { RobotAnswers } from "./robot.ts";
+import { SEASON } from "../season/current.ts";
+import { othersOf, type RobotAnswers } from "./robot.ts";
 import { readAnswers } from "./whatIf.ts";
 
 /** Raise it when what the page and Claude send each other changes, so an old copy of either says so. */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 /** Where the page finds Claude, on this computer. */
 export const CLAUDE_PORT = 15712;
 
@@ -26,7 +27,9 @@ export interface Board {
   readonly limitSeconds: number;
   /** An auto goes to no pickup twice. */
   readonly once: boolean;
-  /** The robot, where it isn't the project's. */
+  /** The game its answers are for: last year's say nothing about this one. */
+  readonly year: number;
+  /** The robot: what the year's file asks of it, and where it isn't the project's. */
   readonly answers: RobotAnswers;
   /** The spots kept on this computer: the user's own, with no robot project open. */
   readonly spots: readonly NamedPoint[];
@@ -34,7 +37,7 @@ export interface Board {
   readonly points: { readonly of: string; readonly list: readonly NamedPoint[] } | null;
 }
 
-export const DEFAULT_BOARD: Board = { drawnFor: "red", withField: true, rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, answers: {}, spots: FIELD_POINTS, points: null };
+export const DEFAULT_BOARD: Board = { drawnFor: "red", withField: true, rev: 0, pickupSeconds: 1, scoreSeconds: 1.5, limitSeconds: 20, once: false, year: SEASON.year, answers: {}, spots: FIELD_POINTS, points: null };
 
 /** What the page tells Claude. */
 export interface PageState {
@@ -85,7 +88,8 @@ export function readBoard(v: unknown): Board {
     scoreSeconds: within(v.scoreSeconds, 0, 30, d.scoreSeconds),
     limitSeconds: within(v.limitSeconds, 1, 180, d.limitSeconds),
     once: v.once === true,
-    answers: readAnswers(v.answers),
+    year: SEASON.year,
+    answers: v.year === SEASON.year ? readAnswers(v.answers) : othersOf(readAnswers(v.answers)),
     // one kept from before they were the user's to change hasn't got them
     spots: v.withField === true ? spots : withFieldPoints(spots),
     points: isObject(v.points) && typeof v.points.of === "string" ? { of: v.points.of, list: spotsOf(v.points.list) } : null,

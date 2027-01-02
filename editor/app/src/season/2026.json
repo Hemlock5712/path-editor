@@ -1,0 +1,86 @@
+{
+  "year": 2026,
+  "game": "REBUILT",
+  "notes": [
+    "All Myelin knows of the 2026 game, REBUILT: for another year, write its file and name it in current.ts.",
+    "robot: what is asked of each team. Its answers are kept on its own computer, and a blank one counts as `usual`.",
+    "Metres from the field's centre, +x towards the blue wall, and spots for a robot 0.85 m long with bumpers.",
+    "Positions are from WPILib's 2026-rebuilt-welded AprilTag layout (allwpilib c610ffd17f), sizes the game manual's nominal ones; the bumps were checked against the field's CAD.",
+    "Trench: the arm's solid support is an obstacle, and its lane is free to a robot that fits under the arm (roofs, 22.25 in). Bumps are driven over. Depots and outposts aren't in the way.",
+    "startLine: 2 in of tape at the end of the 158.6 in alliance zone. Places are in a trench's lane, or in front of a bump beside the hub.",
+    "pieces: 24 in each depot and outpost and 360 in the middle (manual 6.3.4). Even parts of the middle are a guess; the lowest part has no `above`.",
+    "5712 picks up about 10 a second. Its usual burst at Mason was 32 in 7 s."
+  ],
+  "robot": {
+    "holds": { "ask": "Fuel it holds", "usual": 60 },
+    "scoresPerSecond": { "ask": "Fuel it shoots a second", "usual": 4.6 },
+    "fitsTrench": { "ask": "Fits under the trench", "usual": true },
+    "intakeOutInches": { "ask": "Inches longer with the intake out", "usual": 0 }
+  },
+  "lengthMeters": 16.54,
+  "widthMeters": 8.07,
+  "obstacles": [
+    { "name": "blue hub", "polygon": [[3.0481, -0.5969], [4.2419, -0.5969], [4.2419, 0.5969], [3.0481, 0.5969]] },
+    { "name": "red hub", "polygon": [[-4.2419, -0.5969], [-3.0481, -0.5969], [-3.0481, 0.5969], [-4.2419, 0.5969]] },
+    { "name": "blue tower", "polygon": [[7.127, -0.55248], [8.27, -0.55248], [8.27, 0.69848], [7.127, 0.69848]] },
+    { "name": "red tower", "polygon": [[-8.27, -0.69847], [-7.127, -0.69847], [-7.127, 0.55248], [-8.27, 0.55248]] },
+    { "name": "blue trench, upper support", "polygon": [[3.0481, 2.4511], [4.2419, 2.4511], [4.2419, 2.75636], [3.0481, 2.75636]] },
+    { "name": "blue trench, lower support", "polygon": [[3.0481, -2.75636], [4.2419, -2.75636], [4.2419, -2.4511], [3.0481, -2.4511]] },
+    { "name": "red trench, upper support", "polygon": [[-4.2419, 2.4511], [-3.0481, 2.4511], [-3.0481, 2.75636], [-4.2419, 2.75636]] },
+    { "name": "red trench, lower support", "polygon": [[-4.2419, -2.75636], [-3.0481, -2.75636], [-3.0481, -2.4511], [-4.2419, -2.4511]] }
+  ],
+  "spots": [
+    { "name": "front shot", "kind": "score", "x": -5.3, "y": 0, "headingDegrees": 0 },
+    { "name": "lower shot", "kind": "score", "x": -5.6, "y": -1.8, "headingDegrees": 35 },
+    { "name": "upper shot", "kind": "score", "x": -5.6, "y": 1.8, "headingDegrees": -35 },
+    { "name": "outpost", "kind": "pickup", "x": -7.6, "y": -3.3, "headingDegrees": -180 },
+    { "name": "depot", "kind": "pickup", "x": -7.6, "y": 1.93, "headingDegrees": -180 },
+    { "name": "lower middle", "kind": "pickup", "x": -0.8, "y": -2.5, "headingDegrees": -45 },
+    { "name": "upper middle", "kind": "pickup", "x": -0.8, "y": 2.5, "headingDegrees": 45 },
+    { "name": "middle", "kind": "pickup", "x": -0.7, "y": 0, "headingDegrees": 0 }
+  ],
+  "farSpots": [
+    { "name": "blue front shot", "kind": "score", "x": 5.3, "y": 0, "headingDegrees": -180 },
+    { "name": "blue upper shot", "kind": "score", "x": 5.6, "y": 1.8, "headingDegrees": -145 },
+    { "name": "blue lower shot", "kind": "score", "x": 5.6, "y": -1.8, "headingDegrees": 145 },
+    { "name": "blue outpost", "kind": "pickup", "x": 7.6, "y": 3.3, "headingDegrees": 0 },
+    { "name": "blue depot", "kind": "pickup", "x": 7.6, "y": -1.93, "headingDegrees": 0 },
+    { "name": "blue upper middle", "kind": "pickup", "x": 0.8, "y": 2.5, "headingDegrees": 135 },
+    { "name": "blue lower middle", "kind": "pickup", "x": 0.8, "y": -2.5, "headingDegrees": -135 },
+    { "name": "blue middle", "kind": "pickup", "x": 0.7, "y": 0, "headingDegrees": -180 }
+  ],
+  "bumps": [
+    { "x": 3.645, "y": 1.524, "halfLengthMeters": 0.5969, "halfWidthMeters": 0.9271, "heightMeters": 0.1651, "slope": 0.26795 },
+    { "x": 3.645, "y": -1.524, "halfLengthMeters": 0.5969, "halfWidthMeters": 0.9271, "heightMeters": 0.1651, "slope": 0.26795 },
+    { "x": -3.645, "y": 1.524, "halfLengthMeters": 0.5969, "halfWidthMeters": 0.9271, "heightMeters": 0.1651, "slope": 0.26795 },
+    { "x": -3.645, "y": -1.524, "halfLengthMeters": 0.5969, "halfWidthMeters": 0.9271, "heightMeters": 0.1651, "slope": 0.26795 }
+  ],
+  "roofs": [
+    { "x": 3.645, "from": 2.75636, "to": 4.035, "heightMeters": 0.56515 },
+    { "x": 3.645, "from": -2.75636, "to": -4.035, "heightMeters": 0.56515 },
+    { "x": -3.645, "from": 2.75636, "to": 4.035, "heightMeters": 0.56515 },
+    { "x": -3.645, "from": -2.75636, "to": -4.035, "heightMeters": 0.56515 }
+  ],
+  "crossing": { "x": 3.645, "bumpTo": 2.6, "trenchLane": 3.4, "trenchHeightMeters": 0.56515 },
+  "startLine": {
+    "from": -4.29236,
+    "to": -4.24156,
+    "places": [
+      { "name": "upper trench start", "y": 3.4, "atBump": false },
+      { "name": "upper bump start", "y": 1.3, "atBump": true },
+      { "name": "lower bump start", "y": -1.3, "atBump": true },
+      { "name": "lower trench start", "y": -3.4, "atBump": false }
+    ]
+  },
+  "pieces": {
+    "stores": { "depot": 24, "outpost": 24, "blue depot": 24, "blue outpost": 24 },
+    "middle": {
+      "reach": 3.645,
+      "parts": [{ "name": "upper middle", "above": 1.25, "holds": 120 }, { "name": "middle", "above": -1.25, "holds": 120 }, { "name": "lower middle", "above": null, "holds": 120 }]
+    },
+    "inWords": "The depot and the outpost have 24 each, and the middle 360, taken roughly as 120 in each of its upper, middle and lower parts.",
+    "mostPreload": 8,
+    "pickupPerSecond": 10,
+    "middleFirstWorth": 2
+  }
+}

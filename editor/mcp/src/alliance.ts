@@ -17,10 +17,9 @@ export const getsThrough = z
 
 export type GetsThrough = z.infer<typeof getsThrough>;
 
-/** Whether a robot manages a way through: what the user says, then its height, then what was seen. */
-export function canIt(by: "trench" | "bump", said: boolean | undefined, tooTall: boolean, seen: GetsThrough): Can {
+/** Whether a robot manages a way through: what the user says, then what was seen. */
+export function canIt(by: "trench" | "bump", said: boolean | undefined, seen: GetsThrough): Can {
   if (said !== undefined) return said ? "yes" : "no";
-  if (by === "trench" && tooTall) return "no";
   return seen?.[by]?.seen === "yes" ? "yes" : "unsure";
 }
 
@@ -57,9 +56,9 @@ export const unsureIn = (planned: readonly Planned[]) =>
 
 /** What a crossing of the bump rests on that the team may not have said. */
 export function bumpLines(name: string, { bump }: Pick<RobotSettings, "bump">, sideGiven: boolean): string[] {
-  const speed = bump?.maxMetersPerSecond ? [] : ["its speed over the bump is the quickest that kept it on its path in simulation, which says nothing about damage: ask for the fastest they will take it, and give bump_max_speed"];
+  const speed = bump?.maxMetersPerSecond ? [] : ["its speed over the bump is the quickest that kept it on its path in simulation, which says nothing about damage (bump_max_speed holds it lower)"];
   const facing = !bump?.cornerFirst
-    ? ["it is taken to cross the bump facing any way: ask if it has to go corner first with its intake behind, and give bump_corner_first"]
+    ? ["it is taken to cross the bump facing any way (bump_corner_first is for one that can't)"]
     : sideGiven ? [] : [`its intake is taken to be at the ${bump.cornerFirst}, and goes over the bump last: give intake_side if it isn't`];
   return [...facing, ...speed].length > 0 ? [`For ${name}, ${[...facing, ...speed].join("; and ")}.`] : [];
 }

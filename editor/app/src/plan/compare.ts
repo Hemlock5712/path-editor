@@ -10,6 +10,7 @@ import { runSpeeds } from "../run3d/run.ts";
 import { asItFinds, autoThrough, inputFor, inTime, legShapes, Planners, poseOf, countsAs, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
 import { acceleration, SAME_SECONDS } from "./gearing.ts";
+import { centred } from "./intake.ts";
 import type { Spot } from "./spots.ts";
 import { fuelOf, MOST_PRELOAD, NO_LOADS, USUAL_HOPPER } from "./fuel.ts";
 import { lineStop } from "./startLine.ts";
@@ -132,9 +133,9 @@ class Shared {
 
   constructor(setups: readonly Setup[]) {
     this.setups = setups.map(asItFinds);
-    const rest = ({ field: _, heightMeters: __, ...s }: Setup) => JSON.stringify(s);
+    const rest = ({ field: _, fitsTrench: __, ...s }: Setup) => JSON.stringify(s);
     const things = (s: Setup) => new Set(s.field.obstacles.map((o) => JSON.stringify(o)));
-    const shape = (s: Setup) => JSON.stringify({ ...s, robot: [s.robot.bumperLengthMeters, s.robot.bumperWidthMeters, s.robot.bump] });
+    const shape = (s: Setup) => JSON.stringify({ ...s, robot: [s.robot.bumperLengthMeters, s.robot.bumperWidthMeters, s.robot.bump, s.robot.intakeOut] });
     this.scouts = this.setups.map((s, i) => {
       const alike = this.setups.flatMap((e, j) => (shape(e) === shape(s) ? [j] : [])).sort((a, b) => this.setups[a]!.robot.config.maxWheelMetersPerSecond - this.setups[b]!.robot.config.maxWheelMetersPerSecond);
       return [alike[0], alike[alike.length >> 1], alike.at(-1)].includes(i);
@@ -142,7 +143,8 @@ class Shared {
     this.easier = this.setups.map((s, i) => this.setups.findIndex((e, j) => j !== i && this.scouts[j] && rest(e) === rest(s) && things(e).size < things(s).size && [...things(e)].every((o) => things(s).has(o))));
     this.legs = this.setups.map((s, i): Legs => {
       const failed: string[] = [];
-      return { failed, fits: roomFor(s, this.planners, failed), leg: (from, to) => this.leg(i, from, to) };
+      const { fits, stand } = roomFor(s, this.planners, failed);
+      return { failed, fits, leg: (from, to) => this.leg(i, stand(from), stand(to)) };
     });
   }
 
@@ -175,7 +177,7 @@ class Shared {
         // something is in its way now: also try the other gaps beside the one it took
         const gaps = gapsOf(this.setups[e]!.field, WIDE);
         const took = gaps.find((g) => goesThrough(open.leg.analysis.stations, g));
-        ways = gaps.filter((g) => took && Math.abs(g.x - took.x) < 1).map((g) => ({ name: g.name, kind: "point", x: g.x, y: g.y, heading: squareBetween(from.heading, to.heading) }));
+        ways = gaps.filter((g) => took && Math.abs(g.x - took.x) < 1).map((g) => centred({ name: g.name, kind: "point" as const, x: g.x, y: g.y, heading: squareBetween(from.heading, to.heading) }, setup.robot));
       }
       const best = quickestOf(legShapes(from, to, setup, this.planners, ways), setup);
       return best && { shape: best.shape, leg: { from, to, ...best.driven } };
@@ -295,7 +297,8 @@ export function changesIn(w: WhatIf): string[] {
   const spot = (b: WhatIf["blocked"][number]) => (typeof b === "string" ? b : `${b.x.toFixed(1)}, ${b.y.toFixed(1)}`);
   return [
     ...(r.lengthInches !== undefined || r.widthInches !== undefined ? [`${[r.lengthInches ?? "same", r.widthInches ?? r.lengthInches].join(" x ")} in with bumpers`] : []),
-    ...(r.heightInches === undefined ? [] : [`${r.heightInches} in tall`]),
+    ...(r.fitsTrench === undefined ? [] : [r.fitsTrench ? "fits the trench" : "too tall for the trench"]),
+    ...(r.intakeOutInches === undefined ? [] : [`${r.intakeOutInches} in longer with the intake out`]),
     ...(r.weightPounds === undefined ? [] : [`${r.weightPounds} lb`]),
     ...(r.driveGearRatio === undefined ? [] : [`${r.driveGearRatio}:1 gearing`]),
     ...(r.wheelDiameterInches === undefined ? [] : [`${r.wheelDiameterInches} in wheels`]),

@@ -168,10 +168,10 @@ describe("a route round partners", () => {
       expect(seconds(auto([depot], 30))).toEqual([2.4, 4.8]);
       // nearly empty by the third time: the last 4
       expect(seconds(auto([depot], 30, 0, 10))).toEqual([1, 2, 1, 2, 0.4, 0.8]);
-      // with 8 in it there is only room for 22: with the time, it shoots those first, 1.6 s, and then fills up
+      // with 8 in it there is only room for 22, but it goes straight there all the same
       const full = auto([pile], 14, 8);
-      expect(names(full).slice(0, 4)).toEqual([start.name, "shot", "pile", "shot"]);
-      expect(seconds(full).slice(0, 3)).toEqual([1.6, 3, 6]);
+      expect(names(full).slice(0, 3)).toEqual([start.name, "pile", "shot"]);
+      expect(seconds(full).slice(0, 2)).toEqual([2.2, 6]);
       // no time for a whole one
       const cut = auto([pile], 8);
       const [got] = loadsOf(cut, 30);

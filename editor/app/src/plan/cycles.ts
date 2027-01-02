@@ -3,7 +3,7 @@
 // the simulated drivetrain, over the bumps (app/src/sim). Optimise sees a flat floor, so how fast to take a bump, and
 // whether to go round by the trench, is settled here by driving each choice.
 
-import { BUMPERS, makeConstraintZone, makeRotationTarget, makeWaypoint, PathGeometry, plannerNumbers, rust, RustPanic, RustPosePlanner, type PathSpec } from "../../../core/src/index.ts";
+import { makeConstraintZone, makeRotationTarget, makeWaypoint, PathGeometry, plannerNumbers, rust, RustPanic, RustPosePlanner, type PathSpec } from "../../../core/src/index.ts";
 import { analyse, CHECKS, type Analysis, type AnalysisInput } from "../compute/analysis.ts";
 import { findPath } from "../compute/findPath.ts";
 import { DEFAULT_OPTIONS } from "../compute/optimiser.ts";
@@ -15,8 +15,9 @@ import { driveOf } from "../sim/drive.ts";
 import { simulate, type SimPreview, type SimResult } from "../sim/preview.ts";
 import { counted, headingsOver, keepsRule, onBumps, wrap } from "./bumpRule.ts";
 import { gapsOf, goesThrough, withArms } from "./field.ts";
+import { backedOff, centred, INTAKE_OUT, pastBumpers, reachOf } from "./intake.ts";
 import type { Spot } from "./spots.ts";
-import { emptied, holding, loadAt, NO_LOADS, secondsFor, USUAL_HOPPER, type Loads } from "./fuel.ts";
+import { emptied, halfFull, holding, loadAt, NO_LOADS, secondsFor, USUAL_HOPPER, type Loads } from "./fuel.ts";
 import { lineStop } from "./startLine.ts";
 
 export interface Setup {
@@ -25,8 +26,8 @@ export interface Setup {
   readonly defaults: PathDefaults;
   /** The simulated drivetrain. */
   readonly sim: SimPreviewSettings;
-  /** The robot's height, if the user gave it: too tall for the trench means over the bump. */
-  readonly heightMeters?: number | undefined;
+  /** False: too tall for the trench, so over the bump. Left out: nobody said, and it is taken to fit. */
+  readonly fitsTrench?: boolean | undefined;
   /** How near a stop counts as there, metres. Left out: the follower's own finish tolerance. */
   readonly arriveWithinMeters?: number | undefined;
 }
@@ -68,11 +69,11 @@ const TURNED_EVALUATIONS = 150;
 
 export function inputFor(spec: PathSpec, { robot, field }: Pick<Setup, "robot" | "field">): AnalysisInput {
   return {
-    spec,
+    spec: robot.intakeOut ? { ...spec, startFootprint: INTAKE_OUT } : spec,
     robot: robot.config,
     bumperLengthMeters: robot.bumperLengthMeters,
     bumperWidthMeters: robot.bumperWidthMeters,
-    footprints: robot.footprints,
+    footprints: robot.intakeOut ? [pastBumpers(robot)] : robot.footprints,
     fieldLengthMeters: field.lengthMeters,
     fieldWidthMeters: field.widthMeters,
     obstacles: field.obstacles,
@@ -115,8 +116,6 @@ export function crossing(a: Analysis): Leg["crosses"] {
   return out;
 }
 
-/** Whether a robot of this height, metres, gets under a trench's arm. One nobody gave the height of is taken to. */
-export const fitsTrench = (heightMeters: number | undefined) => heightMeters === undefined || heightMeters < (CROSSING?.trenchHeightMeters ?? Infinity);
 
 /** Speeds tried over a bump, m/s, and how far off the path it may come: the room the plan leaves round everything. */
 const BUMP_SPEEDS = [4.5, 4.25, 4, 3.75, 3.5, 3.25, 3, 2.75, 2.5, 2.25, 2, 1.75, 1.5];
@@ -205,11 +204,12 @@ function shapedPaths(from: Spot, to: Spot, via: readonly Spot[], evaluations: re
     headingMode: setup.defaults.headingMode,
   });
   const shaped = (spec: PathSpec, maxEvaluations: number): PathSpec | null => {
-    const search = findPath({ path: makeEditorPath("Leg", spec, 0), input: inputFor(spec, setup), field: setup.field, options: { ...DEFAULT_OPTIONS, maxEvaluations } }, planners.get);
+    const input = inputFor(spec, setup);
+    const search = findPath({ path: makeEditorPath("Leg", input.spec, 0), input, field: setup.field, options: { ...DEFAULT_OPTIONS, maxEvaluations } }, planners.get);
     let step = search.next();
     while (!step.done) step = search.next();
     const { result, moved } = step.value;
-    return !result.clear || moved.length > 0 ? null : step.value.path.spec;
+    return !result.clear || moved.length > 0 ? null : { ...step.value.path.spec, startFootprint: spec.startFootprint };
   };
   const clear = (spec: PathSpec): Shape | null => {
     const analysis = analyse(inputFor(spec, setup));
@@ -254,29 +254,29 @@ export function legShapes(from: Spot, to: Spot, setup: Setup, planners: Planners
   if (ways && !endToEnd) return [[], ...ways.map((w) => [w])].flatMap((via) => shapedPaths(from, to, via, TRENCH_EVALUATIONS, setup, planners));
   const paths = shapedPaths(from, to, [], EVALUATIONS, setup, planners);
   if (!CROSSING) return paths;
-  const fits = fitsTrench(setup.heightMeters);
+  const fits = setup.fitsTrench !== false;
   const heading = squareBetween(from.heading, to.heading);
   if (endToEnd) {
     // from one end to the other the search settles on whichever way it meets first: try every pair of ways through
     const end = Math.sign(from.x) * CROSSING.x;
-    const at = (x: number) => [...bumpsOf(setup.field).filter((b) => b.x * x > 0).map((b) => b.y), ...(fits ? [CROSSING.trenchLane, -CROSSING.trenchLane] : [])].map((y): Spot => ({ name: "way", kind: "point", x, y, heading }));
+    const at = (x: number) => [...bumpsOf(setup.field).filter((b) => b.x * x > 0).map((b) => b.y), ...(fits ? [CROSSING.trenchLane, -CROSSING.trenchLane] : [])].map((y): Spot => centred({ name: "way", kind: "point" as const, x, y, heading }, setup.robot));
     for (const near of at(end)) for (const far of at(-end)) paths.push(...shapedPaths(from, to, [near, far], TRENCH_EVALUATIONS, setup, planners));
   } else if (fits && bumpsOf(setup.field).length > 0 && (paths.some((p) => crossing(p.analysis).includes("bump")) || (setup.robot.bump?.cornerFirst && LINES.some((x) => from.x < x !== to.x < x)))) {
     // Optimise takes the bump as flat, so it never goes round by the trench unless that is on the way
     const x = Math.sign(from.x + to.x || 1) * CROSSING.x;
     const side = Math.sign(from.y + to.y || 1);
-    paths.push(...shapedPaths(from, to, [{ name: "trench", kind: "point", x, y: side * CROSSING.trenchLane, heading }], TRENCH_EVALUATIONS, setup, planners));
+    paths.push(...shapedPaths(from, to, [centred({ name: "trench", kind: "point" as const, x, y: side * CROSSING.trenchLane, heading }, setup.robot)], TRENCH_EVALUATIONS, setup, planners));
   }
   return paths.filter((p) => fits || !crossing(p.analysis).includes("trench"));
 }
 
-/** How long a drive counts as when one is picked: near ties go to the trench for a robot that has to set up for the bump. */
-export const countsAs = ({ run, crosses }: Pick<Leg, "run" | "crosses">, { robot }: Pick<Setup, "robot">) => run.arriveSeconds + counted(crosses, robot);
+/** How long a drive counts as when one is picked: near ties go to the trench for a robot that fits, or has to set up for the bump. */
+export const countsAs = ({ run, crosses }: Pick<Leg, "run" | "crosses">, setup: Pick<Setup, "robot" | "fitsTrench">) => run.arriveSeconds + counted(crosses, setup);
 
 export function quickestOf(paths: readonly Shape[], setup: Setup): { shape: Shape; driven: Driven } | null {
   let best: { shape: Shape; driven: Driven } | null = null;
   for (const shape of paths) {
-    const beat = (best ? countsAs(best.driven, setup) : Infinity) - counted(crossing(shape.analysis), setup.robot);
+    const beat = (best ? countsAs(best.driven, setup) : Infinity) - counted(crossing(shape.analysis), setup);
     if (beat + AHEAD_SECONDS < shape.analysis.totalTimeSeconds) continue;
     const driven = quickestRun(shape.spec, shape.analysis, setup, beat);
     if (driven) best = { shape, driven };
@@ -290,34 +290,42 @@ function planLeg(from: Spot, to: Spot, setup: Setup, planners: Planners): Leg | 
 }
 
 /** What stands in this robot's way: with the arms it is too tall for. */
-export const asItFinds = (setup: Setup): Setup => (setup.heightMeters === undefined ? setup : { ...setup, field: withArms(setup.field, setup.heightMeters) });
+export const asItFinds = (setup: Setup): Setup => (setup.fitsTrench === false ? { ...setup, field: withArms(setup.field) } : setup);
 
-/** Whether a robot has room to stop at a spot; says once in `failed` where it hasn't. */
-export function roomFor({ robot, field }: Pick<Setup, "robot" | "field">, planners: Planners, failed: string[]): (s: Spot) => boolean {
-  const [front, side] = [robot.bumperLengthMeters / 2, robot.bumperWidthMeters / 2];
+/** Whether a robot has room to stop at a spot, and where it stands for it; says once in `failed` where it hasn't. */
+export function roomFor({ robot, field }: Pick<Setup, "robot" | "field">, planners: Planners, failed: string[]): { readonly fits: (s: Spot) => boolean; readonly stand: (s: Spot) => Spot } {
   const standing = planners.get(
     plannerNumbers({
       robot: robot.config,
       marginMeters: CHECKS.bumperMarginMeters,
       maxMetersPerSecond: 4,
       maxMetersPerSecondSquared: 6,
-      footprint: { name: BUMPERS, frontMeters: front, backMeters: front, leftMeters: side, rightMeters: side, retractSeconds: 0 },
+      footprint: reachOf(robot),
       fieldLengthMeters: field.lengthMeters,
       fieldWidthMeters: field.widthMeters,
       obstacles: field.obstacles.map((o) => o.polygon),
     }),
   );
+  const gapAt = (s: Spot) => standing.clearanceMeters(s.x, s.y, s.heading);
+  const stands = new Map<string, Spot>();
+  const stand = (s: Spot): Spot => {
+    const key = poseOf(s);
+    let at = stands.get(key);
+    if (!at) stands.set(key, (at = backedOff(s, robot, (q) => gapAt(q) >= CHECKS.bumperMarginMeters)));
+    return { ...at, name: s.name, kind: s.kind };
+  };
   const room = new Map<string, boolean>();
-  return (s) => {
+  const fits = (s: Spot) => {
     const key = poseOf(s);
     let ok = room.get(key);
     if (ok === undefined) {
-      const gap = standing.clearanceMeters(s.x, s.y, s.heading);
+      const gap = gapAt(stand(s));
       room.set(key, (ok = gap >= CHECKS.bumperMarginMeters));
       if (!ok) failed.push(gap <= 0 ? `"${s.name}": the robot would be inside something there` : `"${s.name}": only ${(gap * 100).toFixed(0)} cm of room there`);
     }
     return ok;
   };
+  return { fits, stand };
 }
 
 /** What finding a route needs: which spots have room, and the quickest way between two. */
@@ -335,19 +343,20 @@ export class Planning implements Legs {
   private readonly legs = new Map<string, Leg | null>();
   private readonly others = new Map<string, Leg[]>();
   readonly fits: (s: Spot) => boolean;
+  private readonly stand: (s: Spot) => Spot;
 
   private readonly setup: Setup;
 
   constructor(given: Setup) {
     const setup = asItFinds(given);
     this.setup = setup;
-    this.fits = roomFor(setup, this.planners, this.failed);
+    ({ fits: this.fits, stand: this.stand } = roomFor(setup, this.planners, this.failed));
   }
 
   leg(from: Spot, to: Spot): Leg | null {
     const key = `${poseOf(from)} ${poseOf(to)}`;
     let leg = this.legs.get(key);
-    if (leg === undefined) this.legs.set(key, (leg = planLeg(from, to, this.setup, this.planners)));
+    if (leg === undefined) this.legs.set(key, (leg = planLeg(this.stand(from), this.stand(to), this.setup, this.planners)));
     return leg;
   }
 
@@ -357,6 +366,7 @@ export class Planning implements Legs {
     let ways = this.others.get(key);
     if (ways) return ways;
     const quickest = this.leg(from, to);
+    [from, to] = [this.stand(from), this.stand(to)];
     ways = quickest ? [quickest] : [];
     const line = LINES.filter((x) => from.x < x !== to.x < x);
     if (quickest && line.length === 1) {
@@ -365,7 +375,7 @@ export class Planning implements Legs {
       const length = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
       for (const g of took) {
         if (by.has(g) || length(from, g) + length(g, to) - length(from, to) > MOST_ROUND) continue;
-        const way: Spot = { name: g.name, kind: "point", x: g.x, y: g.y, heading: squareBetween(from.heading, to.heading) };
+        const way = centred({ name: g.name, kind: "point" as const, x: g.x, y: g.y, heading: squareBetween(from.heading, to.heading) }, this.setup.robot);
         const best = quickestOf(shapedPaths(from, to, [way], TRENCH_EVALUATIONS, this.setup, this.planners), this.setup);
         if (best) ways.push({ from, to, ...best.driven });
       }
@@ -514,9 +524,7 @@ export const MIDDLE_WORTH = SEASON.pieces.middleFirstWorth;
 
 /** `fuel`: 0 for one that doesn't fit in the time. */
 type Auto = Route & { readonly fuel: number };
-/** One that scores what it starts with before it picks up is there later. */
-const worth = ({ fuel, stops }: Auto) => fuel - (stops[0]!.spot.kind !== "score" && stops[1]?.spot.kind === "score" ? MIDDLE_WORTH : 0);
-const moreFuel = (a: Auto, b: Auto) => worth(b) - worth(a) || b.fuel - a.fuel || a.seconds - b.seconds;
+const moreFuel = (a: Auto, b: Auto) => b.fuel - a.fuel || a.seconds - b.seconds;
 
 /** The auto from one start that picks up the most fuel in the time, the quickest of those; the quickest one trip when none fits. */
 function mostFuel(plan: Legs, start: RouteStop[number], first: RouteStop, grab: RouteStop, shoot: RouteStop, limit: number, once: boolean, hopper: number, preload: number): Auto | null {
@@ -554,8 +562,8 @@ function mostFuel(plan: Legs, start: RouteStop[number], first: RouteStop, grab: 
   const atScore = start.spot.kind === "score";
   const begun = atScore ? secondsFor(preload, start.seconds, hopper) : start.seconds;
   let ways: Way[] = [{ stops: [{ spot: start.spot, seconds: begun }], legs: [], driveSeconds: 0, seconds: begun, been: [], loads: holding(NO_LOADS, atScore ? 0 : preload), got: 0 }];
-  // where what it starts with takes up room it needs, it may score that first
-  if (!atScore && preload > 0) ways.push(...on(ways, shoot, false));
+  // it scores what it starts with first only when that leaves little room: of 1159 tracked autos at three 2026 events, 61 did
+  if (!atScore && halfFull(preload, hopper)) ways = on(ways, shoot, false);
   let best: Auto | null = null;
   for (let trips = 1; trips <= MOST_TRIPS && ways.length > 0; trips++) {
     const all = on(on(ways, trips === 1 ? first : grab, true), shoot, false);

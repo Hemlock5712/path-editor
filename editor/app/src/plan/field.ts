@@ -20,8 +20,8 @@ export interface Roof {
 export const roofsOf = (field: FieldDoc): readonly Roof[] => seasonOf(field)?.roofs ?? [];
 
 /** The field as a robot too tall for its arms finds it: each one in the way. */
-export function withArms(field: FieldDoc, heightMeters: number): FieldDoc {
-  const low = roofsOf(field).filter((r) => heightMeters >= r.heightMeters);
+export function withArms(field: FieldDoc): FieldDoc {
+  const low = roofsOf(field);
   const arm = (r: Roof): Obstacle => ({ name: "trench arm", polygon: [[r.x - 0.1, r.from], [r.x + 0.1, r.from], [r.x + 0.1, r.to], [r.x - 0.1, r.to]] });
   return low.length === 0 ? field : { ...field, obstacles: [...field.obstacles, ...low.map(arm)] };
 }

@@ -38,6 +38,13 @@
   justify-content: center;
 }
 
+.plan-yes-no {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
 .plan-old {
   color: var(--warning);
   font-weight: 600;

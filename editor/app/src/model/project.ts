@@ -3,6 +3,7 @@
 // in the sidecar .pathproject.json, never in the path files.
 
 import type { BumpRule } from "../plan/bumpRule.ts";
+import type { IntakeOut } from "../plan/intake.ts";
 import {
   DEFAULT_ROBOT,
   makePathSpec,
@@ -87,6 +88,8 @@ export interface RobotSettings {
   readonly follower: FollowerOptions;
   /** How it has to take the bumps: only the Plan page's planner looks at it, and it isn't in robot.json. */
   readonly bump?: BumpRule | undefined;
+  /** How much longer it is with its intake out (plan/intake.ts). Like `bump`, only for the Plan page's planner. */
+  readonly intakeOut?: IntakeOut | undefined;
   /** Keys the editor doesn't know, kept on save. */
   readonly extra: Readonly<Record<string, unknown>>;
 }

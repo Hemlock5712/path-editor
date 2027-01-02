@@ -4,6 +4,7 @@
 import type { RobotSettings } from "../model/project.ts";
 import { runPoseAt } from "../run3d/run.ts";
 import type { Route } from "./cycles.ts";
+import { reachOf } from "./intake.ts";
 import { partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
 
 /** Every this often it is looked at, seconds: a robot goes 20 cm in it. */
@@ -47,14 +48,16 @@ interface Disc {
 /** 0 clear, 1 could touch, 2 would. */
 export type Level = 0 | 1 | 2;
 
-type Size = Pick<RobotSettings, "bumperLengthMeters" | "bumperWidthMeters">;
+type Size = Pick<RobotSettings, "bumperLengthMeters" | "bumperWidthMeters" | "intakeOut">;
 
-/** From a point to the bumpers of a robot, metres: 0 inside them. */
+/** From a point to a robot with its intake out, metres: 0 inside it. */
 function gapTo(x: number, y: number, p: Pose, robot: Size): number {
   const [dx, dy] = [x - p.x, y - p.y];
   const [c, s] = [Math.cos(p.heading), Math.sin(p.heading)];
-  const u = Math.max(0, Math.abs(dx * c + dy * s) - robot.bumperLengthMeters / 2);
-  const v = Math.max(0, Math.abs(dy * c - dx * s) - robot.bumperWidthMeters / 2);
+  const [ahead, left] = [dx * c + dy * s, dy * c - dx * s];
+  const reach = reachOf(robot);
+  const u = Math.max(0, ahead - reach.frontMeters, -ahead - reach.backMeters);
+  const v = Math.max(0, left - reach.leftMeters, -left - reach.rightMeters);
   return Math.hypot(u, v);
 }
 
@@ -98,7 +101,7 @@ export class Tracked {
   level(i: number, pose: Pose, robot: Size): Level {
     const k = Math.min(i, this.last);
     const round = this.round[k]!;
-    const reach = round.r + (robot.bumperLengthMeters + robot.bumperWidthMeters) / 2;
+    const reach = round.r + (robot.bumperLengthMeters + robot.bumperWidthMeters) / 2 + (robot.intakeOut?.meters ?? 0);
     const [dx, dy] = [pose.x - round.x, pose.y - round.y];
     if (dx * dx + dy * dy > reach * reach) return 0;
     const sure = this.sure[k]!;

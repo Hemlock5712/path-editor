@@ -120,13 +120,13 @@ test("shows what-ifs side by side, says why, and plays the one picked", async ({
     const told = await claude.call("compare_what_ifs", {
       ...MIDDLE,
       pickup: ["upper middle", "depot"],
-      what_ifs: [{ name: "Upper bump blocked", blocked: ["upper bump"] }, { name: "Tall and heavy", robot: { height_inches: 30, weight_pounds: 150 } }],
+      what_ifs: [{ name: "Upper bump blocked", blocked: ["upper bump"] }, { name: "Tall and heavy", robot: { fits_trench: false, weight_pounds: 150 } }],
     });
     expect(told.text).toMatch(/on their Plan page/);
     const table = page.getByTestId("plan-compare");
     await expect(table.locator("tbody tr")).toHaveCount(3, SLOW);
     await expect(table.locator("thead th")).toHaveText(["upper middle", "depot", "All of them"]);
-    await expect(table.getByRole("rowheader", { name: /Tall and heavy/ })).toContainText("30 in tall, 150 lb");
+    await expect(table.getByRole("rowheader", { name: /Tall and heavy/ })).toContainText("too tall for the trench, 150 lb");
     await expect(page.getByTestId("plan-findings")).toContainText("Quickest: As it is.");
     const blocked = table.getByRole("row", { name: /Upper bump blocked/ }).getByRole("button").first();
     await blocked.click();
@@ -177,13 +177,25 @@ test("adds a plan's paths beside yours, and says when the robot changed since", 
 
     // what Claude is told of the robot shows, and can be put back
     await page.getByTestId("page-plan").click();
-    await claude.call("describe_robot", { height_inches: 21 });
-    await expect(page.getByTestId("plan-robot")).toContainText("21 in tall", SLOW);
+    await claude.call("describe_robot", { weight_pounds: 101, holds: 30 });
+    await expect(page.getByTestId("plan-robot")).toContainText("101 lb", SLOW);
+    await expect(page.getByTestId("plan-sheet-holds")).toHaveValue("30");
     await expect(page.getByTestId("plan-old")).toBeVisible();
     await page.getByTestId("plan-robot-back").click();
-    await expect(page.getByTestId("plan-robot")).not.toContainText("in tall");
-    await expect(page.getByTestId("plan-old")).toHaveCount(0);
-    await expect(async () => expect((await claude.call("see_plan_page")).text).not.toMatch(/in tall/)).toPass(SLOW);
+    await expect(page.getByTestId("plan-robot")).not.toContainText("101 lb");
+    // what it holds stays, and the plan was made without it
+    await expect(page.getByTestId("plan-old")).toBeVisible();
+    await expect(async () => expect((await claude.call("see_plan_page")).text).not.toMatch(/101 lb/)).toPass(SLOW);
+
+    // the year's questions are answered here too, stay when the rest is undone, and a cleared one is blank again
+    await expect(page.getByTestId("plan-sheet-holds")).toHaveValue("30");
+    await page.getByTestId("plan-sheet-scoresPerSecond").fill("10");
+    await page.getByTestId("plan-sheet-scoresPerSecond").press("Enter");
+    await page.getByTestId("plan-sheet").getByText("Yes", { exact: true }).click();
+    await page.getByTestId("plan-sheet").screenshot({ path: "test-results/plan-sheet.png" });
+    await page.getByTestId("plan-sheet-holds").fill("");
+    await page.getByTestId("plan-sheet-holds").press("Enter");
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/kept for next time: Fuel it shoots a second: 10; Fits under the trench: yes\. Blank.*"Fuel it holds"/)).toPass(SLOW);
 
     // back by itself after a reload
     await page.reload({ waitUntil: "domcontentloaded" });

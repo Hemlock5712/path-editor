@@ -48,7 +48,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | Tool | What |
 | --- | --- |
 | `open_project` | Reads a project's robot, field, paths and named points |
-| `describe_robot` | Sets the robot from a few answers, for this conversation only |
+| `describe_robot` | Sets the robot from a few answers. The year's four are kept for next time; the rest is for this conversation |
 | `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
@@ -87,10 +87,26 @@ copy of the server has the port. The others reach the page through `page.json` a
 takes over when that copy ends. When what they send each other changes, raise `PROTOCOL` in `app/src/plan/board.ts`, and the
 version with it: the page then says which of the two is old.
 
+## Your robot for the year's game
+
+Four answers, on the Plan page under **Your 2026 robot** or told to Claude. A blank one counts as the usual.
+
+| Question | Usual |
+| --- | --- |
+| Fuel it holds | 60 |
+| Fuel it shoots a second | 4.6 |
+| Fits under the trench | yes |
+| Inches longer with the intake out | 0 |
+
+- They are one file a year with the rest of the game: `app/src/season/2026.json`. A new year is a new file, and nothing about a game goes in the
+  robot project or the library. Answers are kept on your computer, and last year's are dropped.
+- **Intake out** (`app/src/plan/intake.ts`). It is planned with the intake out all the way, at the front unless `intake_side` says, and starts with
+  it in. At a spot by a wall it stops as far back as the intake needs. Saved paths are the same as ever: they don't put the intake out.
+
 ## What-ifs
 
 `compare_what_ifs` is the general tool: most questions that aren't "what is fastest" are a few what-ifs. Robot types are what-ifs with
-different sizes, weights and gearing. Which gearing is `module`: a what-if for each ratio in the maker's table (`app/src/plan/modules.ts`). A choke point, or a defender, is a robot parked in a gap. A height limit is a taller robot.
+different sizes, weights and gearing. Which gearing is `module`: a what-if for each ratio in the maker's table (`app/src/plan/modules.ts`). A choke point, or a defender, is a robot parked in a gap. Too tall for the trench is `fits_trench: false`.
 
 - Each what-if is the user's robot with only what it names changed, and carries that robot itself, so several agents can
   compare at once without changing each other's.
@@ -100,7 +116,7 @@ different sizes, weights and gearing. Which gearing is `module`: a what-if for e
   what it is held to over the bump. 0.05 s a trip or less is called the same.
 - `tired_battery` is WPILib's battery model, 0.02 V lower for each amp (`app/src/plan/gearing.ts`). It leaves out brownouts.
 - Of what-ifs that differ only in what drives the robot, the slowest, middle and fastest find paths, and the rest drive those.
-- Gaps come from the field's own obstacles (`app/src/plan/field.ts`). The heights are the 2026 trench's, 22.25 in.
+- Gaps come from the field's own obstacles (`app/src/plan/field.ts`). The 2026 trench's is 22.25 in high.
 - A parked robot doesn't move, and is the size of the user's. There is no pushing, chasing or colliding.
 
 Four ways blocked over the whole field take about 12 s, three different robots about 25 s, and every ratio of a
@@ -114,7 +130,7 @@ With no stops, `find_route` finds the auto that should score the most fuel in th
 - **Where the fuel is** (the 2026 manual, 6.3.4). The depot and the outpost have 24 each. The middle has 360 or more, taken as
   120 in each of its upper, middle and lower parts: even parts are a guess. Each pickup gets a full load or what is left there.
   A spot of the user's anywhere else never runs out.
-- **Our robot.** `hopper` is how much it holds: 60 when left out, as most hold 40 to 80. `preload` is what it starts with: 8, the
+- **Our robot.** `hopper` is how much it holds: left out, the team's own answer, or 60, as most hold 40 to 80. `preload` is what it starts with: 8, the
   most allowed, when left out. The answer says which were assumed. Each what-if can have its own hopper.
 - **Not counted:** misses, what opponents take, the room the preload takes in the first load, and that a fuller robot takes longer
   to fill and to score, as every stop takes the time given.
@@ -150,8 +166,9 @@ of `path`, and brings its `fuel` too; anything else given wins over it.
 - **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
   partner does. The scoring spots are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
   An auto goes straight to its first pickup, in the middle of the field to be there before other teams unless that costs
-  fuel (`any_first` lets it be anywhere), and scores what it starts with along with that one, or first where making room gets it more than 2 more. Where a partner makes it wait before the middle, and there is
-  time, it scores what it starts with during the wait: only if it gets to the middle no later for it. That is how the best auto
+  fuel (`any_first` lets it be anywhere), and scores what it starts with along with that one. It scores that first only where it takes up more than half of what it
+  holds, or where a partner makes it wait anyway and it gets to the pickup no later for it. Of 1,159 tracked autos that went to the
+  middle at three 2026 events, 61 scored first. That is how the best auto
   starts without partners too, here and in `compare_what_ifs`. Stops given without partners start at the first of them, as
   they may be teleop's.
 - A wait isn't in the saved paths: the auto has to wait there.
@@ -167,7 +184,7 @@ The one request it makes is for the event's file, `https://data.frcscout.app/dow
   `~/.myelin/vision-scout`. It looks for a newer file after 6 hours, and uses what it has when there is no internet.
 - **Only what was seen counts.** Points they filled in are left out, and so are robots whose team they aren't sure of.
 - **Runs that stay within 1 m of each other on average are one auto**, mirrored ones too. It is given as the run in the middle of them.
-- **How good it is.** At Mason, the only event tried, 473 of 552 robot autos could be used. Typical runs of three teams were 0.3 to
+- **How good it is.** At Mason, 473 of 552 robot autos could be used. Typical runs of three teams were 0.3 to
   0.6 m from a second tracking of the same matches. `off` is at least 0.4 m, and more where the runs differ. Fuel is their estimate, and can read low.
 - Only the season Myelin is set to (`app/src/season/current.ts`).
 
@@ -192,8 +209,8 @@ the last load, which is only as big as there is time to score. What a robot star
 has: one that holds 30 and starts with 8 picks up 22.
 
 - Left out, it picks up 10 fuel a second, which is 5712's (about 30 in 3 s).
-- Left out, it shoots as it did in its tracked bursts (`plan_alliance`), or else 4.6 a second: 5712's usual burst at Mason was 32 in
-  7 s. Bursts read slow, as robots collect during them: the team says 5712 shoots 30 in about 3 s. So ask.
+- Left out, ours shoots as the team answered. Others shoot as they did in its tracked bursts (`plan_alliance`), or else 4.6 a second: 5712's usual burst at Mason was 32 in
+  7 s. Bursts read slow, as robots collect during them: the team says 5712 shoots 30 in about 3 s.
 - Being in the middle first is worth 2 fuel, less than these numbers can tell.
 - `find_cycles`, and stops given one by one, take the seconds as they are.
 
@@ -209,7 +226,7 @@ for each robot of `plan_alliance`. The path may cross at any angle; the rule is 
 - From the line by a bump it starts already turned.
 - It is never planned flat out over the bump. With no `bump_max_speed`, its speed is the quickest that kept it within 5 cm of its path
   in simulation, which says nothing about damage.
-- The bump has to save more than 0.1 s at each crossing, or it goes by the trench.
+- The bump has to save more than 0.1 s at each crossing, or it goes by the trench: 0.4 s where the team said it fits.
 - They aren't in `robot.json`: say them again in a new conversation, unless the Plan page still has them.
 
 ## A whole alliance's autos
@@ -221,7 +238,7 @@ touch. `keep_clear` puts never being near enough to touch before fuel.
 - **The search isn't exact.** Each robot is planned round the ones before it, in every order, then each again round all the
   others while that helps, 3 rounds at most. It starts nothing new after 40 s, and says how many orders it tried. Three alike
   robots take about 30 s, and three different ones longer, as each needs its own drives planned.
-- **Trench and bump.** `trench` and `bump` are the team's own word. Left out, they come from its height, then from
+- **Trench and bump.** `trench` and `bump` are the team's own word. Left out, they come from `fits_trench`, then from
   where its `scouted` auto was seen to go. Only "yes" there is sure: "rarely" and "unsure" are planned as if it can,
   and the answer says so where the route depends on it. A robot that can't is never sent that way.
 - **How it takes the bump** is in `robot`, each robot's own: see below.
@@ -259,9 +276,9 @@ an empty field, but for any partners given.
 Optimise sees a flat floor, so the search drives each path at 13 bump speeds from 4.5 to 1.5 m/s, and at full speed, and
 keeps the quickest that stays within 5 cm of the path. That speed is saved as a slow zone. The bounce is a guess until it is
 measured on a robot, so the speed must also hold with a spring half as soft and four times as soft. A way through the
-trench is tried too, unless the robot is given as 22.25 in or taller.
+trench is tried too, unless the team says it doesn't fit.
 
-Paths are drawn for red; the library turns them for blue. The field's spots are from `bench/fields/match_2026.json`, and the project's
+Paths are drawn for red; the library turns them for blue. The field's spots are from `app/src/season/2026.json`, and the project's
 named points that have a heading.
 
 ## The viewer

@@ -6,7 +6,8 @@
 
 import { useMemo } from "react";
 import { DEFAULT_BOARD, readBoard, sameSpots, type Board } from "../plan/board.ts";
-import { robotFrom } from "../plan/robot.ts";
+import { robotFrom, sheetOf, type RobotAnswers } from "../plan/robot.ts";
+import type { Sheet } from "../season/season.ts";
 import { everySpot } from "../plan/spots.ts";
 import type { Lent, ViewData, ViewItem } from "../plan/wire.ts";
 import { asItCame, withKept } from "../model/fieldPoints.ts";
@@ -50,11 +51,16 @@ function setBoard(board: Board): void {
   }
 }
 
-/** Plans with the project's own robot again, without what Claude was told of it. */
-export function putRobotBack(): void {
+const setAnswers = (fn: (a: RobotAnswers) => RobotAnswers) => {
   const { board } = plan.get();
-  setBoard({ ...board, answers: {}, rev: Math.max(Date.now(), board.rev + 1) });
-}
+  setBoard({ ...board, answers: fn(board.answers), rev: Math.max(Date.now(), board.rev + 1) });
+};
+
+/** Plans with the project's own robot again, without what Claude was told of it. The game's answers stay. */
+export const putRobotBack = () => setAnswers(sheetOf);
+
+/** Answers one of the game's questions; undefined leaves it blank. */
+export const answer = <K extends keyof Sheet>(question: K, value: Sheet[K] | undefined) => setAnswers(({ [question]: _, ...rest }) => (value === undefined ? rest : { ...rest, [question]: value }));
 
 /** Claude's settings and spots, if they are newer than the ones here. */
 export function takeBoard(v: unknown): void {

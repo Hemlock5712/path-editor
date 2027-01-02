@@ -3,7 +3,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
 import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, type RobotSettings } from "../src/model/project.ts";
-import { counted, headingsOver, NEAR_TIE_SECONDS, SIDES, type Side } from "../src/plan/bumpRule.ts";
+import { counted, FITS_SECONDS, headingsOver, NEAR_TIE_SECONDS, SIDES, type Side } from "../src/plan/bumpRule.ts";
 import { countsAs, Planning, type Leg } from "../src/plan/cycles.ts";
 import { turnsOf } from "../src/plan/handout.ts";
 import { robotFrom, robotInWords } from "../src/plan/robot.ts";
@@ -14,8 +14,8 @@ import { bumpsOf } from "../src/sim/bump.ts";
 
 const plans: Planning[] = [];
 afterAll(() => plans.forEach((p) => p.close()));
-const planFor = (robot: RobotSettings, heightMeters?: number) => {
-  const p = new Planning({ robot, field: DEFAULT_FIELD, defaults: DEFAULT_PATH_DEFAULTS, sim: DEFAULT_SETTINGS.simPreview, heightMeters });
+const planFor = (robot: RobotSettings, fitsTrench?: boolean) => {
+  const p = new Planning({ robot, field: DEFAULT_FIELD, defaults: DEFAULT_PATH_DEFAULTS, sim: DEFAULT_SETTINGS.simPreview, fitsTrench });
   plans.push(p);
   return p;
 };
@@ -96,11 +96,13 @@ describe("a robot that has to take the bump corner first", () => {
     expect(nearer(2, 2 + NEAR_TIE_SECONDS * 1.1, robot)).toBe("bump");
     // others just take the quicker
     expect(nearer(2, 2.05, DEFAULT_ROBOT_SETTINGS)).toBe("bump");
-    expect(counted(["bump", "bump"], robot)).toBeCloseTo(2 * NEAR_TIE_SECONDS, 9);
+    expect(counted(["bump", "bump"], { robot })).toBeCloseTo(2 * NEAR_TIE_SECONDS, 9);
+    // a team that says it fits goes by the trench for more than a near tie
+    expect(counted(["bump", "trench"], { robot, fitsTrench: true })).toBe(FITS_SECONDS);
 
     expect(planFor(robot).leg(spot("upper shot"), spot("upper middle"))!.crosses).toEqual(["trench"]);
     expect(planFor(robot).leg(spot("middle"), spot("lower shot"))!.crosses).toEqual(["bump"]);
-    const tall = planFor(robot, 0.7).leg(spot("upper shot"), spot("upper middle"))!;
+    const tall = planFor(robot, false).leg(spot("upper shot"), spot("upper middle"))!;
     expect(tall.crosses).toEqual(["bump"]);
     for (const { heading } of onRamp(tall, robot)) expect(Math.abs(intakeFromBehind(heading, "front", 1) - 45)).toBeLessThan(3);
   }, 60_000);
