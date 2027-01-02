@@ -173,7 +173,7 @@ const Download = ({ children }: { children: string }) => (
 );
 
 function ClaudeLink() {
-  const { state, message, old } = useStore(claude, (s) => s);
+  const { state, message, old, update } = useStore(claude, (s) => s);
   const on = state === "on" || state === "lost";
   return (
     <section className="plan-connect">
@@ -182,7 +182,12 @@ function ClaudeLink() {
           <button type="button" className={`plan-claude ${state}`} onClick={turnOff} data-tip="Click to disconnect" data-testid="plan-claude">
             <i /> {state === "on" ? "Claude connected" : "Reconnecting"}
           </button>
-          {old && <Download>Update Myelin in Claude</Download>}
+          {old && update === "install" && <Download>Update Myelin in Claude</Download>}
+          {old && update === "restart" && (
+            <p className="hint" data-testid="plan-claude-restart">
+              A newer Myelin is ready. Close Claude fully and open it again.
+            </p>
+          )}
         </>
       ) : (
         <>

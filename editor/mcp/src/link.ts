@@ -200,6 +200,8 @@ export class Link {
     if (what === "GET /events") {
       a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       this.send([a], "version", JSON.stringify(version)); // first: the page looks at it on hello
+      // from launcher.ts, in this process; a copy started without it says nothing
+      if (process.env.MYELIN_UPDATE_STATE) this.send([a], "update", JSON.stringify(process.env.MYELIN_UPDATE_STATE));
       this.send([a], "hello", JSON.stringify(PROTOCOL));
       // the first page gets everything here, so the next look has nothing to send again
       if (this.pages.size === 0) this.seen = await this.written();

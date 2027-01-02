@@ -61,6 +61,11 @@
   ],
   "redirects": [
     {
+      "source": "/claude-release.json",
+      "destination": "https://github.com/Hemlock5712/Mylein/releases/download/claude-newest/claude-release.json",
+      "permanent": false
+    },
+    {
       "source": "/docs",
       "destination": "/docs/",
       "permanent": false

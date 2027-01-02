@@ -28,6 +28,9 @@ robot code and no drawn paths.
 This is an **MCP server**, a program that gives Claude new tools. It runs on your computer, and there is nothing else to
 install.
 
+It updates itself. A new version is fetched while Claude is open, and runs the next time you close Claude fully and open it
+again. If you installed Myelin before version 0.9.2, install it once more.
+
 ## Ask it something
 
 | To find | Ask |
@@ -66,8 +69,8 @@ A path you already have is never replaced without asking you.
 
 - **Times are simulated.** They assume a stop at both ends of each path, and an empty field except for partners you give it.
 - **It does not plan for moving defenders, pushing or fuel that others take.** A parked robot is as close as it gets.
-- **It does not update itself.** When the Plan page says **Update Myelin in Claude**, download the file again and
-  install it over the old one.
+- **If the Plan page says "Update Myelin in Claude"**, it couldn't update itself. Download the file again and install it over
+  the old one.
 - **It has not been tried on a Mac or on Linux yet.**
 
 ## More

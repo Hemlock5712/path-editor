@@ -30,7 +30,7 @@ export async function startClaude(options: { cwd: string; home: string; viewers?
       return content ? { action: "accept", content } : { action: "decline" };
     });
   }
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [...(options.args ?? [SERVER])], cwd: options.cwd, env: { ...getDefaultEnvironment(), ...options.env, MYELIN_HOME: options.home, MYELIN_PORT: String(options.port ?? 0) }, stderr: "inherit" }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [...(options.args ?? [SERVER])], cwd: options.cwd, env: { ...getDefaultEnvironment(), MYELIN_UPDATES: "off", ...options.env, MYELIN_HOME: options.home, MYELIN_PORT: String(options.port ?? 0) }, stderr: "inherit" }));
   const call = async (name: string, args: Record<string, unknown> = {}): Promise<Reply> => {
     const raw = (await client.callTool({ name, arguments: args })) as Reply["raw"] & { content: { text: string }[] };
     return { text: raw.content.map((c) => c.text).join("\n"), isError: raw.isError === true, raw };

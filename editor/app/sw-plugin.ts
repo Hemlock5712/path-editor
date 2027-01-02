@@ -62,7 +62,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   // the documentation site under /docs, the file for the Claude app and what the newest version is: always the network
-  if (url.pathname === "/version.json" || url.pathname === "/docs" || url.pathname.startsWith("/docs/") || url.pathname === "/myelin.mcpb") return;
+  if (url.pathname === "/version.json" || url.pathname === "/claude-release.json" || url.pathname === "/docs" || url.pathname.startsWith("/docs/") || url.pathname === "/myelin.mcpb") return;
   // pages: the network first (a new deploy shows at once), the cached app when offline
   if (req.mode === "navigate") {
     event.respondWith(fetch(req).catch(() => kept("/").then((r) => r || kept("/index.html"))));
