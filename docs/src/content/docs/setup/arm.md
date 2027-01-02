@@ -24,13 +24,23 @@ config.MotorOutput.NeutralMode = NeutralModeValue.Brake;   // on coast it falls 
 config.Slot0.GravityType = GravityTypeValue.Arm_Cosine;    // needs 0 to be straight out
 ```
 
-## Make stowing the default
+## Move it with the bumpers
+
+Like the shooter's, each command sends its angle once and the motor holds it. The arm stows when both bumpers are let go.
 
 ```java
-setDefaultCommand(stow());
+controller.leftBumper().onTrue(robot.arm.intake());
+controller.rightBumper().onTrue(robot.arm.scoring());
+controller.leftBumper().or(controller.rightBumper()).onFalse(robot.arm.stow());
+```
 
-controller.leftBumper().whileTrue(robot.arm.intake());
-controller.rightBumper().whileTrue(robot.arm.scoring());
+## Stow it when the robot is disabled
+
+Add the arm to `disabledStart` in `Robot`, so it doesn't go back to an old angle when enabled.
+
+```java
+arm.setPosition(Arm.STOWED);
+shooter.setVelocity(0.0);
 ```
 
 :::caution

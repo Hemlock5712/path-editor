@@ -31,16 +31,50 @@ LoggedHardware.refreshAll();
 
 ## Write the commands
 
+Each one sends the speed once and finishes. The motor holds it until it gets another.
+
 ```java
-/** Spins up to the speed and holds it. Never finishes. */
+/** Spins up to the speed. */
 public Command spinUp(double rotationsPerSecond) {
-  return runRepeatedly(() -> setVelocity(rotationsPerSecond)).named("SpinUp");
+  return run(coroutine -> setVelocity(rotationsPerSecond)).named("SpinUp");
+}
+```
+
+So the button also says what happens when it is let go.
+
+```java
+controller
+    .faceUp()
+    .onTrue(robot.shooter.spinUp(Shooter.SHOOTING_SPEED))
+    .onFalse(robot.shooter.stop());
+```
+
+## Stop it when the robot is disabled
+
+The motor keeps its last speed, and would spin back up to it when enabled. In `Robot`:
+
+```java
+@Override
+public void disabledStart() {
+  shooter.setVelocity(0.0);
+}
+```
+
+## Check that it is at speed
+
+`isAt` is true only if this speed was the last one sent, and the wheel has reached it.
+
+```java
+public boolean isAt(double rotationsPerSecond) {
+  return velocityRequest.Velocity == rotationsPerSecond
+      && Math.abs(motor.getVelocity() - rotationsPerSecond) <= TOLERANCE;
 }
 ```
 
 ## Good to know
 
-- **Make stopping the default command.** A TalonFX keeps its last request until it gets another.
+- **Leave out a default command.** It would run as soon as `spinUp` finished, and stop the wheel.
+- **A speed that keeps changing is different.** To aim while driving, send it every loop.
 - **Tune the gains on the robot.** Gains that work in the simulator are only placeholders.
 
 **Next:** [Add an arm](/setup/arm/)
