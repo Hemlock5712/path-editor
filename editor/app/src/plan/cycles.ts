@@ -501,9 +501,12 @@ export function autoThrough(plan: Legs, score: readonly Spot[], pickup: readonly
   const any = most(grab);
   const there = middle.length > 0 ? most(middle) : [];
   const routes = there[0] && there[0].fuel >= any[0]!.fuel - MIDDLE_WORTH ? there : any;
-  const stuck = starts.filter((s) => !any.some((r) => r.stops[0] === s)).map((s) => `from "${s.spot.name}": no clear way to a pickup and back`);
+  const stuck = starts.filter((s) => !any.some((r) => poseOf(r.stops[0]!.spot) === poseOf(s.spot))).map((s) => `from "${s.spot.name}": no clear way to a pickup and back`);
   return { routes, failed: [...plan.failed, ...stuck] };
 }
+
+/** Whether an auto is done in its time. One that isn't scores nothing that can be counted on. */
+export const inTime = ({ seconds }: Pick<Route, "seconds">, limit: number) => seconds <= limit + 1e-6;
 
 /** Being in the middle first, before the others, is worth this much fuel. */
 export const MIDDLE_WORTH = 2;

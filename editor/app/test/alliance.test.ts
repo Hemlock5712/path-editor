@@ -92,6 +92,15 @@ describe("an alliance's autos", () => {
     expect(last.planned.map((p) => p.fuel).sort()).toEqual([32, 8]);
   }, 60_000);
 
+  it("counts no fuel that is scored after the time: with none for a pickup, it scores what it starts with", () => {
+    const far = { pickup: named("upper middle", "lower middle") };
+    const made = plan([member("1", far), member("2", far)], [], false, undefined, 4);
+    expect(made.planned.map((p) => [p.fuel, p.late, p.route.seconds <= 4])).toEqual([[8, false, true], [8, false, true]]);
+    expect(made.fuel).toBe(16);
+    const [never] = plan([member("1")], [], false, undefined, 0.1).planned;
+    expect(never).toMatchObject({ fuel: 0, late: true });
+  }, 60_000);
+
   it("plans two round one that keeps its auto, which takes what it takes", () => {
     const fixed = readPartners([{ name: "3", path: [[0, -4.6, -3.4, 0.2], [1.2, -6.2, -3.3, 0.2], [2.4, -7.6, -3.3, 0.2], [3.6, -7.6, -3.3, 0.2], [4.8, -7.6, -3.3, 0.2]], fuel: [{ from: 1, to: 2, scored: 12, low: 9, high: 15, runs: 4 }] }], ROBOT, DEFAULT_FIELD, -4.267);
     const made = plan([member("1"), member("2")], fixed);

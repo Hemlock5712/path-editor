@@ -159,6 +159,10 @@ describe("the link to the Plan page", () => {
       expect(a.isError).toBe(false);
       const whole = Number(/([\d.]+) s in all/.exec(a.text)![1]);
       expect(whole).toBeLessThanOrEqual(14);
+      // it has a way from every start
+      expect(a.text).not.toMatch(/no clear way/);
+      const late = (await claude.call("find_route", { limit_seconds: 2 })).text;
+      expect(late).toMatch(/Too long for 2 s.*It isn't done in the time, so no fuel is counted\./);
       // blue's spots are only for asking for by name
       const any = await claude.call("find_route", { stops: [{ at: "upper shot" }, { at: "any pickup" }, { at: "any pickup" }], no_repeats: true });
       expect([any.isError, /blue (?!alliance)/.test(any.text.split("Robot (")[0]!)]).toEqual([false, false]);

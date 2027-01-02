@@ -30,8 +30,8 @@ const degrees = (r: number) => `${Math.round(Math.atan2(Math.sin(r), Math.cos(r)
 const DOES = { start: "start", score: "score", pickup: "pick up", point: "stop" } as const;
 
 /** One robot's auto: where it is when. */
-export const rowOf = ({ member, route, fuel }: Planned, id: string): string =>
-  `${member.name}, new auto for ${TOOL_NAMES[member.tool]}: ${route.stops.map((s) => `${s.spot.name}${(s.wait ?? 0) >= 0.05 ? ` (wait ${s2(s.wait!)} s)` : ""}`).join(" > ")}. About ${Math.round(fuel)} fuel, ${s2(route.seconds)} s in all [${id}]`;
+export const rowOf = ({ member, route, fuel, late }: Planned, id: string): string =>
+  `${member.name}, new auto for ${TOOL_NAMES[member.tool]}: ${route.stops.map((s) => `${s.spot.name}${(s.wait ?? 0) >= 0.05 ? ` (wait ${s2(s.wait!)} s)` : ""}`).join(" > ")}. ${late ? "It isn't done in the time, so no fuel is counted" : `About ${Math.round(fuel)} fuel`}, ${s2(route.seconds)} s in all [${id}]`;
 
 /** What a team types in, in metres from the corner its own wall is on. */
 export function handoutOf(p: Planned, field: { readonly lengthMeters: number; readonly widthMeters: number }): string[] {

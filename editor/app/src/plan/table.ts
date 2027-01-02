@@ -32,7 +32,7 @@ export function comparisonTable({ job, columns: whatIfs, rows: trips }: Comparis
       "button",
       { type: "button", "aria-pressed": "false", click: () => pick(item) },
       el("b", {}, `${c.seconds.toFixed(2)} s`),
-      job === "auto" && el("small", { class: more < 0 ? "slower" : more > 0 ? "quicker" : "" }, `${c.fuel} fuel`),
+      job === "auto" && el("small", { class: more < 0 ? "slower" : more > 0 ? "quicker" : "" }, c.late ? "too long" : `${c.fuel} fuel`),
       i > 0 && more === 0 && first?.seconds != null && against(c.seconds - first.seconds, SAME_SECONDS),
     );
     buttons.set(item.id, button);

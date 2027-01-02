@@ -7,7 +7,7 @@ import { PathGeometry } from "../../../core/src/index.ts";
 import { analyse, CHECKS } from "../compute/analysis.ts";
 import type { Obstacle } from "../model/project.ts";
 import { runSpeeds } from "../run3d/run.ts";
-import { asItFinds, autoThrough, inputFor, legShapes, Planners, poseOf, countsAs, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
+import { asItFinds, autoThrough, inputFor, inTime, legShapes, Planners, poseOf, countsAs, quickestOf, roomFor, routesThrough, squareBetween, type Leg, type Legs, type Route, type RouteStop, type Setup, type Shape } from "./cycles.ts";
 import { gapsOf, goesThrough, type Gap } from "./field.ts";
 import { acceleration, SAME_SECONDS } from "./gearing.ts";
 import type { Spot } from "./spots.ts";
@@ -78,8 +78,10 @@ export interface Cell {
   readonly seconds: number | null;
   readonly driveSeconds: number;
   readonly pickups: number;
-  /** What they get (fuel.ts). */
+  /** What they get (fuel.ts); 0 for an auto that isn't done in the time. */
   readonly fuel: number;
+  /** An auto that isn't done in the time. */
+  readonly late?: true;
   /** What to play for it. */
   readonly item: string;
   /** How it differs from the first what-if's. */
@@ -232,13 +234,15 @@ export function compare(cases: readonly Case[], job: Job): Compared {
         const { whatIf, setup } = cases[i]!;
         if (route) played.push({ id: item, title: job.kind === "pickups" ? `${whatIf.name}, ${label}` : whatIf.name, row: r, column: i, route, setup, parked: setup.field.obstacles.filter((o) => o.name.startsWith(PARKED)) });
         const first = routes[r]![0];
+        const late = job.kind === "auto" && route !== null && !inTime(route, job.limit);
         return {
           seconds: route?.seconds ?? null,
           driveSeconds: route?.driveSeconds ?? 0,
           pickups: route ? pickupsIn(route) : 0,
-          fuel: route ? fuelOf(route, cases[i]!.hopper, NO_LOADS, MOST_PRELOAD) : 0,
+          fuel: route && !late ? fuelOf(route, cases[i]!.hopper, NO_LOADS, MOST_PRELOAD) : 0,
+          ...(late && { late }),
           item,
-          why: i === 0 || !route || !first ? [] : whyDifferent(first, route, gaps),
+          why: i === 0 || !route || !first ? [] : [...(late ? ["takes longer than there is"] : []), ...whyDifferent(first, route, gaps)],
         };
       }),
     }));
@@ -350,12 +354,13 @@ export function whyDifferent(first: Route, route: Route, gaps: readonly Gap[]): 
 
 /** The quickest of those that can do every row. */
 function bestOf({ job, columns, rows }: Omit<Comparison, "best" | "findings">): string | null {
-  const able = columns.flatMap((c, i) => (c.total === null ? [] : [{ name: c.name, total: c.total, fuel: job === "auto" ? rows[0]!.cells[i]!.fuel : 0 }]));
+  const able = columns.flatMap((c, i) => (c.total === null ? [] : [{ name: c.name, total: c.total, fuel: job === "auto" ? rows[0]!.cells[i]!.fuel : 0, late: rows[0]!.cells[i]!.late === true }]));
   if (columns.length < 2 || able.length === 0) return null;
+  const none = able.every((c) => c.late) ? "No auto is done in the time. " : "";
   const [first, ...rest] = able.sort((a, b) => b.fuel - a.fuel || a.total - b.total);
   const near = rest.filter((c) => c.fuel === first!.fuel && c.total - first!.total <= SAME_SECONDS * rows.length + 1e-9);
-  if (near.length === columns.length - 1) return "Too close to call.";
-  return `${able.some((c) => c.fuel !== first!.fuel) ? "Most fuel" : "Quickest"}: ${first!.name}.${near.length > 0 ? ` ${near.length > 2 ? `${near.length} more are` : `${near.map((c) => c.name).join(" and ")} ${near.length === 1 ? "is" : "are"}`} too close to call.` : ""}`;
+  if (near.length === columns.length - 1) return `${none}Too close to call.`;
+  return `${none}${able.some((c) => c.fuel !== first!.fuel) ? "Most fuel" : "Quickest"}: ${first!.name}.${near.length > 0 ? ` ${near.length > 2 ? `${near.length} more are` : `${near.map((c) => c.name).join(" and ")} ${near.length === 1 ? "is" : "are"}`} too close to call.` : ""}`;
 }
 
 /** A line for each what-if after the first: what it can't do, how much slower it is, and where and why most of that is. */

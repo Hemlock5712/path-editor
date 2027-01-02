@@ -32,6 +32,21 @@ it("finds the ways through from the field's shapes", () => {
   expect(gapsOf({ ...DEFAULT_FIELD, obstacles: [] }, 2.5)).toEqual([]);
 });
 
+it("doesn't let an auto that isn't done in the time win on fuel", () => {
+  const slow = what("Slow", { maxMetersPerSecond: 1 });
+  const auto = (limit: number): Job => ({ kind: "auto", limit, once: false, anyFirst: false });
+  const { comparison: one } = run([slow], auto(5));
+  const [asItIs, late] = one.rows[0]!.cells;
+  expect(asItIs!.seconds).toBeLessThanOrEqual(5);
+  expect(asItIs!.fuel).toBeGreaterThan(0);
+  expect(late!.seconds).toBeGreaterThan(5);
+  expect(late).toMatchObject({ fuel: 0, late: true });
+  expect(one.best).toBe("Most fuel: As it is.");
+  expect(one.findings[0]).toMatch(/less fuel than "As it is"\. It takes longer than there is/);
+  const { comparison: none } = run([slow], auto(2));
+  expect(none.best).toBe("No auto is done in the time. Quickest: As it is.");
+}, 60_000);
+
 describe("ways blocked", () => {
   const tall = { heightInches: 30 };
   let made: Compared;

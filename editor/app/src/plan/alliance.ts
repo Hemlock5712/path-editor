@@ -6,7 +6,7 @@
 
 import { aroundWith, type Goal, type Option, type Ways } from "./around.ts";
 import { LOOK, meetingsOf, partnersMeet, routePose, type Meeting } from "./conflicts.ts";
-import { Planning, poseOf, type Leg, type Route, type Setup } from "./cycles.ts";
+import { inTime, Planning, poseOf, type Leg, type Route, type Setup } from "./cycles.ts";
 import { goneTo, secondsFor, takenOn } from "./fuel.ts";
 import type { Partner } from "./partners.ts";
 import { MAY_BE_OFF, TIMES_AS_LONG, type Tool } from "./pathTools.ts";
@@ -35,8 +35,9 @@ export interface Member {
 export interface Planned {
   readonly member: Member;
   readonly route: Route;
-  /** Scored in all, with what it starts with. */
+  /** Scored in all, with what it starts with; 0 when it isn't done in the time. */
   readonly fuel: number;
+  readonly late: boolean;
   /** As the others see it. */
   readonly robot: Partner;
 }
@@ -49,7 +50,7 @@ export interface Together {
   /** Seconds any two touch as planned and tracked, and seconds they only could. */
   readonly touching: number;
   readonly near: number;
-  /** Scored by the planned robots. */
+  /** Scored by the planned robots in the time. */
   readonly fuel: number;
   readonly failed: readonly string[];
   /** Orders tried, of how many: fewer when time ran out. */
@@ -151,15 +152,16 @@ export function planTogether(members: readonly Member[], fixed: readonly Partner
     };
     let why = "";
     let found = by(goal);
-    // with nothing left to pick up, or no way to without touching one: it scores what it starts with and stays there
-    if (!found || found.touching > 0) {
+    // with nothing left to pick up, no time to, or no way to without touching one: it scores what it starts with and stays there
+    const late = (o: Option) => !inTime(o.route, limit);
+    if (!found || found.touching > 0 || late(found)) {
       const only = by({ kind: "stops", stops: [member.score.map((spot) => ({ spot, seconds: secondsFor(member.preload, member.seconds.score, member.hopper) }))] });
-      if (only && (!found || only.touching < found.touching)) found = only;
+      if (only && (!found || only.touching < found.touching || (only.touching <= found.touching && late(found) && !late(only)))) found = only;
     }
     if (!found) throw new Error(`No auto for ${member.name}: ${why}`);
     const { route } = found;
     const takes = takenOn(route, member.hopper, goneTo(beside), member.preload);
-    made = { member, route, fuel: member.preload + Object.values(takes).reduce((a, b) => a + b, 0), robot: seenAs(member, route, takes) };
+    made = { member, route, late: late(found), fuel: late(found) ? 0 : member.preload + Object.values(takes).reduce((a, b) => a + b, 0), robot: seenAs(member, route, takes) };
     known.set(key, made);
     ids.set(made, ids.size);
     return made;

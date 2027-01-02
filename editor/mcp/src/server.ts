@@ -13,7 +13,7 @@ import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS, type NamedPoin
 import { DEFAULT_VIEW } from "../../app/src/state/editor.ts";
 import type { PathSpec } from "../../core/src/index.ts";
 import { overBump } from "../../app/src/plan/words.ts";
-import { bestPerPickup, drive, findAuto, findCycles, findRoutes, firstPickupAt, inMiddle, inputFor, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
+import { bestPerPickup, drive, findAuto, findCycles, findRoutes, firstPickupAt, inMiddle, inputFor, inTime, type Cycle, type Leg, type Route, type RouteStop } from "../../app/src/plan/cycles.ts";
 import { looksLikeProject, openFolder, savePaths, undoSave, type NewPath, type OpenProject, type Undo } from "./project.ts";
 import { SIDES } from "../../app/src/plan/bumpRule.ts";
 import { robotFrom, robotInWords, type RobotAnswers } from "../../app/src/plan/robot.ts";
@@ -220,7 +220,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   const beside = async (project: Project, goal: Goal, given: OurFuel, partners: readonly Partner[], once: boolean, tryMirrored: boolean, limit: number | undefined): Promise<CallToolResult> => {
     const { mixes, alone, addedStart, failed } = planAround(goal, partners, setupFor(project), once, tryMirrored);
     const ignoring = (m: Mix): Option => ({ route: alone, meetings: meetingsOf(alone, project.robot, m.partners), touching: 0, near: 0, pickups: pickups(alone), fuel: fuelIn(alone) });
-    const fuelIn = (r: Route) => (goal.kind === "auto" ? fuelOf(r, given.hopper ?? USUAL_HOPPER, NO_LOADS, given.preload ?? MOST_PRELOAD) : 0);
+    const fuelIn = (r: Route) => (goal.kind === "auto" && inTime(r, goal.limit) ? fuelOf(r, given.hopper ?? USUAL_HOPPER, NO_LOADS, given.preload ?? MOST_PRELOAD) : 0);
     const names = (m: Mix) => inWords(m.partners.map(partnerName));
     const [first] = mixes;
     const options = tryMirrored
@@ -241,10 +241,10 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     const rows = options.flatMap(({ mix, option, title }, i, _, { route: r, meetings } = option, gone = r === alone && option !== mix.best ? NO_LOADS : goneTo(mix.partners)) => [
       `${i + 1}. ${title[0]!.toUpperCase()}${title.slice(1)}: ${r.stops.map((s) => `${s.spot.name}${(s.wait ?? 0) >= 0.05 ? ` (wait ${s2(s.wait!)} s)` : ""}`).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
       `   ${drives(r)}${limit === undefined ? "" : ` ${within(r, limit)}`}${goal.kind === "auto" ? firstAt(r) : ""} ${against(option)}`,
-      `   ${scores(r, given, gone)}${gone === NO_LOADS ? "" : ` ${alliance(r, given, gone, mix.partners)}`}`,
+      `   ${goal.kind === "auto" && !inTime(r, goal.limit) ? NOT_DONE : `${scores(r, given, gone)}${gone === NO_LOADS ? "" : ` ${alliance(r, given, gone, mix.partners)}`}`}`,
       ...(gone === NO_LOADS ? [] : leftFor(mix.partners)),
       ...meetings.map((m) => `   ${meetingWords(m)}`),
-      ...(tryMirrored ? [...(mix.between ? [`   Each other, ${meetingWords(mix.between)}`] : []), ...(mix.other ? [`   Or ${s2(mix.other.route.seconds)} s ${goal.kind === "auto" ? `with about ${expected(mix.other.route, given, goneTo(mix.partners))} fuel, ` : ""}which ${keeping(mix.other)}: give the partners as they are here, without try_mirrored, to see it.`] : [])] : []),
+      ...(tryMirrored ? [...(mix.between ? [`   Each other, ${meetingWords(mix.between)}`] : []), ...(mix.other ? [`   Or ${s2(mix.other.route.seconds)} s ${goal.kind === "auto" && inTime(mix.other.route, goal.limit) ? `with about ${expected(mix.other.route, given, goneTo(mix.partners))} fuel, ` : ""}which ${keeping(mix.other)}: give the partners as they are here, without try_mirrored, to see it.`] : [])] : []),
     ]);
     const all = options.map((o) => o.option.route);
     const waits = all.some((r) => r.stops.some((s) => (s.wait ?? 0) >= 0.05));
@@ -611,7 +611,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const ids = await Promise.all(best.map((r) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(r.legs)].map((l) => l.spec), root } satisfies Kept))));
         const rows = best.flatMap((r, i) => [
           `${i + 1}. ${r.stops.map((s) => s.spot.name).join(" > ")}: ${s2(r.driveSeconds)} s driving, ${s2(r.seconds)} s in all [${ids[i]}]`,
-          `   ${drives(r)}${limit === undefined ? "" : ` ${within(r, limit)}`}${stops ? "" : `${firstAt(r)} ${scores(r, a)}`}`,
+          `   ${drives(r)}${limit === undefined ? "" : ` ${within(r, limit)}`}${stops ? "" : `${firstAt(r)} ${inTime(r, limit!) ? scores(r, a) : NOT_DONE}`}`,
         ]);
         return await shown(
           viewData(project, "Fastest routes", best.map((r, i) => routeItem(ids[i]!, r)), pointsOf(best.flatMap((r) => r.stops.map((s) => s.spot)))),
@@ -852,7 +852,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             "",
             ...columns.map((c, i) => `${i + 1}. ${about(c)}${c.cutOff > 0 ? `. Can't do ${c.cutOff} of them` : c.total === null ? "" : `. ${s2(c.total)} s in all`}.`),
             job.kind === "pickups" ? "Seconds for the quickest trip to each pickup and back, stops included, in the order above:" : "Seconds in all, stops included, in the order above:",
-            ...rows.map((r) => `- ${r.label}: ${r.cells.map((c) => (c === null ? "not used" : c.seconds === null ? "no way" : `${s2(c.seconds)}${job.kind === "auto" ? ` with ${c.fuel} fuel from ${c.pickups} pickups` : ""}${c.why.length > 0 ? ` (${c.why.join("; ")})` : ""}`)).join(" | ")}`),
+            ...rows.map((r) => `- ${r.label}: ${r.cells.map((c) => (c === null ? "not used" : c.seconds === null ? "no way" : `${s2(c.seconds)}${c.late ? `, too long for ${limit} s` : job.kind === "auto" ? ` with ${c.fuel} fuel from ${c.pickups} pickups` : ""}${c.why.length > 0 ? ` (${c.why.join("; ")})` : ""}`)).join(" | ")}`),
             ...(made.failed.length > 0 ? [`Left out: ${made.failed.join("; ")}.`] : []),
             robotLine(project),
             ...(job.kind === "auto" ? [onLine(project, a.any_first ?? false), fuelLine({ hopper: a.hopper, preload: 0 })] : []),
@@ -1026,6 +1026,9 @@ interface OurFuel {
 }
 
 const expected = (r: Route, { hopper, preload }: OurFuel, gone?: Loads) => (r.stops.some((s) => s.spot.kind === "score") ? (preload ?? MOST_PRELOAD) : 0) + fuelOf(r, hopper ?? USUAL_HOPPER, gone, preload ?? MOST_PRELOAD);
+
+/** Instead of what it should score. */
+const NOT_DONE = "It isn't done in the time, so no fuel is counted.";
 
 /** What a route should score. */
 function scores(r: Route, our: OurFuel, gone?: Loads): string {

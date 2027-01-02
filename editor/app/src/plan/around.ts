@@ -6,7 +6,7 @@
 // it could touch, and it may wait at any stop. Every way is a path the planner made, driven in simulation as any other.
 
 import { LOOK, meetingsOf, partnersMeet, routePose, Tracked, watchSeconds, type Meeting, type Pose } from "./conflicts.ts";
-import { autoThrough, countsAs, firstPickupAt, inMiddle, MIDDLE_WORTH, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
+import { autoThrough, countsAs, firstPickupAt, inMiddle, inTime, MIDDLE_WORTH, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
 import { emptied, fuelOf, goneTo, holding, loadAt, NO_LOADS, secondsFor, USUAL_HOPPER, type Loads } from "./fuel.ts";
 import { mirrorPartner, partnersEnd, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
@@ -25,7 +25,7 @@ export interface Option {
   readonly touching: number;
   readonly near: number;
   readonly pickups: number;
-  /** Picked up by an auto; 0 for given stops, which aren't ranked by it. */
+  /** Picked up by an auto; 0 for one that isn't done in its time, and for given stops, which aren't ranked by it. */
   readonly fuel: number;
 }
 
@@ -201,7 +201,9 @@ function tightened(route: Route, cost: Cost, partners: readonly Partner[]): Rout
 
 const hopperOf = (goal: Goal) => (goal.kind === "auto" ? (goal.hopper ?? USUAL_HOPPER) : USUAL_HOPPER);
 const preloadOf = (goal: Goal) => (goal.kind === "auto" ? (goal.preload ?? 0) : 0);
-const fuelFor = (goal: Goal, route: Route, gone = NO_LOADS) => (goal.kind === "auto" ? fuelOf(route, hopperOf(goal), gone, preloadOf(goal)) : 0);
+const picksUp = (goal: Goal, route: Route, gone = NO_LOADS) => (goal.kind === "auto" ? fuelOf(route, hopperOf(goal), gone, preloadOf(goal)) : 0);
+/** What counts of that: nothing when it isn't done in its time. */
+const fuelFor = (goal: Goal, route: Route, gone = NO_LOADS) => (goal.kind === "auto" && !inTime(route, goal.limit) ? 0 : picksUp(goal, route, gone));
 
 /** One with a last load cut short, with as much more in it as there is time for and keeps as clear. */
 function filled(route: Route, goal: Goal, cost: Cost, partners: readonly Partner[], gone: Loads): Route {
@@ -248,7 +250,7 @@ function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Se
   const cost = new Cost(partners, setup.robot);
   // in nobody's way as it is: nothing is quicker
   const gone = goneTo(partners);
-  if (cost.route(alone, partners) === 0 && fuelFor(goal, alone, gone) === fuelFor(goal, alone)) return [optionOf(alone, goal, setup, partners)];
+  if (cost.route(alone, partners) === 0 && picksUp(goal, alone, gone) === picksUp(goal, alone)) return [optionOf(alone, goal, setup, partners)];
   const limit = goal.kind === "auto" ? goal.limit : Infinity;
   // an auto that is done after its time is only looked at when none is done in it
   const count = goal.kind === "auto" && !late ? ticks(limit) + 1 : ticks(Math.max(alone.seconds, goal.kind === "auto" ? limit : 0) + partnersEnd(partners) + SPARE);
