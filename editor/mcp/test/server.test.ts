@@ -212,6 +212,7 @@ describe("the server", () => {
       expect(r.isError).toBe(false);
       expect(r.text).toMatch(/^The alliance should score about \d+ fuel in 12 s\. (No two|Some)/);
       expect(r.text).toMatch(/With everyone's scouted autos it is about 40 \(28 to 70\)/);
+      expect(r.text).toMatch(/later trips' are less sure/);
       expect(r.text).toMatch(/not proven best: .* in 1 of 1 order,/);
       expect(r.text).toMatch(/7166 goes over the bump, which is assumed/);
       expect(r.text).not.toMatch(/through the trench/);

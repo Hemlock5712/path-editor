@@ -765,7 +765,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             "Assumed, so ask each team:",
             ...assumed.map((x) => `- ${x}`),
             ...toolLine(made.planned),
-            `${SEASON.pieces.inWords} Misses and what opponents do aren't counted.`,
+            `${SEASON.pieces.inWords} Misses and what opponents do aren't counted. ${IT_MOVES}`,
             ...(legs.some((l) => l.crosses.includes("bump")) ? ["Times over the bump are simulated, with a guess at how springy each robot is."] : []),
           ].join("\n"),
         );
@@ -1062,6 +1062,9 @@ function leftFor(partners: readonly Partner[]): string[] {
   return [...(left.length > 0 ? [`   They pick up too, which leaves ours ${inWords(left)}.`] : []), ...(unsure.length > 0 ? [`   Nobody saw ${inWords(unsure)}: taken as not.`] : [])];
 }
 
+/** Said with the fuel numbers. */
+const IT_MOVES = "The fuel is taken to stay where it starts, but robots push it about: trust the first trip's number most, and say that later trips' are less sure.";
+
 /** Where the fuel is, and what was assumed. No `preload` counted in a comparison: it is the same for all. */
 function fuelLine({ hopper, preload, pickup_seconds, score_seconds }: OurFuel, partners: readonly Partner[] = []): string {
   const assumed = [...(hopper === undefined ? [`holds ${USUAL_HOPPER} (most hold 40 to 80)`] : []), ...(preload === undefined ? [`starts with ${MOST_PRELOAD}, the most allowed`] : []), ...(pickup_seconds === undefined ? [`picks up ${PICKUP_PER_SECOND} a second, unless a time was used before`] : []), ...(score_seconds === undefined ? [`shoots ${SCORE_PER_SECOND.toFixed(1)} a second, unless a time was used before`] : [])];
@@ -1069,7 +1072,8 @@ function fuelLine({ hopper, preload, pickup_seconds, score_seconds }: OurFuel, p
     `Fuel: each pickup fills it up to ${hopper ?? USUAL_HOPPER}, or takes what is left there, or what there is time to score. ${SEASON.pieces.inWords}`,
     ...(assumed.length > 0 ? [`Nobody said, so it is assumed our robot ${inWords(assumed)}: ask, as the team's own numbers beat these.`] : []),
     ...(partners.length > 0 ? [`What partners take is rough too: all of a depot or outpost they stop at, and in the middle what they score but didn't get elsewhere${partners.some((p) => p.fuel.length === 0) ? `, or ${USUAL_HOPPER} a visit where their shots weren't tracked` : ""}. It is taken as gone from the start.`] : []),
-    "A stop takes as long as its fuel does. Opponents' pickups and our misses aren't counted."
+    "A stop takes as long as its fuel does. Opponents' pickups and our misses aren't counted.",
+    IT_MOVES,
   ].join(" ");
 }
 

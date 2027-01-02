@@ -159,6 +159,7 @@ describe("the link to the Plan page", () => {
       expect(a.isError).toBe(false);
       const whole = Number(/([\d.]+) s in all/.exec(a.text)![1]);
       expect(whole).toBeLessThanOrEqual(14);
+      expect(a.text).toMatch(/later trips' are less sure/);
       // it has a way from every start
       expect(a.text).not.toMatch(/no clear way/);
       const late = (await claude.call("find_route", { limit_seconds: 2 })).text;
