@@ -194,6 +194,7 @@ export default defineConfig({
             'guides/moving-goals',
             'guides/teleop-limiter',
             'guides/claude',
+            'guides/compare-alliances',
             'guides/tuning',
             'guides/troubleshooting',
           ],

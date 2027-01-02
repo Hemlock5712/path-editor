@@ -2,104 +2,63 @@
 title: Plan with Claude
 description: Add Myelin to the Claude app, then ask it for your fastest cycle, best auto or best gearing.
 ---
-
-import { Image } from 'astro:assets';
 import { Steps } from '@astrojs/starlight/components';
-import cycles from '../../../assets/claude-cycles.png';
+import Clip from '../../../components/Clip.astro';
 
 Ask Claude a question about your robot, and Myelin plans the real paths and plays them on the field. You need no
 robot code and no drawn paths.
 
-<Image src={cycles} alt="Three cycles compared by time, with the fastest one drawn on the field and its speed below." />
+For example, ask **"What's our fastest cycle from the middle?"**
 
-## Add it to Claude
+<Clip name="claude-cycle" caption="The answer on the Plan page: each cycle's time, and the robot driving it. Times are simulated." />
+
+## Set it up
 
 <Steps>
 
-1. Download [myelin.mcpb](https://paths.frc5712.com/myelin.mcpb).
+1. Open **Plan** at [paths.frc5712.com](https://paths.frc5712.com), click **Claude**, then **Add Myelin to Claude** to
+   download it.
 
-2. In the Claude app, open **Settings**, then **Extensions**. In some versions it is under **Desktop app**, where
-   you click **Manage** beside Extensions.
+2. In the Claude app on your computer, open **Settings**, then **Extensions**. Drag the file in and click **Install**.
 
-3. Drag the file in and click **Install**. The robot project it asks for is optional.
+3. Back on **Plan**, click **Claude**, then **Connect to Claude**.
 
 </Steps>
 
-This is an **MCP server**, a program that gives Claude new tools. It runs on your computer, and there is nothing else to
-install.
+<Clip name="claude-connect" caption="Step 3. The dot turns green when Claude is connected." />
 
-It updates itself. A new version is fetched while Claude is open, and runs the next time you close Claude fully and open it
-again. If you installed Myelin before version 0.9.2, install it once more.
+Now ask in the Claude app. It plans with the robot and field open on the page. With no project open, tell it your
+robot's size, weight and gearing.
 
-## Ask it something
+## What to ask
 
 | To find | Ask |
 | --- | --- |
-| Your fastest cycle | "What's our fastest cycle from the middle?" |
 | An auto | "What's our best 20 second auto?" |
-| If your alliance's autos collide | "We play with 7166 and 8608 at 2026mimas. Which of our autos work together, and which score the most?" |
-| Who to pick | "We're 7166 at 2026mimas. Who should we pick if 2137 is gone?" It goes by whole matches. Climbing isn't tracked. |
-| Whose auto fits with yours | "Whose autos fit best with ours at 2026mimas? 7166 is already picked." |
-| How teams compare | "Who likely played defense at 2026mimas, and did it slow anyone down?" Likely defense is a guess. |
-| An auto beside your partners | "Make an auto that works with 7166 and 8608 at 2026mimas." Claude looks up what they ran in FRC Vision Scout's public tracking. |
-| A robot that can get stuck on the bump | "We have to cross the bump at 45 degrees with our intake behind, at 2.5 m/s at most." |
-| Autos for a whole alliance | "Plan autos for us, 7166 and 8608 together. 8608 keeps the one it has." |
-| Where a team drives | "Where did 5712 drive at 2026mimas?" A heat map, its usual trips and where it shoots from. |
+| An auto beside your partners | "Make an auto that works with 7166 and 8608 at 2026mimas." |
 | A gear ratio | "Which MK4i gearing is best for us?" |
 | Where defense hurts | "Where are we easiest to block?" |
+| Who to pick | "We're 7166 at 2026mimas. Who should we pick if 2137 is gone?" |
+| Where a team drives | "Where did 5712 drive at 2026mimas?" |
 
-With no robot project, Claude asks for your robot's size, weight and gearing. With one, it reads them from
-[`robot.json`](/files/robot-file/).
+To ask about a spot by name, add it under **My robot and points** on the Plan page. Autos also come out better with the
+questions there filled in, such as how much fuel you hold.
 
-Four things about your robot for this year's game make autos better: how much fuel it holds, how much it shoots a second,
-whether it fits under the trench, and how much longer it is with the intake out. Tell Claude, or open **My robot and points** on the
-Plan page. They are kept on your computer, and blank ones use a usual value.
-
-## Watch it on the Plan page
-
-Open **Plan** at [paths.frc5712.com](https://paths.frc5712.com) and click **Claude**, then **Connect to Claude**. Each answer plays there
-too, and Claude plans with the robot and field you have open. **Back to match** puts your match on the field again.
-
-**Points**, above the field once Claude is connected, shows your named points, so you can ask about them by name: "What's our
-fastest cycle from upper middle?" Add or move them under **My robot and points**.
-
-## Compare alliances by hand
-
-**Plan** needs no Claude for this and works on an iPad. Pick the event, by its name or its
-code, then a match by its number, or by a team in it: that fills in all six. Your alliance is the one with the first team you already had, and the
-arrows beside it swap sides. Or add up to three teams for each alliance by hand, by number or name. Click a team's color to change it. With all six picked it says what each
-alliance would score: in 382 past matches it picked the winner 84% of the time, where EPA picked 81%. The autos picked and defense don't change it.
-
-**Auto** and **Teleop** are above the field, and **Team summary** has a line for each team. In Auto, pick one of the autos it ran, the side it starts on and how long it waits, and
-play them together. **Best that fits** takes the set that scores the most and can run together, at most with a brief touch.
-
-The first look at an event downloads 25 to 70 MB, so do it on good wifi. After that the event works with no internet.
-
-**Teleop** shows where each team drives (**Heat Map**), where it shoots from (**Shots**) and its usual ways out and back (**Trips**), over all its
-matches. Opponents are at the far end, as you will meet them. Click the eye to hide a team, or a whole alliance. **All matches** can be changed to only those with,
-or without, likely defense. That is a guess from where robots drove and how little they shot.
-
-The pencil at the top left draws lines, arrows, circles and rectangles on the field, in the teams' colors too. Auto and Teleop each keep their own drawing.
-
-With a set of autos from Claude on show, **Change it by hand** opens it there. On a computer with Claude connected, ask it to draw too:
-"Show where we should block 2137 in teleop." It draws in pink, and **Clear Claude's** leaves yours.
+What other teams did comes from FRC Vision Scout's public match tracking. You can also
+[compare alliances](/guides/compare-alliances/) yourself, without Claude.
 
 ## Save the paths
 
-Ask Claude to save, or click **Save as paths**. They go into your robot project as ordinary paths, ready to
-[follow](/guides/follow-a-path/) or edit.
-
-A path you already have is never replaced without asking you.
+Click **Add to my paths**, or ask Claude to save. They become ordinary paths, ready to [follow](/guides/follow-a-path/) or
+edit. Claude never replaces a path you have without asking.
 
 ## Good to know
 
 - **Times are simulated.** They assume a stop at both ends of each path, and an empty field except for partners you give it.
 - **It does not plan for moving defenders, pushing or fuel that others take.** A parked robot is as close as it gets.
-- **If the Plan page says "Update Myelin in Claude"**, it couldn't update itself. Download the file again and install it over
-  the old one.
+- **It updates itself** the next time you close Claude fully and open it again. If the Plan page says **Update Myelin in
+  Claude**, download the file again and install it over the old one.
 - **It has not been tried on a Mac or on Linux yet.**
 
-## More
-
-- [Myelin in Claude](https://github.com/Hemlock5712/Mylein/blob/master/editor/mcp/README.md): every tool, how the
-  times are worked out, and setting it up in Claude Code.
+[Myelin in Claude](https://github.com/Hemlock5712/Mylein/blob/master/editor/mcp/README.md) has every tool, how the times
+are worked out, and setting it up in Claude Code.
