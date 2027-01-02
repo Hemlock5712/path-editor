@@ -1,7 +1,8 @@
 // The 3D view's robot and field models, in AdvantageScope's folder format (config.json, model.glb, and
 // model_0.glb onwards for the parts that move), or a robot as one .glb from CAD. The user picks them and they never
 // leave their computer. In development they also come from AdvantageScope's own folders (advantagescope-dev.ts).
-// Team 5712's robot ships with the editor, and is the one shown until another is chosen. The slimmed models are kept in IndexedDB, so the next visit shows them at once.
+// A plain swerve drive (chassis.ts) is shown until another is chosen; team 5712's robot ships with the editor as one to
+// choose. The slimmed models are kept in IndexedDB, so the next visit shows them at once.
 
 import { createStore } from "../state/store.ts";
 import type { CondensedMesh, CondenseOptions } from "./condense.ts";
@@ -90,14 +91,18 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-/** Last time's model: null if the plain one was chosen, undefined if nothing was. */
-async function remembered(kind: ModelKind): Promise<Model | null | undefined> {
+/** The choice of our robot, kept as a word: its file ships with the editor. */
+const OURS = "ours";
+type Choice = Model | typeof OURS | null;
+
+/** Last time's choice: null if the plain one was, undefined if nothing was. */
+async function remembered(kind: ModelKind): Promise<Choice | undefined> {
   try {
     const db = await database();
     return await new Promise((resolve) => {
       const get = db.transaction("models").objectStore("models").get(kind);
       get.onsuccess = () => {
-        const saved = get.result as { version: number; model: Model | null } | undefined;
+        const saved = get.result as { version: number; model: Choice } | undefined;
         resolve(saved?.version === VERSION ? saved.model : undefined);
         db.close();
       };
@@ -111,13 +116,12 @@ async function remembered(kind: ModelKind): Promise<Model | null | undefined> {
   }
 }
 
-/** Keeps the choice: a model, null for the plain one, undefined for what the editor opens with. */
-async function remember(kind: ModelKind, model: Model | null | undefined): Promise<void> {
+/** Keeps the choice: null for the plain one. */
+async function remember(kind: ModelKind, model: Choice): Promise<void> {
   try {
     const db = await database();
     const write = db.transaction("models", "readwrite");
-    if (model !== undefined) write.objectStore("models").put({ version: VERSION, model }, kind);
-    else write.objectStore("models").delete(kind);
+    write.objectStore("models").put({ version: VERSION, model }, kind);
     write.oncomplete = write.onabort = () => db.close();
   } catch {
     // no room, or a private window: it is slimmed again next time
@@ -163,7 +167,7 @@ export async function loadAsset(asset: Asset): Promise<void> {
       if (newest[kind] !== mine) return;
       const base = meshes[0]!;
       models.set({ [kind]: { kind, name: asset.name, signature: asset.signature, config: { ...(config as AssetConfig), name: asset.name }, base, parts: meshes.slice(1) } });
-      await remember(kind, undefined);
+      await remember(kind, OURS);
       return;
     }
     const meshes = new Array<CondensedMesh>(names.length);
@@ -248,15 +252,17 @@ export function setPlainFront(degrees: number): void {
 
 let started: Promise<void> | null = null;
 
-/** The models the 3D view opens with, once they are ready: last time's, else our robot; in development, also the field AdvantageScope has. */
+/** The models the 3D view opens with, once they are ready: last time's, else the plain ones; in development, also the field AdvantageScope has. */
 export function startModels(): Promise<void> {
   return (started ??= firstModels());
 }
 
 async function firstModels(): Promise<void> {
-  const [robot, field] = await Promise.all([remembered("robot"), remembered("field")]);
+  const [chosen, chosenField] = await Promise.all([remembered("robot"), remembered("field")]);
+  const robot = chosen === OURS ? null : chosen;
+  const field = chosenField === OURS ? null : chosenField; // (only a robot ships)
   models.set({ robot: robot ?? null, field: field ?? null });
-  await Promise.all([robot === undefined && loadAsset(OUR_ROBOT), import.meta.env.DEV && advantageScopeModels(robot, field)]);
+  await Promise.all([chosen === OURS && loadAsset(OUR_ROBOT), import.meta.env.DEV && advantageScopeModels(robot, field)]);
 }
 
 async function advantageScopeModels(robot: Model | null | undefined, field: Model | null | undefined): Promise<void> {

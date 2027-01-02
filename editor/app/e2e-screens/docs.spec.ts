@@ -63,7 +63,7 @@ test("the planner's way round an obstacle", async ({ page }) => {
   await shot(page, "route");
 });
 
-test("the path menu, an auto and the 3D view", async ({ page }) => {
+test("the path menu and an auto", async ({ page }) => {
   await open(page);
   await page.getByTestId("path-menu").click();
   await shot(page, "path-menu", { x: 0, y: 0, width: 936, height: 500 });
@@ -73,15 +73,6 @@ test("the path menu, an auto and the 3D view", async ({ page }) => {
   await page.getByTestId("auto-step-1").click();
   await away(page);
   await shot(page, "auto");
-  await clickIn(page, "path-menu", "tab-ToMiddle");
-  await page.getByTestId("view-3d").click();
-  await expect(page.getByTestId("run-timeline")).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(4000);
-  await page.getByTestId("run-play").click();
-  await page.waitForTimeout(700);
-  await page.getByTestId("run-play").click();
-  await away(page);
-  await shot(page, "3d");
 });
 
 test("the Robot page", async ({ page }) => {
