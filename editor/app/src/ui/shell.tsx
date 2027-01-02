@@ -55,6 +55,8 @@ export function TooltipHost() {
     const over = (e: Event) => {
       // focus from a click is not a question
       if (e.type === "focusin" && !(e.target as HTMLElement).matches(":focus-visible")) return;
+      // a finger presses, and would leave the tip behind over what it pressed
+      if ((e as PointerEvent).pointerType === "touch") return;
       const el = (e.target as HTMLElement).closest?.("[data-tip]") as HTMLElement | null;
       if (el === current) return;
       current = el;

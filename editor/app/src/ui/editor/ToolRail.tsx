@@ -129,7 +129,8 @@ export function ToolRail() {
               data-testid={isFlow(id) ? `flow-${id}` : `tool-${id}`}
               onPointerDown={(e) => {
                 dragged.current = false;
-                press.current = e.button === 0 ? { id, y: e.clientY } : null;
+                // (a finger scrolls the list)
+                press.current = e.button === 0 && e.pointerType !== "touch" ? { id, y: e.clientY } : null;
               }}
               onKeyDown={(e) => keyMove(e, id)}
               onClick={(e) => {

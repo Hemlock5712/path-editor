@@ -42,6 +42,10 @@ export interface UiState {
 
 const LAYOUT_KEY = "pathEditor.layout";
 
+/** A phone, or a window as narrow: phone.css lays it out. */
+export const NARROW = "(max-width: 859px)";
+const narrow = () => typeof matchMedia === "function" && matchMedia(NARROW).matches;
+
 type Saved = Partial<UiState> & { readonly listsCollapsed?: boolean };
 
 function remembered(): Partial<UiState> {
@@ -51,7 +55,8 @@ function remembered(): Partial<UiState> {
       inspectorTab: INSPECTOR_TABS.includes(saved.inspectorTab as InspectorTab) ? saved.inspectorTab : undefined,
       chartsOpen: saved.chartsOpen === true,
       // not the old `listsOpen`: it was saved as false for everyone who had never opened the lists
-      listsOpen: saved.listsCollapsed !== true,
+      // on a phone they would cover the field
+      listsOpen: saved.listsCollapsed !== true && !narrow(),
       fieldPhoto: saved.fieldPhoto === true,
       liveOverlay: saved.liveOverlay !== false,
       toolOrder: readToolOrder(saved.toolOrder),
@@ -81,6 +86,7 @@ export const ui = createStore<UiState>({
 
 ui.subscribe(() => {
   const s = ui.get();
+  if (narrow()) return; // a phone opens the same each time, and a narrow window keeps the wide one's layout
   try {
     localStorage.setItem(
       LAYOUT_KEY,
