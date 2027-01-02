@@ -34,9 +34,10 @@ myelin
             .named("Shoot")
             .withTimeout(Seconds.of(1.5)))   // spinUp never finishes, so the time ends it
     .on(Events.INTAKE, arm.intake())
-    .on(Events.STOW, arm.stow())
-    .requireAllEventsBound();                // stops here if a name has no command
+    .on(Events.STOW, arm.stow());
 ```
+
+If a name has no command, the robot code stops as it starts and says which.
 
 ## Put it on the Driver Station
 

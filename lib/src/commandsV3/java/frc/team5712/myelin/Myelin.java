@@ -64,13 +64,20 @@ public final class Myelin extends MyelinBase<Myelin, Command, PathCommand> {
    */
   public static Myelin load(Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(warmedUp(PathLibrary.loadAll(), drive), drive, pose, resetPose, fieldVelocity, fieldOutput);
+    return load(PathLibrary.loadAll(), drive, pose, resetPose, fieldVelocity, fieldOutput);
   }
 
   /** {@link #load(Mechanism, Supplier, Consumer, Supplier, Consumer)} from any folder laid out like deploy/paths. */
   public static Myelin load(File dir, Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
       Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
-    return new Myelin(warmedUp(PathLibrary.loadAll(dir), drive), drive, pose, resetPose, fieldVelocity, fieldOutput);
+    return load(PathLibrary.loadAll(dir), drive, pose, resetPose, fieldVelocity, fieldOutput);
+  }
+
+  private static Myelin load(PathLibrary library, Mechanism drive, Supplier<Pose2d> pose, Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> fieldVelocity, Consumer<ChassisVelocities> fieldOutput) {
+    Myelin myelin = new Myelin(warmedUp(library, drive), drive, pose, resetPose, fieldVelocity, fieldOutput);
+    // (with no drivetrain, as a test may load it, there is no scheduler to check in)
+    return drive == null ? myelin : myelin.checkEventsIn(drive.getRegisteredScheduler().getDefaultEventLoop());
   }
 
   private static PathLibrary warmedUp(PathLibrary library, Mechanism drive) {

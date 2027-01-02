@@ -18,8 +18,14 @@ robot code starts:
 import static frc.robot.PathEditorNames.*;
 
 myelin.on(Events.INTAKE_DOWN, intake.lower())   // covers every path that uses the name
-      .on(Events.SHOOT, shooter.shoot())
-      .requireAllEventsBound();                 // a forgotten event fails here, at boot
+      .on(Events.SHOOT, shooter.shoot());
+```
+
+Do this in the robot's constructor. If an event on any path has no command, the robot code stops as it starts, and the
+error names the event. To leave some events with no command on purpose, turn the check off:
+
+```java
+myelin.allowUnboundEvents();
 ```
 
 ## When it runs
@@ -37,7 +43,8 @@ The robot does not wait for the command. To stop and wait, [build an auto](/guid
 
 | What happens | Likely cause |
 | --- | --- |
-| The command never runs | Nothing is bound to the name. `requireAllEventsBound()` catches it at boot. |
+| The robot code stops with `events with no command bound` | Bind each name it lists, or take the event off the path. |
+| The command never runs | `allowUnboundEvents()` is on and nothing is bound to the name, or the path was canceled before the event. |
 | The command stops early | It ends when the path ends. Run a long action from the autonomous instead. |
 | The path stops when the event runs | The command requires the drivetrain, which the path is using. |
 | Every event runs at the end | The robot started near the end of the path. |

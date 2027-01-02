@@ -27,7 +27,8 @@ class SameRobotCodeTest {
   void everyOptionOnADrawnPath(@TempDir File dir) throws IOException {
     PathFile.write(FixturePaths.sCurve(), dir.toPath().resolve("SCurve.path.json"));
     Bot bot = new Bot(START);
-    Myelin myelin = bot.myelin(dir).withSettings(s -> s).withFootprint(() -> "bumpers").requireAllEventsBound();
+    Myelin myelin = bot.myelin(dir).withSettings(s -> s).withFootprint(() -> "bumpers").requireAllEventsBound()
+        .allowUnboundEvents();
     PathCommand path = myelin.follow("SCurve")
         .withMovingGoal(Optional::empty)
         .finishWhen(() -> true)
