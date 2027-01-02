@@ -128,6 +128,20 @@ describe("FRC Vision Scout's matches", () => {
     expect(rest.map((a) => a.matches)).toEqual([["qm4"]]);
     expect(autosOf(event, "1")).toEqual([]);
   });
+
+  it("score the average of both sides, and go as another run did where nobody saw them", () => {
+    const run = (name: string, flip: number, fuel: number, hidden: boolean) => ({
+      team: "7", match: name, alliance: "red" as const, at: Number(name.slice(2)), trench: 0, bump: 0, fuel: [[5, 6, fuel, fuel, fuel]] as const,
+      // out to the middle and back, curving round the hub
+      path: Array.from({ length: 41 }, (_, i) => i / 2).filter((t) => !hidden || t <= 8 || t >= 13).map((t) => [t, -4.7 + 4 * Math.sin((Math.PI * t) / 20), flip * (3 - 2 * Math.sin((Math.PI * t) / 10)), 0.4] as const),
+    });
+    const [auto, ...rest] = autosOf({ kept: 3, event: "2026fake", changed: "", matches: 3, left: [], drives: [], runs: [run("qm1", -1, 100, false), run("qm2", 1, 40, true), run("qm3", 1, 40, true)] }, "7");
+    expect(rest).toEqual([]);
+    expect(auto).toMatchObject({ mirrored: 1, scored: { mid: 60, low: 40, high: 100 } });
+    const at = auto!.path.find(([t]) => t === 10.5)!;
+    expect(at[1]).toBeCloseTo(-4.7 + 4 * Math.sin((Math.PI * 10.5) / 20), 1);
+    expect(Math.max(...auto!.path.slice(1).map((p, i) => p[0]! - auto!.path[i]![0]!))).toBeLessThanOrEqual(0.5);
+  });
 });
 
 describe("fetching an event", async () => {
@@ -183,17 +197,17 @@ describe("fetching an event", async () => {
       const alliance = await claude.call("plan_alliance", { limit_seconds: 12, robots: [{ name: "us", ours: true, new_auto: true }, { name: "99901", new_auto: false, scouted: id }] });
       expect(alliance.isError).toBe(false);
       // as they have them: 99901 and 99903 run the same auto from the same place
-      const same = (await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, { teams: [99903] }] })).text;
-      expect(same).toMatch(/1 combination .*: 0 clear, 0 close .*, 1 collide\./);
-      expect(same).toMatch(/99901 and 99903 collide at 0\.\d s/);
+      const same = (await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id], side: "as_run" }, { teams: [99903], side: "as_run" }] })).text;
+      expect(same).toMatch(/1 combination .*: 0 clear, 0 close .*, 0 touch .*, 1 collide for longer\./);
+      expect(same).toMatch(/99901 and 99903 start in the same place/);
       expect(same).toMatch(/If 99901 runs its auto from the other side, they don't/);
       // who fits with one of ours, the best for each team
-      const open = (await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, { other_side: true }] })).text;
+      const open = (await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, {}] })).text;
       expect(open).toMatch(/The best for each set of teams, by fuel:\n1\. About \d+ fuel/);
       expect(open).toMatch(/99903 \(mirrored\) \[2026fake/);
       expect(open).not.toMatch(/99901 and 99901/);
-      expect((await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, { other_side: true }], leave_out: [99903] })).text).not.toMatch(/99903/);
-      const given = (await claude.call("compare_autos", { robots: [{ autos: [id] }, { teams: ["7"], path: [[0, -4.7, -3.4, 0.1], [20, -4.7, -3.4, 0.1]], fuel: 8 }] })).text;
+      expect((await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, {}], leave_out: [99903] })).text).not.toMatch(/99903/);
+      const given = (await claude.call("compare_autos", { robots: [{ autos: [id], side: "as_run" }, { teams: ["7"], path: [[0, -4.7, -3.4, 0.1], [20, -4.7, -3.4, 0.1]], fuel: 8 }] })).text;
       expect(given).toMatch(/1 clear.*7 \[7 as given\], as given, 8 fuel/s);
       expect((await claude.call("compare_autos", { robots: [{ teams: [99901] }, {}] })).text).toMatch(/Which event\?/);
       expect((await claude.call("compare_autos", { event: "2026fake", robots: [{ teams: [99901], min_runs: 9 }, {}] })).text).toMatch(/No auto to use for 99901 run 9 times or more/);

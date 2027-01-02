@@ -53,7 +53,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
 | `team_map` | Where teams drive at an event, from the same data: a heat map, their usual trips and where they shoot from, in auto and in teleop |
-| `compare_autos` | Runs the autos teams already have together, in every combination: which collide and where, which keep clear, and which of those score the most. Each robot can be one team, a list, or anyone at the event |
+| `compare_autos` | Runs the autos teams already have together, in every combination: which score the most, and where any two would touch. Each robot can be one team, a list, or anyone at the event |
 | `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
@@ -236,13 +236,16 @@ for each robot of `plan_alliance`. The path may cross at any angle; the rule is 
 teams, autos by id, a path, or anyone at the event when left empty. That makes it many tools: three teams are a qualification match, one
 team and an open robot rank first picks, two and an open robot rank second picks, and `leave_out` has those already picked.
 
-- **Collide** means nearer than their bumpers allow whichever way they face, both seen there. Of pairs that really played together at Mason
-  and Curie 3 to 4% do, and of any two autos 28 to 38%. **Close** is near enough for their corners to touch. Whether they "could"
+- **Touching** means nearer than their bumpers allow whichever way they face, both seen there. For a second or less it is only a warning, as
+  robots bump and drive on; for longer the set **collides** and is left out. Of pairs that really played together at Mason
+  and Curie 3 to 4% touch, 23 of 28 for no longer than that, and of any two autos 28 to 38%. **Close** is near enough for their corners to touch. Whether they "could"
   touch, as `find_route` counts it, is true of 63 to 78% of pairs that really played, so it isn't used here.
-- **Fuel** is the median of each auto's runs, less what two of them would pick up at the same place. `rank_by` also takes their
+- **Both sides** are tried unless `side` says otherwise, and the answer says how often a team ran it from that side.
+- **Fuel** is the average of each auto's runs from either side, less what two of them would pick up at the same place. `rank_by` also takes their
   worst day, how far apart they stay, and how often the autos were run.
 - **A change that frees a set**: a wait of 0.5 to 5 s, or the other side, for one robot. Only for sets that would then beat the best as
-  they are. An auto from the other side is taken to score the same. Nobody has run it, so the team has to try it.
+  they are. An auto from the other side is taken to score the same, less what it got at a depot or outpost that isn't there. If the answer says it
+  was never run from there, the team has to try it.
 - An auto run once may have been luck: `min_runs: 2` leaves those out.
 - The 91,524 combinations of 5712 and any two teams at Curie take 1 s.
 

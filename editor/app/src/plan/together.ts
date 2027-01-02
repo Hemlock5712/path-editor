@@ -18,6 +18,11 @@ const LOOKS = Math.round(AUTO_SECONDS / LOOK) + 1;
 const LATE = 10;
 /** Waits tried to get out of the way, seconds. */
 const WAITS = [0.5, 1, 1.5, 2, 3, 4, 5];
+/** In the same place for no longer than this, seconds, is brief: robots bump and drive on. Of 28 pairs that touched in matches they really played
+ *  together, 23 did for no longer. */
+const BRIEF = 1;
+/** Starting further into each other than this, metres, isn't the tracking being off: they can't both start there. */
+const START_OFF = 0.4;
 /** The sets that collide for which a fix is looked for, the most fuel first. */
 const MOST_FIXED = 60;
 
@@ -34,6 +39,8 @@ export interface RunAuto {
   readonly robot: Partner;
   /** In how many matches it was run; 0 for one given as a path. */
   readonly runs: number;
+  /** How many of those were from the other side than `robot` is. */
+  readonly flipped: number;
   /** Null when its shots weren't tracked. */
   readonly scored: Scored | null;
   /** It waits this long before it starts, seconds. */
@@ -49,9 +56,12 @@ export interface Pair {
   /** Between their centres at the closest, metres, and when. */
   readonly closest: number;
   readonly t: number;
+  /** They start in the same place. */
+  readonly sameStart: boolean;
 }
 
-export type Verdict = "collides" | "close" | "clear";
+/** brief: they touch, but not for long. */
+export type Verdict = "collides" | "brief" | "close" | "clear";
 
 export interface Together {
   readonly autos: readonly RunAuto[];
@@ -90,8 +100,10 @@ export interface Fix {
 
 export interface Answer {
   readonly sets: readonly Together[];
+  /** The best that never touches, where the best does. */
+  readonly untouched: Together | null;
   readonly fixes: readonly Fix[];
-  /** Sets looked at, and how many of them collide, come close and are clear. */
+  /** Sets looked at, and how many of them are each. */
   readonly counts: Readonly<Record<Verdict, number>>;
 }
 
@@ -106,8 +118,26 @@ export function later(a: RunAuto, wait: number): RunAuto {
   return { ...a, wait: a.wait + wait, robot: { ...a.robot, path, fuel }, scored: a.scored && { mid: a.scored.mid * part, low: a.scored.low * part, high: a.scored.high * part } };
 }
 
-/** The same from the other side, which it is taken to score as much from. */
-export const otherSide = (a: RunAuto): RunAuto => ({ ...a, robot: mirrorPartner(a.robot) });
+/** The same from the other side. It scores as much there, less what it got at a depot or outpost if it never ran from there: the field has each
+ *  on one side only, and an auto for one does nothing at the other. */
+export function otherSide(a: RunAuto): RunAuto {
+  const robot = mirrorPartner(a.robot);
+  const turned = { ...a, flipped: a.runs - a.flipped, robot };
+  const stores = Object.entries(takesFrom(a.robot)).filter(([name]) => name in SEASON.pieces.stores);
+  if (a.flipped > 0 || stores.length === 0) return turned;
+  const lost = stores.reduce((n, [, took]) => n + took, 0);
+  const less = (n: number) => Math.max(0, n - lost);
+  const takes = Object.fromEntries(Object.entries(takesFrom(robot)).filter(([name]) => !(name in SEASON.pieces.stores)));
+  return { ...turned, robot: { ...robot, takes }, scored: a.scored && { mid: less(a.scored.mid), low: less(a.scored.low), high: less(a.scored.high) } };
+}
+
+/** It goes no further than this from where it was first seen, metres: it broke, or was never meant to go. */
+const HARDLY = 2.5;
+export function hardlyMoves({ robot: { path } }: RunAuto): boolean {
+  // a start nobody saw is only a guess
+  const from = path.find((p) => p.off < 1) ?? path[0]!;
+  return path.every((p) => p.t < from.t || Math.hypot(p.x - from.x, p.y - from.y) < HARDLY);
+}
 
 /** A path somebody gave, not one that was tracked: it is known between its points too. */
 export function filledIn(path: readonly (readonly number[])[]): number[][] {
@@ -144,6 +174,7 @@ const reach = (a: Partner, b: Partner) => ({
 export function pairOf(a: Partner, b: Partner, late = 0): Pair {
   const [p, q] = [sampled(a), sampled(b)];
   const sides = reach(a, b).sides ** 2;
+  const sameStart = Math.hypot(p.x[0]! - q.x[0]!, p.y[0]! - q.y[0]!) < reach(a, b).sides - START_OFF;
   let [closest, t, collides, from] = [Infinity, 0, 0, 0];
   for (let i = 0; i < LOOKS; i++) {
     const j = Math.max(0, Math.min(LOOKS - 1, i - late));
@@ -151,11 +182,11 @@ export function pairOf(a: Partner, b: Partner, late = 0): Pair {
     if (d < closest) [closest, t] = [d, i];
     if (d < sides && p.seen[i]! && q.seen[j]! && collides++ === 0) from = i;
   }
-  return { collides: collides * LOOK, from: from * LOOK, closest: Math.sqrt(closest), t: t * LOOK };
+  return { collides: collides * LOOK, from: from * LOOK, closest: Math.sqrt(closest), t: t * LOOK, sameStart };
 }
 
-const verdictOf = (p: Pair, a: Partner, b: Partner): Verdict => (p.collides > 0 ? "collides" : p.closest < reach(a, b).corners ? "close" : "clear");
-const ORDER: readonly Verdict[] = ["clear", "close", "collides"];
+const verdictOf = (p: Pair, a: Partner, b: Partner): Verdict => (p.sameStart || p.collides > BRIEF ? "collides" : p.collides > 0 ? "brief" : p.closest < reach(a, b).corners ? "close" : "clear");
+const ORDER: readonly Verdict[] = ["clear", "close", "brief", "collides"];
 const worst = (of: readonly Verdict[]) => of.reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), "clear");
 
 const takes = new WeakMap<Partner, Readonly<Record<string, number>>>();
@@ -200,14 +231,21 @@ const RANKS: Record<RankBy, (t: Together) => number> = {
   least: (t) => -t.pairs.reduce((n, p) => n + p.collides, 0),
   runs: (t) => Math.min(...t.autos.map((a) => a.runs)),
 };
+/** A set by its autos and sides, the same for all of them turned round: the field is the same from both. */
+function nameOf(autos: readonly RunAuto[]): string {
+  const from = (turned: boolean) => autos.map((a) => `${a.id}${a.robot.mirrored !== turned ? "m" : ""}`).sort().join(" ");
+  return [from(false), from(true)].sort()[0]!;
+}
 const changes = (t: Together) => t.autos.filter((a) => a.robot.mirrored).length;
 
 /** Every set with one auto for each robot and no team twice, the best first. */
 export function runTogether({ robots, rankBy, allow, oneEach, most }: Asked): Answer {
   const rank = RANKS[rankBy];
-  // near ties go to the one with fewer autos turned round, then to the one with more room
-  const better = (a: Together, b: Together) => rank(b) - rank(a) || b.fuel - a.fuel || changes(a) - changes(b) || b.room - a.room;
-  const counts: Record<Verdict, number> = { clear: 0, close: 0, collides: 0 };
+  const trouble = (t: Together) => ORDER.indexOf(t.verdict);
+  // near ties go to the one that touches less, then to the one with fewer autos turned round, then to the one with more room
+  const better = (a: Together, b: Together) => rank(b) - rank(a) || b.fuel - a.fuel || trouble(a) - trouble(b) || changes(a) - changes(b) || b.room - a.room;
+  const counts: Record<Verdict, number> = { clear: 0, close: 0, brief: 0, collides: 0 };
+  let untouched: Together | null = null;
   const best = new Map<string, Together>();
   let clashing: Together[] = [];
   const trim = (list: Together[], n: number) => list.sort((a, b) => b.fuel - a.fuel).slice(0, n);
@@ -226,12 +264,13 @@ export function runTogether({ robots, rankBy, allow, oneEach, most }: Asked): An
     }
     const t = together(so);
     counts[t.verdict]++;
-    if (ORDER.indexOf(t.verdict) > ORDER.indexOf(allow)) {
+    if (trouble(t) <= 1 && (!untouched || better(t, untouched) < 0)) untouched = t;
+    if (trouble(t) > ORDER.indexOf(allow)) {
       if (t.verdict === "collides") clashing.push(t);
       if (clashing.length > 20 * MOST_FIXED) clashing = trim(clashing, MOST_FIXED);
       return;
     }
-    const key = oneEach ? name(so, (a) => a.team) : name(so, (a) => `${a.id}${a.robot.mirrored ? "m" : ""}`);
+    const key = oneEach ? name(so, (a) => a.team) : nameOf(so);
     const had = best.get(key);
     if (!had || better(t, had) < 0) best.set(key, t);
     if (best.size > MOST_KEPT) for (const [k] of [...best].sort((a, b) => better(a[1], b[1])).slice(MOST_KEPT / 2)) best.delete(k);
@@ -239,21 +278,26 @@ export function runTogether({ robots, rankBy, allow, oneEach, most }: Asked): An
   const open = robots.filter((r) => new Set(r.map((a) => a.team)).size > 1).length;
   look([]);
   const sets = [...best.values()].sort(better).slice(0, most);
-  return { sets, fixes: fixesFor(trim(clashing, MOST_FIXED), sets[0]?.fuel ?? -1, allow), counts };
+  return { sets, untouched: sets[0] && trouble(sets[0]) > 1 ? untouched : null, fixes: fixesFor(trim(clashing, MOST_FIXED), sets[0]?.fuel ?? -1, allow), counts };
 }
 const MOST_KEPT = 5000;
 
 /** For sets that collide and would beat the best: the one change, to one robot, that costs the least and gets them clear. */
 function fixesFor(clashing: readonly Together[], beat: number, allow: Verdict): Fix[] {
   const out: Fix[] = [];
+  const done = new Set<string>();
   for (const before of clashing) {
     if (before.fuel <= beat) break;
+    if (done.has(nameOf(before.autos))) continue;
+    done.add(nameOf(before.autos));
     let least: Fix | null = null;
     before.autos.forEach((a, who) => {
       const tries = [...WAITS.map((wait) => ({ wait, mirrored: false, to: later(a, wait) })), { wait: 0, mirrored: true, to: otherSide(a) }];
       for (const { to, wait, mirrored } of tries) {
         const after = together(before.autos.map((b, i) => (i === who ? to : b)));
         if (ORDER.indexOf(after.verdict) > ORDER.indexOf(allow) || after.fuel <= beat) continue;
+        // waiting where another robot is isn't a way out
+        if (wait > 0 && after.pairs.some((p) => p.of.includes(who) && p.collides > 0 && p.from === 0)) continue;
         // a wait is easier to put in than an auto never run from that side
         if (!least || after.fuel > least.after.fuel + 0.5 || (after.fuel > least.after.fuel - 0.5 && (Number(mirrored) < Number(least.mirrored) || (mirrored === least.mirrored && wait < least.wait)))) least = { before, after, who, wait, mirrored };
       }
@@ -273,13 +317,15 @@ function near(x: number, y: number): string {
 export function troubleIn(t: Together): string[] {
   return t.pairs.map((p) => {
     const [a, b] = p.of.map((i) => t.autos[i]!) as [RunAuto, RunAuto];
-    const when = p.verdict === "collides" ? p.from : p.t;
+    const when = p.collides > 0 ? p.from : p.t;
     const at = partnerAt(a.robot, when);
     const where = `at ${when.toFixed(1)} s, ${near(at.x, at.y)}`;
     const who = `${a.team} and ${b.team}`;
+    if (p.sameStart) return `${who} start in the same place, so they can't run these together.`;
     if (p.verdict === "collides") return `${who} collide ${where}: in each other's way for ${p.collides.toFixed(1)} s.`;
+    if (p.verdict === "brief") return `${who} touch ${where}, for ${p.collides.toFixed(1)} s: a bump they may drive on from.`;
     const off = [LATE, -LATE].flatMap((late) => (pairOf(a.robot, b.robot, late).collides > 0 ? [late > 0 ? b.team : a.team] : []));
-    return `${who}: ${p.verdict === "close" ? `corners could touch, ${p.closest.toFixed(1)} m between centres` : `clear, ${p.closest.toFixed(1)} m between centres at the closest`} ${where}${off.length > 0 ? `; they collide if ${off.join(" or ")} is half a second late` : ""}.`;
+    return `${who}: ${p.verdict === "close" ? `corners could touch, ${p.closest.toFixed(1)} m between centres` : `clear, ${p.closest.toFixed(1)} m between centres at the closest`} ${where}${off.length > 0 ? `; they touch if ${off.join(" or ")} is half a second late` : ""}.`;
   });
 }
 

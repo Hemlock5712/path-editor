@@ -23,7 +23,7 @@ import { MOTOR_NAMES } from "../../app/src/model/motors.ts";
 import { FAR_SPOTS, FIELD_SPOTS, withKept } from "../../app/src/model/fieldPoints.ts";
 import { planAround, type Goal, type Mix, type Option } from "../../app/src/plan/around.ts";
 import { fuelOf, goneTo, leftAt, loadsOf, MOST_PRELOAD, NO_LOADS, PICKUP_PER_SECOND, SCORE_PER_SECOND, scoredBy, shootsPerSecond, takesOf, USUAL_HOPPER, type Loads } from "../../app/src/plan/fuel.ts";
-import { filledIn, meetingsIn as meetingsAmong, otherSide, runTogether, sharedIn, troubleIn, type Fix, type RunAuto, type Together } from "../../app/src/plan/together.ts";
+import { filledIn, hardlyMoves, meetingsIn as meetingsAmong, otherSide, runTogether, sharedIn, troubleIn, type Fix, type RunAuto, type Together } from "../../app/src/plan/together.ts";
 import { planAlliance, type Member } from "../../app/src/plan/alliance.ts";
 import { TOOL_NAMES, TOOLS } from "../../app/src/plan/pathTools.ts";
 import { SEASON } from "../../app/src/season/current.ts";
@@ -76,7 +76,7 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - What autos a team runs is scouted_autos: give it an event and team numbers, and it looks them up in FRC Vision Scout's public match tracking. Each auto has an id: give that as scouted to the planning tools, rather than copying a path.
 - Where a team drives, which ways it goes, and where it shoots from is team_map, from the same tracking: for scouting a partner or an opponent. Say how many matches a number is from. It is what they did before, not what they will do: say so when asked what they will do next.
 - An auto that works with our alliance partners' is find_route with partners: each by the id from scouted_autos, or with a path from other scouting passed on unchanged. Don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
-- Autos teams already have, run together, are compare_autos: which sets collide, which keep clear, and which of those score the most. It is the one to use for an alliance with the autos it has, such as a qualification match. Each robot of the alliance can be one team, a list, or anyone at the event, so it answers many questions: our next match, a first or second pick, who fits with one auto of ours, or what to ask a partner to change. Work out how to ask it, and ask again with something changed when that says more. For a new auto round partners, use the planners below.
+- Autos teams already have, run together, are compare_autos: which score the most, and where any two would touch. Touching for a second or less is shown as a warning, not left out: robots bump and drive on. It is the one to use for an alliance with the autos it has, such as a qualification match. Each robot of the alliance can be one team, a list, or anyone at the event, so it answers many questions: our next match, a first or second pick, who fits with one auto of ours, or what to ask a partner to change. Work out how to ask it, and ask again with something changed when that says more. An alliance is three robots: leave the third open ({}) unless they ask about a pair. The user sees the card of your last call: end with the set you recommend, all three robots by their autos' ids and sides. For a new auto round partners, use the planners below.
 - A whole alliance's autos, where partners can make new ones on the spot, is plan_alliance: say which robots keep their scouted auto and which get a new one. Give what is known of each robot; the answer says what it assumed.
 - Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is fits_trench false. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
 - Myelin can't do moving defenders, pushing or collisions, or fuel that opponents take: say so rather than guess.
@@ -519,8 +519,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             const [p] = partnersIn([{ name: team, path: x.path, fuel: x.fuel }], project);
             const start = line?.places.reduce((a, b) => (Math.abs(b.y - p!.path[0]!.y) < Math.abs(a.y - p!.path[0]!.y) ? b : a)).name;
             const goes = Object.keys(takesOf(p!).from);
-            const by = scoredBy(p!);
-            return `- [${x.id}] run ${x.matches.length} times (${x.matches.join(", ")})${x.mirrored > 0 ? `, ${x.mirrored} of them from the other side` : ""}: ${start ? `from about the ${start}; ` : ""}${goes.length > 0 ? `picks up at ${inWords(goes)}` : "no pickup seen"}; ${by ? `about ${Math.round(by.scored)} fuel in ${x.id.split("/")[2]} (${Math.round(by.low)} to ${Math.round(by.high)})` : "no shots tracked"}.`;
+            const by = x.scored;
+            return `- [${x.id}] run ${x.matches.length} times (${x.matches.join(", ")})${x.mirrored > 0 ? `, ${x.mirrored} of them from the other side` : ""}: ${start ? `from about the ${start}; ` : ""}${goes.length > 0 ? `picks up at ${inWords(goes)}` : "no pickup seen"}; ${by ? `about ${Math.round(x.scored!.mid)} fuel${x.matches.length > 1 ? " on average" : ""} (${Math.round(x.scored!.low)} to ${Math.round(x.scored!.high)})` : "no shots tracked"}.`;
           }), ...(autos.length > MOST_AUTOS ? [`- and ${autos.length - MOST_AUTOS} more, each run no more often than those.`] : [])];
         });
         return text([head, ...rows, "", "Tracked by software from video: some team numbers are wrong, fuel is an estimate that reads low in auto, and positions are taken to be within about 0.4 m. An id is that auto as it was run in the match it names."].join("\n"));
@@ -741,7 +741,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     {
       title: "Run teams' autos together",
       description:
-        "Runs autos teams already have together, in every combination: which sets collide and where, which keep clear, and which of those score the most. Give 2 or 3 robots; each is one team, a list of teams, particular autos, a path, or anyone at the event when nothing is given. So three teams are a match, one or two teams and an open robot rank who fits with them, and an open robot with a list ranks only that list. Autos are from FRC Vision Scout's tracking. Also finds small changes, a wait or the other side, that free a set scoring more. Shows the best sets playing on the field. Takes seconds.",
+        "Runs autos teams already have together, in every combination and from either side: which score the most, and where any two robots would touch. Give 2 or 3 robots; each is one team, a list of teams, particular autos, a path, or anyone at the event when nothing is given. So three teams are a match, one or two teams and an open robot rank who fits with them, and an open robot with a list ranks only that list. Autos are from FRC Vision Scout's tracking. Also finds small changes, a wait or the other side, that free a set scoring more. To show the user one set, give each robot one auto by id, with its side. Shows the best sets playing on the field. Takes seconds.",
       inputSchema: z.object({
         event: z.string().optional().describe("Its code on The Blue Alliance, such as 2026mimas. Not needed with only ids or paths"),
         robots: z
@@ -752,14 +752,14 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
               path: z.array(z.array(z.number())).optional().describe("An auto of one team in teams that wasn't tracked, as in find_route's partners"),
               fuel: z.number().min(0).max(500).optional().describe("What path scores"),
               min_runs: z.number().int().min(1).optional().describe("Only autos run in this many matches or more"),
-              other_side: z.boolean().optional().describe("It may run each auto from the other side too, mirrored"),
+              side: z.enum(["either", "as_run", "other"]).optional().describe("Where it may run each auto from. either: also mirrored, from the other side (the default). as_run: only as its id has it. other: only mirrored"),
             }),
           )
           .min(2)
           .max(3),
         leave_out: z.array(z.union([z.string(), z.number()])).optional().describe("Teams not to use in an open place, such as those already picked"),
         rank_by: z.enum(["fuel", "low", "room", "runs"]).optional().describe("fuel: the most scored, usually (the default). low: the most on their worst day. room: the furthest apart. runs: the autos run the most often"),
-        allow: z.enum(["clear", "close", "collides"]).optional().describe("The most trouble shown. clear: never near enough to touch. close: only their corners could (the default). collides: everything"),
+        allow: z.enum(["clear", "close", "brief", "collides"]).optional().describe("The most trouble shown. clear: never near enough to touch. close: only their corners could. brief: they touch for a second or less (the default). collides: everything"),
         each_mix: z.boolean().optional().describe("Every combination by itself. Left out: with one team in each place every combination, or else only the best for each set of teams"),
         show: z.number().int().min(1).max(30).optional().describe("How many sets to list. Left out: 5, or 12 with an open place"),
       }),
@@ -778,7 +778,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const fixed = new Set(a.robots.flatMap((r) => (r.teams?.length === 1 ? [String(r.teams[0])] : [])));
         const ran = new Map<string, RunAuto[]>();
         const unseen = new Set<string>();
-        const autoOf = (x: ScoutedAuto): RunAuto => ({ id: x.id, team: x.team, robot: partnersIn([{ name: x.team, path: x.path, fuel: x.fuel }], project)[0]!, runs: x.matches.length, scored: x.scored, wait: 0 });
+        const autoOf = (x: ScoutedAuto): RunAuto => ({ id: x.id, team: x.team, robot: partnersIn([{ name: x.team, path: x.path, fuel: x.fuel }], project)[0]!, runs: x.matches.length, flipped: x.mirrored, scored: x.scored, wait: 0 });
         const of = (team: string) => {
           let autos = ran.get(team);
           if (!autos) ran.set(team, (autos = autosOf(need(), team).map(autoOf)));
@@ -790,42 +790,47 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           let autos: RunAuto[];
           if (r.path) {
             if (teams?.length !== 1) throw new Error("A path is one team's auto: give that one team with it");
-            autos = [{ id: `${teams[0]} as given`, team: teams[0]!, robot: partnersIn([{ name: teams[0]!, path: filledIn(r.path) }], project)[0]!, runs: 0, scored: r.fuel === undefined ? null : { mid: r.fuel, low: r.fuel, high: r.fuel }, wait: 0 }];
+            autos = [{ id: `${teams[0]} as given`, team: teams[0]!, robot: partnersIn([{ name: teams[0]!, path: filledIn(r.path) }], project)[0]!, runs: 0, flipped: 0, scored: r.fuel === undefined ? null : { mid: r.fuel, low: r.fuel, high: r.fuel }, wait: 0 }];
           } else if (r.autos) autos = await Promise.all(r.autos.map(async (id) => autoOf(await scoutedAuto(id, project))));
           else autos = (teams ?? [...new Set(need().runs.map((x) => x.team))].filter((t) => !out.has(t) && !fixed.has(t))).flatMap(of);
           const often = autos.filter((x) => r.path || x.runs >= (r.min_runs ?? 1));
           if (often.length === 0) throw new Error(`No auto to use for ${teams ? inWords(teams) : "an open place"}${r.min_runs ? ` run ${r.min_runs} times or more` : ""}: ${autos.length > 0 ? "ask for fewer runs" : "none was seen well enough from the start"}`);
-          return r.other_side ? often.flatMap((x) => [x, otherSide(x)]) : often;
+          // a path given by hand is where it will be, unless they say
+          const side = r.side ?? (r.path ? "as_run" : "either");
+          return often.flatMap((x) => [...(side === "other" ? [] : [x]), ...(side === "as_run" ? [] : [otherSide(x)])]);
         }));
         const open = robots.filter((r) => new Set(r.map((x) => x.team)).size > 1).length;
         const mixes = robots.reduce((n, r) => n * r.length, 1);
         if (mixes > MOST_MIXES) throw new Error(`That is ${mixes.toLocaleString("en")} combinations, and ${MOST_MIXES.toLocaleString("en")} is the most: name teams for one robot, or give min_runs: 2`);
         const show = a.show ?? (open > 0 ? 12 : MOST_SHOWN);
-        const { sets, fixes, counts } = runTogether({ robots, rankBy: a.rank_by ?? "fuel", allow: a.allow ?? "close", oneEach: open > 0 && !a.each_mix, most: show });
-        const total = counts.clear + counts.close + counts.collides;
+        const { sets, untouched, fixes, counts } = runTogether({ robots, rankBy: a.rank_by ?? "fuel", allow: a.allow ?? "brief", oneEach: open > 0 && !a.each_mix, most: show });
+        const total = counts.clear + counts.close + counts.brief + counts.collides;
         // with nothing that keeps out of each other's way, what does go wrong
         const least = sets.length > 0 ? [] : runTogether({ robots, rankBy: "least", allow: "collides", oneEach: false, most: 3 }).sets;
         const listed = sets.length > 0 ? sets : least;
-        const shownSets: { set: Together; fix?: Fix }[] = [...listed.slice(0, MOST_SHOWN).map((set) => ({ set })), ...fixes.slice(0, MOST_FIXES).map((fix) => ({ set: fix.after, fix }))];
+        const calm = untouched ? [untouched] : [];
+        const shownSets: { set: Together; fix?: Fix }[] = [...listed.slice(0, MOST_SHOWN).map((set) => ({ set })), ...calm.filter((t) => !listed.slice(0, MOST_SHOWN).includes(t)).map((set) => ({ set })), ...fixes.slice(0, MOST_FIXES).map((fix) => ({ set: fix.after, fix }))];
         const nameOf = (x: RunAuto) => `${partnerName(x.robot)}${x.wait > 0 ? ` after ${x.wait} s` : ""}`;
         const items = shownSets.map(({ set }) => trackedItem(`autos-${randomUUID()}`, set.autos.map((x) => `${nameOf(x)}${x.runs > 0 ? ` ${x.id.split("/")[2]}` : ""}`).join(", "), set.autos.some((x) => x.scored) ? `${Math.round(set.fuel)} fuel` : "", set.autos.map((x) => x.robot), meetingsAmong(set)));
-        const inFull = (x: RunAuto) => `${nameOf(x)} [${x.id}], ${x.runs > 0 ? `run ${x.runs === 1 ? "once" : `${x.runs} times`}` : "as given"}, ${x.scored ? `${Math.round(x.scored.mid)} fuel (${Math.round(x.scored.low)} to ${Math.round(x.scored.high)})` : "shots not tracked"}`;
+        const inFull = (x: RunAuto) => `${nameOf(x)} [${x.id}], ${x.runs > 0 ? `run ${x.runs === 1 ? "once" : `${x.runs} times`}${x.flipped === x.runs ? ", never from this side" : x.flipped > 0 ? `, ${x.runs - x.flipped} from this side` : ""}` : "as given"}, ${x.scored ? `${Math.round(x.scored.mid)} fuel (${Math.round(x.scored.low)} to ${Math.round(x.scored.high)})` : "shots not tracked"}${x.runs > 0 && hardlyMoves(x) ? ", hardly moved" : ""}`;
         const rows = (t: Together, i: number) => [
-          `${i + 1}. About ${Math.round(t.fuel)} fuel, ${{ clear: "clear", close: "close", collides: "collides" }[t.verdict]}: ${t.autos.map(inFull).join("; ")}.`,
+          `${i + 1}. About ${Math.round(t.fuel)} fuel, ${{ clear: "clear", close: "close", brief: "a brief touch", collides: "collides" }[t.verdict]}: ${t.autos.map(inFull).join("; ")}.`,
           ...(i < MOST_SHOWN ? [...troubleIn(t), ...sharedIn(t)].map((l) => `   ${l}`) : []),
         ];
         const fixRow = ({ before, after, who, wait, mirrored }: Fix) =>
-          `- ${before.autos.map((x) => `${partnerName(x.robot)} [${x.id}]`).join(", ")}: ${before.pairs.filter((p) => p.verdict === "collides").map((p) => `${before.autos[p.of[0]]!.team} and ${before.autos[p.of[1]]!.team} collide at ${p.from.toFixed(1)} s`).join(", ")}. If ${before.autos[who]!.team} ${mirrored ? "runs its auto from the other side" : `waits ${wait} s before it starts`}, they don't${after.verdict === "close" ? ", but come close" : ""}, and score about ${Math.round(after.fuel)}.`;
+          `- ${before.autos.map((x) => `${partnerName(x.robot)} [${x.id}]`).join(", ")}: ${before.pairs.filter((p) => p.verdict === "collides").map((p) => `${before.autos[p.of[0]]!.team} and ${before.autos[p.of[1]]!.team} ${p.sameStart ? "start in the same place" : `collide at ${p.from.toFixed(1)} s`}`).join(", ")}. If ${before.autos[who]!.team} ${mirrored ? "runs its auto from the other side" : `waits ${wait} s before it starts`}, they don't${after.verdict === "close" ? ", but come close" : ""}, and score about ${Math.round(after.fuel)}.`;
         return await shown(
           viewData(project, `Autos together: ${open > 0 ? found!.event : inWords(robots.map((r) => r[0]!.team))}`, items, []),
           [
-            `${total.toLocaleString("en")} ${total === 1 ? "combination" : "combinations"} of the autos they have: ${counts.clear.toLocaleString("en")} clear, ${counts.close.toLocaleString("en")} close (only corners could touch), ${counts.collides.toLocaleString("en")} collide.`,
-            sets.length > 0 ? `${open > 0 && !a.each_mix ? "The best for each set of teams" : "The best"}, by ${RANKED[a.rank_by ?? "fuel"]}:` : `None keeps out of each other's way${fixes.length > 0 ? "" : ", and no wait or change of side by one robot frees them: one needs another auto"}. The least in each other's way:`,
+            `${total.toLocaleString("en")} ${total === 1 ? "combination" : "combinations"} of the autos they have: ${counts.clear.toLocaleString("en")} clear, ${counts.close.toLocaleString("en")} close (only corners could touch), ${counts.brief.toLocaleString("en")} touch for a second or less, ${counts.collides.toLocaleString("en")} collide for longer.`,
+            sets.length > 0 ? `${open > 0 && !a.each_mix ? "The best for each set of teams" : "The best"}, by ${RANKED[a.rank_by ?? "fuel"]}:` : `In all of them two robots are in the same place for more than a second${fixes.length > 0 ? "" : ", and no wait or change of side by one robot frees them: one needs another auto"}. The least in each other's way:`,
             ...listed.flatMap(rows),
+            ...calm.flatMap((t) => ["The best that never touches:", ...rows(t, 0).map((l) => l.replace(/^1\./, "-"))]),
             ...(fixes.length > 0 ? ["", sets.length > 0 ? "These collide now, and would score more with one change:" : "One change frees these:", ...fixes.slice(0, MOST_FIXES).map(fixRow)] : []),
             "",
             ...(unseen.size > 0 ? [`No auto seen well enough from the start: ${[...unseen].join(", ")}.`] : []),
-            "Each fuel is the middle of that auto's runs, and their least and most. Tracked by software from video: it reads low in auto, positions are about 0.4 m out, and some team numbers are wrong. An auto run once may have been a lucky or a broken one. Of pairs that really played together, 3 to 4% collide by this, and of any two autos about 30%. It is what they have run before: ask the teams what they will run.",
+            ...(robots.length === 2 ? ["This is two robots, so the card has no third: give another as {} for the whole alliance."] : []),
+            "Each fuel is the average of that auto's runs from either side, and their least and most. Tracked by software from video: it reads low in auto, positions are about 0.4 m out, and some team numbers are wrong. An auto run once may have been a lucky or a broken one. Of pairs that really played together 3 to 4% touch by this, most for a second or less, and of any two autos about 30%. It is what they have run before: ask the teams what they will run.",
           ].join("\n"),
         );
       } catch (e) {
