@@ -42,6 +42,7 @@
     { "name": "open_project", "description": "Reads a robot project" },
     { "name": "show_path", "description": "Shows a project's paths on the field" },
     { "name": "see_plan_page", "description": "Reads what is on Myelin's Plan page" },
+    { "name": "myelin_version", "description": "Says which version this is, and whether a newer one is waiting" },
     { "name": "save_paths", "description": "Saves paths to your project; never replaces one without asking you" }
   ],
   "tools_generated": true,

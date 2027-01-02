@@ -84,7 +84,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["compare_autos", "compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "plan_alliance", "save_paths", "scouted_autos", "see_plan_page", "show_path", "team_map"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["compare_autos", "compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "myelin_version", "open_project", "plan_alliance", "save_paths", "scouted_autos", "see_plan_page", "show_path", "team_map"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
