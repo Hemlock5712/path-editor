@@ -9,6 +9,7 @@ import type { BlockedAt } from "../compute/optimiser.ts";
 import type { EditorPath, Project } from "../model/project.ts";
 import type { Selection, Tool } from "../state/editor.ts";
 import type { FieldView } from "./fieldView.ts";
+import { MARK, placeNames, type NameBox } from "./pointNames.ts";
 import type { FlowState } from "../state/flow.ts";
 import { drawFieldArt, FONT } from "./fieldArt.ts";
 import { piles } from "./pick.ts";
@@ -330,9 +331,11 @@ function drawObstacles(ctx: CanvasRenderingContext2D, m: DrawModel): void {
 /** Where the active path's robots and the named points' labels are, canvas px (the field's labels avoid them). */
 function busyBoxes(ctx: CanvasRenderingContext2D, m: DrawModel): { x0: number; x1: number; y0: number; y1: number }[] {
   ctx.font = `13px ${FONT}`;
-  const out = m.project.namedPoints.map((p) => {
+  const names = pointNames(ctx, m);
+  const out = m.project.namedPoints.map((p, i) => {
     const [x, y] = m.view.toCanvas(p.x, p.y);
-    return { x0: x - 10, x1: x + 11 + ctx.measureText(p.name).width, y0: y - 21, y1: y + 10 };
+    const n = names[i]!;
+    return { x0: Math.min(x - 10, n.x0), x1: Math.max(x + 10, n.x1), y0: Math.min(y - 10, n.y0), y1: Math.max(y + 10, n.y1) };
   });
   const r = (Math.hypot(m.project.robot.bumperLengthMeters, m.project.robot.bumperWidthMeters) / 2) * m.view.scale;
   for (const w of m.active.spec.waypoints) {
@@ -896,23 +899,33 @@ function pointName(ctx: CanvasRenderingContext2D, name: string, x: number, y: nu
   ctx.fillText(name, x, y);
 }
 
+/** Where each named point's name goes. */
+function pointNames(ctx: CanvasRenderingContext2D, m: DrawModel): NameBox[] {
+  ctx.font = `13px ${FONT}`;
+  return placeNames(m.project.namedPoints.map((p) => {
+    const [x, y] = m.view.toCanvas(p.x, p.y);
+    return { x, y, width: ctx.measureText(p.name).width };
+  }), m.view.width, m.view.height);
+}
+
 function drawNamedPoints(ctx: CanvasRenderingContext2D, m: DrawModel): void {
-  for (const p of m.project.namedPoints) {
+  const names = pointNames(ctx, m);
+  m.project.namedPoints.forEach((p, i) => {
     const [x, y] = m.view.toCanvas(p.x, p.y);
     const sel = m.selection?.kind === "point" && m.selection.id === p.id;
     ctx.beginPath();
-    ctx.moveTo(x, y - 9);
-    ctx.lineTo(x + 9, y);
-    ctx.lineTo(x, y + 9);
-    ctx.lineTo(x - 9, y);
+    ctx.moveTo(x, y - MARK);
+    ctx.lineTo(x + MARK, y);
+    ctx.lineTo(x, y + MARK);
+    ctx.lineTo(x - MARK, y);
     ctx.closePath();
     ctx.strokeStyle = sel ? COLOURS.selected : COLOURS.linked;
     ctx.lineWidth = sel ? 2.5 : 1.5;
     ctx.stroke();
     ctx.fillStyle = COLOURS.linked;
     ctx.font = `13px ${FONT}`;
-    pointName(ctx, p.name, x + 11, y - 8);
-  }
+    pointName(ctx, p.name, names[i]!.x, names[i]!.y);
+  });
 }
 
 function drawDraftObstacle(ctx: CanvasRenderingContext2D, m: DrawModel): void {

@@ -117,7 +117,7 @@ describe("the server", () => {
       expect(quick.raw.structuredContent).toBeUndefined();
       expect(quick.text).toMatch(/view-[0-9a-f-]{36}/);
       expect(await claude.call("save_paths", { id: idIn(quick.text), names: ["A"] })).toMatchObject({ isError: true, text: expect.stringMatching(/No project is open/) });
-      expect(await claude.call("find_cycles", { pickup: ["moon"] })).toMatchObject({ isError: true, text: expect.stringMatching(/no spot called/) });
+      expect(await claude.call("find_cycles", { pickup: ["moon"] })).toMatchObject({ isError: true, text: expect.stringMatching(/no point called/) });
       expect(await readdir(empty)).toEqual([]);
     } finally {
       await claude.close();

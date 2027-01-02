@@ -44,7 +44,7 @@ export function casesOf(
   const named = (names: readonly string[] | undefined, otherwise: readonly Spot[]) =>
     names?.map((n) => {
       const spot = spots.all.find((s) => s.name.toLowerCase() === n.trim().toLowerCase());
-      if (!spot) throw new Error(`There is no spot called "${n}". There are: ${spots.all.map((s) => `"${s.name}"`).join(", ")}`);
+      if (!spot) throw new Error(`There is no point called "${n}". There are: ${spots.all.map((s) => `"${s.name}"`).join(", ")}`);
       return spot;
     }) ?? otherwise;
   return [...(withCurrent ? [NOTHING_CHANGED] : []), ...whatIfs].map((whatIf) => ({

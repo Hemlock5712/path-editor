@@ -40,9 +40,9 @@ describe("the user's spots", () => {
   it("refuse what can't be, changing none", () => {
     expect(() => change(one, { name: "New" })).toThrow(/needs x and y/);
     expect(() => change(one, { name: "New", x: 20, y: 0 })).toThrow(/off the field/);
-    expect(() => change(one, { name: "New", x: "moon", y: 0 })).toThrow(/no spot called "moon"/);
+    expect(() => change(one, { name: "New", x: "moon", y: 0 })).toThrow(/no point called "moon"/);
     expect(() => change(one, { name: "depot", remove: true })).toThrow(/can't be removed/);
-    expect(() => change(one, { name: "Two", x: 1, y: 1 }, { name: "Two", newName: "Steal 1" })).toThrow(/already a spot/);
+    expect(() => change(one, { name: "Two", x: 1, y: 1 }, { name: "Two", newName: "Steal 1" })).toThrow(/already a point/);
   });
 
   it("come back from JSON as they were, a missing heading and all", () => {

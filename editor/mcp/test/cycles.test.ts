@@ -29,7 +29,7 @@ describe("spots", () => {
     expect(known.filter((s) => s.name.toLowerCase() === "depot")).toHaveLength(1);
     expect(known.some((s) => s.name === "NoHeading")).toBe(false);
     expect(pickSpots(["DEPOT", { name: "here", x: 1, y: 2, headingDegrees: 90 }], known)[1]!.heading).toBeCloseTo(Math.PI / 2);
-    expect(() => pickSpots(["moon"], known)).toThrow(/no spot called "moon"/);
+    expect(() => pickSpots(["moon"], known)).toThrow(/no point called "moon"/);
   });
 });
 

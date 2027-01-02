@@ -171,7 +171,7 @@ describe("the link to the Plan page", () => {
       await page.send({}, { namedPoints: points });
       expect((await claude.call("edit_spots", { changes: [{ name: "ours", by_y: 0.5 }, { name: "New", x: 2, y: "ours" }] })).text).toMatch(/In Practice on the Plan page/);
       await soon(() => expect(page.last("board").points).toMatchObject({ of: "Practice", list: [{ id: "a", y: 1.5 }, { name: "New", y: 1.5 }] }));
-      expect((await claude.call("edit_spots", { changes: [{ name: "New", remove: true }] })).text).toMatch(/Their spots: "Ours"/);
+      expect((await claude.call("edit_spots", { changes: [{ name: "New", remove: true }] })).text).toMatch(/Their points: "Ours"/);
       expect((await claude.call("edit_spots", { changes: [{ name: "Steal 1", remove: true }] })).isError).toBe(true);
       page.close();
     } finally {
