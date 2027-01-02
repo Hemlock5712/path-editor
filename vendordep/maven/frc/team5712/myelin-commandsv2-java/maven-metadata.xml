@@ -3,14 +3,15 @@
   <groupId>frc.team5712</groupId>
   <artifactId>myelin-commandsv2-java</artifactId>
   <versioning>
-    <latest>2027.0.0-beta-7</latest>
-    <release>2027.0.0-beta-7</release>
+    <latest>2027.0.0-beta-8</latest>
+    <release>2027.0.0-beta-8</release>
     <versions>
       <version>2027.0.0-beta-4</version>
       <version>2027.0.0-beta-5</version>
       <version>2027.0.0-beta-6</version>
       <version>2027.0.0-beta-7</version>
+      <version>2027.0.0-beta-8</version>
     </versions>
-    <lastUpdated>20270102104529</lastUpdated>
+    <lastUpdated>20270102112753</lastUpdated>
   </versioning>
 </metadata>
