@@ -250,6 +250,7 @@ export function holdWidthRadians(cfg: FollowerConfig): number {
 const CUSP_EDGE_METERS = 1e-3;
 const MAX_PROGRESS_RATE = 8.0;
 const ROLLING_LEAD_SECONDS = 0.3;
+const BEHIND_METERS = 0.02;
 
 /**
  * The output limiter's budget, m/s²: the robot's traction limit without its 10 % margin (the plan keeps it, so
@@ -340,6 +341,7 @@ export class PathFollower {
     this.active = this.path;
     this.s = 0.0;
     this.updateProgress(p);
+    this.startBehind(p, cmd);
     this.lastS = this.s;
     this.lastTime = timeSeconds;
     this.startTime = timeSeconds;
@@ -522,6 +524,18 @@ export class PathFollower {
     });
   }
 
+  /** Behind the path's start, the same path is planned with the speed the robot can reach on the way to it (PathFollower.startBehind). */
+  private startBehind(pose: Pose, velocity: FieldSpeeds): void {
+    const start = this.path.sample(0.0);
+    const behind = (start.xMeters - pose.xMeters) * start.tangentX + (start.yMeters - pose.yMeters) * start.tangentY;
+    if (this.pureRotation || this.s > 1e-6 || !(behind > BEHIND_METERS)) return;
+    const spec = this.path.spec;
+    const along = Math.max(0.0, velocity.vxMetersPerSecond * start.tangentX + velocity.vyMetersPerSecond * start.tangentY);
+    const accel = Math.min(brakeDecel(this.cfg), spec.maxMetersPerSecondSquared);
+    const speed = Math.min(spec.maxMetersPerSecond, Math.sqrt(along * along + 2.0 * accel * behind));
+    this.active = Path.build({ ...spec, startMetersPerSecond: Math.max(start.metersPerSecond, speed) }, this.cfg.robot);
+  }
+
   private updateProgress(pose: Pose): void {
     if (this.pureRotation) {
       this.s = this.turnProgress(pose.headingRadians);
@@ -532,12 +546,22 @@ export class PathFollower {
       this.updateProgressAroundCusps(pose);
       return;
     }
-    let near = geometry.project(pose.xMeters, pose.yMeters, this.s, WINDOW_METERS);
-    if (near.distanceMeters > WINDOW_METERS) {
-      const all = geometry.projectGlobal(pose.xMeters, pose.yMeters);
-      if (all.distanceMeters < near.distanceMeters - 0.05) near = all;
+    this.s = this.nearestAlong(pose, 0.0, geometry.lengthMeters);
+  }
+
+  /** The closest point, followed along the path from the last one while it gets closer (PathFollower.nearestAlong). */
+  private nearestAlong(pose: Pose, lo: number, hi: number): number {
+    const geometry = this.active.geometry;
+    let at = this.s;
+    let distance = Infinity;
+    for (;;) {
+      const near = geometry.projectWithin(pose.xMeters, pose.yMeters,
+        Math.max(lo, at - WINDOW_METERS), Math.min(hi, at + WINDOW_METERS));
+      if (!(near.distanceMeters < distance - 1e-3)) return at;
+      at = near.s;
+      distance = near.distanceMeters;
+      if (distance <= WINDOW_METERS) return at;
     }
-    this.s = near.s;
   }
 
   /** Progress on a path that doubles back: stays on the robot's side of the next cusp (PathFollower.java). */
@@ -547,13 +571,7 @@ export class PathFollower {
     const prev = geometry.previousCusp(this.s);
     const lo = Number.isNaN(prev) ? 0.0 : prev + CUSP_EDGE_METERS;
     const hi = Number.isNaN(next) ? geometry.lengthMeters : next - CUSP_EDGE_METERS;
-    let near = geometry.projectWithin(pose.xMeters, pose.yMeters,
-      Math.max(lo, this.s - WINDOW_METERS), Math.min(hi, this.s + WINDOW_METERS));
-    if (near.distanceMeters > WINDOW_METERS) {
-      const all = geometry.projectGlobalWithin(pose.xMeters, pose.yMeters, lo, hi);
-      if (all.distanceMeters < near.distanceMeters - 0.05) near = all;
-    }
-    this.s = near.s;
+    this.s = this.nearestAlong(pose, lo, hi);
     if (!Number.isNaN(next) && next - this.s <= this.cfg.positionToleranceMeters) {
       this.s = Math.min(geometry.lengthMeters, next + CUSP_EDGE_METERS);
     }

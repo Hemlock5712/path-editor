@@ -189,14 +189,6 @@ export class PathGeometry {
     return this.closestBetween(xMeters, yMeters, lo, hi, WINDOW_STEP_METERS);
   }
 
-  /** The closest point to (x, y) with s in [lo, hi], at the global search's spacing. */
-  projectGlobalWithin(xMeters: number, yMeters: number, lo: number, hi: number): Projection {
-    lo = Math.max(0.0, lo);
-    hi = Math.min(this.lengthMeters, hi);
-    if (hi < lo) hi = lo;
-    return this.closestBetween(xMeters, yMeters, lo, hi, GLOBAL_STEP_METERS);
-  }
-
   /** Closest point on the whole path to (x, y). */
   projectGlobal(xMeters: number, yMeters: number): Projection {
     return this.closestBetween(xMeters, yMeters, 0.0, this.lengthMeters, GLOBAL_STEP_METERS);

@@ -5,6 +5,7 @@ import frc.team5712.path.core.FieldFrame;
 import frc.team5712.path.core.FieldSpeeds;
 import frc.team5712.path.core.Path;
 import frc.team5712.path.core.PathEvent;
+import frc.team5712.path.core.PathGeometry;
 import frc.team5712.path.core.PathSample;
 import frc.team5712.path.core.PathSpec;
 import frc.team5712.path.core.Pose;
@@ -30,9 +31,8 @@ import java.util.function.Supplier;
  * <ol>
  *   <li><b>Frame.</b> The measured pose and velocity go into the red frame ({@link FieldFrame}); the
  *       output comes back. The path is never rebuilt or copied for blue.
- *   <li><b>Progress</b> {@code s}: the closest point within ±{@code WINDOW_METERS} of the last one. If
- *       that point is further away than that (a shove), the whole path is searched too and the nearer
- *       answer wins.
+ *   <li><b>Progress</b> {@code s}: the closest point within ±{@code WINDOW_METERS} of the last one. Further
+ *       off than that (a shove), it carries on along the path for as long as it gets closer.
  *   <li><b>Along the path:</b> the plan is read where it will be one latency later, at
  *       {@code s⁺ = s(t(s) + τ)}, which also gets the robot off a standing start. The speed is
  *       {@code min(profile(s⁺), sqrt(v_end² + 2·a·(d − v·τ)))}: DriveToPose's brake on the distance
@@ -69,7 +69,7 @@ public final class PathFollower {
   /** The robot loop period assumed for a step that comes at the same time as the one before (or start()). */
   private static final double NOMINAL_LOOP_SECONDS = 0.02;
 
-  /** Progress is searched for within this of the last; further off than this (a shove), on the whole path too. */
+  /** Progress is searched for within this of the last; further off than this (a shove), on from there while it gets closer. */
   static final double WINDOW_METERS = 0.5;
 
   /**
@@ -225,7 +225,7 @@ public final class PathFollower {
 
   /**
    * Starts with the limiter's command set to {@code handedCommand} (the previous follower's
-   * {@link #endCommand} on a rolling chain). Allocates no path, profile or copy of either.
+   * {@link #endCommand} on a rolling chain). On the path's start it does no path work; behind it, see {@link #startBehind}.
    */
   public void start(
       double timeSeconds, Pose measuredPose, FieldSpeeds measuredVelocity, FieldFrame frame,
@@ -239,6 +239,7 @@ public final class PathFollower {
     Pose p = frame.toRed(measuredPose);
     s = 0.0; // near the start first (a loop that ends where it began must not start at the end)
     updateProgress(p);
+    startBehind(p, cmd);
     lastS = s;
     lastTime = timeSeconds;
     startTime = timeSeconds;
@@ -550,6 +551,27 @@ public final class PathFollower {
     return Math.max(cfg.latencySeconds(), NOMINAL_LOOP_SECONDS);
   }
 
+  /** Further behind the path's start than this, the robot gets a run-up to it. */
+  private static final double BEHIND_METERS = 0.02;
+
+  /**
+   * Put down behind the path's start (or short of it, after the path before), the robot is going by the time it gets
+   * there: the same path is planned with the start speed it can reach on the way. As drawn it starts from rest, and
+   * the robot would creep up to it at the speed of the plan's first few centimetres.
+   */
+  private void startBehind(Pose pose, FieldSpeeds velocity) {
+    PathSample start = path.sample(0.0);
+    double behind = (start.xMeters() - pose.xMeters()) * start.tangentX() + (start.yMeters() - pose.yMeters()) * start.tangentY();
+    if (pureRotation || s > 1e-6 || !(behind > BEHIND_METERS)) {
+      return;
+    }
+    PathSpec spec = path.spec();
+    double along = Math.max(0.0, velocity.vxMetersPerSecond() * start.tangentX() + velocity.vyMetersPerSecond() * start.tangentY());
+    double accel = Math.min(cfg.brakeDecel(), spec.maxMetersPerSecondSquared());
+    double speed = Math.min(spec.maxMetersPerSecond(), Math.sqrt(along * along + 2.0 * accel * behind));
+    active = Path.build(spec.withEndSpeeds(Math.max(start.metersPerSecond(), speed), endSpeed), cfg.robot());
+  }
+
   private void updateProgress(Pose pose) {
     if (pureRotation && active == path) {
       s = turnProgress(pose.headingRadians());
@@ -560,14 +582,29 @@ public final class PathFollower {
       updateProgressAroundCusps(pose, geometry);
       return;
     }
-    Projection near = geometry.project(pose.xMeters(), pose.yMeters(), s, WINDOW_METERS);
-    if (near.distanceMeters() > WINDOW_METERS) {
-      Projection all = geometry.projectGlobal(pose.xMeters(), pose.yMeters());
-      if (all.distanceMeters() < near.distanceMeters() - 0.05) {
-        near = all;
+    s = nearestAlong(pose, geometry, 0.0, geometry.lengthMeters());
+  }
+
+  /**
+   * The closest point, followed along the path from the last one for as long as it gets closer. It never looks at the
+   * path as a whole: where two parts of a path run side by side, a robot knocked onto the other part would carry on from
+   * there, and skip or repeat what is between.
+   */
+  private double nearestAlong(Pose pose, PathGeometry geometry, double lo, double hi) {
+    double at = s;
+    double distance = Double.POSITIVE_INFINITY;
+    while (true) {
+      Projection near = geometry.projectWithin(pose.xMeters(), pose.yMeters(),
+          Math.max(lo, at - WINDOW_METERS), Math.min(hi, at + WINDOW_METERS));
+      if (!(near.distanceMeters() < distance - 1e-3)) {
+        return at;
+      }
+      at = near.s();
+      distance = near.distanceMeters();
+      if (distance <= WINDOW_METERS) {
+        return at; // on the path, or near it: the next loop carries on from here
       }
     }
-    s = near.s();
   }
 
   /** After a rolling start, the read-ahead grows to the full latency over this long. */
@@ -582,20 +619,12 @@ public final class PathFollower {
    * crosses when it gets within the position tolerance of the cusp (the plan has stopped there), and
    * progress carries on from the far side.
    */
-  private void updateProgressAroundCusps(Pose pose, frc.team5712.path.core.PathGeometry geometry) {
+  private void updateProgressAroundCusps(Pose pose, PathGeometry geometry) {
     double next = geometry.nextCusp(s);
     double prev = geometry.previousCusp(s);
     double lo = Double.isNaN(prev) ? 0.0 : prev + CUSP_EDGE_METERS;
     double hi = Double.isNaN(next) ? geometry.lengthMeters() : next - CUSP_EDGE_METERS;
-    Projection near = geometry.projectWithin(pose.xMeters(), pose.yMeters(),
-        Math.max(lo, s - WINDOW_METERS), Math.min(hi, s + WINDOW_METERS));
-    if (near.distanceMeters() > WINDOW_METERS) {
-      Projection all = geometry.projectGlobalWithin(pose.xMeters(), pose.yMeters(), lo, hi);
-      if (all.distanceMeters() < near.distanceMeters() - 0.05) {
-        near = all;
-      }
-    }
-    s = near.s();
+    s = nearestAlong(pose, geometry, lo, hi);
     if (!Double.isNaN(next) && next - s <= cfg.positionToleranceMeters()) {
       s = Math.min(geometry.lengthMeters(), next + CUSP_EDGE_METERS);
     }

@@ -172,7 +172,7 @@ A `deploy/paths` folder that does not exist is not an error. The library loads w
 ## Good to know
 
 - **The field frame** is WPILib 2027's: the origin at the field center, +X toward the blue alliance wall.
-- **Starting a drawn path does no path work.** The command follows the object built at load, on either alliance. Nothing is rebuilt for blue.
+- **Starting a drawn path does no path work.** The command follows the object built at load, on either alliance. Nothing is rebuilt for blue. Only a robot [behind the start](/guides/follow-a-path/#start-off-the-path) has the path's speeds planned again, to get there already moving.
 - **Every event needs a command.** In the scheduler's first loop, just after the robot's constructor, the library throws `IllegalStateException` listing the events, and the autos' commands, that have none. `allowUnboundEvents()` turns this off.
 - **An event's command is looked up when the event fires**, so an `on` after a path command was built still counts.
 - **The alliance is read when a command starts**, not when it is built.
