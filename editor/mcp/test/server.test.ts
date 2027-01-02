@@ -221,7 +221,7 @@ describe("the server", () => {
       expect(r.text).toMatch(/ {2}Path 1, .*: \([\d.]+, [\d.]+, going -?\d+, facing -?\d+\)/);
       expect(r.text).toMatch(/^- 7166 and 8608: closest/m);
       const wrong = async (robots: unknown[]) => (await claude.call("plan_alliance", { robots })).text;
-      expect(await wrong([{ name: "1", new_auto: false }, { name: "2", new_auto: true }])).toMatch(/"1" keeps its auto, so give its path/);
+      expect(await wrong([{ name: "1", new_auto: false }, { name: "2", new_auto: true }])).toMatch(/"1" keeps its auto, so give it a scouted auto or its path/);
       expect(await wrong([{ name: "1", new_auto: true }, { name: "1", new_auto: true }])).toMatch(/same name/);
       expect(await wrong([{ name: "1", new_auto: false, path: a!.path }, { name: "2", new_auto: false, path: b!.path }])).toMatch(/nothing to plan/);
     } finally {

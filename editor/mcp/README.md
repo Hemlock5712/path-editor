@@ -51,6 +51,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `describe_robot` | Sets the robot from a few answers, for this conversation only |
 | `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
+| `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
 | `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
@@ -121,8 +122,8 @@ With no stops, `find_route` finds the auto that should score the most fuel in th
 
 `find_route` takes up to 2 `partners`, each `{ name, path, mirrored?, length_inches?, width_inches?, fuel? }`, and plans our route
 among them. `path` is `[[t, x, y, off], ...]`: seconds from the start of auto, metres from the field's centre with our own
-wall at -x, and about how far from there the robot may really be. The team hub's `scouting_autos` tool gives them in this
-form; Claude carries them, and the two servers never talk.
+wall at -x, and about how far from there the robot may really be. `scouted` is an id from `scouted_autos` in place
+of `path`, and brings its `fuel` too; anything else given wins over it.
 
 - **Would touch, or could.** They would where our bumpers, in the simulated run, come within half the partner's narrow side
   of where it was tracked. They could where its corners may reach (its heading isn't known), within `off`, with its timing
@@ -156,6 +157,19 @@ form; Claude carries them, and the two servers never talk.
 
 The best auto beside two partners takes about 15 s, and every mirrored mix about 17 s.
 
+## Where scouted autos come from
+
+`scouted_autos` reads [FRC Vision Scout](https://frcscout.app)'s tracks of match video (`src/visionScout.ts`). They are free to use.
+The one request it makes is for the event's file, `https://data.frcscout.app/downloads/<event>.zip`, with an event's code such as `2026mimas`.
+
+- **The first look at an event downloads its file**, 38 MB for Mason. What is kept is its autos, under 1 MB in
+  `~/.myelin/vision-scout`. It looks for a newer file after 6 hours, and uses what it has when there is no internet.
+- **Only what was seen counts.** Points they filled in are left out, and so are robots whose team they aren't sure of.
+- **Runs that stay within 1 m of each other on average are one auto**, mirrored ones too. It is given as the run in the middle of them.
+- **How good it is.** At Mason, the only event tried, 473 of 552 robot autos could be used. Typical runs of three teams were 0.3 to
+  0.6 m from the team hub's own tracks. `off` is at least 0.4 m, and more where the runs differ. Fuel is their estimate, and can read low.
+- Only the season Myelin is set to (`app/src/season/current.ts`).
+
 ## How long a stop takes
 
 In an auto, `pickup_seconds` and `score_seconds` are for a full load of `hopper`, and less fuel takes less: a nearly empty depot, or
@@ -185,7 +199,7 @@ for each robot of `plan_alliance`. The path may cross at any angle; the rule is 
 
 ## A whole alliance's autos
 
-`plan_alliance` takes 2 or 3 `robots`. One with `new_auto: false` runs its scouted `path`; one with `new_auto: true` gets a new
+`plan_alliance` takes 2 or 3 `robots`. One with `new_auto: false` runs its `scouted` auto, or the `path` given; one with `new_auto: true` gets a new
 auto (`app/src/plan/alliance.ts`). First no two touch, then the alliance scores the most fuel, then the least time any two could
 touch. `keep_clear` puts never being near enough to touch before fuel.
 
@@ -193,7 +207,7 @@ touch. `keep_clear` puts never being near enough to touch before fuel.
   others while that helps, 3 rounds at most. It starts nothing new after 40 s, and says how many orders it tried. Three alike
   robots take about 30 s, and three different ones longer, as each needs its own drives planned.
 - **Trench and bump.** `trench` and `bump` are the team's own word. Left out, they come from its height, then from
-  `getsThrough` as the hub's `scouting_autos` gives it. Only "yes" there is sure: "rarely" and "unsure" are planned as if it can,
+  where its `scouted` auto was seen to go. Only "yes" there is sure: "rarely" and "unsure" are planned as if it can,
   and the answer says so where the route depends on it. A robot that can't is never sent that way.
 - **How it takes the bump** is in `robot`, each robot's own: see below.
 - **Path tools** (`app/src/plan/pathTools.ts`). Drives take 3% longer with Choreo and 11% with PathPlanner than with Myelin,

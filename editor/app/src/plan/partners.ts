@@ -1,7 +1,7 @@
-// Partners' autos, tracked from match video: where each robot is at a time, and how sure that is. The team hub's
-// scouting_autos tool gives the paths, and Claude carries them here.
+// Partners' autos, tracked from match video: where each robot is at a time, and how sure that is. The
+// scouted_autos tool finds the paths.
 
-/** One time it shot, as the hub's `fuel` has it: when, and what it scored, the median of its runs, with their range. */
+/** One time it shot, as `fuel` has it: when, and what it scored, the median of its runs, with their range. */
 export interface Burst {
   readonly from: number;
   readonly to: number;

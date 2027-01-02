@@ -27,7 +27,7 @@ import { planAlliance, type Member } from "../../app/src/plan/alliance.ts";
 import { TOOL_NAMES, TOOLS } from "../../app/src/plan/pathTools.ts";
 import { SEASON } from "../../app/src/season/current.ts";
 import { fitsTrench } from "../../app/src/plan/cycles.ts";
-import { canIt, getsThrough, handoutOf, meetingsIn, rowOf, toolLine, bumpLines, bumpNotes, unsureIn } from "./alliance.ts";
+import { canIt, getsThrough, type GetsThrough, handoutOf, meetingsIn, rowOf, toolLine, bumpLines, bumpNotes, unsureIn } from "./alliance.ts";
 import { meetingsOf, meetingWords } from "../../app/src/plan/conflicts.ts";
 import { partnerName, readPartners, type Burst, type Partner } from "../../app/src/plan/partners.ts";
 import { startLineOf } from "../../app/src/plan/startLine.ts";
@@ -40,6 +40,7 @@ import { DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
 import { version } from "../package.json";
 import { Link } from "./link.ts";
 import { Store } from "./store.ts";
+import { autosOf, VisionScout, type ScoutedAuto } from "./visionScout.ts";
 import { pack, unpack, type Lent, type SaveAnswer, type Taken, type ViewData, type ViewItem } from "../../app/src/plan/wire.ts";
 
 const VIEWER = "ui://myelin/viewer.html";
@@ -51,6 +52,8 @@ const ROBOT_MODEL_METERS = 0.8575;
 const MOST_SHOWN = 5;
 /** Stops looking for a better alliance after this long, seconds: some apps give a tool a minute. */
 const ALLIANCE_SECONDS = 40;
+/** Autos listed for a team. */
+const MOST_AUTOS = 4;
 /** Routes are long, so fewer. */
 const MOST_ROUTES = 3;
 /** Undos and questions kept in memory. */
@@ -62,7 +65,8 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - The user may have Myelin's Plan page open beside you: what you plan plays there, and the robot and field of the project open there are what the tools plan with. There they can only change their spots: you do the rest of the setting up. see_plan_page says what they are looking at.
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. For the best auto it counts fuel, so ask how much their robot holds and starts with: their own numbers beat what it assumes.
-- An auto that works with our alliance partners' is find_route with partners. Their paths come from scouting, such as the team hub's scouting_autos, which gives them in the form it takes: pass them on unchanged, and don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
+- What autos a team runs is scouted_autos: give it an event and team numbers, and it looks them up in FRC Vision Scout's public match tracking. Each auto has an id: give that as scouted to the planning tools, rather than copying a path.
+- An auto that works with our alliance partners' is find_route with partners: each by the id from scouted_autos, or with a path from other scouting passed on unchanged. Don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
 - A whole alliance's autos, where partners can make new ones on the spot, is plan_alliance: say which robots keep their scouted auto and which get a new one. Ask each team for its robot, its load, and whether it fits the trench and how it climbs the bump; the answer says what it assumed.
 - Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is a taller robot. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
 - Myelin can't do moving defenders, pushing or collisions, or fuel that opponents take: say so rather than guess.
@@ -105,7 +109,8 @@ const robotShape = {
 const burstsShape = z
   .array(z.object({ from: z.number(), to: z.number(), scored: z.number(), low: z.number(), high: z.number(), runs: z.number() }))
   .nullish()
-  .describe("What it scored each time it shot, as scouting_autos gives it: pass it on as it is. Left out or empty: its shots weren't tracked");
+  .describe("What it scored each time it shot, as scouted_autos gives it: pass it on as it is. Left out or empty: its shots weren't tracked");
+const scoutedShape = z.string().optional().describe("The id of an auto from scouted_autos, such as 2026mimas/5712/qm12: brings its path, its fuel and how it crosses the field");
 const answersIn = (a: z.infer<z.ZodObject<typeof robotShape>>): RobotAnswers =>
   Object.fromEntries(
     Object.entries({
@@ -140,6 +145,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   let open: OpenProject | null = null;
   let answers: RobotAnswers = {};
   const store = new Store();
+  const scout = new VisionScout();
   const link = new Link(store, port);
   link.start();
   /** What the Plan page has, as of the last `current()`; null with none connected. */
@@ -215,9 +221,26 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     return { pickup: pickup ?? used("pickupSeconds") ?? hopper / PICKUP_PER_SECOND, score: score ?? used("scoreSeconds") ?? hopper / SCORE_PER_SECOND };
   };
 
-  const partnersIn = (given: readonly { name: string; path: number[][]; mirrored?: boolean | undefined; length_inches?: number | undefined; width_inches?: number | undefined; fuel?: readonly Burst[] | null | undefined }[], { robot, field }: Project) => {
+  /** An auto by the id scouted_autos gave it. */
+  const scoutedAuto = async (id: string, { field }: Project): Promise<ScoutedAuto> => {
+    const [event = "", team = "", match = ""] = id.trim().split("/");
+    const found = autosOf(await scout.event(event, field), team).find((x) => x.matches.includes(match));
+    if (!found) throw new Error(`There is no scouted auto "${id}": give an id from scouted_autos as it is`);
+    return found;
+  };
+  /** Robots given by a scouted auto's id, with what that auto has where nothing else was given. */
+  const withScouted = <T extends { scouted?: string | undefined; path?: number[][] | undefined; fuel?: readonly Burst[] | null | undefined; getsThrough?: GetsThrough }>(given: readonly T[], project: Project) =>
+    Promise.all(given.map(async (g) => {
+      if (!g.scouted) return g;
+      const { path, fuel, getsThrough } = await scoutedAuto(g.scouted, project);
+      return { ...g, path: g.path ?? path, fuel: g.fuel ?? fuel, getsThrough: g.getsThrough ?? getsThrough };
+    }));
+
+  const partnersIn = (given: readonly { name: string; path?: number[][] | undefined; mirrored?: boolean | undefined; length_inches?: number | undefined; width_inches?: number | undefined; fuel?: readonly Burst[] | null | undefined }[], { robot, field }: Project) => {
     const line = startLineOf(field);
-    return readPartners(given.map((p) => ({ name: p.name, path: p.path, mirrored: p.mirrored, lengthInches: p.length_inches, widthInches: p.width_inches, fuel: p.fuel })), robot, field, line && (line.from + line.to) / 2);
+    const pathless = given.find((p) => !p.path);
+    if (pathless) throw new Error(`"${pathless.name}" needs its auto: a scouted id from scouted_autos, or a path`);
+    return readPartners(given.map((p) => ({ name: p.name, path: p.path!, mirrored: p.mirrored, lengthInches: p.length_inches, widthInches: p.width_inches, fuel: p.fuel })), robot, field, line && (line.from + line.to) / 2);
   };
 
   /** find_route with partners: our routes among theirs. */
@@ -435,6 +458,46 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   );
 
   server.registerTool(
+    "scouted_autos",
+    {
+      title: "Look up teams' autos",
+      description:
+        "What autos teams ran at an event, from FRC Vision Scout's public tracking of match videos: partners' or opponents'. Gives each auto an id to give as scouted to find_route's partners and plan_alliance's robots. The first look at an event downloads it, about 40 MB. Leave the teams out to see who is there.",
+      inputSchema: z.object({
+        event: z.string().describe("Its code on The Blue Alliance, such as 2026mimas. Ask which event, or look it up; a team's newest is the most use"),
+        teams: z.array(z.union([z.string(), z.number()])).max(6).optional().describe("Team numbers"),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ event, teams }) => {
+      try {
+        const project = await current();
+        const found = await scout.event(event, project.field);
+        const all = [...new Set(found.runs.map((r) => r.team))].sort((a, b) => Number(a) - Number(b));
+        const head = `${found.event}: ${found.matches} matches from FRC Vision Scout${found.changed ? `, as of ${found.changed.slice(5, 16)}` : ""}.${found.left.length > 0 ? ` Left out: ${found.left.join(", ")}.` : ""}`;
+        if (!teams?.length) return text(`${head}\nTeams with an auto seen: ${all.join(", ")}.`);
+        const line = startLineOf(project.field);
+        const rows = teams.map(String).flatMap((team) => {
+          const autos = autosOf(found, team);
+          if (autos.length === 0) return ["", `${team}: no auto seen well enough from the start. It may not have been there, or not been recognised.`];
+          const { getsThrough: by } = autos[0]!;
+          const ways = (["trench", "bump"] as const).map((k) => `${k} ${by[k].times === 0 ? "never seen" : `${by[k].times} times in ${by[k].inMatches} matches`}`).join(", ");
+          return ["", `${team}: seen in ${autos.reduce((n, x) => n + x.matches.length, 0)} matches. Crossing in all of each match: ${ways}.`, ...autos.slice(0, MOST_AUTOS).map((x) => {
+            const [p] = partnersIn([{ name: team, path: x.path, fuel: x.fuel }], project);
+            const start = line?.places.reduce((a, b) => (Math.abs(b.y - p!.path[0]!.y) < Math.abs(a.y - p!.path[0]!.y) ? b : a)).name;
+            const goes = Object.keys(takesOf(p!).from);
+            const by = scoredBy(p!);
+            return `- [${x.id}] run ${x.matches.length} times (${x.matches.join(", ")})${x.mirrored > 0 ? `, ${x.mirrored} of them from the other side` : ""}: ${start ? `from about the ${start}; ` : ""}${goes.length > 0 ? `picks up at ${inWords(goes)}` : "no pickup seen"}; ${by ? `about ${Math.round(by.scored)} fuel in ${x.id.split("/")[2]} (${Math.round(by.low)} to ${Math.round(by.high)})` : "no shots tracked"}.`;
+          }), ...(autos.length > MOST_AUTOS ? [`- and ${autos.length - MOST_AUTOS} more, each run no more often than those.`] : [])];
+        });
+        return text([head, ...rows, "", "Tracked by software from video: some team numbers are wrong, fuel is an estimate that reads low in auto, and positions are taken to be within about 0.4 m. An id is that auto as it was run in the match it names."].join("\n"));
+      } catch (e) {
+        return text(why(e), true);
+      }
+    },
+  );
+
+  server.registerTool(
     "look_at_field",
     {
       title: "Look at the field",
@@ -574,7 +637,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           .array(
             z.object({
               name: z.string().describe("What to call it, such as its team number"),
-              path: z.array(z.array(z.number())).describe("[[seconds from the start of auto, x, y, off], ...]: metres from the field's centre with our own alliance's wall at -x, and about how far from there it may really be. As the team hub's scouting_autos gives it: pass it on as it is"),
+              scouted: scoutedShape,
+              path: z.array(z.array(z.number())).optional().describe("Instead of scouted: [[seconds from the start of auto, x, y, off], ...], metres from the field's centre with our own alliance's wall at -x, and about how far from there it may really be. Pass it on as scouting gave it"),
               mirrored: z.boolean().optional().describe("It runs the same auto from the other side: y is negated"),
               length_inches: z.number().optional().describe("With bumpers. Left out: our robot's size"),
               width_inches: z.number().optional(),
@@ -608,7 +672,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const field = usual(project);
         if (a.partners?.length) {
           const goal: Goal = stops ? { kind: "stops", stops } : { kind: "auto", score: field.score, pickup: field.pickup, seconds: stopped, limit: limit!, anyFirst, hopper, preload };
-          return await beside(project, goal, a, partnersIn(a.partners, project), once, a.try_mirrored ?? false, limit);
+          return await beside(project, goal, a, partnersIn(await withScouted(a.partners, project), project), once, a.try_mirrored ?? false, limit);
         }
         const found = stops ? findRoutes(stops, setupFor(project), once) : findAuto(field.score, field.pickup, stopped, limit!, setupFor(project), once, anyFirst, hopper, preload);
         const best = found.routes.slice(0, MOST_ROUTES);
@@ -652,7 +716,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
               name: z.string().min(1).describe("Its team number"),
               ours: z.boolean().optional().describe("This is the user's own robot: the one the other tools plan with, on Myelin"),
               new_auto: z.boolean().describe("True: plan it a new auto. False: it runs the one in path"),
-              path: z.array(z.array(z.number())).optional().describe("Its scouted auto, as in find_route's partners. Needed with new_auto false"),
+              scouted: scoutedShape,
+              path: z.array(z.array(z.number())).optional().describe("Instead of scouted: its auto as in find_route's partners. One of the two is needed with new_auto false"),
               mirrored: z.boolean().optional().describe("It runs the scouted auto from the other side"),
               fuel: burstsShape,
               getsThrough,
@@ -681,16 +746,17 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const b = board();
         const limit = a.limit_seconds ?? b.limitSeconds;
         const field = usual(project);
-        const names = a.robots.map((r) => r.name.trim().toLowerCase());
+        const robots = await withScouted(a.robots, project);
+        const names = robots.map((r) => r.name.trim().toLowerCase());
         if (new Set(names).size < names.length) throw new Error("Two robots have the same name: give each its own");
-        if (a.robots.filter((r) => r.ours).length > 1) throw new Error("Only one robot is ours");
-        if (!a.robots.some((r) => r.new_auto)) throw new Error("No robot gets a new auto, so there is nothing to plan: set new_auto for those whose team can make one");
-        const pathless = a.robots.find((r) => !r.new_auto && !r.path);
-        if (pathless) throw new Error(`"${pathless.name}" keeps its auto, so give its path, or new_auto: true`);
-        const asScouted = (r: (typeof a.robots)[number]) => partnersIn([{ name: r.name, path: r.path!, mirrored: r.mirrored, length_inches: r.robot?.length_inches, width_inches: r.robot?.width_inches, fuel: r.fuel }], project)[0]!;
-        const fixed = a.robots.filter((r) => !r.new_auto).map(asScouted);
+        if (robots.filter((r) => r.ours).length > 1) throw new Error("Only one robot is ours");
+        if (!robots.some((r) => r.new_auto)) throw new Error("No robot gets a new auto, so there is nothing to plan: set new_auto for those whose team can make one");
+        const pathless = robots.find((r) => !r.new_auto && !r.path);
+        if (pathless) throw new Error(`"${pathless.name}" keeps its auto, so give it a scouted auto or its path, or new_auto: true`);
+        const asScouted = (r: (typeof robots)[number]) => partnersIn([{ name: r.name, path: r.path!, mirrored: r.mirrored, length_inches: r.robot?.length_inches, width_inches: r.robot?.width_inches, fuel: r.fuel }], project)[0]!;
+        const fixed = robots.filter((r) => !r.new_auto).map(asScouted);
         const assumed: string[] = [];
-        const members = a.robots.filter((r) => r.new_auto).map((r): Member => {
+        const members = robots.filter((r) => r.new_auto).map((r): Member => {
           const base = setupFor(project);
           const own = answersIn(r.robot ?? {});
           const robot = robotFrom(own, r.ours ? project.robot : DEFAULT_ROBOT_SETTINGS);
@@ -728,7 +794,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const made = planAlliance(members, fixed, limit, a.keep_clear ?? false, ALLIANCE_SECONDS);
         const root = open?.files.root ?? null;
         const ids = await Promise.all(made.planned.map(({ route }) => store.put(`route-${randomUUID()}`, pack({ paths: [...new Set(route.legs)].map((l) => l.spec), root } satisfies Kept))));
-        const isOurs = (name: string) => a.robots.some((r) => r.ours && r.name === name);
+        const isOurs = (name: string) => robots.some((r) => r.ours && r.name === name);
         const items = made.planned.map((p, i): ViewItem => {
           const ours = isOurs(p.member.name);
           const others = [...made.planned.filter((q) => q !== p).map((q) => q.robot), ...fixed];
@@ -739,11 +805,11 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         const scouted = fixed.map((p) => ({ name: p.name, by: scoredBy(p) }));
         const unknown = scouted.filter((s) => !s.by).map((s) => s.name);
         const whole = made.fuel + scouted.reduce((n, s) => n + (s.by?.scored ?? 0), 0);
-        const before = a.robots.map((r) => (r.path && r.fuel?.length ? scoredBy(asScouted(r)) : null));
+        const before = robots.map((r) => (r.path && r.fuel?.length ? scoredBy(asScouted(r)) : null));
         const legs = made.planned.flatMap((p) => p.route.legs);
         const gone = goneTo(fixed);
         return await shown(
-          viewData(project, `Alliance: ${inWords(a.robots.map((r) => r.name))}`, items, pointsOf(made.planned.flatMap((p) => p.route.stops.map((s) => s.spot)))),
+          viewData(project, `Alliance: ${inWords(robots.map((r) => r.name))}`, items, pointsOf(made.planned.flatMap((p) => p.route.stops.map((s) => s.spot)))),
           [
             `The alliance should score about ${Math.round(whole)} fuel in ${limit} s${unknown.length > 0 ? `, without ${inWords(unknown)}, whose shots weren't tracked` : ""}. ${made.touching > 0 ? "Some robots would touch: no way was found that they don't." : made.near > 0 ? "No two robots touch if all run as planned, but some could if one is off or late: keep_clear looks for a way that they can't." : "No two robots come near enough to touch, also if one is half a second out."}`,
             ...(before.every((s) => s !== null) ? [`With everyone's scouted autos it is about ${Math.round(before.reduce((n, s) => n + s!.scored, 0))} (${Math.round(before.reduce((n, s) => n + s!.low, 0))} to ${Math.round(before.reduce((n, s) => n + s!.high, 0))}), as tracked, misses left out. The plan counts every shot as scored, so it flatters the new autos.`] : []),
@@ -754,7 +820,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
             "Any two robots:",
             ...meetingsIn(made),
             ...unsureIn(made.planned),
-            ...bumpNotes(made.planned, (name) => a.robots.some((r) => r.name === name && (r.robot?.intake_side ?? (r.ours ? answers.intakeSide : undefined)) !== undefined)),
+            ...bumpNotes(made.planned, (name) => robots.some((r) => r.name === name && (r.robot?.intake_side ?? (r.ours ? answers.intakeSide : undefined)) !== undefined)),
             ...(Object.keys(gone.taken).length > 0 ? [`Taken to be picked up by the scouted autos, roughly: ${Object.entries(gone.taken).map(([place, n]) => `${n} at the ${place}`).join(", ")}.`] : []),
             "",
             "To type in: metres from the corner at the right of their own wall, as PathPlanner and Choreo drew a blue auto through 2026, and degrees, 0 away from that wall. Check that the start shows on the starting line. A wait is part of a stop's time.",
