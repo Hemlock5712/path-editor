@@ -101,10 +101,10 @@ describe("the link to the Plan page", () => {
       late.close();
 
       // what Claude changes reaches the page, and an older page state doesn't undo it
-      await second.call("describe_robot", { height_inches: 21 });
-      await soon(() => expect(page.last("board").answers).toEqual({ driveGearRatio: 5.5, heightInches: 21 }));
+      await second.call("describe_robot", { fits_trench: true });
+      await soon(() => expect(page.last("board").answers).toEqual({ driveGearRatio: 5.5, fitsTrench: true }));
       await page.send({ rev: 5 });
-      expect((await second.call("see_plan_page")).text).toMatch(/21 in tall/);
+      expect((await second.call("see_plan_page")).text).toMatch(/fits the trench/);
 
       // an error leaves nothing saying Claude is busy
       expect((await second.call("find_route", { stops: [{ at: "moon" }, { at: "depot" }] })).isError).toBe(true);

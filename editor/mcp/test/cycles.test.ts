@@ -79,15 +79,15 @@ describe("cycles", () => {
     expect([steal.out.crosses.length, steal.back.crosses.length]).toEqual([2, 2]);
     // 7.62 s with only the ways the search finds first
     expect(steal.driveSeconds).toBeLessThan(7.5);
-    const tall = findCycles(score.slice(0, 1), [steal.pickup], { ...setup, heightMeters: 0.7 }).cycles[0]!;
+    const tall = findCycles(score.slice(0, 1), [steal.pickup], { ...setup, fitsTrench: false }).cycles[0]!;
     expect([...tall.out.crosses, ...tall.back.crosses]).toEqual(["bump", "bump", "bump", "bump"]);
   });
 
   it("goes by the trench only when the robot fits under it", () => {
     const lane = [{ name: "in", kind: "point" as const, x: -5.2, y: 3.4, heading: 0 }];
     const out = [{ name: "out", kind: "point" as const, x: -2, y: 3.4, heading: 0 }];
-    expect(findCycles(lane, out, { ...setup, heightMeters: 0.5 }).cycles[0]!.out.crosses).toEqual(["trench"]);
-    expect(findCycles(lane, out, { ...setup, heightMeters: 0.7 }).cycles.every((c) => ![...c.out.crosses, ...c.back.crosses].includes("trench"))).toBe(true);
+    expect(findCycles(lane, out, { ...setup, fitsTrench: true }).cycles[0]!.out.crosses).toEqual(["trench"]);
+    expect(findCycles(lane, out, { ...setup, fitsTrench: false }).cycles.every((c) => ![...c.out.crosses, ...c.back.crosses].includes("trench"))).toBe(true);
   });
 
   it("knows when a leg goes over the bump", () => {

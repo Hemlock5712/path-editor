@@ -22,7 +22,8 @@ const MADE_UP = vi.hoisted(
     roofs: [],
     crossing: null,
     startLine: { from: -4.1, to: -4, places: [{ name: "left start", y: 2, atBump: false }, { name: "right start", y: -2, atBump: false }] },
-    pieces: { stores: { rack: 5 }, middle: { reach: 2, parts: [{ name: "pile", above: -Infinity, holds: 9 }] }, inWords: "", mostPreload: 1, usualHopper: 4, pickupPerSecond: 2, scorePerSecond: 2, middleFirstWorth: 0 },
+    pieces: { stores: { rack: 5 }, middle: { reach: 2, parts: [{ name: "pile", above: -Infinity, holds: 9 }] }, inWords: "", mostPreload: 1, pickupPerSecond: 2, middleFirstWorth: 0 },
+    robot: { holds: { ask: "", usual: 4 }, scoresPerSecond: { ask: "", usual: 2 }, fitsTrench: { ask: "", usual: true }, intakeOutInches: { ask: "", usual: 0 } },
   }),
 );
 vi.mock("../src/season/current.ts", () => ({
@@ -49,12 +50,12 @@ describe("another game", () => {
     expect(starts.map((s) => s.name)).toEqual(["left start", "right start"]);
     for (const s of starts) expect(mayStartAt(s, setup.robot, DEFAULT_FIELD)).toBe(true);
     expect(bumpsOf(DEFAULT_FIELD)).toEqual([]);
-    expect(withArms(DEFAULT_FIELD, 2)).toBe(DEFAULT_FIELD);
+    expect(withArms(DEFAULT_FIELD)).toBe(DEFAULT_FIELD);
     expect(gapsOf(DEFAULT_FIELD, 4).every((g) => g.roof === null && g.bump === null)).toBe(true);
   });
 
   it("has its cycles planned, round what stands on it and over nothing", () => {
-    const { cycles, failed } = findCycles(of("score"), of("pickup"), { ...setup, heightMeters: 2 });
+    const { cycles, failed } = findCycles(of("score"), of("pickup"), { ...setup, fitsTrench: false });
     expect(failed).toEqual([]);
     expect(cycles.map((c) => c.pickup.name).sort()).toEqual(["pile", "rack"]);
     for (const c of cycles) for (const leg of [c.out, c.back]) expect([leg.crosses, leg.run.ok]).toEqual([[], true]);

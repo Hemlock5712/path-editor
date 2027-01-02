@@ -8,6 +8,7 @@ import { aroundWith, type Goal, type Option, type Ways } from "./around.ts";
 import { LOOK, meetingsOf, partnersMeet, routePose, type Meeting } from "./conflicts.ts";
 import { inTime, Planning, poseOf, type Leg, type Route, type Setup } from "./cycles.ts";
 import { goneTo, secondsFor, takenOn } from "./fuel.ts";
+import { reachOf } from "./intake.ts";
 import type { Partner } from "./partners.ts";
 import { MAY_BE_OFF, TIMES_AS_LONG, type Tool } from "./pathTools.ts";
 import type { Spot } from "./spots.ts";
@@ -96,6 +97,7 @@ export class Able implements Ways {
 /** A planned robot as another sees it: where it is, for how long, and what it takes. */
 function seenAs(member: Member, route: Route, takes: Record<string, number>): Partner {
   const pose = routePose(route);
+  const reach = reachOf(member.setup.robot);
   const count = Math.ceil(route.seconds / (2 * LOOK));
   return {
     name: member.name,
@@ -104,8 +106,9 @@ function seenAs(member: Member, route: Route, takes: Record<string, number>): Pa
       const { x, y } = pose(i * 2 * LOOK);
       return { t: i * 2 * LOOK, x, y, off: MAY_BE_OFF[member.tool] };
     }),
-    lengthMeters: member.setup.robot.bumperLengthMeters,
-    widthMeters: member.setup.robot.bumperWidthMeters,
+    // about its centre, so as long again at the other end
+    lengthMeters: 2 * Math.max(reach.frontMeters, reach.backMeters),
+    widthMeters: 2 * Math.max(reach.leftMeters, reach.rightMeters),
     fuel: [],
     takes,
   };
@@ -219,7 +222,7 @@ export function planTogether(members: readonly Member[], fixed: readonly Partner
 export function planAlliance(members: readonly Member[], fixed: readonly Partner[], limit: number, keepClear = false, mostSeconds = Infinity): Together {
   const plans = new Map<string, Planning>();
   const waysOf = ({ setup }: Member) => {
-    const key = JSON.stringify([setup.robot, setup.defaults, setup.heightMeters]);
+    const key = JSON.stringify([setup.robot, setup.defaults, setup.fitsTrench]);
     let plan = plans.get(key);
     if (!plan) plans.set(key, (plan = new Planning(setup)));
     return plan;

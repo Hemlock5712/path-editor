@@ -11,12 +11,12 @@ import type { Spot } from "./spots.ts";
 
 const { stores, middle } = SEASON.pieces;
 /** What a robot is taken to hold when nobody said. */
-export const USUAL_HOPPER = SEASON.pieces.usualHopper;
+export const USUAL_HOPPER = SEASON.robot.holds.usual;
 /** The most a robot may start with, and what it is taken to when nobody said. */
 export const MOST_PRELOAD = SEASON.pieces.mostPreload;
 /** Fuel a second a robot picks up when nobody said, and shoots. */
 export const PICKUP_PER_SECOND = SEASON.pieces.pickupPerSecond;
-export const SCORE_PER_SECOND = SEASON.pieces.scorePerSecond;
+export const SCORE_PER_SECOND = SEASON.robot.scoresPerSecond.usual;
 /** A robot this close to a store's spot (a depot, an outpost) picks up there, metres, when it is there this long, seconds. */
 const NEAR = 1;
 const STAYS = 0.5;
@@ -155,3 +155,6 @@ export function goneTo(robots: readonly Pick<Partner, "path" | "fuel" | "takes">
 
 /** What is left at a place, of what it had. */
 export const leftAt = (gone: Loads, name: string) => holdsOf(name) - (gone.taken[name] ?? 0);
+
+/** What it starts with takes up more than half of it: going for a pickup before scoring that is hardly worth the drive. */
+export const halfFull = (preload: number, hopper: number) => 2 * preload > hopper;

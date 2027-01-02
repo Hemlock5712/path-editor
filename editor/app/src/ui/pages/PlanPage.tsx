@@ -15,7 +15,9 @@ import { createPlayer, driveSeconds, totalSeconds, type Player, type Scene } fro
 import { comparisonTable, type Table } from "../../plan/table.ts";
 import type { ViewData, ViewItem } from "../../plan/wire.ts";
 import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
-import { addPaths, inputs, moved, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
+import { othersOf, SHEET } from "../../plan/robot.ts";
+import { SEASON } from "../../season/current.ts";
+import { addPaths, answer, inputs, moved, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button, IconButton, NumberField, Segmented, TextField } from "../controls.tsx";
 import { onSite } from "../commands.ts";
@@ -234,19 +236,42 @@ function PlannedWith() {
   const board = useStore(plan, (s) => s.board);
   const { project, label } = usePlanProject();
   const { config: c, bumperLengthMeters, bumperWidthMeters, bump } = planRobot(board, project.robot);
-  const { heightInches } = board.answers;
   const inches = (m: number) => Number((m / 0.0254).toFixed(1));
   return (
     <section aria-label="Your robot" data-testid="plan-robot">
       <h3>{label ?? "Your robot"}</h3>
       <p className="hint">
-        {[`${inches(bumperLengthMeters)} x ${inches(bumperWidthMeters)} in`, ...(heightInches === undefined ? [] : [`${heightInches} in tall`]), `${(c.massKg / 0.45359237).toFixed(0)} lb`, `${c.driveGearRatio.toFixed(2)}:1`, `${c.maxWheelMetersPerSecond.toFixed(1)} m/s`, ...(bump ? [ruleInWords(bump)] : [])].join(" · ")}
+        {[`${inches(bumperLengthMeters)} x ${inches(bumperWidthMeters)} in`, `${(c.massKg / 0.45359237).toFixed(0)} lb`, `${c.driveGearRatio.toFixed(2)}:1`, `${c.maxWheelMetersPerSecond.toFixed(1)} m/s`, ...(bump ? [ruleInWords(bump)] : [])].join(" · ")}
       </p>
-      {Object.keys(board.answers).length > 0 && (
+      {Object.keys(othersOf(board.answers)).length > 0 && (
         <button type="button" className="plan-link" onClick={putRobotBack} data-testid="plan-robot-back">
           Undo what you told Claude
         </button>
       )}
+    </section>
+  );
+}
+
+/** What the year's game asks of their robot (season/2026.json). Blank counts as what shows grey. */
+function GameSheet() {
+  const answers = useStore(plan, (s) => s.board.answers);
+  return (
+    <section aria-label={`Your ${SEASON.year} robot`} className="plan-sheet" data-testid="plan-sheet">
+      <h3>Your {SEASON.year} robot</h3>
+      {SHEET.map((k) => {
+        const { ask, usual } = SEASON.robot[k];
+        if (typeof usual === "boolean") {
+          const given = answers[k] as boolean | undefined;
+          return (
+            <div key={k} className="plan-yes-no">
+              <span>{ask}</span>
+              <Segmented label={ask} value={given === undefined ? "blank" : given ? "yes" : "no"} options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} onChange={(v) => answer(k, (v === "yes") as never)} />
+            </div>
+          );
+        }
+        return <NumberField key={k} label={ask} min={0} decimals={1} step={1} blank={`${usual}`} blankValue={Number.NaN} value={(answers[k] as number | undefined) ?? Number.NaN} onCommit={(v) => answer(k, (v > 0 || (k === "intakeOutInches" && v === 0) ? v : undefined) as never)} testId={`plan-sheet-${k}`} />;
+      })}
+      <p className="hint">Blank ones use the grey number. Kept on this computer, not in your robot project.</p>
     </section>
   );
 }
@@ -356,6 +381,7 @@ export function PlanPage() {
         {busy !== null && <p className="plan-busy">Claude: {busy.toLowerCase()}…</p>}
         {shown && item ? <Answer shown={shown} item={item} /> : <Questions />}
         <PlannedWith />
+        <GameSheet />
       </aside>
     </div>
   );

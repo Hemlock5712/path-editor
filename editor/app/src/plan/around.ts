@@ -7,7 +7,7 @@
 
 import { LOOK, meetingsOf, partnersMeet, routePose, Tracked, watchSeconds, type Meeting, type Pose } from "./conflicts.ts";
 import { autoThrough, countsAs, firstPickupAt, inMiddle, inTime, MIDDLE_WORTH, MOST_TRIPS, Planning, poseOf, routesThrough, type Leg, type Legs, type Route, type RouteStop, type Setup } from "./cycles.ts";
-import { emptied, fuelOf, goneTo, holding, loadAt, NO_LOADS, secondsFor, USUAL_HOPPER, type Loads } from "./fuel.ts";
+import { emptied, fuelOf, goneTo, halfFull, holding, loadAt, NO_LOADS, secondsFor, USUAL_HOPPER, type Loads } from "./fuel.ts";
 import { mirrorPartner, partnersEnd, type Partner } from "./partners.ts";
 import type { Spot } from "./spots.ts";
 import { freeStarts, fromLine } from "./startLine.ts";
@@ -361,15 +361,16 @@ function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Se
   if (ends.length === 0) return [];
 
   const sooner = (a: End, b: End) => b.fuel - a.fuel || a.tick - b.tick || a.cost - b.cost;
+  const crowded = halfFull(preloadOf(goal), hopperOf(goal));
   const sureIn = (e: End) => Math.floor(e.cost / SURE);
   const least = Math.min(...ends.map(sureIn));
   const safest = ends.filter((e) => sureIn(e) === least);
   const best = (of: readonly End[]) => {
     const [straight, scored] = [false, true].map((first) => of.filter((e) => e.node.scored === first).reduce<End | null>((a, b) => (a && sooner(a, b) <= 0 ? a : b), null));
     if (!straight || !scored) return (straight ?? scored)!;
+    if (crowded) return sooner(straight, scored) <= 0 ? straight : scored;
     if (straight.fuel > scored.fuel) return straight;
-    // it takes up room, but being there first is worth some
-    if (scored.fuel > straight.fuel + MIDDLE_WORTH) return scored;
+    // more fuel for the room it makes isn't worth being there later: teams go straight there
     // with time to wait out anyway, it scores what it starts with: only where that gets it to its first pickup no later
     const no = (later: number) => later * TICK <= WORTH + 1e-9;
     return no(firstPickup(scored) - firstPickup(straight)) && no(scored.tick - straight.tick) ? scored : straight;
@@ -385,20 +386,22 @@ function around(plan: Ways, goal: Goal, stopsOf: readonly RouteStop[], setup: Se
 }
 
 /** Whether `a` is the better: not touching a partner as tracked, then the most fuel, then clear of them, then the middle first, then time. */
-function betterOption(a: Option, b: Option): number {
+function betterOption(a: Option, b: Option, goal: Goal): number {
   const aside = ({ route }: Option) => {
     const first = route.stops.slice(1).find((s) => s.spot.kind === "pickup");
     return Number(first !== undefined && inMiddle([first.spot]).length === 0);
   };
   // a fuel or two is less than these numbers can tell
-  const worth = (o: Option) => o.fuel - aside(o) * MIDDLE_WORTH;
-  return differs(a.touching, b.touching) || worth(b) - worth(a) || Number(a.near > 0) - Number(b.near > 0) || aside(a) - aside(b) || a.route.seconds - b.route.seconds;
+  // and scoring what it starts with first only makes room for that much, as it gets there later
+  const scored = ({ route }: Option) => Number(goal.kind === "auto" && !halfFull(preloadOf(goal), hopperOf(goal)) && route.stops[0]!.spot.kind !== "score" && route.stops[1]?.spot.kind === "score");
+  const worth = (o: Option) => o.fuel - aside(o) * MIDDLE_WORTH - scored(o) * preloadOf(goal);
+  return differs(a.touching, b.touching) || worth(b) - worth(a) || Number(a.near > 0) - Number(b.near > 0) || aside(a) - aside(b) || scored(a) - scored(b) || a.route.seconds - b.route.seconds;
 }
 
 const differs = (x: number, y: number) => (Math.abs(x - y) > 1e-6 ? x - y : 0);
 
-function pick(options: readonly Option[]): Pick<Mix, "best" | "other"> | null {
-  const [best, ...rest] = [...options].sort(betterOption);
+function pick(options: readonly Option[], goal: Goal): Pick<Mix, "best" | "other"> | null {
+  const [best, ...rest] = [...options].sort((a, b) => betterOption(a, b, goal));
   if (!best) return null;
   if (best.touching > 0) return { best, other: null };
   const safe = rest.filter((o) => o.touching === 0);
@@ -422,11 +425,11 @@ export interface Around {
 }
 
 /** Whether `a` is the better mix: partners that keep clear of each other, then the better of our routes. */
-function better(a: Mix, b: Mix): number {
+function better(a: Mix, b: Mix, goal: Goal): number {
   const sure = (m: Mix) => m.between?.touches.reduce((s, t) => s + (t.sure ? t.to - t.from + LOOK : 0), 0) ?? 0;
   return (
     differs(sure(a), sure(b)) ||
-    betterOption(a.best, b.best)
+    betterOption(a.best, b.best, goal)
   );
 }
 
@@ -457,9 +460,9 @@ export function aroundWith(plan: Ways, goal: Goal, given: readonly Partner[], se
     const options = short ? [...first, ...around(plan, goal, starts, setup, once, partners, alone, false)] : first;
     // with the middle first costing fuel, or a clear way, it may go elsewhere first
     const asGood = options.some((o) => o.touching === 0 && o.near === 0 && o.fuel >= fuelFor(goal, alone) - MIDDLE_WORTH);
-    const found = pick(goal.kind === "auto" && !goal.anyFirst && !asGood ? [...options, ...around(plan, { ...goal, anyFirst: true }, starts, setup, once, partners, alone)] : options);
+    const found = pick(goal.kind === "auto" && !goal.anyFirst && !asGood ? [...options, ...around(plan, { ...goal, anyFirst: true }, starts, setup, once, partners, alone)] : options, goal);
     return found ? [{ partners, between: partners.length === 2 ? partnersMeet(partners[0]!, partners[1]!) : null, ...found }] : [];
   });
   if (mixes.length === 0) throw new Error(`No route works. ${[...new Set(plan.failed)].join(". ")}`);
-  return { mixes: mixes.sort(better), alone, addedStart: goal.kind === "stops" && everywhere.length > goal.stops.length, failed: [...new Set(plan.failed)] };
+  return { mixes: mixes.sort((a, b) => better(a, b, goal)), alone, addedStart: goal.kind === "stops" && everywhere.length > goal.stops.length, failed: [...new Set(plan.failed)] };
 }

@@ -190,16 +190,17 @@ Everything is a WPILib alert, so one list says what is wrong wherever it is show
 It finds the fastest cycle, and the fastest route through several points of interest, plays them on the Plan page and in Claude, and saves them.
 Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points. Next, in this order:
 
-- [ ] **The 2027 field, before kickoff (2027-01-09).** What the planner knows of the game is one file, `editor/app/src/season/rebuilt2026.ts`:
-      write 2027's beside it and name it in `current.ts`. Still 2026's own: the field's drawing (`ui/fieldArt.ts`, `field-2026.png`), the 3D
+- [ ] **The 2027 field, before kickoff (2027-01-09).** What the planner knows of the game is one file, `editor/app/src/season/2026.json`,
+      with what each team is asked about its robot: write `2027.json` beside it and name it in `current.ts`. Still 2026's own: the field's drawing (`ui/fieldArt.ts`, `field-2026.png`), the 3D
       floor and stations (`run3d/`), and the words bump, trench, fuel and depot in what Claude is told. A kind of obstacle 2026 didn't have needs code.
 - [ ] Defense that moves. What-ifs (`compare_what_ifs`) park a robot in the way; next is one that drives at yours: how soon it
       can reach each part of a route, and what stopping or going round costs.
 - [ ] `plan_alliance`: write PathPlanner `.path` and `.auto` files, or a Choreo project, if teams want them. PathPlanner's is the
       easier: its curves are cubic Béziers, so each of our pieces has to be fitted, and the 2027 format checked. Choreo solves
       its own trajectory, so it only needs the waypoints, and someone to press Generate.
-- [ ] How a robot takes the bump (`bump_corner_first`) is only an answer in a conversation. 5712's has to be said each time: keep it in the
-      project.
+- [ ] How a robot takes the bump (`bump_corner_first`) is only an answer in a conversation. If a team needs it each time, make it one of
+      the year's questions (`season/2026.json`).
+- [ ] Show the intake out on the field: the planner keeps room for it, but the robot is drawn as its bumpers.
 - [ ] Tracked bursts read slow: 5712's give 4.6 fuel a second, and the team says 30 in about 3 s. Partners' shooting rates come from
       theirs, so find out from the tracking how much of a burst is shooting.
 - [ ] Partners' autos (`find_route`'s `partners`, `editor/app/src/plan/around.ts`): a draft on the 2026 field. Next: bend a path

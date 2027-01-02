@@ -48,7 +48,7 @@ it("doesn't let an auto that isn't done in the time win on fuel", () => {
 }, 60_000);
 
 describe("ways blocked", () => {
-  const tall = { heightInches: 30 };
+  const tall = { fitsTrench: false };
   let made: Compared;
   beforeAll(() => {
     made = run([
@@ -134,6 +134,6 @@ it("changes only what a what-if says, and parks robots of the user's own size", 
 });
 
 it("reads what-ifs from the other side, leaving out what isn't right", () => {
-  const [w] = readWhatIfs([{ name: "  A  ", robot: { weightPounds: 90, heightInches: "tall", motor: "steam" }, blocked: ["upper bump", 4, { x: 1, y: 2 }], pickupSeconds: 900, tired: "yes" }, 3]);
+  const [w] = readWhatIfs([{ name: "  A  ", robot: { weightPounds: 90, fitsTrench: "tall", motor: "steam" }, blocked: ["upper bump", 4, { x: 1, y: 2 }], pickupSeconds: 900, tired: "yes" }, 3]);
   expect(w).toEqual({ name: "A", robot: { weightPounds: 90 }, tired: false, blocked: ["upper bump", { x: 1, y: 2 }] });
 });

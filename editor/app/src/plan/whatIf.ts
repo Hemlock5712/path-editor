@@ -52,8 +52,9 @@ export function readAnswers(v: unknown): RobotAnswers {
   return {
     ...(MOTOR_NAMES.includes(a.motor as MotorName) ? { motor: a.motor as MotorName } : {}),
     ...(typeof a.bumpCornerFirst === "boolean" ? { bumpCornerFirst: a.bumpCornerFirst } : {}),
+    ...(typeof a.fitsTrench === "boolean" ? { fitsTrench: a.fitsTrench } : {}),
     ...(SIDES.includes(a.intakeSide as Side) ? { intakeSide: a.intakeSide as Side } : {}),
-    ...Object.fromEntries(ANSWERS.flatMap((k) => (typeof a[k] === "number" && (a[k] as number) > 0 ? [[k, a[k]]] : []))),
+    ...Object.fromEntries(ANSWERS.flatMap((k) => (typeof a[k] === "number" && ((a[k] as number) > 0 || (k === "intakeOutInches" && a[k] === 0)) ? [[k, a[k]]] : []))),
   };
 }
 
@@ -101,7 +102,7 @@ export function setupOf(w: WhatIf, base: Setup, spots: Parameters<typeof parkedA
     ...base,
     robot: w.tired ? tired(robot) : robot,
     field: parked.length > 0 ? { ...base.field, obstacles: [...base.field.obstacles, ...parked] } : base.field,
-    heightMeters: w.robot.heightInches === undefined ? base.heightMeters : w.robot.heightInches * 0.0254,
+    fitsTrench: w.robot.fitsTrench ?? base.fitsTrench,
     defaults: {
       ...base.defaults,
       maxMetersPerSecond: Math.min(base.defaults.maxMetersPerSecond, w.maxMetersPerSecond ?? Infinity),

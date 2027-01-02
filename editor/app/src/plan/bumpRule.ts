@@ -27,6 +27,8 @@ const DRIVEN_OFF = (3 * Math.PI) / 180;
 
 /** A robot that has to set up for the bump takes the trench unless the bump saves more than this at each crossing, seconds. */
 export const NEAR_TIE_SECONDS = 0.1;
+/** The same for one whose team says it fits. The bump's times rest on a guessed spring, and it mostly saves 0.2 to 0.3 s; 5712 took the trench 114 times of 124. */
+export const FITS_SECONDS = 0.4;
 
 export const wrap = (r: number) => Math.atan2(Math.sin(r), Math.cos(r));
 
@@ -73,7 +75,10 @@ export function keepsRule(run: Posed, robot: Robot, field: Field, driven = false
 }
 
 /** Seconds a drive counts as longer when one is picked, so that a near tie goes to the trench. */
-export const counted = (crosses: readonly string[], robot: Pick<RobotSettings, "bump">) => (robot.bump?.cornerFirst ? NEAR_TIE_SECONDS * crosses.filter((c) => c === "bump").length : 0);
+export function counted(crosses: readonly string[], { robot, fitsTrench }: { readonly robot: Pick<RobotSettings, "bump">; readonly fitsTrench?: boolean | undefined }): number {
+  const each = fitsTrench ? FITS_SECONDS : robot.bump?.cornerFirst ? NEAR_TIE_SECONDS : 0;
+  return each && each * crosses.filter((c) => c === "bump").length;
+}
 
 /** The rule in words, or nothing. */
 export const ruleInWords = (b: BumpRule | undefined) =>
