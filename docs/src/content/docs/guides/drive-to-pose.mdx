@@ -50,9 +50,13 @@ your bumpers clear, so measure them.
 If a mechanism sticks out, add a **footprint** for it on the Robot page and say when it is out:
 
 ```java
+import static frc.robot.PathEditorNames.*;
+
 // Read when each command starts
-myelin.withFootprint(() -> intake.isOut() ? "intakeOut" : "bumpers");
+myelin.withFootprint(() -> intake.isOut() ? Footprints.INTAKE_OUT : Footprints.BUMPERS);
 ```
+
+Save in the editor first: it writes a constant for each footprint, so a misspelled one does not compile.
 
 The planner does not see other robots. If the robot is knocked more than 0.2 m off its path, it plans again.
 

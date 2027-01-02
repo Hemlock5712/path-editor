@@ -228,6 +228,7 @@ export function toFiles(
         autos: project.autos.map((a) => a.name),
         events: eventNames({ paths, autos: project.autos }),
         points: project.namedPoints.map((p) => p.name),
+        footprints: project.robot.footprints.map((f) => f.name),
       }),
     );
   }
