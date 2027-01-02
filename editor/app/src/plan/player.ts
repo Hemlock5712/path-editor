@@ -12,7 +12,8 @@ import { FieldView } from "../ui/fieldView.ts";
 import { runSpeeds } from "../run3d/run.ts";
 import type { CameraMode } from "../run3d/scene.ts";
 import { touchWords, type Meeting } from "./conflicts.ts";
-import { coloursOf, partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
+import { drawMarks, type Place } from "./marks.ts";
+import { colourOf, partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
 import { spotEditor, type SpotEditing } from "./spotEdit.ts";
 import type { Stop, ViewItem, ViewLeg } from "./wire.ts";
 
@@ -80,6 +81,19 @@ export interface Stage {
 export interface Scene {
   readonly project: Pick<Project, "field" | "robot" | "settings" | "namedPoints">;
   readonly alliance: ViewState["alliance"];
+  /** The whole field stays in the picture, whatever is on it. */
+  readonly whole?: boolean;
+  /** 2D only: what is drawn has no 3D. */
+  readonly flat?: boolean;
+  /** Draws on top of everything in 2D. */
+  readonly over?: (ctx: CanvasRenderingContext2D, view: FieldView) => void;
+}
+
+/** Drawing on the field, in 2D. */
+export interface Pen {
+  /** The colour to draw in; null when a finger or the mouse isn't to. */
+  colour(pointer: string): string | null;
+  done(points: readonly Place[], colour: string): void;
 }
 
 export interface PlayerOptions {
@@ -90,6 +104,8 @@ export interface PlayerOptions {
   readonly three: (host: HTMLElement) => Promise<Stage>;
   /** Left out where the spots only show. */
   readonly spots?: SpotEditing;
+  /** Left out where nobody draws on the field. */
+  readonly pen?: Pen;
   /** Told the time whenever it is drawn, and whether it is playing. */
   readonly onTime?: (seconds: number, playing: boolean) => void;
 }
@@ -141,9 +157,8 @@ const touchAt = (m: Meeting | undefined, t: number) => m?.touches.filter((c) => 
 function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: readonly Partner[], t: number, meetings: readonly Meeting[]): void {
   ctx.save();
   ctx.lineJoin = ctx.lineCap = "round";
-  const colours = coloursOf(partners);
   partners.forEach((p, i) => {
-    const colour = colours[i]!;
+    const colour = colourOf(p, i);
     ctx.strokeStyle = colour;
     for (let k = 1; k < p.path.length; k++) {
       const [a, b] = [p.path[k - 1]!, p.path[k]!];
@@ -159,7 +174,7 @@ function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: 
   });
   ctx.setLineDash([]);
   partners.forEach((p, i) => {
-    const colour = colours[i]!;
+    const colour = colourOf(p, i);
     const now = partnerAt(p, t);
     const [x, y] = view.toCanvas(now.x, now.y);
     const radius = ((p.lengthMeters + p.widthMeters) / 4) * view.scale;
@@ -270,6 +285,43 @@ export function createPlayer(options: PlayerOptions): Player {
       if (playing) return pause();
     }
     draw();
+  }
+
+  // ---------------------------------------------------------------- the pen
+
+  let onShow: FieldView | null = null;
+  let line: { readonly pointer: number; readonly colour: string; readonly points: Place[] } | null = null;
+  let drawing = 0;
+  if (options.pen) {
+    const { pen } = options;
+    /** With a pencil about, a touch is the hand that holds it. */
+    let pencil = false;
+    const add = (e: PointerEvent) => {
+      const box = canvas.getBoundingClientRect();
+      const all = e.getCoalescedEvents?.() ?? [];
+      for (const p of all.length > 0 ? all : [e]) line!.points.push(onShow!.toField(p.clientX - box.left, p.clientY - box.top));
+      // a pencil moves more often than the screen draws
+      drawing ||= requestAnimationFrame(() => ((drawing = 0), draw()));
+    };
+    canvas.addEventListener("pointerdown", (e) => {
+      pencil ||= e.pointerType === "pen";
+      if (line || e.button !== 0 || !onShow || (pencil && e.pointerType === "touch")) return;
+      const colour = pen.colour(e.pointerType);
+      if (colour === null) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      line = { pointer: e.pointerId, colour, points: [] };
+      add(e);
+    });
+    canvas.addEventListener("pointermove", (e) => line?.pointer === e.pointerId && add(e));
+    const end = (e: PointerEvent) => {
+      if (line?.pointer !== e.pointerId) return;
+      const { points, colour } = line;
+      line = null;
+      pen.done(points, colour);
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
   }
 
   // ---------------------------------------------------------------- 2D or 3D
@@ -455,12 +507,11 @@ export function createPlayer(options: PlayerOptions): Player {
     const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.blueFrame);
     const over = changing();
     const points = over ? edit!.points() : spots();
-    const shown = over ? [[-field.lengthMeters / 2, -field.widthMeters / 2] as const, [field.lengthMeters / 2, field.widthMeters / 2] as const] : [
+    const shown = over || scene.whole || (!item && points.length === 0) ? [[-field.lengthMeters / 2, -field.widthMeters / 2] as const, [field.lengthMeters / 2, field.widthMeters / 2] as const] : [
       ...(item?.legs ?? []).flatMap((l) => Array.from(l.analysis.stations.x, (x, i) => flip.toRaw(...flip.toCanvas(x, l.analysis.stations.y[i]!)))),
       ...(item?.partners ?? []).flatMap((p) => p.path.map((q) => flip.toRaw(...flip.toCanvas(q.x, q.y)))),
       ...(item ? [] : points).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
     ];
-    if (shown.length === 0) shown.push([0, 0]);
     const [xs, ys] = [shown.map((p) => p[0]), shown.map((p) => p[1])];
     const [x0, x1, y0, y1] = [Math.min(...xs) - ROOM, Math.max(...xs) + ROOM, Math.min(...ys) - ROOM, Math.max(...ys) + ROOM];
     const fit = (zoom: number, x: number, y: number) =>
@@ -508,7 +559,10 @@ export function createPlayer(options: PlayerOptions): Player {
     else {
       drawParked(ctx, view, item?.whatIf?.parked ?? []);
       drawPartners(ctx, view, item?.partners ?? [], t, item?.meetings ?? []);
+      scene.over?.(ctx, view);
+      if (line) drawMarks(ctx, view, [{ by: "you", kind: "line", ...line }]);
     }
+    onShow = view;
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
   }
 
@@ -603,13 +657,16 @@ export function createPlayer(options: PlayerOptions): Player {
     is3d: () => !host.hidden,
     set(next) {
       scene = next;
-      draw();
+      views.hidden = scene.flat === true;
+      if (scene.flat && !host.hidden) show("2d");
+      else draw();
     },
     dispose() {
       gone = true;
       playing = false;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(looking);
+      cancelAnimationFrame(drawing);
       three?.dispose();
       resized.disconnect();
     },

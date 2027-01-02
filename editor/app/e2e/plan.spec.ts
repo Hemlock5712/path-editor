@@ -404,5 +404,29 @@ test("a set of autos from Claude is changed by hand, and Claude sees the change"
     await page.getByTestId("wait-99903").fill("4");
     await page.keyboard.press("Enter");
     await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/alliances at 2026fake: ours 99901 .*99903 .* from the other side after 4 s/)).toPass(SLOW);
+
+    // Claude sets it up and draws, in its own colour; the user's drawing is told to it, and clearing one leaves the other
+    const told = await claude.call("set_up_alliances", { part: "teleop", theirs: [{ team: 99902 }], show: "trips", draw: [{ kind: "arrow", points: [[0, 0], [5, 2]], text: "Go this way" }, { kind: "circle", points: [[-5, 1]], from_their_end: true }] });
+    expect(told.text).toMatch(/2 drawings in pink/);
+    await expect(page.getByTestId("teleop-99902")).toBeVisible(SLOW);
+    await expect(page.getByTestId("robot-99903")).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Trips" })).toBeChecked();
+    await page.getByTestId("pen").click();
+    const box = (await page.locator(".v-stage > canvas").boundingBox())!;
+    await page.mouse.move(box.x + 200, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 300, box.y + 340, { steps: 5 });
+    await page.mouse.up();
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/theirs 99902 .*teleop, trips, all matches; drawn by the user, .*white \(/)).toPass(SLOW);
+    await page.screenshot({ path: "test-results/plan-claude-drew.png" });
+    await page.getByTestId("pen-clear-claude").click();
+    await expect(page.getByTestId("pen-clear-claude")).toHaveCount(0);
+    await expect(page.getByTestId("pen-clear")).toBeVisible();
+    // what it asked for isn't done again after a reload
+    await page.reload();
+    await page.getByTestId("page-plan").click();
+    await expect(page.getByTestId("pen-clear")).toBeVisible(SLOW);
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId("pen-clear-claude")).toHaveCount(0);
   });
 });

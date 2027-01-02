@@ -41,7 +41,8 @@ export function SearchSelect({ label, value, placeholder, options, onChange, inl
   const list = useRef<HTMLUListElement>(null);
   const style = usePopoverPosition(button, open);
   useDismiss(open, () => setOpen(false), button, box);
-  const shown = open ? options.filter((o) => found(o, typed)) : [];
+  const begins = (o: SearchOption) => Number(o.label.toLowerCase().startsWith(typed.trim().toLowerCase()));
+  const shown = open ? options.filter((o) => found(o, typed)).sort((a, b) => begins(b) - begins(a)) : [];
   // (void: some browsers answer with a promise, which React would take for the clean-up)
   useEffect(() => void list.current?.children[active]?.scrollIntoView({ block: "nearest" }), [active, open]);
 

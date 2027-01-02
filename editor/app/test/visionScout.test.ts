@@ -59,7 +59,7 @@ describe("FRC Vision Scout's matches", () => {
       // out to the middle and back, curving round the hub
       path: Array.from({ length: 41 }, (_, i) => i / 2).filter((t) => !hidden || t <= 8 || t >= 13).map((t) => [t, -4.7 + 4 * Math.sin((Math.PI * t) / 20), flip * (3 - 2 * Math.sin((Math.PI * t) / 10)), 0.4] as const),
     });
-    const [auto, ...rest] = autosOf({ kept: 3, event: "2026fake", changed: "", matches: 3, left: [], drives: [], runs: [run("qm1", -1, 100, false), run("qm2", 1, 40, true), run("qm3", 1, 40, true)] }, "7");
+    const [auto, ...rest] = autosOf({ kept: 4, event: "2026fake", changed: "", matches: 3, left: [], drives: [], runs: [run("qm1", -1, 100, false), run("qm2", 1, 40, true), run("qm3", 1, 40, true)] }, "7");
     expect(rest).toEqual([]);
     expect(auto).toMatchObject({ mirrored: 1, scored: { mid: 60, low: 40, high: 100 } });
     const at = auto!.path.find(([t]) => t === 10.5)!;

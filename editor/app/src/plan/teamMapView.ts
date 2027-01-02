@@ -1,12 +1,12 @@
 // Draws teams' maps: where each spends its time, its usual trips, and where it shoots from. Plain DOM, for the card Claude
 // shows (editor/mcp).
 
-import { draftSpec, makeEditorPath, type Project } from "../model/project.ts";
+import type { Project } from "../model/project.ts";
 import { DEFAULT_VIEW } from "../state/editor.ts";
-import { drawField } from "../ui/draw.ts";
 import { FieldView } from "../ui/fieldView.ts";
 import { el } from "./player.ts";
 import { CELL, GAPS, routeName, type TeamMap, type TeamPart } from "./teamMap.ts";
+import { drawEmptyField, drawHeat, drawRoute, drawShots, inTeamFrame, mostShots } from "./teamMapDraw.ts";
 
 /** What the server sends to show maps. */
 export interface MapsData {
@@ -23,11 +23,7 @@ const ROUTE_COLOURS = ["#338ced", "#e76624", "#00a888"] as const;
 const [SCORED, PASSED] = [ROUTE_COLOURS[0], ROUTE_COLOURS[1]];
 /** Little time to much: one hue, lighter for more, as the field is dark. */
 const HEAT = [[23, 87, 172], [37, 125, 224], [81, 156, 237], [157, 200, 247], [232, 243, 254]] as const;
-/** This share of the squares are under the top of the scale, so one parking place doesn't dim the rest. */
-const TOP = 0.995;
 const FONT = "'Figtree Variable', system-ui, sans-serif";
-const NOTHING = makeEditorPath("Map", draftSpec({ waypoints: [], maxMetersPerSecond: 1, maxMetersPerSecondSquared: 1 }), 0);
-
 /** A colour and how solid it is, for 0 to 1. */
 function heatColour(f: number): readonly [number, number, number, number] {
   const at = Math.min(1, f) * (HEAT.length - 1);
@@ -46,7 +42,7 @@ function choices<T extends string>(label: string, options: readonly (readonly [T
 }
 
 export function teamMaps(data: MapsData): { readonly root: HTMLElement; draw(): void; dispose(): void } {
-  const { field, robot, settings } = data.project;
+  const { field, settings } = data.project;
   let map = data.maps[0]!;
   let show: Show = "time";
   let when: When = "teleop";
@@ -123,81 +119,19 @@ export function teamMaps(data: MapsData): { readonly root: HTMLElement; draw(): 
     draw();
   }
 
-  /** What the lightest colour stands for, seconds a match in a square. */
-  const topOf = (heat: readonly number[]) => {
-    const some = heat.filter((v) => v > 0).sort((a, b) => a - b);
-    return some[Math.min(some.length - 1, Math.floor(TOP * some.length))] ?? 1;
-  };
-
-  function drawHeat(ctx: CanvasRenderingContext2D, v: FieldView, p: TeamPart): void {
-    const small = document.createElement("canvas");
-    [small.width, small.height] = [map.columns, map.rows];
-    const c = small.getContext("2d")!;
-    const image = c.createImageData(map.columns, map.rows);
-    const top = topOf(p.heat);
-    // where it was for a while and where it lived are both to be seen
-    p.heat.forEach((s, i) => image.data.set(heatColour((s / top) ** 0.7), 4 * ((map.rows - 1 - Math.floor(i / map.columns)) * map.columns + (i % map.columns))));
-    c.putImageData(image, 0, 0);
-    const [x, y] = v.toCanvas(-field.lengthMeters / 2, -field.widthMeters / 2 + map.rows * CELL);
-    ctx.save();
-    const [x0, y0] = v.toCanvas(-field.lengthMeters / 2, field.widthMeters / 2);
-    ctx.beginPath();
-    ctx.rect(x0, y0, field.lengthMeters * v.scale, field.widthMeters * v.scale);
-    ctx.clip();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(small, x, y, map.columns * CELL * v.scale, map.rows * CELL * v.scale);
-    ctx.restore();
-  }
-
-  function drawRoutes(ctx: CanvasRenderingContext2D, v: FieldView, p: TeamPart): void {
-    ctx.save();
-    ctx.lineJoin = ctx.lineCap = "round";
+  function drawRoutes(ctx: CanvasRenderingContext2D, scale: number, p: TeamPart): void {
     // the most often on top, and the one picked over all
     const order = [...p.routes.keys()].reverse().sort((a, b) => Number(a === route) - Number(b === route));
+    const dim = (i: number) => (ctx.globalAlpha = route === null || route === i ? 1 : 0.2);
     for (const i of order) {
-      const at = p.routes[i]!.path.map(([x, y]) => v.toCanvas(x, y));
-      ctx.globalAlpha = route === null || route === i ? 1 : 0.2;
-      const line = (width: number, colour: string) => {
-        ctx.beginPath();
-        // through the middles between points, as they are half a second apart
-        at.forEach(([x, y], k) => {
-          const next = at[k + 1];
-          if (k === 0) ctx.moveTo(x, y);
-          else if (next) ctx.quadraticCurveTo(x, y, (x + next[0]) / 2, (y + next[1]) / 2);
-          else ctx.lineTo(x, y);
-        });
-        ctx.lineWidth = width;
-        ctx.strokeStyle = colour;
-        ctx.stroke();
-      };
-      line(7, "rgba(27, 28, 30, 0.9)");
-      line(3, ROUTE_COLOURS[i]!);
-      for (let k = 3; k < at.length - 1; k += 5) {
-        const [[ax, ay], [bx, by]] = [at[k - 1]!, at[k + 1]!];
-        if (Math.hypot(bx - ax, by - ay) < 8) continue;
-        const turn = Math.atan2(by - ay, bx - ax);
-        ctx.save();
-        ctx.translate((ax + bx) / 4 + at[k]![0] / 2, (ay + by) / 4 + at[k]![1] / 2);
-        ctx.rotate(turn);
-        ctx.beginPath();
-        ctx.moveTo(8, 0);
-        ctx.lineTo(-5, -6);
-        ctx.lineTo(-5, 6);
-        ctx.closePath();
-        ctx.fillStyle = ROUTE_COLOURS[i]!;
-        ctx.strokeStyle = "rgba(27, 28, 30, 0.9)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fill();
-        ctx.restore();
-      }
+      dim(i);
+      drawRoute(ctx, scale, p.routes[i]!.path, ROUTE_COLOURS[i]!);
     }
     for (const i of order) {
-      const [x, y] = v.toCanvas(...(p.routes[i]!.path[0] as [number, number]));
-      ctx.globalAlpha = route === null || route === i ? 1 : 0.2;
+      const [x, y] = p.routes[i]!.path[0]!;
+      dim(i);
       ctx.beginPath();
-      ctx.arc(x, y, 9, 0, 2 * Math.PI);
+      ctx.arc(x * scale, -y * scale, 9, 0, 2 * Math.PI);
       ctx.fillStyle = ROUTE_COLOURS[i]!;
       ctx.fill();
       ctx.strokeStyle = "#1b1c1e";
@@ -207,26 +141,8 @@ export function teamMaps(data: MapsData): { readonly root: HTMLElement; draw(): 
       ctx.font = `700 12px ${FONT}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String(i + 1), x, y + 0.5);
+      ctx.fillText(String(i + 1), x * scale, 0.5 - y * scale);
     }
-    ctx.restore();
-  }
-
-  function drawShots(ctx: CanvasRenderingContext2D, v: FieldView, p: TeamPart): void {
-    const most = Math.max(1, ...[...(p.scored ?? []), ...(p.passed ?? [])].map((s) => s[2]));
-    ctx.save();
-    ctx.globalAlpha = 0.75;
-    ctx.strokeStyle = "#1b1c1e";
-    ctx.lineWidth = 1;
-    for (const [list, colour] of [[p.scored, SCORED], [p.passed, PASSED]] as const)
-      for (const [x, y, n] of list ?? []) {
-        ctx.beginPath();
-        ctx.arc(...v.toCanvas(x, y), Math.max(2, 0.45 * v.scale * Math.sqrt(n / most)), 0, 2 * Math.PI);
-        ctx.fillStyle = colour;
-        ctx.fill();
-        ctx.stroke();
-      }
-    ctx.restore();
   }
 
   function draw(): void {
@@ -241,28 +157,18 @@ export function teamMaps(data: MapsData): { readonly root: HTMLElement; draw(): 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // drawn as on red, which has its own wall on the left
     view = new FieldView(width, height, field.lengthMeters, field.widthMeters, { ...DEFAULT_VIEW, alliance: "red", footprintSpacing: 0 }, settings.blueFrame, { top: edge, right: edge, bottom: edge, left: edge });
-    drawField(ctx, {
-      view,
-      project: { autos: [], paths: [NOTHING], namedPoints: [], field, robot, settings },
-      image: null,
-      active: NOTHING,
-      geometry: null,
-      analysis: null,
-      selection: null,
-      tool: "measure",
-      playbackT: 0,
-      showPlaybackRobot: false,
-      hoverS: Number.NaN,
-      draftObstacle: null,
-      live: null,
-      liveProgress: null,
-      geometryOf: () => null,
-      ghost: null,
-    });
+    drawEmptyField(ctx, view, data.project);
     const p = part();
-    if (show === "time") drawHeat(ctx, view, p);
-    else if (show === "trips") drawRoutes(ctx, view, p);
-    else drawShots(ctx, view, p);
+    const { scale } = view;
+    inTeamFrame(ctx, view, false, () => {
+      if (show === "time") drawHeat(ctx, scale, map, p, field, heatColour);
+      else if (show === "trips") drawRoutes(ctx, scale, p);
+      else {
+        const most = mostShots([p]);
+        drawShots(ctx, scale, p.scored, most, SCORED);
+        drawShots(ctx, scale, p.passed, most, PASSED);
+      }
+    });
     canvas.setAttribute("aria-label", `${map.team} in ${when}: ${show === "time" ? "where it spends its time" : show === "trips" ? "its usual trips" : "where it shoots from"}`);
   }
 

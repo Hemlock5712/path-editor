@@ -15,7 +15,7 @@ import { startPreload } from "../../run3d/preload.ts";
 import { createPlayer, driveSeconds, totalSeconds, type Player, type Scene } from "../../plan/player.ts";
 import { comparisonTable, type Table } from "../../plan/table.ts";
 import type { ViewData, ViewItem } from "../../plan/wire.ts";
-import { takeLineup } from "../../state/alliances.ts";
+import { addLine, alliances, penFor, takeLineup } from "../../state/alliances.ts";
 import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
 import { othersOf, SHEET } from "../../plan/robot.ts";
 import { SEASON } from "../../season/current.ts";
@@ -23,7 +23,7 @@ import { addPaths, answer, inputs, moved, otherProject, plan, planRobot, putRobo
 import { useStore } from "../../state/store.ts";
 import { Button, IconButton, NumberField, Segmented, TextField } from "../controls.tsx";
 import { onSite } from "../commands.ts";
-import { Alliances, usePlayed } from "./Alliances.tsx";
+import { Alliances, PenBar, useAlliances } from "./Alliances.tsx";
 import { DEGREES, toDegrees, useEditor, usePlaces } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
@@ -69,11 +69,13 @@ function SpotCard({ spot, close }: { spot: NamedPoint; close: () => void }) {
 }
 
 /** The field, with what is played on it; `on` is the project that was planned with, where it isn't the one here. The
- *  user's spots are shown, and can be changed, with `editable`. */
-function Field({ item, on, editable }: { item: ViewItem | null; on?: Scene["project"] | undefined; editable: boolean }) {
+ *  user's spots are shown, and can be changed, unless it is for alliances. */
+function Field({ item, on, teams }: { item: ViewItem | null; on?: Scene["project"] | undefined; teams: Pick<ReturnType<typeof useAlliances>, "over" | "flat"> | null }) {
   const board = useStore(plan, (s) => s.board);
   const { project } = usePlanProject();
   const alliance = useEditor((s) => s.view.alliance);
+  const editable = teams === null;
+  const pen = useStore(alliances, (s) => s.pen !== null) && !editable;
   const box = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const [card] = useState(() => Object.assign(document.createElement("div"), { className: "v-card", hidden: true }));
@@ -87,8 +89,8 @@ function Field({ item, on, editable }: { item: ViewItem | null; on?: Scene["proj
   const spots = useRef({ own, fixed });
 
   const scene = useMemo(
-    (): Scene => ({ alliance, project: on ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: editable ? project.namedPoints : [] } }),
-    [board, project, on, alliance, editable],
+    (): Scene => ({ alliance, ...(teams && { whole: true, flat: teams.flat, ...(teams.over && { over: teams.over }) }), project: on ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: editable ? project.namedPoints : [] } }),
+    [board, project, on, alliance, editable, teams?.flat, teams?.over],
   );
   const latest = useRef(scene);
 
@@ -96,6 +98,7 @@ function Field({ item, on, editable }: { item: ViewItem | null; on?: Scene["proj
     const p = createPlayer({
       scene: latest.current,
       height: () => null,
+      ...(!editable && { pen: { colour: penFor, done: addLine } }),
       ...(editable && { spots: {
         card,
         own: () => spots.current.own,
@@ -157,7 +160,7 @@ function Field({ item, on, editable }: { item: ViewItem | null; on?: Scene["proj
   }, [item, alliance, editable]);
   return (
     <>
-      <div className={item ? "plan-field" : "plan-field empty"} ref={box} data-testid="plan-field" />
+      <div className={`plan-field${item ? "" : " empty"}${pen ? " pen" : ""}`} ref={box} data-testid="plan-field" />
       {spot && createPortal(<SpotCard key={spot.id} spot={spot} close={() => player.current?.pick(null)} />, card)}
     </>
   );
@@ -389,19 +392,20 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
 export function PlanPage() {
   const { view, shown, item } = useStore(plan, (s) => s);
   const busy = useStore(claude, (s) => s.busy);
-  const played = usePlayed();
+  const teams = useAlliances();
   const together = view === "alliances";
   useEffect(() => void reconnect(), []);
   return (
     <div className="plan-page">
       <main className="plan-main">
-        <Field editable={!together} item={together ? (played?.item ?? null) : item} on={together ? undefined : shown?.project} />
+        <Field teams={together ? teams : null} item={together ? teams.item : item} on={together ? undefined : shown?.project} />
+        {together && <PenBar />}
         {!together && shown?.comparison && <Comparing shown={shown} item={item} />}
       </main>
       <aside className="plan-side" aria-label="Plan" aria-busy={busy !== null}>
         <Segmented label="What to plan" value={view} options={[{ value: "cycles", label: "Cycles" }, { value: "alliances", label: "Alliances" }]} onChange={setView} />
         {together ? (
-          <Alliances played={played} />
+          <Alliances on={teams} />
         ) : (
           <>
             <ClaudeLink />

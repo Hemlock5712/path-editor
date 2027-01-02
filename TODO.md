@@ -195,9 +195,8 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
       floor and stations (`run3d/`), and the words bump, trench, fuel and depot in what Claude is told. A kind of obstacle 2026 didn't have needs code.
 - [ ] Defense that moves. What-ifs (`compare_what_ifs`) park a robot in the way; next is one that drives at yours: how soon it
       can reach each part of a route, and what stopping or going round costs.
-- [ ] The Plan page's Alliances view (`editor/app/src/plan/lineup.ts`), for an iPad with no Claude. Next, in this order: a team's heat map and
-      where it shoots from, under the autos; a pen to draw on the field, and Claude's drawings in a colour of their own; matches where a
-      team played defense told apart, for the heat map and the scoring. Then a match by its number, from a public schedule.
+- [ ] The Plan page's Alliances view (`editor/app/src/plan/lineup.ts`), for an iPad with no Claude. Next: check the
+      likely defense (`playedDefense`) against match video, try it on a real iPad with a pencil, and pick a match by its number from a public schedule.
 - [ ] Claude only reaches the Plan page on its own computer, so what it finds or draws isn't on an iPad.
 - [ ] `plan_alliance`: write PathPlanner `.path` and `.auto` files, or a Choreo project, if teams want them. PathPlanner's is the
       easier: its curves are cubic Béziers, so each of our pieces has to be fitted, and the 2027 format checked. Choreo solves

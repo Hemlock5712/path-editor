@@ -63,6 +63,63 @@ test("an event is downloaded once, and its teams' autos play against each other 
   await expect(page.getByTestId("robot-99902")).toHaveCount(0);
 });
 
+test("teleop shows each team's map, and a pen draws on each half by itself", async ({ page }) => {
+  await start(page);
+  await find(page, "alliances-event", "made");
+  await find(page, "add-ours", "99901");
+  await find(page, "add-theirs", "99902");
+  await expect(page.getByTestId("fuel-ours")).toBeVisible();
+  await page.getByRole("radio", { name: "3D" }).tap();
+  await expect(page.getByTestId("pen")).toBeHidden();
+  await page.getByRole("radio", { name: "Teleop" }).tap();
+  const canvas = page.locator(".v-stage > canvas");
+  await expect(canvas).toBeVisible();
+  await expect(page.getByRole("radio", { name: "3D" })).toBeHidden();
+  await expect(page.getByTestId("teleop-99901")).toContainText("in its own end");
+  const drawn = async () => (await canvas.screenshot()).toString("base64");
+  const both = await drawn();
+  await page.getByTestId("show-99901").tap();
+  await expect.poll(drawn).not.toBe(both);
+  await page.getByRole("radio", { name: "Shots" }).tap();
+  await expect(page.getByTestId("teleop-99901")).toContainText("shots and 0 passes seen");
+  await page.getByTestId("when").tap();
+  await page.getByRole("option", { name: "Likely playing defense" }).tap();
+  await expect(page.getByTestId("teleop-99901")).toContainText("No such match. 0 of 4 matches.");
+
+  // fingers draw once the pen is on; each half has its own, and it is here next time
+  const box = (await canvas.boundingBox())!;
+  const line = async (y: number) => {
+    await page.mouse.move(box.x + 200, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 400, box.y + y + 40, { steps: 8 });
+    await page.mouse.up();
+  };
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("pathEditor.alliances")!).marks as Record<"auto" | "teleop", { colour: string; points: number[][] }[]>);
+  const undo = page.getByTestId("pen-undo");
+  await line(300);
+  await expect(undo).toHaveCount(0);
+  await page.getByTestId("pen").tap();
+  await page.getByRole("button", { name: "Red", exact: true }).tap();
+  await line(300);
+  await line(360);
+  expect((await kept()).teleop.map((m) => m.colour)).toEqual(["#ff4d4d", "#ff4d4d"]);
+  await undo.tap();
+  expect((await kept()).teleop).toHaveLength(1);
+  await page.getByRole("radio", { name: "Auto" }).tap();
+  await expect(undo).toHaveCount(0);
+  // a pencil draws with the pen off, and then the hand that holds it doesn't
+  await page.getByTestId("pen").tap();
+  const point = (type: string, pointerType: string, x: number) => canvas.dispatchEvent(type, { pointerType, pointerId: pointerType === "pen" ? 7 : 8, button: 0, clientX: box.x + x, clientY: box.y + 300, bubbles: true });
+  await canvas.evaluate((c) => (c.setPointerCapture = () => {}));
+  for (const who of ["pen", "touch"]) for (const [type, x] of [["pointerdown", 200], ["pointermove", 300], ["pointerup", 300]] as const) await point(type, who, x);
+  expect((await kept()).auto.map((m) => m.points.length)).toEqual([2]);
+  await page.reload();
+  await page.getByTestId("page-plan").tap();
+  await page.getByTestId("pen-clear").tap();
+  const left = await kept();
+  expect([left.auto.length, left.teleop.length]).toEqual([0, 1]);
+});
+
 test("says so when an event has no data, and finds only who was there", async ({ page }) => {
   await start(page);
   await find(page, "alliances-event", "2026gone");

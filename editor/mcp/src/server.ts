@@ -30,7 +30,8 @@ import { SEASON } from "../../app/src/season/current.ts";
 import { canIt, getsThrough, type GetsThrough, handoutOf, meetingsIn, rowOf, toolLine, bumpLines, bumpNotes, unsureIn } from "./alliance.ts";
 import { meetingsOf, meetingWords } from "../../app/src/plan/conflicts.ts";
 import { partnerName, readPartners, type Burst, type Partner } from "../../app/src/plan/partners.ts";
-import { MOST_WAIT, slotOf } from "../../app/src/plan/lineup.ts";
+import { autosHere, MOST_WAIT, ROBOTS, slotFor, slotOf, teamsAt, type Lineup, type Side, type Slot } from "../../app/src/plan/lineup.ts";
+import { CLAUDE_COLOUR, type Mark, type Place } from "../../app/src/plan/marks.ts";
 import { startLineOf, startName } from "../../app/src/plan/startLine.ts";
 import { allSpots, changeSpots, everySpot, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
 import { curveOf, cycleItem, pointsOf, routeItem, trackedItem, whatIfItems, runOf, title } from "../../app/src/plan/items.ts";
@@ -41,7 +42,7 @@ import { DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
 import { version } from "../package.json";
 import { Link } from "./link.ts";
 import { Store } from "./store.ts";
-import { routeName, teamMap, type TeamMap, type TeamPart } from "../../app/src/plan/teamMap.ts";
+import { drivesWhen, routeName, teamMap, type TeamMap, type TeamPart } from "../../app/src/plan/teamMap.ts";
 import type { MapsData } from "../../app/src/plan/teamMapView.ts";
 import { asRun, autosOf, type ScoutedAuto } from "../../app/src/plan/scoutedAutos.ts";
 import { VisionScout } from "./visionScout.ts";
@@ -76,7 +77,8 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - Pickup and scoring times are the team's own when they say them. Otherwise say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. For the best auto it counts fuel, by how much their robot holds and how fast it shoots, which describe_robot keeps.
 - What autos a team runs is scouted_autos: give it an event and team numbers, and it looks them up in FRC Vision Scout's public match tracking. Each auto has an id: give that as scouted to the planning tools, rather than copying a path.
-- Where a team drives, which ways it goes, and where it shoots from is team_map, from the same tracking: for scouting a partner or an opponent. Say how many matches a number is from. It is what they did before, not what they will do: say so when asked what they will do next.
+- Where a team drives, which ways it goes, and where it shoots from is team_map, from the same tracking: for scouting a partner or an opponent. Say how many matches a number is from. It is what they did before, not what they will do: say so when asked what they will do next. Its defense choice leaves out, or keeps only, matches with likely defense: compare the two for what defense does to a team.
+- To show a strategy on their Plan page, set_up_alliances puts both alliances there and draws arrows, circles and words on the field. see_plan_page says what they have there and what they drew. Draw few things, with short words, and only what they asked about.
 - An auto that works with our alliance partners' is find_route with partners: each by the id from scouted_autos, or with a path from other scouting passed on unchanged. Don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
 - Autos teams already have, run together, are compare_autos: which score the most, and where any two would touch. Touching for a second or less is shown as a warning, not left out: robots bump and drive on. It is the one to use for an alliance with the autos it has, such as a qualification match. Each robot of the alliance can be one team, a list, or anyone at the event, so it answers many questions: our next match, a first or second pick, who fits with one auto of ours, or what to ask a partner to change. Work out how to ask it, and ask again with something changed when that says more. An alliance is three robots: leave the third open ({}) unless they ask about a pair. The user sees the card of your last call: end with the set you recommend, all three robots by their autos' ids, sides and waits. On the Plan page they can change a set by hand, and add the opponents. For a new auto round partners, use the planners below.
 - A whole alliance's autos, where partners can make new ones on the spot, is plan_alliance: say which robots keep their scouted auto and which get a new one. Give what is known of each robot; the answer says what it assumed.
@@ -450,6 +452,89 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => text(`Myelin ${version}. ${UPDATES[process.env.MYELIN_UPDATE_STATE ?? ""] ?? "This copy doesn't update itself."}`),
+  );
+
+  const spotOn = z.array(z.number()).length(2);
+  const robotsOn = z
+    .array(
+      z.object({
+        team: z.union([z.string(), z.number()]),
+        auto: z.string().optional().describe("Its auto's id from scouted_autos. Left out: the one it ran the most"),
+        other_side: z.boolean().optional().describe("It runs that auto mirrored, from the other side"),
+        wait: z.number().min(0).max(MOST_WAIT).optional().describe("Seconds before it starts"),
+      }),
+    )
+    .max(ROBOTS)
+    .optional();
+  server.registerTool(
+    "set_up_alliances",
+    {
+      title: "Set up the Alliances view, or draw on it",
+      description:
+        "Sets up the Alliances view of the user's Plan page, and draws on its field: who plays on each side with which auto, side and wait, whether it shows auto playing or teleop's maps, and arrows, lines, circles and words in Claude's own colour. Use it to show a strategy: where to block, a lane to keep to, where an opponent shoots from. The user can change all of it, and clears your drawings apart from their own. What is left out stays as they have it. Needs the Plan page connected.",
+      inputSchema: z.object({
+        event: z.string().optional().describe("Its code, such as 2026mimas. Left out: the one open there. Another event takes the teams and drawings there off"),
+        ours: robotsOn.describe("Everyone on our alliance, in place of who is there"),
+        theirs: robotsOn.describe("Everyone on the other alliance, in place of who is there"),
+        part: z.enum(["auto", "teleop"]).describe("The half to show, which the drawings are on: each has its own"),
+        show: z.enum(["time", "shots", "trips"]).optional().describe("Teleop's maps: where they spend their time, where they shoot from, or their usual trips"),
+        matches: z.enum(["all", "neither", "played", "faced"]).optional().describe("Which matches teleop's maps are of, as in team_map's defense"),
+        only: z.array(z.union([z.string(), z.number()])).optional().describe("Only these teams' maps are drawn, as six at once are hard to read. []: none of them. Left out: as it is"),
+        clear: z.boolean().optional().describe("Take your earlier drawings on this half off first"),
+        draw: z
+          .array(z.object({
+            kind: z.enum(["arrow", "line", "circle", "text"]),
+            points: z.array(spotOn).min(1).max(60).describe("[x, y] in metres from the field's centre, our wall at -x and the opponents' at +x, and y to our drivers' left. An arrow or line goes through them; a circle or text has one"),
+            radius: z.number().min(0.1).max(5).optional().describe("A circle's, metres. Left out: 0.6"),
+            text: z.string().max(40).optional().describe("A few words, such as \"Block here\""),
+            from_their_end: z.boolean().optional().describe("The points are as an opponent's own map has them, with its wall at -x, as team_map gives them: they are turned round"),
+          }))
+          .max(30)
+          .optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async (a) => {
+      try {
+        const project = await current();
+        if (!page) return text("No Plan page is connected. In Myelin (https://paths.frc5712.com) the user opens Plan, then Connect to Claude, on this computer.", true);
+        const code = a.event ?? page.event;
+        if (!code) throw new Error("Which event? None is open on the Plan page: give its code, such as 2026mimas");
+        const found = await scout.event(code, project.field);
+        const there = new Set(teamsAt(found));
+        const autos = autosHere({ event: found, robot: project.robot, field: project.field });
+        const named = [...(a.ours ?? []), ...(a.theirs ?? [])].map((r) => String(r.team).trim());
+        named.forEach((t, i) => {
+          if (!there.has(t)) throw new Error(`${t} wasn't seen at ${found.event}. Teams there: ${[...there].join(", ")}`);
+          if (named.indexOf(t) !== i) throw new Error(`${t} is there twice`);
+        });
+        const slots = (side: Side): Partial<Lineup> => {
+          const robots = a[side];
+          return robots ? { [side]: robots.map((r): Slot => {
+            const team = String(r.team).trim();
+            if (r.auto && !autos(team).some((x) => x.id === r.auto)) throw new Error(`${team} has no auto ${r.auto} at ${found.event}. It has: ${autos(team).map((x) => x.id).join(", ") || "none seen well enough"}`);
+            return { ...slotFor(team, autos), ...(r.auto && { auto: r.auto }), mirrored: r.other_side ?? false, wait: r.wait ?? 0 };
+          }) } : {};
+        };
+        const marks = (a.draw ?? []).map(({ kind, points, radius, text: words, from_their_end }): Mark => {
+          const at = points.map(([x, y]): Place => (from_their_end ? [-x!, -y!] : [x!, y!]));
+          const out = at.find(([x, y]) => Math.abs(x) > project.field.lengthMeters / 2 || Math.abs(y) > project.field.widthMeters / 2);
+          if (out) throw new Error(`${out.join(", ")} isn't on the field, which goes to ${s2(project.field.lengthMeters / 2)} in x and ${s2(project.field.widthMeters / 2)} in y`);
+          if (kind === "text" && !words) throw new Error("A text needs its text");
+          if ((kind === "arrow" || kind === "line") && at.length < 2) throw new Error(`A${kind === "arrow" ? "n arrow" : " line"} needs two points or more`);
+          return { by: "claude", kind, points: at, colour: CLAUDE_COLOUR, ...(radius && { radius }), ...(words && { text: words }) };
+        });
+        const only = a.only?.map((t) => String(t).trim());
+        await link.setUp({
+          event: found.event, part: a.part, clear: a.clear ?? false, marks,
+          lineup: { ...slots("ours"), ...slots("theirs") },
+          ...(a.show && { show: a.show }), ...(a.matches && { when: a.matches }), ...(only && { off: [...there].filter((t) => !only.includes(t)) }),
+        });
+        return text(`On their Plan page, in Alliances at ${found.event}, ${a.part === "auto" ? "Auto" : "Teleop"}.${marks.length > 0 ? ` ${marks.length} ${marks.length === 1 ? "drawing" : "drawings"} in pink.` : ""} see_plan_page says what is there now.`);
+      } catch (e) {
+        return text(why(e), true);
+      }
+    },
   );
 
   const place = z.union([z.number(), z.string()]).optional();
@@ -1017,29 +1102,31 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         event: z.string().describe("Its code on The Blue Alliance, such as 2026mimas"),
         teams: z.array(z.union([z.string(), z.number()])).min(1).max(6).describe("Team numbers, such as the six in a match"),
         matches: z.array(z.string()).min(1).optional().describe("Only these matches, such as qm12 or sf3m1. Left out: all of them"),
+        defense: z.enum(["all", "neither", "played", "faced"]).optional().describe("Only the matches where the team likely played defense (played), an opponent likely did (faced), or neither did. Left out: all"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: true },
       _meta: { ui: { resourceUri: VIEWER } },
     },
-    async ({ event, teams, matches }) => {
+    async ({ event, teams, matches, defense = "all" }) => {
       try {
         const project = await current();
         const found = await scout.event(event, project.field);
         const only = matches && new Set(matches.map((m) => m.trim().toLowerCase()));
-        const drives = found.drives.filter((d) => !only || only.has(d.match));
+        const drives = drivesWhen(found.drives, defense, project.field).filter((d) => !only || only.has(d.match));
         const asked = [...new Set(teams.map((t) => String(t).trim()))];
         const maps = asked.map((t) => teamMap(t, drives, project.field)).filter((m) => m.matches.length > 0);
         const missing = asked.filter((t) => !maps.some((m) => m.team === t));
-        const where = only ? ` in ${inWords([...only])}` : "";
+        const which = { all: "", neither: "without defense", played: "where it likely played defense", faced: "where an opponent likely played defense" }[defense];
+        const where = `${only ? ` in ${inWords([...only])}` : ""}${which && ` in a match ${which}`}`;
         if (maps.length === 0) return text(`${inWords(missing)} ${missing.length === 1 ? "wasn't" : "weren't"} seen at ${found.event}${where}. Teams seen there: ${[...new Set(found.drives.map((d) => d.team))].sort((a, b) => Number(a) - Number(b)).join(", ")}.`, true);
-        const view = await store.put(`view-${randomUUID()}`, pack({ heading: `${found.event}${only ? `, ${inWords([...only])}` : ""}`, maps, project: { field: project.field, robot: project.robot, settings: project.settings, namedPoints: [] } } satisfies MapsData));
+        const view = await store.put(`view-${randomUUID()}`, pack({ heading: `${found.event}${only ? `, ${inWords([...only])}` : ""}${which && `, matches ${which}`}`, maps, project: { field: project.field, robot: project.robot, settings: project.settings, namedPoints: [] } } satisfies MapsData));
         await store.tidy();
         return text([
-          `${found.event}, from FRC Vision Scout${found.changed ? `, as of ${found.changed.slice(5, 16)}` : ""}.`,
+          `${found.event}, from FRC Vision Scout${found.changed ? `, as of ${found.changed.slice(5, 16)}` : ""}.${which && ` Only matches ${which}.`}`,
           ...maps.flatMap(mapWords),
           ...(missing.length > 0 ? ["", `Not seen${where}: ${missing.join(", ")}.`] : []),
           "",
-          "Upper is the left of a driver behind their own wall, on either alliance. Tracked by software from video: positions may be off by about 0.4 m, some team numbers are wrong, and shots are only those it could tell the purpose of. Trips are from leaving their own end until back in it. Most teams mix their trips in teleop, so the top one is a habit, not a plan.",
+          "Upper is the left of a driver behind their own wall, on either alliance. Tracked by software from video: positions may be off by about 0.4 m, some team numbers are wrong, and shots are only those it could tell the purpose of. Trips are from leaving their own end until back in it. Most teams mix their trips in teleop, so the top one is a habit, not a plan. Fuel is their estimate; nothing says which shots went in, so there is no accuracy to give. Defense is a guess: 30% or more of teleop in the other end with few shots and passes, not checked against video. Who was being defended isn't known, only that an opponent likely played it in the match.",
           `(Shown to the user in ${view}.)`,
         ].join("\n"));
       } catch (e) {
@@ -1299,8 +1386,9 @@ function mapWords(m: TeamMap): string[] {
     `- ${name}: seen ${percent(p.seen)} of the time.${p.time ? ` Time: ${percent(p.time.own)} in its own end, ${percent(p.time.middle)} in the middle, ${percent(p.time.far)} in the other end. Crossings a match: ${Object.entries(p.gaps).map(([g, k]) => `${g} ${a(k)}`).join(", ")}.` : ""}`,
     ...p.routes.map((r) => `  - ${r.times} of ${p.trips} trips, in ${r.matches} ${r.matches === 1 ? "match" : "matches"}: ${routeName(r)}, about ${Math.round(r.seconds)} s`),
     p.scored ? `  - Shots a match: ${a(sum(p.scored))} at its goal${sum(p.scored) > 0 ? ` (${from(p.scored)})` : ""}, ${a(sum(p.passed))} passes${sum(p.passed) > 0 ? ` (${from(p.passed)})` : ""}` : "  - Its shots weren't tracked",
+    ...(p.fuel ? [`  - About ${Math.round(p.fuel[0])} fuel scored a match, ${Math.round(p.fuel[1])} to ${Math.round(p.fuel[2])}`] : []),
   ];
-  return ["", `${m.team}: ${n} ${n === 1 ? "match" : "matches"} (${m.matches.join(", ")})`, ...part("Auto", m.auto), ...part("Teleop", m.teleop)];
+  return ["", `${m.team}: ${n} ${n === 1 ? "match" : "matches"} (${m.matches.join(", ")})${m.defense.length > 0 ? `, likely played defense in ${m.defense.join(", ")}` : ""}`, ...part("Auto", m.auto), ...part("Teleop", m.teleop)];
 }
 
 /** Where the best auto starts. */

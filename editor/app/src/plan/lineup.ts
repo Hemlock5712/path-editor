@@ -3,8 +3,10 @@
 
 import type { FieldDoc, RobotSettings } from "../model/project.ts";
 import { trackedItem } from "./items.ts";
+import { PARTNER_COLOURS } from "./partners.ts";
 import { asRun, autosOf } from "./scoutedAutos.ts";
 import { startName } from "./startLine.ts";
+import { drivesWhen, teamMap, type TeamMap, type When } from "./teamMap.ts";
 import { across, hardlyMoves, later, meetingsIn, otherSide, pairsOf, runTogether, sharedIn, together, troubleIn, type RunAuto } from "./together.ts";
 import type { EventRuns } from "./visionScout.ts";
 import type { ViewItem } from "./wire.ts";
@@ -21,6 +23,8 @@ export type Side = "ours" | "theirs";
 export type Lineup = Readonly<Record<Side, readonly Slot[]>>;
 
 export const NOBODY: Lineup = { ours: [], theirs: [] };
+/** Each robot's colour, on the field and in the lists. */
+export const COLOURS: Readonly<Record<Side, readonly string[]>> = { ours: PARTNER_COLOURS, theirs: ["#fb923c", "#fde047", "#f9a8d4"] };
 export const ROBOTS = 3;
 export const MOST_WAIT = 15;
 
@@ -31,18 +35,26 @@ export interface Ground {
   readonly field: FieldDoc;
 }
 
-/** A team's autos, the most run first. Kept until the event, the robot or the field changes. */
-export function autosHere(ground: Ground): (team: string) => readonly RunAuto[] {
-  const kept = new Map<string, readonly RunAuto[]>();
-  return (team) => {
-    let autos = kept.get(team);
-    if (!autos) kept.set(team, (autos = autosOf(ground.event, team).map((x) => asRun(x, ground.robot, ground.field))));
-    return autos;
+/** Works something out once for each name. */
+function once<T>(make: (name: string) => T): (name: string) => T {
+  const kept = new Map<string, T>();
+  return (name) => {
+    if (!kept.has(name)) kept.set(name, make(name));
+    return kept.get(name)!;
   };
 }
-type Autos = ReturnType<typeof autosHere>;
 
-export const teamsAt = (event: EventRuns) => [...new Set(event.runs.map((r) => r.team))].sort((a, b) => Number(a) - Number(b));
+/** A team's autos, the most run first. Kept until the event, the robot or the field changes. */
+export const autosHere = ({ event, robot, field }: Ground) => once((team): readonly RunAuto[] => autosOf(event, team).map((x) => asRun(x, robot, field)));
+export type Autos = ReturnType<typeof autosHere>;
+/** Where a team drives and shoots from, over its matches, and how many of them those are. */
+export function mapsHere({ event, field }: Pick<Ground, "event" | "field">, when: When) {
+  const drives = drivesWhen(event.drives, when, field);
+  return once((team): { readonly map: TeamMap; readonly of: number } => ({ map: teamMap(team, drives, field), of: event.drives.filter((d) => d.team === team).length }));
+}
+export type Maps = ReturnType<typeof mapsHere>;
+
+export const teamsAt = (event: EventRuns) => [...new Set(event.drives.map((d) => d.team))].sort((a, b) => Number(a) - Number(b));
 
 /** A team as it is first put in: with the auto it ran the most. */
 export const slotFor = (team: string, autos: Autos): Slot => ({ team, auto: autos(team)[0]?.id ?? null, mirrored: false, wait: 0 });
@@ -72,7 +84,8 @@ export interface Played {
 
 /** Both alliances, to play; null with no auto in it. */
 export function playLineup(lineup: Lineup, autos: Autos): Played | null {
-  const [ours, theirs] = [lineup.ours, lineup.theirs].map((slots) => slots.flatMap((s) => runOf(s, autos))) as [RunAuto[], RunAuto[]];
+  const [ours, theirs] = (["ours", "theirs"] as const).map((side) =>
+    lineup[side].flatMap((s, i) => runOf(s, autos).map((a): RunAuto => ({ ...a, robot: { ...a.robot, colour: COLOURS[side][i]! } })))) as [RunAuto[], RunAuto[]];
   const all = [...ours, ...theirs.map(across)];
   if (all.length === 0) return null;
   const pairs = pairsOf(all);

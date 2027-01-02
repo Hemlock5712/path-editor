@@ -6,7 +6,7 @@ import { runOnField, runPoseAt } from "../run3d/run.ts";
 import { RunScene, type CameraMode } from "../run3d/scene.ts";
 import { wheelsAt, wheelTrack, type WheelTrack } from "../run3d/wheels.ts";
 import type { SimPreview } from "../sim/preview.ts";
-import { coloursOf, partnerAt, partnerName, type Partner } from "./partners.ts";
+import { colourOf, partnerAt, partnerName, type Partner } from "./partners.ts";
 import type { DrivenAs, Scene, Stage } from "./player.ts";
 import type { ViewLeg, ViewRun } from "./wire.ts";
 
@@ -93,8 +93,7 @@ export class Stage3D implements Stage {
   partners(partners: readonly Partner[], t: number): void {
     const at = (p: { readonly x: number; readonly y: number }) => flipPoint(this.frame, p);
     if (partners !== this.beside && partners.length + this.beside.length > 0) {
-      const colours = coloursOf(partners);
-      this.scene.setBeside(partners.map((p, i) => ({ name: partnerName(p), colour: colours[i]!, radiusMeters: (p.lengthMeters + p.widthMeters) / 4, line: p.path.map(at) })));
+      this.scene.setBeside(partners.map((p, i) => ({ name: partnerName(p), colour: colourOf(p, i), radiusMeters: (p.lengthMeters + p.widthMeters) / 4, line: p.path.map(at) })));
     }
     this.beside = partners;
     if (partners.length > 0) this.scene.moveBeside(partners.map((p) => at(partnerAt(p, t))));

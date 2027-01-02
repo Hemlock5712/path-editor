@@ -10,7 +10,7 @@ import { othersOf, type RobotAnswers } from "./robot.ts";
 import { readAnswers } from "./whatIf.ts";
 
 /** Raise it when what the page and Claude send each other changes, so an old copy of either says so. */
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 /** Where the page finds Claude, on this computer. */
 export const CLAUDE_PORT = 15712;
 
@@ -47,6 +47,8 @@ export interface PageState {
   readonly project: (Pick<Project, "robot" | "field" | "namedPoints" | "settings"> & { readonly label: string | null; readonly alliance: ViewState["alliance"] }) | null;
   /** What the user has on show, in words. */
   readonly looking: string | null;
+  /** The event open in the Alliances view; null with none. */
+  readonly event: string | null;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

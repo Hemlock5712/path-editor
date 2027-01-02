@@ -2,8 +2,9 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_FIELD as field, DEFAULT_ROBOT_SETTINGS as robot } from "../src/model/project.ts";
-import { autosHere, autoWords, bestSets, lineupWords, NOBODY, playLineup, readLineup, slotFor, teamsAt, type Slot } from "../src/plan/lineup.ts";
-import { coloursOf, partnerAt } from "../src/plan/partners.ts";
+import { autosHere, autoWords, bestSets, lineupWords, mapsHere, NOBODY, playLineup, readLineup, slotFor, teamsAt, type Slot } from "../src/plan/lineup.ts";
+import { teleopWords } from "../src/plan/matchMap.ts";
+import { partnerAt } from "../src/plan/partners.ts";
 import { fetchEvent, fetchEvents, type EventRuns } from "../src/plan/visionScout.ts";
 import { EVENT_ZIP } from "./madeUpEvent.ts";
 
@@ -35,9 +36,16 @@ describe("two alliances", () => {
       expect(a.y + b.y).toBeCloseTo(0, 1);
     }
     expect(fuel.ours).toBe(20);
-    expect(new Set(coloursOf([us!, them!, us!, them!])).size).toBe(4);
+    expect(us!.colour).not.toBe(them!.colour);
     expect(playLineup(NOBODY, autos)).toBeNull();
     expect(playLineup({ ours: [slotFor("1", autos)], theirs: [] }, autos)).toBeNull();
+  });
+
+  it("have teleop in words, with fuel as they estimate it and none where they don't say", () => {
+    const { map, of } = mapsHere({ event, field }, "all")("99901");
+    expect([of, map.teleop.fuel, map.auto.fuel]).toEqual([4, [40, 31, 52], null]);
+    expect(teleopWords(map, "shots")).toMatch(/^About 40 fuel a match \(31 to 52\), \d+ shots and 0 passes seen$/);
+    expect(teleopWords(mapsHere({ event, field }, "played")("99901").map, "time")).toBe("No such match");
   });
 
   it("say who is in whose way, and a wait keeps a robot where it starts until then", () => {

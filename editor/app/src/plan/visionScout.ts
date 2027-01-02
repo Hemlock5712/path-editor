@@ -5,12 +5,12 @@
 import type { FieldDoc } from "../model/project.ts";
 import { SEASON } from "../season/current.ts";
 import { startLineOf } from "./startLine.ts";
-import { AUTO_SECONDS, DRIVE_STEP, type Drive } from "./teamMap.ts";
+import { AUTO_SECONDS, DRIVE_STEP, type Drive, type Fuel } from "./teamMap.ts";
 
 const DATA = "https://data.frcscout.app";
 const DOWNLOADS = `${DATA}/downloads`;
 /** Raised when what is kept of an event changes. */
-const KEPT_AS = 3;
+const KEPT_AS = 4;
 /** Points are this far apart, seconds. */
 export const STEP = 0.5;
 /** Taken as how far off a seen position is, metres. At Mason three teams' runs were 0.3 to 0.5 from a second tracking of the same auto. */
@@ -67,7 +67,7 @@ export interface Meta {
   readonly teams_schedule?: { readonly red?: readonly number[]; readonly blue?: readonly number[] } | null;
   readonly broadcast_stalls?: { readonly cuts?: readonly unknown[] } | null;
   readonly launches_false_slots?: readonly string[];
-  readonly tables: { readonly robot_fuel?: readonly { readonly slot: string; readonly period: string; readonly fuel_est?: number | null; readonly fuel_low?: number | null; readonly fuel_high?: number | null }[] | null };
+  readonly tables: { readonly robot_fuel?: readonly { readonly slot: string; readonly period: string; readonly fuel_est?: number | null; readonly fuel_low?: number | null; readonly fuel_high?: number | null }[] | null; readonly scouting_summary?: readonly ({ readonly slot: string } & Readonly<Record<string, unknown>>)[] | null };
   readonly tba?: { readonly time?: number | null } | null;
 }
 type Values = readonly (number | null)[];
@@ -141,7 +141,7 @@ export function matchIn(meta: Meta, frames: Frames, field: FieldDoc): { runs: Ru
       const i = nearest(t, DRIVE_STEP);
       cm.push(...(i === undefined ? [null, null] : at(i).map((v) => Math.round(100 * v) || 0)));
     }
-    if (cm.some((v) => v !== null)) drives.push({ ...who, cm, shots: shotsIn(meta, frames, slot, began, cm.length / 2) });
+    if (cm.some((v) => v !== null)) drives.push({ ...who, alliance: robot.alliance, cm, shots: shotsIn(meta, frames, slot, began, cm.length / 2), fuel: { auto: fuelIn(meta, slot, "auto"), teleop: fuelIn(meta, slot, "teleop") } });
 
     const path: [number, number, number, number][] = [];
     for (let t = 0; t <= AUTO_SECONDS; t += STEP) {
@@ -193,6 +193,13 @@ function shotsIn({ fps, launches_false_slots }: Meta, { launches }: Frames, slot
     by.set(step, n);
   }
   return [...by].sort((a, b) => a[0] - b[0]).map(([step, [scored, passed]]) => [step, scored, passed] as const);
+}
+
+/** What they say a robot scored in a part of the match. No shot of theirs says if it went in. */
+function fuelIn({ tables }: Meta, slot: string, part: "auto" | "teleop"): Fuel | null {
+  const of = tables.scouting_summary?.find((s) => s.slot === slot);
+  const fuel = ["est", "low", "high"].map((k) => of?.[`${part}_fuel_${k}`]);
+  return fuel.every((n) => typeof n === "number") ? (fuel as unknown as Fuel) : null;
 }
 
 /** When it shot at its own goal in auto, sharing out what they say it scored. */

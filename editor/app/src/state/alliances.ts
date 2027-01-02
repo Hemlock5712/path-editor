@@ -1,9 +1,13 @@
 // The Plan page's Alliances view: the event, kept in this browser once it is downloaded, and who is picked from it. It works
-// with no Claude and, after the download, with no internet.
+// with no Claude and, after the download, with no internet. Claude can set it up too, and draw on it (plan/setup.ts).
 
 import { Asker } from "../match/ask.ts";
 import type { EventAnswers, EventAsk } from "../plan/eventWorker.ts";
 import { NOBODY, readLineup, type Lineup, type Side, type Slot } from "../plan/lineup.ts";
+import { NO_MARKS, readMarks, thinned, PEN_COLOURS, type Mark, type Marks, type Part, type Place } from "../plan/marks.ts";
+import type { Show } from "../plan/matchMap.ts";
+import type { Setup } from "../plan/setup.ts";
+import type { When } from "../plan/teamMap.ts";
 import { eventCode, fetchEvents, readKept, type EventListed, type EventRuns } from "../plan/visionScout.ts";
 import { planProject, setView } from "./plan.ts";
 import { createStore } from "./store.ts";
@@ -15,26 +19,37 @@ export interface AlliancesState {
   readonly loading: boolean;
   readonly error: string | null;
   readonly lineup: Lineup;
+  /** Autos play; teleop is each team's map over all its matches. */
+  readonly part: Part;
+  readonly show: Show;
+  /** Which of their matches teleop is of. */
+  readonly when: When;
+  /** Teams whose map isn't drawn. */
+  readonly off: readonly string[];
+  /** Drawn on the field, for each part. */
+  readonly marks: Marks;
+  /** What fingers and the mouse draw in; null while they don't. A pencil always draws. */
+  readonly pen: string | null;
   /** Every event there is, for picking. */
   readonly events: readonly EventListed[];
 }
 
 const KEY = "pathEditor.alliances";
-function remembered(): Pick<AlliancesState, "code" | "lineup"> {
+function remembered(): Pick<AlliancesState, "code" | "lineup" | "marks" | "part"> {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { code?: unknown; lineup?: unknown };
-    return { code: typeof v.code === "string" ? eventCode(v.code) : "", lineup: readLineup(v.lineup) };
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { code?: unknown; lineup?: unknown; marks?: unknown; part?: unknown };
+    return { code: typeof v.code === "string" ? eventCode(v.code) : "", lineup: readLineup(v.lineup), marks: readMarks(v.marks), part: v.part === "teleop" ? "teleop" : "auto" };
   } catch {
-    return { code: "", lineup: NOBODY };
+    return { code: "", lineup: NOBODY, marks: NO_MARKS, part: "auto" };
   }
 }
 
-export const alliances = createStore<AlliancesState>({ ...remembered(), event: null, loading: false, error: null, events: [] });
+export const alliances = createStore<AlliancesState>({ ...remembered(), event: null, loading: false, error: null, show: "time", when: "all", off: [], pen: null, events: [] });
 
 function remember(): void {
-  const { code, lineup } = alliances.get();
+  const { code, lineup, marks, part } = alliances.get();
   try {
-    localStorage.setItem(KEY, JSON.stringify({ code, lineup }));
+    localStorage.setItem(KEY, JSON.stringify({ code, lineup, marks, part }));
   } catch {
     // not remembered
   }
@@ -66,7 +81,7 @@ export async function openEvent(given: string, newest = false): Promise<void> {
     return alliances.set({ error: (e as Error).message });
   }
   const before = alliances.get();
-  if (code !== before.code) alliances.set({ code, event: null, lineup: NOBODY });
+  if (code !== before.code) alliances.set({ code, event: null, lineup: NOBODY, marks: NO_MARKS, off: [] });
   alliances.set({ error: null });
   remember();
   const still = () => alliances.get().code === code;
@@ -110,9 +125,69 @@ const setLineup = (fn: (l: Lineup) => Lineup) => {
 export const setSlots = (side: Side, slots: readonly Slot[]) => setLineup((l) => ({ ...l, [side]: slots }));
 export const changeSlot = (side: Side, team: string, change: Partial<Slot>) => setLineup((l) => ({ ...l, [side]: l[side].map((s) => (s.team === team ? { ...s, ...change } : s)) }));
 
+export function setPart(part: Part): void {
+  alliances.set({ part });
+  remember();
+}
+
+/** Draws a team's map, or takes it off. */
+export const toggleMap = (team: string) => alliances.set(({ off }) => ({ off: off.includes(team) ? off.filter((t) => t !== team) : [...off, team] }));
+
+// ------------------------------------------------------------------------------ what is drawn
+
+const setMarks = (fn: (here: readonly Mark[]) => readonly Mark[]) => {
+  alliances.set(({ marks, part }) => ({ marks: { ...marks, [part]: fn(marks[part]) } }));
+  remember();
+};
+export const addLine = (points: readonly Place[], colour: string) => setMarks((m) => [...m, { by: "you", kind: "line", points: thinned(points), colour }]);
+export const undoLine = () => setMarks((m) => {
+  const last = m.map((x) => x.by).lastIndexOf("you");
+  return m.filter((_, i) => i !== last);
+});
+export const clearMarks = (by: Mark["by"]) => setMarks((m) => m.filter((x) => x.by !== by));
+/** A pencil draws in the last colour picked. */
+let picked: string = PEN_COLOURS[0][1];
+export const setPen = (colour: string | null) => {
+  if (colour) picked = colour;
+  alliances.set({ pen: colour });
+};
+export const penFor = (pointer: string) => (pointer === "pen" ? picked : alliances.get().pen);
+export const lastPen = () => picked;
+
+// ------------------------------------------------------------------------------ from Claude
+
+const DONE = "pathEditor.alliancesSetup";
+/** Sets the view up as Claude asks. They are all sent again when the page connects again, and each is done once. */
+export function takeSetups(setups: readonly Setup[]): void {
+  let done = 0;
+  try {
+    done = Number(localStorage.getItem(DONE)) || 0;
+  } catch {
+    // as if new
+  }
+  for (const s of setups) {
+    if (s.at <= done) continue;
+    done = s.at;
+    if (s.event !== alliances.get().code) void openEvent(s.event);
+    const { ours, theirs } = s.lineup;
+    // a team is on one side only: where it is put now
+    const but = (old: readonly Slot[], now: readonly Slot[] | undefined) => old.filter((t) => !now?.some((n) => n.team === t.team));
+    setLineup((l) => ({ ours: ours ?? but(l.ours, theirs), theirs: theirs ?? but(l.theirs, ours) }));
+    alliances.set({ part: s.part, ...(s.show && { show: s.show }), ...(s.when && { when: s.when }), ...(s.off && { off: s.off }) });
+    setMarks((m) => [...(s.clear ? m.filter((x) => x.by !== "claude") : m), ...readMarks({ [s.part]: s.marks })[s.part]]);
+    setView("alliances");
+  }
+  try {
+    localStorage.setItem(DONE, String(done));
+  } catch {
+    // not remembered
+  }
+}
+
 /** Takes a set of Claude's, to change by hand. */
 export function takeLineup(code: string, ours: readonly Slot[]): void {
   void openEvent(code);
   setLineup(({ theirs }) => ({ ours, theirs: theirs.filter((t) => !ours.some((o) => o.team === t.team)) }));
+  setPart("auto");
   setView("alliances");
 }

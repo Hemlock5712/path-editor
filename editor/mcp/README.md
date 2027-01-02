@@ -80,14 +80,15 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
-| `team_map` | Where teams drive at an event, from the same data: a heat map, their usual trips and where they shoot from, in auto and in teleop |
+| `team_map` | Where teams drive at an event, from the same data: a heat map, their usual trips and where they shoot from, in auto and in teleop. `defense` keeps only the matches where a team likely played it, likely faced it, or neither |
 | `compare_autos` | Runs the autos teams already have together, in every combination: which score the most, and where any two would touch. Each robot can be one team, a list, or anyone at the event, after a wait if asked |
 | `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
 | `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
 | `show_path` | Shows paths the project already has |
-| `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show |
+| `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show, or in Alliances the teams and what the user drew |
+| `set_up_alliances` | Puts teams, autos and waits on the Plan page's Alliances view, and draws arrows, lines, circles and words on its field |
 | `myelin_version` | Says which version this is, and whether a newer one is waiting for a restart |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |
 
@@ -221,7 +222,7 @@ The one request it makes is for the event's file, `https://data.frcscout.app/dow
 ## Teams' maps
 
 `team_map` draws up to 6 teams from that data (`app/src/plan/teamMap.ts`), with their own wall on the left whichever side they were on.
-It shows in the conversation, and not on the Plan page yet.
+It shows in the conversation. The Plan page's Alliances view draws the same maps, for both alliances at once.
 
 - **Heat map:** seconds a match in each place, spread by 0.4 m, which is about how far off a position is.
 - **Trips:** from leaving its own end until back in it, put together by the gaps it took and the part of the middle it was in. The line
@@ -230,6 +231,11 @@ It shows in the conversation, and not on the Plan page yet.
 - **What it is good for.** At Mason, maps from half of a team's matches were like the other half's: 0.72 in teleop, where 1 is the same and
   other teams' are 0.39 (the middle of 40 teams; 0.67 and 0.06 in auto). Trips repeat less. The most common one was 27% of a team's teleop trips, and it was
   the same in both halves for 13 of the 40.
+- **Fuel, and no accuracy.** Nothing in the tracking says whether a shot went in, only an estimate of what each robot scored. Dividing that by the
+  shots seen gives over 100% for 43% of robots' matches at Mason and 34% at Curie, so it isn't shown.
+- **Likely defense:** 30% or more of teleop in the other end, with at most 10 shots and 10 passes. That is 23 robots' matches at Mason, 8 of them one
+  team's, and 13 at Curie. Alliances facing it took 22% and 15% fewer shots than usual, which may have other causes. It hasn't been checked against video,
+  and which robot was being defended can't be told.
 - It is what they did, not what they will do.
 
 ## How long a stop takes

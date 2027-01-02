@@ -29,7 +29,7 @@ export function match(id: string, named: readonly Robot[], { flipped = false, ti
   const meta: Meta = {
     id: `2026fake_${id}`, fps: FPS, events: { match_start: START + 40, auto_end: START + 20 * FPS },
     robots: Object.fromEntries(slots.map(([slot, r]) => [slot, { team: r.team, alliance: r.red ? "red" : "blue" }])),
-    tables: { robot_fuel: slots.map(([slot]) => ({ slot, period: "auto", fuel_est: 20, fuel_low: 10, fuel_high: 30 })) },
+    tables: { robot_fuel: slots.map(([slot]) => ({ slot, period: "auto", fuel_est: 20, fuel_low: 10, fuel_high: 30 })), scouting_summary: slots.map(([slot]) => ({ slot, teleop_fuel_est: 40, teleop_fuel_low: 31, teleop_fuel_high: 52 })) },
     tba: { time },
   };
   const tracks = Object.fromEntries(slots.map(([slot, r]) => {

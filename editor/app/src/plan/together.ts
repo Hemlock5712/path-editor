@@ -138,7 +138,6 @@ export const across = (a: RunAuto): RunAuto => ({
   ...a,
   robot: {
     ...a.robot,
-    opponent: true,
     path: a.robot.path.map((p) => {
       const [x, y] = transformPoint("flip", p.x, p.y);
       return { ...p, x, y };

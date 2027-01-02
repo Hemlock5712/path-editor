@@ -117,6 +117,9 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   named points; with no project open they are kept in the browser. Over an answer, **Spots** brings them back. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
   Its other view, **Alliances** (`ui/pages/Alliances.tsx`, `plan/lineup.ts`), plays teams' autos together by hand, with opponents
   and waits. It needs no Claude: a worker downloads the event from FRC Vision Scout, and the browser keeps what is used of it, 2 to 3 MB.
+  **Teleop** (`plan/matchMap.ts`) has no one drive to play, so it draws each team's heat map, shots or trips over all its matches, or only
+  those with or without likely defense (`playedDefense` in `plan/teamMap.ts`). The pen (`plan/marks.ts`) draws on either half, a pencil
+  without turning it on, and Claude draws in pink, which clears by itself.
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, blue flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).
