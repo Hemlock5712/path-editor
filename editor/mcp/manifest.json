@@ -13,10 +13,10 @@
   "icon": "icon.png",
   "server": {
     "type": "node",
-    "entry_point": "server/myelin-mcp.mjs",
+    "entry_point": "server/launcher.mjs",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/server/myelin-mcp.mjs"],
+      "args": ["${__dirname}/server/launcher.mjs"],
       "env": { "MYELIN_PROJECT": "${user_config.project}" }
     }
   },
@@ -44,6 +44,7 @@
     { "name": "see_plan_page", "description": "Reads what is on Myelin's Plan page" },
     { "name": "save_paths", "description": "Saves paths to your project; never replaces one without asking you" }
   ],
+  "tools_generated": true,
   "keywords": ["frc", "first robotics", "swerve", "path planning"],
   "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "node": ">=22.0.0" } }
 }

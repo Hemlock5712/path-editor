@@ -1,5 +1,6 @@
 // Builds dist/viewer.html (the viewer, all in one page) and dist/myelin-mcp.mjs (the server, with that page and the path
-// maths in it): one file to run, with nothing to install beside it.
+// maths in it): one file to run, with nothing to install beside it. dist/launcher.mjs is what the Claude app starts, which
+// keeps that file up to date (src/launcher.ts).
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -49,6 +50,22 @@ const server = await build({
   legalComments: "none",
   metafile: true,
   banner: { js: 'import { createRequire as $makeRequire } from "node:module"; const require = $makeRequire(import.meta.url);' },
+});
+const publicKey = text("release/public-key.txt").trim();
+if (!publicKey) console.warn("release/public-key.txt is empty, so this build can't update itself. See README.md, Releasing.");
+await build({
+  entryPoints: [file("src/launcher.ts")],
+  outfile: file("dist/launcher.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  define: {
+    PUBLIC_KEY: JSON.stringify(publicKey),
+    // vercel.json sends this on to where releases are, so that can move
+    FEED: JSON.stringify("https://paths.frc5712.com/claude-release.json"),
+    BUNDLED: JSON.stringify(JSON.parse(text("package.json")).version),
+  },
 });
 const kb = (n) => `${Math.round(n / 1024)} KB`;
 console.log(`dist/viewer.html ${kb(page.length)}, dist/myelin-mcp.mjs ${kb(Object.values(server.metafile.outputs)[0].bytes)}`);

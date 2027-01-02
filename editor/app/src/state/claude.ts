@@ -18,9 +18,13 @@ export interface ClaudeState {
   readonly busy: string | null;
   /** A newer Myelin for Claude is out than the one connected. The site serves the page and that file from one commit. */
   readonly old: boolean;
+  /** How that one gets here: it is fetched and waits for a restart, it is on its way, or the user installs it. */
+  readonly update: Update;
 }
 
-export const claude = createStore<ClaudeState>({ state: "off", message: null, busy: null, old: false });
+type Update = "restart" | "coming" | "install";
+
+export const claude = createStore<ClaudeState>({ state: "off", message: null, busy: null, old: false, update: "install" });
 
 const WANTED = "pathEditor.claude";
 /** Tests put the port elsewhere. */
@@ -44,7 +48,12 @@ const address = () => `http://127.0.0.1:${Number(stored(PORT)) || CLAUDE_PORT}`;
 
 const NOT_THERE = "Couldn't find Claude on this computer. Open Claude with Myelin added to it, then try again.";
 /** The two send each other different things: the older one is to be updated. */
-const mismatch = (theirs: number) => (theirs < PROTOCOL ? "Myelin in Claude is out of date. Add it to Claude again." : "This page is out of date. Reload it.");
+const mismatch = (theirs: number, update: Update) =>
+  theirs > PROTOCOL
+    ? "This page is out of date. Reload it."
+    : `Myelin in Claude is out of date. ${{ restart: "Close Claude fully and open it again.", coming: "It updates itself: in a few minutes, close Claude fully and open it again.", install: "Add it to Claude again." }[update]}`;
+/** What its launcher says (editor/mcp/src/launcher.ts). One without a launcher says nothing. */
+const UPDATES: Record<string, Update> = { ready: "restart", auto: "coming" };
 
 /** Whether one version, such as 0.3.1, comes before another. */
 export function before(a: string, b: string): boolean {
@@ -106,12 +115,14 @@ export async function connect(): Promise<void> {
   const on = (name: string, fn: (json: string) => void) => stream.addEventListener(name, (e) => fn((e as MessageEvent<string>).data));
   let version = "0"; // a copy from before it said
   on("version", (json) => (version = JSON.parse(json) as string));
+  let update: Update = "install";
+  on("update", (json) => (update = UPDATES[JSON.parse(json) as string] ?? "install"));
   on("hello", (json) => {
     const theirs = JSON.parse(json) as number;
-    if (theirs !== PROTOCOL) return disconnect(mismatch(theirs));
+    if (theirs !== PROTOCOL) return disconnect(mismatch(theirs, update));
     reached = true;
     remember(true);
-    claude.set({ state: "on", message: null, old: before(version, NEWEST) });
+    claude.set({ state: "on", message: null, old: before(version, NEWEST), update });
     sent = "";
     sendSoon();
   });

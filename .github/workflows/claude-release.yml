@@ -1,0 +1,108 @@
+# Myelin for Claude, sent to everyone who has it installed (editor/mcp/README.md, Releasing). It runs when the version in
+# editor/mcp/package.json changes on master, and waits for approval: the key that installed copies trust is a secret of the
+# environment "claude-release", and is given to one step, which runs no packages.
+#   - The release claude-v<version> has the server.
+#   - The release claude-newest has claude-release.json, which says the newest and its checksum, signed.
+# Actions are pinned to commits (the comments give their tags); Rust and Node to exact versions.
+
+name: Myelin for Claude
+
+on:
+  push:
+    branches: [master]
+    paths: [editor/mcp/package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-release
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The version, and whether it is out already
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./editor/mcp/package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "claude-v$version" > /dev/null 2>&1; then new=false; else new=true; fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.15.1
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-16
+        with:
+          toolchain: 1.99.1
+          targets: wasm32-unknown-unknown
+
+      - name: Packages
+        run: |
+          npm ci --prefix editor/core
+          npm ci --prefix editor/app
+          npm ci --prefix editor/mcp
+
+      - name: The browser
+        working-directory: editor/app
+        run: npx playwright install --with-deps chromium
+
+      - name: Build and test
+        run: npm test --prefix editor/mcp
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: myelin-mcp
+          path: editor/mcp/dist/myelin-mcp.mjs
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: needs.build.outputs.new == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: claude-release
+    permissions:
+      contents: write
+      actions: read # what the other job built
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.15.1
+
+      - name: Fetch what was built and tested
+        run: gh run download "$GITHUB_RUN_ID" --name myelin-mcp --dir built
+
+      - name: Sign
+        env:
+          MYELIN_SIGNING_KEY: ${{ secrets.MYELIN_SIGNING_KEY }}
+        run: >
+          node editor/mcp/release/sign.mjs built/myelin-mcp.mjs "$VERSION"
+          "https://github.com/$GITHUB_REPOSITORY/releases/download/claude-v$VERSION/myelin-mcp.mjs" built/claude-release.json
+
+      # the server first: installed copies look for it as soon as claude-newest names it
+      - name: Release
+        run: |
+          gh release view "claude-v$VERSION" > /dev/null 2>&1 ||
+            gh release create "claude-v$VERSION" built/myelin-mcp.mjs --target "$GITHUB_SHA" --latest=false --title "Myelin for Claude $VERSION" \
+            --notes "Installed copies fetch this by themselves. To install it, download https://paths.frc5712.com/myelin.mcpb."
+          gh release view claude-newest > /dev/null 2>&1 ||
+            gh release create claude-newest --target "$GITHUB_SHA" --latest=false --prerelease --title "Myelin for Claude: the newest" --notes "What installed copies look at to find the newest version."
+          gh release upload claude-newest built/claude-release.json --clobber

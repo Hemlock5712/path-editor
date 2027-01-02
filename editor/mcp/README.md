@@ -15,9 +15,9 @@ In the Claude app, on Windows, a Mac or Linux:
 There is nothing else to install: the app has its own Node. With no project, Claude asks for the robot's size, weight and
 gearing, and it can open a project later.
 
-**Updating.** The app doesn't update a file installed this way. When the Plan page says **Update Myelin in Claude**, or
-that Myelin in Claude is out of date, download it again and install it the same way, over the old one. When it says the page
-is out of date, reload the page.
+**Updating.** It updates itself from 0.9.2 on: it fetches a newer version while Claude is open, and runs it the next time Claude is
+closed fully and opened again. One from before that is installed once more by hand, the same way, over the old one. So is any the Plan
+page shows **Update Myelin in Claude** for: its network may block GitHub. When it says the page is out of date, reload the page.
 
 In Claude Code, or to run it from this repository:
 
@@ -33,13 +33,41 @@ one you tell Claude to open.
 
 ## The file for the Claude app
 
-`npm run mcpb` builds the server and packs `dist/myelin.mcpb` (1.8 MB): a zip of `manifest.json`, the icon and the server,
+`npm run mcpb` builds the server and packs `dist/myelin.mcpb` (1.8 MB): a zip of `manifest.json`, the icon, the server and its launcher,
 in Anthropic's [MCPB format](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md). The site's own build
 (`tools/vercel-build.sh`) packs it too, so the file and the Plan page always come from the same commit.
 
 The version is `package.json`'s, and its middle number is `PROTOCOL`: raise both together, and the last number for any other
 change teams should install: the Plan page tells anyone connected with an older one. A new tool goes in `manifest.json`'s
 list. `test/mcpb.test.ts` checks both.
+
+## How it updates itself
+
+The Claude app starts `src/launcher.ts`, which runs the newest version it has: one in `~/.myelin/versions`, or the one installed.
+
+- **It looks** at `https://paths.frc5712.com/claude-release.json` at each start and every 6 hours. `vercel.json` sends that on to the GitHub
+  release `claude-newest`, so releases can move. A newer one is fetched for the next start. With no internet it runs what it has.
+- **Only what our key signed runs.** The signature is over the version and the server's SHA-256, and both are checked when it is fetched
+  and at every start. An older version is never fetched.
+- **One that doesn't work is left.** If it can't be loaded, the one before runs in the same start. If it crashes before it answers Claude,
+  or hangs 3 times, the one before runs from the next start. A crash later than that, in a tool, isn't noticed: release a fix.
+- **The launcher, `manifest.json` and the icon don't update.** A change there needs a new install. When a server needs a newer launcher, raise
+  `LAUNCHER` and the `launcher` in `release/sign.mjs`: older installs leave it, and the Plan page links to the file.
+- `MYELIN_UPDATES=off` turns it off. A server run from this repository has no launcher, and doesn't update.
+
+### Releasing
+
+Raise the version in `package.json` and merge to `master`. `.github/workflows/claude-release.yml` builds and tests it, then waits for
+approval in GitHub's Actions tab. Approve it soon after: the site's page is newer than installed copies until then, and with a new
+`PROTOCOL` the two don't connect. To undo a release, release the old code as a higher version.
+
+Once, before the first release:
+
+1. `node release/make-key.mjs <a file outside this repository>` makes the key. Commit `release/public-key.txt`. A build without it can't
+   update itself, and a test fails until it is there.
+2. On GitHub, in Settings > Environments, make `claude-release`: required reviewers, deployments from `master` only, and the private key
+   as its secret `MYELIN_SIGNING_KEY`. As a secret of the repository, any workflow could use it with no approval.
+3. Keep a copy of the private key offline. Without it, or if it leaks, every team has to install again by hand.
 
 There is no Claude Code plugin: this file covers Chat and the Code tab, and Anthropic's directory no longer takes `.mcpb` files.
 

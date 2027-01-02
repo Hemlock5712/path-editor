@@ -86,17 +86,21 @@ for (const [older, theirs, says] of [
   });
 }
 
-for (const [copy, version, old] of [
-  ["an older one", "0.0.9", true],
-  ["one from before it said its version", null, true],
-  ["this one", mcp.version, false],
-  ["a newer one", "99.0.0", false],
+for (const [copy, version, update, says] of [
+  ["an older one", "0.0.9", null, "links to"],
+  ["one from before it said its version", null, null, "links to"],
+  ["an older one that has fetched the newer", "0.0.9", "ready", "asks for a restart for"],
+  ["an older one that will fetch the newer", "0.0.9", "auto", "doesn't mention"],
+  ["an older one that couldn't fetch the newer", "0.0.9", "failed", "links to"],
+  ["this one", mcp.version, null, "doesn't mention"],
+  ["a newer one", "99.0.0", null, "doesn't mention"],
 ] as const) {
-  test(`connected to ${copy}, it ${old ? "links to" : "doesn't mention"} a newer Myelin for Claude`, async ({ page }) => {
+  test(`connected to ${copy}, it ${says} a newer Myelin for Claude`, async ({ page }) => {
     const other = createServer((q, a) => {
       a.writeHead(q.url === "/events" ? 200 : 204, { "content-type": "text/event-stream", "access-control-allow-origin": "*", "access-control-allow-headers": "*" });
       if (q.url !== "/events") return void a.end();
       if (version) a.write(`event: version\ndata: ${JSON.stringify(version)}\n\n`);
+      if (update) a.write(`event: update\ndata: ${JSON.stringify(update)}\n\n`);
       a.write(`event: hello\ndata: ${PROTOCOL}\n\n`);
     });
     await new Promise<void>((up) => other.listen(0, "127.0.0.1", up));
@@ -104,9 +108,10 @@ for (const [copy, version, old] of [
       await openPlan(page, (other.address() as AddressInfo).port);
       await page.getByTestId("plan-claude").click();
       await expect(page.getByTestId("plan-claude")).toHaveText("Claude connected");
-      const update = page.getByRole("link", { name: "Update Myelin in Claude" });
-      if (old) await expect(update).toHaveAttribute("href", "https://paths.frc5712.com/myelin.mcpb");
-      else await expect(update).toHaveCount(0);
+      const link = page.getByRole("link", { name: "Update Myelin in Claude" });
+      if (says === "links to") await expect(link).toHaveAttribute("href", "https://paths.frc5712.com/myelin.mcpb");
+      else await expect(link).toHaveCount(0);
+      await expect(page.getByTestId("plan-claude-restart")).toHaveCount(says === "asks for a restart for" ? 1 : 0);
     } finally {
       other.closeAllConnections();
       other.close();
