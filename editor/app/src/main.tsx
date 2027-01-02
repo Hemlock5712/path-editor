@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import "@fontsource-variable/figtree/index.css";
 import "./theme.css";
+import "./phone.css"; // last: it changes what the others say
 import { loadRust } from "./compute/loadRust.ts";
 import { isTauri } from "./io/native.ts";
 import { watchForUpdates } from "./state/update.ts";

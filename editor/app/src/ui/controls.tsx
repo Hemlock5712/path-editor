@@ -184,7 +184,7 @@ export function usePopoverPosition(anchor: RefObject<HTMLElement | null>, open: 
     const place = () => {
       const r = anchor.current!.getBoundingClientRect();
       const below = window.innerHeight - r.bottom;
-      const w = width ?? Math.max(r.width, 160);
+      const w = Math.min(width ?? Math.max(r.width, 160), window.innerWidth - 16);
       const left = Math.min(Math.max(8, alignRight ? r.right - w : r.left), window.innerWidth - w - 8);
       setStyle(
         below > 240 || below > r.top
@@ -304,7 +304,7 @@ export function Popover({ anchor, open, close, width, label, className, alignRig
   if (!open) return null;
   return (
     <Portal>
-      <div ref={ref} className={className ? `popover ${className}` : "popover"} style={{ ...style, width }} role="dialog" aria-label={label}>
+      <div ref={ref} className={className ? `popover ${className}` : "popover"} style={{ ...style, width: Math.min(width, window.innerWidth - 16) }} role="dialog" aria-label={label}>
         {children}
       </div>
     </Portal>
