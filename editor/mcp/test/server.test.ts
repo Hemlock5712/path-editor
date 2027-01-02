@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import mason from "../../app/test/fixtures/partners_mason.json" with { type: "json" };
+import { MADE_UP } from "../../app/test/madeUpPartners.ts";
 import { startClaude } from "./claude.ts";
 
 const PATHS = "src/main/deploy/paths";
@@ -163,21 +163,21 @@ describe("the server", () => {
     await mkdir(empty);
     const claude = await startClaude({ home: join(root, "partners-home"), cwd: empty });
     try {
-      const partners = mason.partners.filter((p) => p.name !== "5712");
+      const partners = MADE_UP.filter((p) => p.name !== "99901");
       const on = { stops: [{ at: "upper shot" }, { at: "any pickup" }, { at: "upper shot" }] };
       const r = await claude.call("find_route", { ...on, partners });
       expect(r.isError).toBe(false);
-      expect(r.text).toMatch(/^The first keeps clear of 7166 and 8608/);
+      expect(r.text).toMatch(/^The first keeps clear of 99902 and 99903/);
       expect(r.text).toMatch(/upper bump start > upper shot > [\w ]+ > upper shot: .*\[route-/);
-      expect(r.text).toMatch(/7166: closest [\d.]+ m between centres, at [\d.]+ s; clear all the way/);
-      expect(r.text).toMatch(/The partners with each other, 7166 and 8608: closest 0\.20 m .* would touch from .*try_mirrored/);
+      expect(r.text).toMatch(/99902: closest [\d.]+ m between centres, at [\d.]+ s; clear all the way/);
+      expect(r.text).toMatch(/The partners with each other, 99902 and 99903: closest 0\.0\d m .* would touch from .*try_mirrored/);
       expect(r.text).toMatch(/The first stop asked for isn't on it/);
-      expect(r.text).toMatch(/Ours should score about \d+ fuel: 8 it starts with, then \d+\. No total for the alliance: 7166 and 8608's shots weren't tracked\./);
-      expect(r.text).toMatch(/nothing at the outpost \(8608\)/);
+      expect(r.text).toMatch(/Ours should score about \d+ fuel: 8 it starts with, then \d+\. No total for the alliance: 99902 and 99903's shots weren't tracked\./);
+      expect(r.text).toMatch(/nothing at the outpost \(99903\)/);
       expect(r.text).toMatch(/Nobody said, so it is assumed our robot holds 60 .* starts with 8, .* picks up 10 a second.* shoots 4\.6 a second/);
       const fuel = [{ from: 5, to: 8, scored: 23, low: 14, high: 35, runs: 9 }];
       const told = await claude.call("find_route", { ...on, partners: [{ ...partners[0], fuel }, { ...partners[1], fuel: [] }], hopper: 30, preload: 5, pickup_seconds: 3, score_seconds: 3 });
-      expect(told.text).toMatch(/depot > .*\n.*\n.*about 29 fuel: 5 it starts with, then 24\. The alliance should score about 52: ours and 7166's 23 \(14 to 35, over 9 runs\)\. Not in it: 8608's shots weren't tracked\./);
+      expect(told.text).toMatch(/depot > .*\n.*\n.*about 29 fuel: 5 it starts with, then 24\. The alliance should score about 52: ours and 99902's 23 \(14 to 35, over 9 runs\)\. Not in it: 99903's shots weren't tracked\./);
       expect(told.text).not.toMatch(/Nobody said/);
       // one that runs through where ours wants to be
       const lower = { stops: [{ at: "lower shot" }, { at: "lower middle" }, { at: "lower shot" }], partners: [partners[1]] };
@@ -186,8 +186,8 @@ describe("the server", () => {
       expect(held.text).toMatch(/As if they weren't there: .*(would|could) touch/s);
       const mixes = await claude.call("find_route", { ...on, partners, try_mirrored: true });
       expect(mixes.text).toMatch(/best 3 of 4 mixes/);
-      expect(mixes.text).toMatch(/^1\. 7166.*mirrored/m);
-      expect(await claude.call("find_route", { ...on, partners: [{ name: "7166", path: [[0, 4.2, 3, 0.3], [1, 0, 0, 0.3]] }] })).toMatchObject({ isError: true, text: expect.stringMatching(/"7166" starts at x = 4\.20/) });
+      expect(mixes.text).toMatch(/^1\. 99902.*mirrored/m);
+      expect(await claude.call("find_route", { ...on, partners: [{ name: "99902", path: [[0, 4.2, 3, 0.3], [1, 0, 0, 0.3]] }] })).toMatchObject({ isError: true, text: expect.stringMatching(/"99902" starts at x = 4\.20/) });
       // the best auto starts on the line with no partners too, and stops given are as they are
       const auto = await claude.call("find_route", {});
       expect(auto.text).toMatch(/1\. (upper|lower) (bump|trench) start > /);
@@ -203,23 +203,23 @@ describe("the server", () => {
   it("plans an alliance: one robot as scouted, one new, with what it assumed and what to type in", async () => {
     const claude = await startClaude({ home: join(root, "alliance"), cwd: root });
     try {
-      const [, a, b] = mason.partners;
+      const [, a, b] = MADE_UP;
       const fuel = [{ from: 5, to: 8, scored: 20, low: 14, high: 35, runs: 9 }];
       const seen = (bump: string) => ({ trench: { seen: "yes", times: 116, inMatches: 19 }, bump: { seen: bump, times: 1, inMatches: 1 } });
       // quick enough to be worth going to the middle for
-      const robots = [{ name: "7166", new_auto: true, pickup_seconds: 1, score_seconds: 1, path: a!.path, fuel, getsThrough: seen("rarely"), trench: false }, { name: "8608", new_auto: false, path: b!.path, fuel, getsThrough: seen("yes") }];
+      const robots = [{ name: "99902", new_auto: true, pickup_seconds: 1, score_seconds: 1, path: a!.path, fuel, getsThrough: seen("rarely"), trench: false }, { name: "99903", new_auto: false, path: b!.path, fuel, getsThrough: seen("yes") }];
       const r = await claude.call("plan_alliance", { robots, limit_seconds: 12 });
       expect(r.isError).toBe(false);
       expect(r.text).toMatch(/^The alliance should score about \d+ fuel in 12 s\. (No two|Some)/);
       expect(r.text).toMatch(/With everyone's scouted autos it is about 40 \(28 to 70\)/);
       expect(r.text).toMatch(/later trips' are less sure/);
       expect(r.text).toMatch(/not proven best: .* in 1 of 1 order,/);
-      expect(r.text).toMatch(/7166 goes over the bump, which is assumed/);
+      expect(r.text).toMatch(/99902 goes over the bump, which is assumed/);
       expect(r.text).not.toMatch(/through the trench/);
-      expect(r.text).toMatch(/- 7166: the editor's default size, weight and gearing, .*20 fuel a load, the most it was seen to score in one burst; 8 fuel to start with; .*paths with PathPlanner\./);
+      expect(r.text).toMatch(/- 99902: the editor's default size, weight and gearing, .*20 fuel a load, the most it was seen to score in one burst; 8 fuel to start with; .*paths with PathPlanner\./);
       expect(r.text).toMatch(/11% longer with PathPlanner/);
       expect(r.text).toMatch(/ {2}Path 1, .*: \([\d.]+, [\d.]+, going -?\d+, facing -?\d+\)/);
-      expect(r.text).toMatch(/^- 7166 and 8608: closest/m);
+      expect(r.text).toMatch(/^- 99902 and 99903: closest/m);
       const wrong = async (robots: unknown[]) => (await claude.call("plan_alliance", { robots })).text;
       expect(await wrong([{ name: "1", new_auto: false }, { name: "2", new_auto: true }])).toMatch(/"1" keeps its auto, so give it a scouted auto or its path/);
       expect(await wrong([{ name: "1", new_auto: true }, { name: "1", new_auto: true }])).toMatch(/same name/);

@@ -1,7 +1,7 @@
 // What an auto scores, and what other robots leave.
 
 import { describe, expect, it } from "vitest";
-import mason from "./fixtures/partners_mason.json" with { type: "json" };
+import { MADE_UP } from "./madeUpPartners.ts";
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
 import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
 import { fuelOf, goneTo, leftAt, loadsOf, NO_LOADS, scoredBy, shootsPerSecond, takesOf } from "../src/plan/fuel.ts";
@@ -61,8 +61,8 @@ describe("fuel", () => {
     expect(takesOf(p!)).toEqual({ from: {}, unsure: ["outpost"] });
   });
 
-  it("finds where the Mason partners pick up", () => {
-    const [a, b] = read(...mason.partners.filter((p) => p.name !== "5712"));
+  it("finds where partners pick up", () => {
+    const [a, b] = read(...MADE_UP.filter((p) => p.name !== "99901"));
     expect(takesOf(a!).from).not.toHaveProperty("outpost");
     expect(takesOf(b!).from).toMatchObject({ outpost: 24 });
   });

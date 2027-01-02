@@ -168,7 +168,7 @@ The one request it makes is for the event's file, `https://data.frcscout.app/dow
 - **Only what was seen counts.** Points they filled in are left out, and so are robots whose team they aren't sure of.
 - **Runs that stay within 1 m of each other on average are one auto**, mirrored ones too. It is given as the run in the middle of them.
 - **How good it is.** At Mason, the only event tried, 473 of 552 robot autos could be used. Typical runs of three teams were 0.3 to
-  0.6 m from the team hub's own tracks. `off` is at least 0.4 m, and more where the runs differ. Fuel is their estimate, and can read low.
+  0.6 m from a second tracking of the same matches. `off` is at least 0.4 m, and more where the runs differ. Fuel is their estimate, and can read low.
 - Only the season Myelin is set to (`app/src/season/current.ts`).
 
 ## Teams' maps

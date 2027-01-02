@@ -1,7 +1,7 @@
 // Planning round partners. The legs here are straight lines at 2 m/s, so the right answer is known without the planner.
 
 import { describe, expect, it } from "vitest";
-import mason from "./fixtures/partners_mason.json" with { type: "json" };
+import { MADE_UP } from "./madeUpPartners.ts";
 import { DEFAULT_FIELD, DEFAULT_PATH_DEFAULTS, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../src/model/project.ts";
 import { aroundWith, type Around, type Goal, type Ways } from "../src/plan/around.ts";
 import { meetingsOf } from "../src/plan/conflicts.ts";
@@ -243,11 +243,11 @@ describe("a route round partners", () => {
   });
 
   it("ranks every mix of mirrored and not, with partners that hit each other last", () => {
-    const partners = read(...mason.partners.filter((p) => p.name !== "5712"));
+    const partners = read(...MADE_UP.filter((p) => p.name !== "99901"));
     const { mixes } = aroundWith(plan(), stops([start, 0], [spot("a", -5.6, 1.3), 1]), partners, SETUP, false, true);
     const said = mixes.map((m) => m.partners.map(partnerName).join(", "));
-    expect([...said].sort()).toEqual(["7166 (mirrored), 8608", "7166 (mirrored), 8608 (mirrored)", "7166, 8608", "7166, 8608 (mirrored)"]);
+    expect([...said].sort()).toEqual(["99902 (mirrored), 99903", "99902 (mirrored), 99903 (mirrored)", "99902, 99903", "99902, 99903 (mirrored)"]);
     // on the same side the two hit each other, whichever side it is
-    expect(said.slice(2).sort()).toEqual(["7166 (mirrored), 8608 (mirrored)", "7166, 8608"]);
+    expect(said.slice(2).sort()).toEqual(["99902 (mirrored), 99903 (mirrored)", "99902, 99903"]);
   });
 });

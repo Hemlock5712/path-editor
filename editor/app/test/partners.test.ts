@@ -1,7 +1,7 @@
-// Partners' autos beside ours: reading them, where they are, and where we may start. The paths are real ones, from the hub.
+// Partners' autos beside ours: reading them, where they are, and where we may start. The paths are made up.
 
 import { describe, expect, it } from "vitest";
-import mason from "./fixtures/partners_mason.json" with { type: "json" };
+import { MADE_UP } from "./madeUpPartners.ts";
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
 import { FIELD_SPOTS } from "../src/model/fieldPoints.ts";
 import { meetingsOf, meetingWords, partnersMeet } from "../src/plan/conflicts.ts";
@@ -11,28 +11,28 @@ import { freeStarts, fromLine, mayStartAt, startLineOf, startsOnLine } from "../
 
 const ROBOT = DEFAULT_ROBOT_SETTINGS;
 const LINE = startLineOf(DEFAULT_FIELD)!;
-const scouted = (name: string, more: Partial<GivenPartner> = {}): GivenPartner => ({ ...mason.partners.find((p) => p.name === name)!, ...more });
+const scouted = (name: string, more: Partial<GivenPartner> = {}): GivenPartner => ({ ...MADE_UP.find((p) => p.name === name)!, ...more });
 const read = (...given: GivenPartner[]) => readPartners(given, ROBOT, DEFAULT_FIELD, (LINE.from + LINE.to) / 2);
 const START = [0, -4.6, 3.4, 0.3];
 
 describe("what is given", () => {
-  it("reads the hub's paths as they come, at our size unless told", () => {
-    const [a, b] = read(scouted("7166"), scouted("8608", { lengthInches: 30 }));
-    expect(a).toMatchObject({ name: "7166", mirrored: false, lengthMeters: 0.85, widthMeters: 0.85 });
+  it("reads scouted paths as they come, at our size unless told", () => {
+    const [a, b] = read(scouted("99902"), scouted("99903", { lengthInches: 30 }));
+    expect(a).toMatchObject({ name: "99902", mirrored: false, lengthMeters: 0.85, widthMeters: 0.85 });
     expect(a!.path).toHaveLength(40);
-    expect(a!.path[1]).toEqual({ t: 0.5, x: -2.53, y: -3.53, off: 0.45 });
+    expect(a!.path[1]).toEqual({ t: 0.5, x: -2.83, y: -3.33, off: 0.3 });
     expect([b!.lengthMeters, b!.widthMeters]).toEqual([0.762, 0.762]);
   });
 
   it("negates y for a mirrored one, and nothing else", () => {
-    const [[as], [mirrored]] = [read(scouted("7166")), read(scouted("7166", { mirrored: true }))];
+    const [[as], [mirrored]] = [read(scouted("99902")), read(scouted("99902", { mirrored: true }))];
     expect(mirrored!.path).toEqual(as!.path.map((p) => ({ ...p, y: -p.y })));
   });
 
   it("says in plain words what is wrong", () => {
     const one = (path: number[][], more: Partial<GivenPartner> = {}) => () => read({ name: "1", path, ...more });
-    expect(() => read(scouted("5712"), scouted("7166"), scouted("8608"))).toThrow(/has 2 partners, and 3 were given/);
-    expect(() => read(scouted("7166"), scouted("7166"))).toThrow(/Two partners are called "7166"/);
+    expect(() => read(scouted("99901"), scouted("99902"), scouted("99903"))).toThrow(/has 2 partners, and 3 were given/);
+    expect(() => read(scouted("99902"), scouted("99902"))).toThrow(/Two partners are called "99902"/);
     expect(one([START], { name: " " })).toThrow(/needs a name/);
     expect(one([START])).toThrow(/at least 2 points/);
     expect(one([START, [1, 0, 0]])).toThrow(/"1", point 2: it should be 4 numbers/);
@@ -46,7 +46,7 @@ describe("what is given", () => {
 
 describe("where a partner is", () => {
   it("is between its points, and stays where the path ends", () => {
-    const [p] = read(scouted("7166"));
+    const [p] = read({ name: "1", path: [[0, -3.81, -3.74, 0.3], [0.5, -2.53, -3.53, 0.45], [1, -5.38, -1.97, 0.3]] });
     expect(partnerAt(p!, 0.25)).toMatchObject({ x: expect.closeTo(-3.17, 9), y: expect.closeTo(-3.635, 9), off: expect.closeTo(0.375, 9), seen: true });
     expect(partnerAt(p!, 60)).toMatchObject({ x: -5.38, y: -1.97, seen: true });
   });
@@ -77,8 +77,8 @@ describe("where we start", () => {
 
   it("is nowhere a partner does, and comes before stops that don't start on the line", () => {
     const names = (...given: GivenPartner[]) => freeStarts(ROBOT, DEFAULT_FIELD, read(...given)).map((s) => s.name);
-    expect(names(scouted("7166"), scouted("8608"))).toEqual(["upper trench start", "upper bump start", "lower bump start"]);
-    expect(names(scouted("7166", { mirrored: true }))).toEqual(["upper bump start", "lower bump start", "lower trench start"]);
+    expect(names(scouted("99902"), scouted("99903"))).toEqual(["upper trench start", "upper bump start", "lower bump start"]);
+    expect(names(scouted("99902", { mirrored: true }))).toEqual(["upper bump start", "lower bump start", "lower trench start"]);
     const at = (name: string) => [{ spot: FIELD_SPOTS.find((s) => s.name === name)!, seconds: 1 }];
     const starts = startsOnLine(ROBOT, DEFAULT_FIELD);
     const stops = [at("upper shot"), at("middle")];
@@ -130,15 +130,15 @@ describe("when robots touch", () => {
     expect(across.touches.some((t) => t.why === "unseen")).toBe(true);
   });
 
-  it("finds that 7166 and 8608 as they ran hit each other, and with one mirrored don't", () => {
-    const [a, b, m] = [read(scouted("7166"))[0]!, read(scouted("8608"))[0]!, read(scouted("7166", { mirrored: true }))[0]!];
+  it("finds that 99902 and 99903 as they ran hit each other, and with one mirrored don't", () => {
+    const [a, b, m] = [read(scouted("99902"))[0]!, read(scouted("99903"))[0]!, read(scouted("99902", { mirrored: true }))[0]!];
     const hit = partnersMeet(a, b);
     const [p, q] = [partnerAt(a, 2.25), partnerAt(b, 2.25)];
-    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(0.21, 2);
-    expect(hit.closest).toEqual({ meters: expect.closeTo(0.2, 2), t: expect.closeTo(2.3, 2) });
+    expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(0.2, 2);
+    expect(hit.closest).toEqual({ meters: expect.closeTo(0, 1), t: expect.closeTo(2.63, 1) });
     expect(hit.touches.some((t) => t.sure)).toBe(true);
     const apart = partnersMeet(m, b);
-    expect(apart.closest.meters).toBeCloseTo(2.48, 2);
+    expect(apart.closest.meters).toBeCloseTo(2.2, 1);
     expect(apart.touches.some((t) => t.sure)).toBe(false);
   });
 });

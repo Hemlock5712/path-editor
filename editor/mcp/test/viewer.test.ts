@@ -8,7 +8,7 @@ import { chromium, type Browser, type FrameLocator, type Page } from "playwright
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FIELD_SPOTS } from "../../app/src/model/fieldPoints.ts";
 import { startClaude } from "./claude.ts";
-import mason from "../../app/test/fixtures/partners_mason.json" with { type: "json" };
+import { MADE_UP } from "../../app/test/madeUpPartners.ts";
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'";
 const HOST = `
@@ -198,7 +198,7 @@ describe("the viewer", () => {
   });
 
   it("plays partners' autos beside the route, in 2D and 3D, until they are done", async () => {
-    const partners = mason.partners.filter((p) => p.name !== "5712");
+    const partners = MADE_UP.filter((p) => p.name !== "99901");
     const { page, card, errors } = await open("find_route", { stops: [{ at: "upper shot" }, { at: "middle" }, { at: "upper shot" }], partners });
     await card.locator(".v-item").last().click(); // as if they weren't there: it meets them
     expect(await card.locator(".v-touch").count()).toBeGreaterThan(0);
@@ -229,9 +229,9 @@ describe("the viewer", () => {
   });
 
   it("plays each new auto of an alliance among the others, and offers to save only ours", async () => {
-    const { page, card, errors } = await open("plan_alliance", { robots: [{ name: "5712", ours: true, new_auto: true }, { name: "7166", new_auto: true, robot: { length_inches: 28 } }], limit_seconds: 12 });
+    const { page, card, errors } = await open("plan_alliance", { robots: [{ name: "5712", ours: true, new_auto: true }, { name: "99902", new_auto: true, robot: { length_inches: 28 } }], limit_seconds: 12 });
     expect(await card.locator(".v-item").count()).toBe(2);
-    expect(await card.locator(".v-item").allTextContents()).toEqual([expect.stringMatching(/5712, \d+ fuel/), expect.stringMatching(/7166, \d+ fuel/)]);
+    expect(await card.locator(".v-item").allTextContents()).toEqual([expect.stringMatching(/5712, \d+ fuel/), expect.stringMatching(/99902, \d+ fuel/)]);
     expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(1);
     await card.locator(".v-item").last().click();
     expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);

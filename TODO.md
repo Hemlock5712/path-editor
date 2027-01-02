@@ -201,7 +201,7 @@ Game pieces are left out on purpose (Joe, 2026-12-26): only paths between points
 - [ ] How a robot takes the bump (`bump_corner_first`) is only an answer in a conversation. 5712's has to be said each time: keep it in the
       project.
 - [ ] Tracked bursts read slow: 5712's give 4.6 fuel a second, and the team says 30 in about 3 s. Partners' shooting rates come from
-      theirs, so find out from the hub's tracking how much of a burst is shooting.
+      theirs, so find out from the tracking how much of a burst is shooting.
 - [ ] Partners' autos (`find_route`'s `partners`, `editor/app/src/plan/around.ts`): a draft on the 2026 field. Next: bend a path
       round a partner or slow down on the way, as today it only waits, or takes another spot or gap; check it against a match where
       all three ran; and plan two robots of our own design together. The starting line is 2026's (`startLine.ts`), as is the

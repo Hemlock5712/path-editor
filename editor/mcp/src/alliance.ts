@@ -13,7 +13,7 @@ const crossings = z.object({ seen: z.enum(["yes", "rarely", "unsure"]), times: z
 export const getsThrough = z
   .object({ trench: crossings.optional(), bump: crossings.optional() })
   .nullish()
-  .describe("How it was seen to cross the hub lines, as scouting_autos gives it: pass it on as it is");
+  .describe("How it was seen to cross the hub lines, as scouted_autos gives it: pass it on as it is");
 
 export type GetsThrough = z.infer<typeof getsThrough>;
 

@@ -21,7 +21,7 @@ const FRESH_MS = 6 * 60 * 60 * 1000;
 const WAIT_MS = 45_000;
 /** Points are this far apart, seconds. */
 const STEP = 0.5;
-/** Taken as how far off a seen position is, metres. At Mason three teams' runs were 0.3 to 0.5 from the team hub's own track of the same auto. */
+/** Taken as how far off a seen position is, metres. At Mason three teams' runs were 0.3 to 0.5 from a second tracking of the same auto. */
 const OFF = 0.4;
 /** Before it was first seen it may have moved this fast, m/s. */
 const UNSEEN_SPEED = 2;
