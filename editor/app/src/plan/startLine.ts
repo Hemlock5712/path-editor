@@ -16,6 +16,10 @@ const SHORT_OF_EDGE = 0.02;
 /** Red's starting line. Null on a field with none. */
 export const startLineOf = (field: Pick<FieldDoc, "lengthMeters" | "widthMeters">): StartLine | null => seasonOf(field)?.startLine ?? null;
 
+/** The place on the line an auto starts nearest to, by name. */
+export const startName = ({ path }: Pick<Partner, "path">, field: FieldDoc): string | undefined =>
+  startLineOf(field)?.places.reduce((a, b) => (Math.abs(b.y - path[0]!.y) < Math.abs(a.y - path[0]!.y) ? b : a)).name;
+
 type XY = readonly [number, number];
 
 /** Whether two convex shapes touch. */

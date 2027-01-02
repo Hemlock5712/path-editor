@@ -1,0 +1,121 @@
+// Two alliances' autos, picked from what each team ran (scoutedAutos.ts): whose, from which side and after how long a wait.
+// The Plan page's Alliances view edits one; Claude can give one (compare_autos).
+
+import type { FieldDoc, RobotSettings } from "../model/project.ts";
+import { trackedItem } from "./items.ts";
+import { asRun, autosOf } from "./scoutedAutos.ts";
+import { startName } from "./startLine.ts";
+import { across, hardlyMoves, later, meetingsIn, otherSide, pairsOf, runTogether, sharedIn, together, troubleIn, type RunAuto } from "./together.ts";
+import type { EventRuns } from "./visionScout.ts";
+import type { ViewItem } from "./wire.ts";
+
+export interface Slot {
+  readonly team: string;
+  /** Null for a team with no auto seen. */
+  readonly auto: string | null;
+  readonly mirrored: boolean;
+  /** Seconds before it starts. */
+  readonly wait: number;
+}
+export type Side = "ours" | "theirs";
+export type Lineup = Readonly<Record<Side, readonly Slot[]>>;
+
+export const NOBODY: Lineup = { ours: [], theirs: [] };
+export const ROBOTS = 3;
+export const MOST_WAIT = 15;
+
+/** What the autos are run on: a robot of our size, for everybody. */
+export interface Ground {
+  readonly event: EventRuns;
+  readonly robot: Pick<RobotSettings, "bumperLengthMeters" | "bumperWidthMeters">;
+  readonly field: FieldDoc;
+}
+
+/** A team's autos, the most run first. Kept until the event, the robot or the field changes. */
+export function autosHere(ground: Ground): (team: string) => readonly RunAuto[] {
+  const kept = new Map<string, readonly RunAuto[]>();
+  return (team) => {
+    let autos = kept.get(team);
+    if (!autos) kept.set(team, (autos = autosOf(ground.event, team).map((x) => asRun(x, ground.robot, ground.field))));
+    return autos;
+  };
+}
+type Autos = ReturnType<typeof autosHere>;
+
+export const teamsAt = (event: EventRuns) => [...new Set(event.runs.map((r) => r.team))].sort((a, b) => Number(a) - Number(b));
+
+/** A team as it is first put in: with the auto it ran the most. */
+export const slotFor = (team: string, autos: Autos): Slot => ({ team, auto: autos(team)[0]?.id ?? null, mirrored: false, wait: 0 });
+
+/** An auto in a line: where it starts, what it scores, and how often it was run. */
+export function autoWords(a: RunAuto, field: FieldDoc): string {
+  const start = startName(a.robot, field)?.replace(/ start$/, "") ?? a.id.split("/").at(-1)!;
+  const fuel = hardlyMoves(a) ? "hardly moves" : a.scored ? `${Math.round(a.scored.mid)} fuel` : "fuel not seen";
+  return `${start[0]!.toUpperCase()}${start.slice(1)}, ${fuel}, ${a.runs === 1 ? "once" : `${a.runs} times`}`;
+}
+
+/** A run auto as it is picked. */
+export const slotOf = (a: RunAuto): Slot => ({ team: a.team, auto: a.id, mirrored: a.robot.mirrored, wait: a.wait });
+
+function runOf({ team, auto, mirrored, wait }: Slot, autos: Autos): RunAuto[] {
+  const found = autos(team).find((a) => a.id === auto);
+  return found ? [later(mirrored ? otherSide(found) : found, wait)] : [];
+}
+
+export interface Played {
+  readonly item: ViewItem;
+  /** What each alliance scores; null where nobody's shots were tracked. */
+  readonly fuel: Readonly<Record<Side, number | null>>;
+  /** Where robots touch, and what two would take that is there once, in words. */
+  readonly trouble: readonly string[];
+}
+
+/** Both alliances, to play; null with no auto in it. */
+export function playLineup(lineup: Lineup, autos: Autos): Played | null {
+  const [ours, theirs] = [lineup.ours, lineup.theirs].map((slots) => slots.flatMap((s) => runOf(s, autos))) as [RunAuto[], RunAuto[]];
+  const all = [...ours, ...theirs.map(across)];
+  if (all.length === 0) return null;
+  const pairs = pairsOf(all);
+  const fuelOf = (of: readonly RunAuto[]) => (of.some((a) => a.scored) ? Math.round(together(of).fuel) : null);
+  const fuel = { ours: fuelOf(ours), theirs: fuelOf(theirs) };
+  const touching = pairs.filter((p) => p.verdict === "brief" || p.verdict === "collides");
+  return {
+    item: trackedItem("lineup", all.map((a) => a.team).join(", "), fuel.ours === null ? "" : `${fuel.ours} fuel`, all.map((a) => a.robot), meetingsIn({ autos: all, pairs })),
+    fuel,
+    trouble: [...troubleIn({ autos: all, pairs: touching }), ...[ours, theirs].flatMap((of) => sharedIn(together(of)))],
+  };
+}
+
+export interface Suggested {
+  readonly slots: readonly Slot[];
+  readonly fuel: number;
+  /** Two of them touch, for a second or less. */
+  readonly touch: boolean;
+}
+
+/** The sets of these teams' autos that score the most without getting in each other's way, with a wait where that helps. */
+export function bestSets(teams: readonly string[], autos: Autos, most = 3): Suggested[] {
+  const robots = teams.map((t) => autos(t).flatMap((a) => [a, otherSide(a)])).filter((of) => of.length > 0);
+  if (robots.length < 2) return [];
+  const { sets, untouched, fixes } = runTogether({ robots, rankBy: "fuel", allow: "brief", oneEach: false, most });
+  // one of each score, and always the best that never touches
+  const all = [...sets, ...fixes.map((f) => f.after)].sort((a, b) => b.fuel - a.fuel).filter((t, i, of) => of.findIndex((u) => Math.round(u.fuel) === Math.round(t.fuel)) === i);
+  return [...all.slice(0, most), ...(untouched && all.slice(0, most).every((t) => t.verdict === "brief") ? [untouched] : [])]
+    .map((t) => ({ slots: t.autos.map(slotOf), fuel: Math.round(t.fuel), touch: t.verdict === "brief" }));
+}
+
+/** A lineup in a line, for Claude. */
+export function lineupWords(event: string, lineup: Lineup): string {
+  const slot = (s: Slot) => `${s.team} [${s.auto ?? "no auto seen"}]${s.mirrored ? " from the other side" : ""}${s.wait > 0 ? ` after ${s.wait} s` : ""}`;
+  const side = (name: string, slots: readonly Slot[]) => (slots.length > 0 ? [`${name} ${slots.map(slot).join(", ")}`] : []);
+  return `alliances at ${event}: ${[...side("ours", lineup.ours), ...side("theirs", lineup.theirs)].join("; ") || "nobody picked yet"}`;
+}
+
+/** A lineup from JSON; what isn't right is left out. */
+export function readLineup(v: unknown): Lineup {
+  const read = (list: unknown): Slot[] =>
+    (Array.isArray(list) ? list : []).slice(0, ROBOTS).flatMap((s: Partial<Slot> | null) =>
+      typeof s?.team === "string" ? [{ team: s.team, auto: typeof s.auto === "string" ? s.auto : null, mirrored: s.mirrored === true, wait: typeof s.wait === "number" && s.wait >= 0 && s.wait <= MOST_WAIT ? s.wait : 0 }] : []);
+  const { ours, theirs } = (v ?? {}) as Partial<Lineup>;
+  return { ours: read(ours), theirs: read(theirs) };
+}

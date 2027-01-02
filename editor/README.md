@@ -115,6 +115,8 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   Spots are the one thing changed on the page (`plan/spotEdit.ts`): click the field to add one, drag it to move it, drag its
   handle to turn it, and its card has its name, whether it is for picking up or scoring, and its place. They are the project's
   named points; with no project open they are kept in the browser. Over an answer, **Spots** brings them back. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
+  Its other view, **Alliances** (`ui/pages/Alliances.tsx`, `plan/lineup.ts`), plays teams' autos together by hand, with opponents
+  and waits. It needs no Claude: a worker downloads the event from FRC Vision Scout, and the browser keeps what is used of it, 2 to 3 MB.
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, blue flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).

@@ -19,6 +19,8 @@ import { createStore, useStore } from "./store.ts";
 import { setPage, toast } from "./ui.ts";
 
 export interface PlanState {
+  /** What the page is for now: our own cycles and autos, or teams' autos together (alliances.ts). */
+  readonly view: "cycles" | "alliances";
   readonly board: Board;
   readonly shown: ViewData | null;
   /** What it was planned with (`inputs`): when that changes, it is out of date. Null: not with what is here. */
@@ -31,6 +33,7 @@ export interface PlanState {
 }
 
 const KEY = "pathEditor.plan";
+const VIEW = "pathEditor.planView";
 
 function remembered(): Board {
   try {
@@ -40,7 +43,24 @@ function remembered(): Board {
   }
 }
 
-export const plan = createStore<PlanState>({ board: remembered(), shown: null, from: null, item: null, added: new Set(), lent: null });
+const lastView = (): PlanState["view"] => {
+  try {
+    return localStorage.getItem(VIEW) === "alliances" ? "alliances" : "cycles";
+  } catch {
+    return "cycles";
+  }
+};
+
+export const plan = createStore<PlanState>({ view: lastView(), board: remembered(), shown: null, from: null, item: null, added: new Set(), lent: null });
+
+export function setView(view: PlanState["view"]): void {
+  plan.set({ view });
+  try {
+    localStorage.setItem(VIEW, view);
+  } catch {
+    // not remembered
+  }
+}
 
 function setBoard(board: Board): void {
   plan.set({ board });
@@ -168,6 +188,8 @@ export function showClaudes(id: string, data: ViewData): void {
     // not remembered
   }
   plan.set({ shown: data, from, item: data.items[0] ?? null });
+  // a new one: what was asked for comes up
+  if (last.id !== id) setView("cycles");
 }
 
 /** Adds the shown plan's paths to the project, under names nothing has: it never replaces a path. One undo step. */

@@ -81,7 +81,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
 | `team_map` | Where teams drive at an event, from the same data: a heat map, their usual trips and where they shoot from, in auto and in teleop |
-| `compare_autos` | Runs the autos teams already have together, in every combination: which score the most, and where any two would touch. Each robot can be one team, a list, or anyone at the event |
+| `compare_autos` | Runs the autos teams already have together, in every combination: which score the most, and where any two would touch. Each robot can be one team, a list, or anyone at the event, after a wait if asked |
 | `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
@@ -207,7 +207,7 @@ The best auto beside two partners takes about 15 s, and every mirrored mix about
 
 ## Where scouted autos come from
 
-`scouted_autos` reads [FRC Vision Scout](https://frcscout.app)'s tracks of match video (`src/visionScout.ts`). They are free to use.
+`scouted_autos` reads [FRC Vision Scout](https://frcscout.app)'s tracks of match video (`app/src/plan/visionScout.ts`, which the Plan page reads them with too). They are free to use.
 The one request it makes is for the event's file, `https://data.frcscout.app/downloads/<event>.zip`, with an event's code such as `2026mimas`.
 
 - **The first look at an event downloads its file**, 38 MB for Mason. What is kept is where each robot drove, about 2 MB in

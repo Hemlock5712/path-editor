@@ -5,6 +5,8 @@ import { version as NEWEST } from "../../../mcp/package.json" with { type: "json
 import { localAccess } from "../nt4/localAccess.ts";
 import { CLAUDE_PORT, PROTOCOL, type PageState } from "../plan/board.ts";
 import { pack, unpack, type ViewData } from "../plan/wire.ts";
+import { lineupWords } from "../plan/lineup.ts";
+import { alliances } from "./alliances.ts";
 import { editor } from "./editor.ts";
 import { inputs, moved, plan, planProject, showClaudes, takeBoard } from "./plan.ts";
 import { session } from "./session.ts";
@@ -67,13 +69,14 @@ let timer = 0;
 
 function pageState(): PageState {
   const { view } = editor.get();
-  const { board, item, shown, from } = plan.get();
+  const { board, item, shown, from, view: on } = plan.get();
+  const { code, lineup } = alliances.get();
   const { robot, field, namedPoints, settings } = planProject();
   return {
     protocol: PROTOCOL,
     board,
     project: { robot, field, namedPoints, settings, label: session.get().files?.label ?? null, alliance: view.alliance },
-    looking: item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}${moved(shown) ? `, before "${moved(shown)}" moved` : ""}` : null,
+    looking: on === "alliances" && code ? lineupWords(code, lineup) : item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}${moved(shown) ? `, before "${moved(shown)}" moved` : ""}` : null,
   };
 }
 
@@ -97,6 +100,7 @@ const sendSoon = () => {
   timer = window.setTimeout(send, 120);
 };
 plan.subscribe(sendSoon);
+alliances.subscribe(sendSoon);
 editor.subscribe(sendSoon);
 session.subscribe(sendSoon);
 

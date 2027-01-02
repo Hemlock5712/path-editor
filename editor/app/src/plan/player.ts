@@ -12,7 +12,7 @@ import { FieldView } from "../ui/fieldView.ts";
 import { runSpeeds } from "../run3d/run.ts";
 import type { CameraMode } from "../run3d/scene.ts";
 import { touchWords, type Meeting } from "./conflicts.ts";
-import { PARTNER_COLOURS, partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
+import { coloursOf, partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
 import { spotEditor, type SpotEditing } from "./spotEdit.ts";
 import type { Stop, ViewItem, ViewLeg } from "./wire.ts";
 
@@ -141,8 +141,9 @@ const touchAt = (m: Meeting | undefined, t: number) => m?.touches.filter((c) => 
 function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: readonly Partner[], t: number, meetings: readonly Meeting[]): void {
   ctx.save();
   ctx.lineJoin = ctx.lineCap = "round";
+  const colours = coloursOf(partners);
   partners.forEach((p, i) => {
-    const colour = PARTNER_COLOURS[i % PARTNER_COLOURS.length]!;
+    const colour = colours[i]!;
     ctx.strokeStyle = colour;
     for (let k = 1; k < p.path.length; k++) {
       const [a, b] = [p.path[k - 1]!, p.path[k]!];
@@ -158,7 +159,7 @@ function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: 
   });
   ctx.setLineDash([]);
   partners.forEach((p, i) => {
-    const colour = PARTNER_COLOURS[i % PARTNER_COLOURS.length]!;
+    const colour = colours[i]!;
     const now = partnerAt(p, t);
     const [x, y] = view.toCanvas(now.x, now.y);
     const radius = ((p.lengthMeters + p.widthMeters) / 4) * view.scale;

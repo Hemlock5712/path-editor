@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import mcp from "../../mcp/package.json" with { type: "json" };
 import { writeRobot } from "../src/io/robotField.ts";
-import { DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
+import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS } from "../src/model/project.ts";
 import { PROTOCOL } from "../src/plan/board.ts";
+import { fetchEvent } from "../src/plan/visionScout.ts";
 
 const SLOW = { timeout: 45_000 };
 
@@ -385,4 +386,23 @@ test("from the https site it connects once the browser is allowed to reach this 
     await expect(page.getByTestId("plan-claude")).toContainText("Claude connected", SLOW);
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a set of autos from Claude is changed by hand, and Claude sees the change", async ({ page }, info) => {
+  await withClaude(info.workerIndex, async (claude, port, home) => {
+    // as kept by Claude's side, and as the page downloads it
+    const { EVENT_ZIP } = await import("../test/madeUpEvent.ts");
+    const headers = { "access-control-allow-origin": "*", "last-modified": "Wed, 30 Dec 2026 03:31:00 GMT" };
+    await page.context().route("https://data.frcscout.app/**", (r) => (r.request().url().endsWith(".zip") ? r.fulfill({ headers, body: EVENT_ZIP }) : r.fulfill({ headers, json: { events: {} } })));
+    const event = await fetchEvent("2026fake", DEFAULT_FIELD, null, async () => new Response(new Uint8Array(EVENT_ZIP)));
+    await mkdir(join(home, "vision-scout"), { recursive: true });
+    await writeFile(join(home, "vision-scout", "2026fake.json"), JSON.stringify(event));
+    await connected(page, claude, port);
+    expect((await claude.call("compare_autos", { event: "2026fake", robots: [{ teams: [99901], side: "as_run" }, { teams: [99903], side: "other", wait: 2 }] })).isError).toBe(false);
+    await page.getByTestId("plan-take-lineup").click();
+    await expect(page.getByTestId("wait-99903")).toHaveValue("2", SLOW);
+    await page.getByTestId("wait-99903").fill("4");
+    await page.keyboard.press("Enter");
+    await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/alliances at 2026fake: ours 99901 .*99903 .* from the other side after 4 s/)).toPass(SLOW);
+  });
 });

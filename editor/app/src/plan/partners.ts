@@ -41,6 +41,8 @@ export interface Partner {
   readonly fuel: readonly Burst[];
   /** What it takes from each place, when that is planned and not worked out from its path (fuel.ts). */
   readonly takes?: Readonly<Record<string, number>>;
+  /** On the other alliance: its path is at the far end already. */
+  readonly opponent?: true;
 }
 
 export const MOST_PARTNERS = 2;
@@ -52,7 +54,13 @@ const UNSEEN_SPEED = 2;
 const IN = 0.0254;
 
 /** How each is drawn, in order: no colour a speed, our robot or a warning has. */
-export const PARTNER_COLOURS = ["#c77dff", "#4ade80", "#22d3ee"] as const;
+const PARTNER_COLOURS = ["#c77dff", "#4ade80", "#22d3ee"];
+const OPPONENT_COLOURS = ["#fb923c", "#fde047", "#f9a8d4"];
+/** A colour for each, opponents' apart from partners'. */
+export function coloursOf(partners: readonly Pick<Partner, "opponent">[]): string[] {
+  const used = { true: 0, false: 0 };
+  return partners.map(({ opponent = false }) => (opponent ? OPPONENT_COLOURS : PARTNER_COLOURS)[used[`${opponent}`]++ % 3]!);
+}
 
 const metres = (n: number) => n.toFixed(2);
 

@@ -1,8 +1,9 @@
 // Plan: what Claude plans, on the field. The user asks Claude (editor/mcp) in plain words; this page connects to it, says
-// what to ask, and shows the answer: each route playing, what-ifs side by side, and why they differ.
+// what to ask, and shows the answer: each route playing, what-ifs side by side, and why they differ. Alliances.tsx is its other
+// view, where teams' autos are put together by hand.
 
 import { ruleInWords } from "../../plan/bumpRule.ts";
-import { Check, Copy, Plug, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { addNamedPoint, moveNamedPoint, removeNamedPoint, renameNamedPoint, setPointHeading, setPointKind, uniquePointName } from "../../model/namedPoints.ts";
@@ -14,13 +15,15 @@ import { startPreload } from "../../run3d/preload.ts";
 import { createPlayer, driveSeconds, totalSeconds, type Player, type Scene } from "../../plan/player.ts";
 import { comparisonTable, type Table } from "../../plan/table.ts";
 import type { ViewData, ViewItem } from "../../plan/wire.ts";
+import { takeLineup } from "../../state/alliances.ts";
 import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
 import { othersOf, SHEET } from "../../plan/robot.ts";
 import { SEASON } from "../../season/current.ts";
-import { addPaths, answer, inputs, moved, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
+import { addPaths, answer, inputs, moved, otherProject, plan, planRobot, putRobotBack, setView, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button, IconButton, NumberField, Segmented, TextField } from "../controls.tsx";
 import { onSite } from "../commands.ts";
+import { Alliances, usePlayed } from "./Alliances.tsx";
 import { DEGREES, toDegrees, useEditor, usePlaces } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
@@ -65,8 +68,10 @@ function SpotCard({ spot, close }: { spot: NamedPoint; close: () => void }) {
   );
 }
 
-function Field() {
-  const { board, shown, item } = useStore(plan, (s) => s);
+/** The field, with what is played on it; `on` is the project that was planned with, where it isn't the one here. The
+ *  user's spots are shown, and can be changed, with `editable`. */
+function Field({ item, on, editable }: { item: ViewItem | null; on?: Scene["project"] | undefined; editable: boolean }) {
+  const board = useStore(plan, (s) => s.board);
   const { project } = usePlanProject();
   const alliance = useEditor((s) => s.view.alliance);
   const box = useRef<HTMLDivElement>(null);
@@ -82,8 +87,8 @@ function Field() {
   const spots = useRef({ own, fixed });
 
   const scene = useMemo(
-    (): Scene => ({ alliance, project: shown?.project ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: project.namedPoints } }),
-    [board, project, shown, alliance],
+    (): Scene => ({ alliance, project: on ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: editable ? project.namedPoints : [] } }),
+    [board, project, on, alliance, editable],
   );
   const latest = useRef(scene);
 
@@ -91,7 +96,7 @@ function Field() {
     const p = createPlayer({
       scene: latest.current,
       height: () => null,
-      spots: {
+      ...(editable && { spots: {
         card,
         own: () => spots.current.own,
         fixed: () => spots.current.fixed,
@@ -107,7 +112,7 @@ function Field() {
           fresh.current = id;
           player.current!.pick(id);
         },
-      },
+      } }),
       async three(host) {
         const { Stage3D } = await import("../../plan/stage3d.ts");
         return new Stage3D(host, latest.current, {
@@ -129,7 +134,7 @@ function Field() {
       p.dispose();
     };
     // a 3D view is made for one robot and side
-  }, [alliance]);
+  }, [alliance, editable]);
   useEffect(() => {
     latest.current = scene;
     player.current?.set(scene);
@@ -141,10 +146,15 @@ function Field() {
     fresh.current = null;
     card.querySelector("input")?.select();
   }, [own, fixed, spot]);
+  const playing = useRef<{ player: Player | null; id: string | undefined }>({ player: null, id: undefined });
   useEffect(() => {
+    const was = playing.current;
+    playing.current = { player: player.current, id: item?.id };
+    // changed by hand: it goes on from where it was
+    if (item && was.player === player.current && was.id === item.id) return player.current?.update(item);
     player.current?.choose(item);
     if (item && !matchMedia("(prefers-reduced-motion: reduce)").matches) player.current?.play();
-  }, [item, alliance]);
+  }, [item, alliance, editable]);
   return (
     <>
       <div className={item ? "plan-field" : "plan-field empty"} ref={box} data-testid="plan-field" />
@@ -364,6 +374,11 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
           {added.has(item) ? <Check size={16} /> : <Plus size={16} />} {added.has(item) ? "Added to my paths" : "Add to my paths"}
         </Button>
       )}
+      {item.lineup && (
+        <Button className="big" onClick={() => takeLineup(item.lineup!.event, item.lineup!.slots)} testId="plan-take-lineup">
+          <Pencil size={16} /> Change it by hand
+        </Button>
+      )}
       <p className="hint">{item.legs.length === 0 ? "As tracked from match video: about 0.4 m out, and a team may run another auto" : "Simulated"}{guess ? "; the bounce on the bump is a guess" : ""}.</p>
     </>
   );
@@ -372,21 +387,30 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
 // ------------------------------------------------------------------------------ the page
 
 export function PlanPage() {
-  const { shown, item } = useStore(plan, (s) => s);
+  const { view, shown, item } = useStore(plan, (s) => s);
   const busy = useStore(claude, (s) => s.busy);
+  const played = usePlayed();
+  const together = view === "alliances";
   useEffect(() => void reconnect(), []);
   return (
     <div className="plan-page">
       <main className="plan-main">
-        <Field />
-        {shown?.comparison && <Comparing shown={shown} item={item} />}
+        <Field editable={!together} item={together ? (played?.item ?? null) : item} on={together ? undefined : shown?.project} />
+        {!together && shown?.comparison && <Comparing shown={shown} item={item} />}
       </main>
-      <aside className="plan-side" aria-label="Claude" aria-busy={busy !== null}>
-        <ClaudeLink />
-        {busy !== null && <p className="plan-busy">Claude: {busy.toLowerCase()}…</p>}
-        {shown && item ? <Answer shown={shown} item={item} /> : <Questions />}
-        <PlannedWith />
-        <GameSheet />
+      <aside className="plan-side" aria-label="Plan" aria-busy={busy !== null}>
+        <Segmented label="What to plan" value={view} options={[{ value: "cycles", label: "Cycles" }, { value: "alliances", label: "Alliances" }]} onChange={setView} />
+        {together ? (
+          <Alliances played={played} />
+        ) : (
+          <>
+            <ClaudeLink />
+            {busy !== null && <p className="plan-busy">Claude: {busy.toLowerCase()}…</p>}
+            {shown && item ? <Answer shown={shown} item={item} /> : <Questions />}
+            <PlannedWith />
+            <GameSheet />
+          </>
+        )}
       </aside>
     </div>
   );
