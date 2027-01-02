@@ -7,12 +7,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wrap } from "../src/angles.ts";
 import type { FieldFrame } from "../src/frame.ts";
-import { PHASES, followerConfig, followerOptionsFromRobotFile, holdWidthMeters, holdWidthRadians, type FollowerConfig } from "../src/follow.ts";
+import { PHASES, PathFollower, followerConfig, followerOptionsFromRobotFile, holdWidthMeters, holdWidthRadians, type FollowerConfig } from "../src/follow.ts";
 import type { JsonValue } from "../src/json.ts";
 import { javaHypot } from "../src/jmath.ts";
 import { Path } from "../src/path.ts";
 import { asObject, pathFromJson, robotFromJson } from "../src/pathFile.ts";
-import { runFollowerSim, type DriveSettings, type Shove } from "../src/sim.ts";
+import { SimDrivetrain, runFollowerSim, type DriveSettings, type Shove } from "../src/sim.ts";
 
 const DIR = join(import.meta.dirname, "..", "..", "..", "fixtures", "follow");
 const TOLERANCE = 1e-9;
@@ -75,6 +75,29 @@ describe("follower golden traces", () => {
       expect(worst, where).toBeLessThanOrEqual(TOLERANCE);
     });
   }
+});
+
+describe("starting behind the path", () => {
+  it("is going by the time it gets to the start, where it used to creep", () => {
+    const fx = JSON.parse(readFileSync(join(DIR, "straight.json"), "utf8")) as FollowFixture;
+    const robot = robotFromJson(asObject(fx.inputs.robot, "robot"));
+    const path = Path.build(pathFromJson(asObject(fx.inputs.path, "path")), robot);
+    const still = { vxMetersPerSecond: 0, vyMetersPerSecond: 0, omegaRadPerSec: 0 };
+    const took = [0, 0.1, 1].map((behind) => {
+      const s0 = path.sample(0);
+      const sim = new SimDrivetrain({ xMeters: s0.xMeters - behind, yMeters: s0.yMeters, headingRadians: s0.headingRadians }, still, fx.inputs.drive, null);
+      const f = new PathFollower(path, followerConfig(robot, fx.inputs.follower));
+      let k = 0;
+      for (; k < 1000 && f.phase !== "FINISHED"; k++) {
+        sim.advanceTo(k * 0.02);
+        if (k === 0) f.start(0, sim.pose(), still, "RED");
+        sim.command(f.step(k * 0.02, sim.pose(), sim.velocity()));
+      }
+      return k * 0.02;
+    });
+    expect(took[1]! - took[0]!).toBeLessThan(0.15);
+    expect(took[2]! - took[0]!).toBeLessThan(0.8);
+  });
 });
 
 describe("javaHypot", () => {

@@ -17,7 +17,7 @@ import java.util.function.Supplier;
  * <ul>
  *   <li>{@link #start}: plans from the measured pose and velocity to the goal ({@link Planner#plan}) and starts a {@link PathFollower} on it. This
  *       is the one place path work happens at go: a few milliseconds.
- *   <li>{@link #step}: one follower step. If the robot is knocked further than {@link #replanAboveMeters}
+ *   <li>{@link #step}: one follower step. If the robot is knocked further than {@link FollowerConfig#replanMeters}
  *       off the path (a hard shove), or {@link #requestReplan} was called, it plans again from where it
  *       is, at the speed it is going, and carries on with the new path.
  *   <li>A moving goal ({@link #withMovingGoal}, e.g. a tag or a game piece): the follower re-plans the end of
@@ -38,7 +38,6 @@ public final class OnTheFly {
   private final Supplier<Pose> goal;
   private double endSpeed;
   private double endTangent = Double.NaN;
-  private double replanAboveMeters;
   private Supplier<Optional<Pose>> movingGoal;
   private BooleanSupplier finishGate;
   private Consumer<OnTheFly> onPlan = p -> {};
@@ -57,7 +56,6 @@ public final class OnTheFly {
   public OnTheFly(Planner planner, FollowerConfig config, Supplier<Pose> goal) {
     this.planner = planner;
     this.config = config;
-    this.replanAboveMeters = config.replanMeters();
     this.goal = goal;
   }
 
@@ -65,12 +63,6 @@ public final class OnTheFly {
   public OnTheFly arriving(double metersPerSecond, double tangentRadians) {
     this.endSpeed = metersPerSecond;
     this.endTangent = tangentRadians;
-    return this;
-  }
-
-  /** Re-plan when further than this off the path (+∞ = never on its own). */
-  public OnTheFly replanAbove(double meters) {
-    this.replanAboveMeters = meters;
     return this;
   }
 
@@ -148,7 +140,7 @@ public final class OnTheFly {
       return lastOutput = new FieldSpeeds(0, 0, 0);
     }
     boolean knocked = follower.phase() == PathFollower.Phase.TRACKING
-        && Math.abs(follower.crossTrackMeters()) > replanAboveMeters
+        && Math.abs(follower.crossTrackMeters()) > config.replanMeters()
         && t - lastPlanTime >= config.replanCooldownSeconds();
     // the follower polls the moving goal and bends its path's end to it; once it has gone well away from where
     // this path was planned to, plan again, round the obstacles

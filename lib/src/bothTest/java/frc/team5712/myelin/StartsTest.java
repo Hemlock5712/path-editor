@@ -144,6 +144,23 @@ class StartsTest {
     assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir));
   }
 
+  /** With the pose left alone, the auto drives from where the robot is: it doesn't creep to the path's start. */
+  @Test
+  void anAutoStartsFromWhereTheRobotIs() throws IOException {
+    Files.writeString(dir.toPath().resolve("Keeps.auto.json"),
+        "{\"schema\": 1, \"resetPose\": false, \"steps\": [{\"path\": \"Out\"}, {\"path\": \"On\"}]}");
+    // the second path starts half a metre past the end of the first, so the robot is behind it too
+    PathFile.write(PathSpec.of(List.of(Waypoint.at(0.5, 0.5, 0), Waypoint.at(2.5, 0.5, 0))).withLimits(3, 5),
+        dir.toPath().resolve("On.path.json"));
+    for (boolean red : new boolean[] {true, false}) {
+      Bot robot = new Bot(red ? new Pose2d(-2.8, 0.3, Rotation2d.ZERO) : new Pose2d(2.8, -0.3, Rotation2d.k180deg));
+      robot.red = red;
+      double took = robot.run(robot.myelinWithField(dir).auto("Keeps"), 20.0);
+      assertEquals(red ? 2.5 : -2.5, robot.pose.getX(), 0.03);
+      assertTrue(took < 4.5, "took " + took + " s");
+    }
+  }
+
   @Test
   void anAutoWithAnUnboundCommandFailsWhenTheyAreAdded() {
     assertThrows(IllegalStateException.class, () -> bot.myelinWithField(dir).addAutos((n, a) -> {}));

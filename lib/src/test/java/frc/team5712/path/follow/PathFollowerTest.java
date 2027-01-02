@@ -148,16 +148,33 @@ class PathFollowerTest {
   }
 
   @Test
-  void aBigShoveReprojectsGlobally() {
+  void knockedOntoAnotherPartOfThePathItStaysOnItsOwn() {
     Path path = Path.build(FixturePaths.hairpin(), ROBOT);
-    // hairpin legs at y = -1 and y = +1: carried from the first leg to the second, the robot is ahead
-    Run r = run(path, new PathFollower(path, CFG), FieldFrame.RED, 20,
-        (t, plant, f) -> {
-          if (Math.abs(t - 0.4) < 1e-9) {
-            plant.displace(0.0, 2.0);
-          }
-        });
-    assertTrue(r.finished());
+    // hairpin legs at y = -1 and y = +1: knocked from one to the other, either way, it goes back to its own
+    for (double at : new double[] {0.2, 0.8}) {
+      double[] before = {Double.NaN};
+      double[] jump = {0};
+      Run r = run(path, new PathFollower(path, CFG), FieldFrame.RED, 20, (t, plant, f) -> {
+        if (Double.isNaN(before[0]) && f.progressMeters() > at * path.lengthMeters()) {
+          before[0] = f.progressMeters();
+          plant.displace(0.0, at < 0.5 ? 2.0 : -2.0);
+        } else if (!Double.isNaN(before[0]) && jump[0] == 0) {
+          jump[0] = f.progressMeters() - before[0];
+        }
+      });
+      assertTrue(r.finished());
+      assertTrue(Math.abs(jump[0]) < 0.6, "progress jumped " + jump[0] + " m");
+    }
+  }
+
+  /** Put down a metre off its start, beside where the path comes back to, it still drives the whole path. */
+  @Test
+  void aStartBesideThePathsEndIsStillTheStart() {
+    Path path = Path.build(FixturePaths.hairpin(), ROBOT);
+    PathSample s0 = path.sample(0);
+    PathFollower f = new PathFollower(path, CFG);
+    f.start(0.0, new Pose(s0.xMeters() + 0.2, s0.yMeters() + 1.2, s0.headingRadians()), new FieldSpeeds(0, 0, 0), FieldFrame.RED);
+    assertTrue(f.progressMeters() < 1.0, "starts at s = " + f.progressMeters());
   }
 
   @Test
@@ -197,6 +214,33 @@ class PathFollowerTest {
     Path path = Path.build(FixturePaths.straight(), ROBOT);
     assertThrows(IllegalStateException.class,
         () -> new PathFollower(path, CFG).step(0, new Pose(0, 0, 0), new FieldSpeeds(0, 0, 0)));
+  }
+
+  // ------------------------------------------------------------------------------ starting behind the path
+
+  /** It used to creep to the start at 0.3 m/s: 3.3 s for the last metre. */
+  @Test
+  void aRobotBehindTheStartIsGoingByTheTimeItGetsThere() {
+    Path path = Path.build(FixturePaths.straight(), ROBOT);
+    PathSample s0 = path.sample(0);
+    double calm = 0;
+    for (double behind : new double[] {0.0, 0.03, 0.1, 0.5, 1.0}) {
+      for (double side : new double[] {0.0, 0.1, -0.3}) {
+        KinematicPlant plant = new KinematicPlant(
+            new Pose(s0.xMeters() - behind, s0.yMeters() + side, s0.headingRadians()), new FieldSpeeds(0, 0, 0));
+        double[] firedAt = {Double.NaN};
+        PathFollower f = new PathFollower(path, CFG).addEvent("halfway", 1.5, () -> firedAt[0] = plant.x - s0.xMeters());
+        f.start(0.0, plant.pose(), plant.velocity(), FieldFrame.RED);
+        double t = 0;
+        while (t < 20 && !f.isFinished()) {
+          t += DT;
+          plant.step(f.step(t, plant.pose(), plant.velocity()), DT);
+        }
+        calm = calm == 0 ? t : calm;
+        assertTrue(f.isFinished() && t < calm + 0.35 + behind / 2.0, behind + " behind took " + t + ", calm " + calm);
+        assertEquals(1.5, firedAt[0], 0.1, "the event is where it was drawn");
+      }
+    }
   }
 
   // ------------------------------------------------------------------------------ zero path work

@@ -44,8 +44,24 @@ the second at the same place, speed and heading. The code stays the same.
 <Shot name="path-menu" alt="The path menu open: the project's paths and autos, and ToMiddle's top speed, max accel, start speed and end speed." />
 
 :::caution
-A path that ends moving does not stop the robot. End every chain with a path that stops.
+A path that ends moving does not stop the robot: with nothing after it, it keeps its last speed. End every chain with a
+path that stops.
 :::
+
+## Start off the path
+
+The robot rarely starts exactly on the path. It does not have to.
+
+| Where it is | What it does |
+| --- | --- |
+| Behind the start | Speeds up on the way to it, and drives through without stopping. |
+| Beside the path, or knocked off it | Steers back while it keeps going. |
+| Past the start | Carries on from the nearest point. Events it skipped run at once. |
+| Knocked off at the end | Drives straight back to the end. |
+
+The robot does not look for obstacles on the way to the path. Use `myelin.driveToThenFollow` where something is in the
+way. Speeding up from behind the start needs 2027.0.0-beta-8 or later: before it the robot creeps to the start, at about
+0.3 m/s.
 
 To do this in the editor instead, [build an auto](/guides/autos/).
 
@@ -68,7 +84,7 @@ Set the same choice in the editor, on the **Robot** page, under Project.
 | What happens | Likely cause |
 | --- | --- |
 | Right on red, wrong on blue | Your drive method turns the velocity round for blue a second time. |
-| It starts far from the path | Use `myelin.driveToThenFollow`. See [Drive to a spot](/guides/drive-to-pose/). |
+| Something is between the robot and the start | Use `myelin.driveToThenFollow`. See [Drive to a spot](/guides/drive-to-pose/). |
 | It never finishes | The robot cannot hold the tolerance. Loosen it. |
 
 [Fix a problem](/guides/troubleshooting/) has the rest, and [PathCommand](/reference/myelin/pathcommand/) has every

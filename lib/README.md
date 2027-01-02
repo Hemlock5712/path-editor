@@ -24,11 +24,13 @@ The optimiser in the editor only changes the waypoints' tangents; the planner is
 
 ### 2. Follow (`frc.team5712.path.follow.PathFollower`, every loop)
 
-`start()` does no path work. Each `step()`, in the red frame (blue is a flip of the pose in and the speeds
+`start()` does no path work, unless the robot is over 2 cm behind the path's start: then the same path is planned with the
+start speed the robot can reach on the way there (`startBehind`), or it would creep to the start. 1 m behind takes 4.48 s on
+average in the simulator, where it took 6.01 s; on the start it takes 4.40 s. Each `step()`, in the red frame (blue is a flip of the pose in and the speeds
 out; the path is never rebuilt):
 
-1. **Where am I on the path?** `s` is the closest point within 0.5 m of the last one (the whole path after a
-   shove).
+1. **Where am I on the path?** `s` is the closest point within 0.5 m of the last one (after a shove, on
+   from there for as long as the path gets closer, so rarely on another part that runs close by).
 2. **Pick a law.** Near a stopping end (0.3 m, with 2° or less left to turn) it is `driveToGoal`; a turn on
    the spot is `turnOnTheSpot`; otherwise `followPath`:
    - **Along:** read the plan a little ahead, `latencySeconds` (0.05 s, at least one loop) in plan time, so a

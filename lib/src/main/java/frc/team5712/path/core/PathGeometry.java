@@ -254,16 +254,6 @@ public final class PathGeometry {
     return closestBetween(xMeters, yMeters, lo, hi, WINDOW_STEP_METERS);
   }
 
-  /** The closest point to (x, y) with s in [lo, hi], at the global search's spacing. */
-  public Projection projectGlobalWithin(double xMeters, double yMeters, double lo, double hi) {
-    lo = Math.max(0.0, lo);
-    hi = Math.min(lengthMeters, hi);
-    if (hi < lo) {
-      hi = lo;
-    }
-    return closestBetween(xMeters, yMeters, lo, hi, GLOBAL_STEP_METERS);
-  }
-
   /** The closest point on the whole path to (x, y), for starting up or after losing track. */
   public Projection projectGlobal(double xMeters, double yMeters) {
     return closestBetween(xMeters, yMeters, 0.0, lengthMeters, GLOBAL_STEP_METERS);

@@ -5,7 +5,8 @@ description: Drive to a place on the field from wherever the robot is, around th
 import Clip from '../../../components/Clip.astro';
 import Shot from '../../../components/Shot.astro';
 
-`myelin.driveTo` plans a path when the command starts, from wherever the robot is, and drives it.
+`myelin.driveTo` plans a path when the command starts, from wherever the robot is, and drives it. The plan starts at the
+speed and direction the robot is already moving, so you can start it on the move.
 
 <Shot name="route" alt="A straight line through the red hub in red, and a dashed route round it." caption="The editor's Optimise path finds its way round with the same planner. On the robot, driveTo does it from wherever the robot is." />
 
