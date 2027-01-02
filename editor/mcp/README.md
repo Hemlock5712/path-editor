@@ -52,6 +52,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
+| `team_map` | Where teams drive at an event, from the same data: a heat map, their usual trips and where they shoot from, in auto and in teleop |
 | `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
 | `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
@@ -162,13 +163,27 @@ The best auto beside two partners takes about 15 s, and every mirrored mix about
 `scouted_autos` reads [FRC Vision Scout](https://frcscout.app)'s tracks of match video (`src/visionScout.ts`). They are free to use.
 The one request it makes is for the event's file, `https://data.frcscout.app/downloads/<event>.zip`, with an event's code such as `2026mimas`.
 
-- **The first look at an event downloads its file**, 38 MB for Mason. What is kept is its autos, under 1 MB in
+- **The first look at an event downloads its file**, 38 MB for Mason. What is kept is where each robot drove, about 2 MB in
   `~/.myelin/vision-scout`. It looks for a newer file after 6 hours, and uses what it has when there is no internet.
 - **Only what was seen counts.** Points they filled in are left out, and so are robots whose team they aren't sure of.
 - **Runs that stay within 1 m of each other on average are one auto**, mirrored ones too. It is given as the run in the middle of them.
 - **How good it is.** At Mason, the only event tried, 473 of 552 robot autos could be used. Typical runs of three teams were 0.3 to
   0.6 m from the team hub's own tracks. `off` is at least 0.4 m, and more where the runs differ. Fuel is their estimate, and can read low.
 - Only the season Myelin is set to (`app/src/season/current.ts`).
+
+## Teams' maps
+
+`team_map` draws up to 6 teams from that data (`app/src/plan/teamMap.ts`), with their own wall on the left whichever side they were on.
+It shows in the conversation, and not on the Plan page yet.
+
+- **Heat map:** seconds a match in each place, spread by 0.4 m, which is about how far off a position is.
+- **Trips:** from leaving its own end until back in it, put together by the gaps it took and the part of the middle it was in. The line
+  drawn is one real trip, the one most like the others. A trip through a gap nobody saw isn't counted.
+- **Shots:** at its own goal, and passes. Shots whose purpose couldn't be told are left out, so there were more.
+- **What it is good for.** At Mason, maps from half of a team's matches were like the other half's: 0.72 in teleop, where 1 is the same and
+  other teams' are 0.39 (the middle of 40 teams; 0.67 and 0.06 in auto). Trips repeat less. The most common one was 27% of a team's teleop trips, and it was
+  the same in both halves for 13 of the 40.
+- It is what they did, not what they will do.
 
 ## How long a stop takes
 

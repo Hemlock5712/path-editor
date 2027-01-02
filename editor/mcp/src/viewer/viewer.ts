@@ -8,6 +8,7 @@ import { unpack as unpackRobot } from "../../../app/src/run3d/pack.ts";
 import { setFieldPicture } from "../../../app/src/run3d/picture.ts";
 import { createPlayer, driveSeconds, el, icon, totalSeconds, type Child } from "../../../app/src/plan/player.ts";
 import { comparisonTable } from "../../../app/src/plan/table.ts";
+import { teamMaps, type MapsData } from "../../../app/src/plan/teamMapView.ts";
 import { Stage3D } from "../../../app/src/plan/stage3d.ts";
 import { unpack, type SaveAnswer, type ViewData, type ViewItem } from "../../../app/src/plan/wire.ts";
 
@@ -201,6 +202,15 @@ function show(data: ViewData): () => void {
   return () => player.dispose();
 }
 
+/** Teams' maps, which play nothing and save nothing. */
+function showMaps(data: MapsData): () => void {
+  const maps = teamMaps(data);
+  root.replaceChildren(el("div", { class: "v-head" }, el("div", { class: "v-brand" }, el("strong", {}, "Myelin")), el("h1", {}, data.heading)), maps.root);
+  maps.draw();
+  void typeface.then(() => maps.draw());
+  return () => maps.dispose();
+}
+
 // ------------------------------------------------------------------------------ the conversation
 
 let stop: (() => void) | null = null;
@@ -216,12 +226,12 @@ app.ontoolresult = (result) => {
     message(result.content?.find((c) => c.type === "text")?.text ?? "There is nothing to show.");
     return;
   }
-  ask<ViewData>("viewer_data", { view: id }).then(
-    (data) => (stop = show(data)),
+  ask<ViewData | MapsData>("viewer_data", { view: id }).then(
+    (data) => (stop = "maps" in data ? showMaps(data) : show(data)),
     (e: Error) => message(e.message),
   );
 };
-app.ontoolinput = () => message("Planning the paths…");
+app.ontoolinput = () => message("Working it out…");
 app.onteardown = () => {
   stop?.();
   return {};

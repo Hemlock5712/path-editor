@@ -40,6 +40,8 @@ import { DEFAULT_BOARD, type PageState } from "../../app/src/plan/board.ts";
 import { version } from "../package.json";
 import { Link } from "./link.ts";
 import { Store } from "./store.ts";
+import { routeName, teamMap, type TeamMap, type TeamPart } from "../../app/src/plan/teamMap.ts";
+import type { MapsData } from "../../app/src/plan/teamMapView.ts";
 import { autosOf, VisionScout, type ScoutedAuto } from "./visionScout.ts";
 import { pack, unpack, type Lent, type SaveAnswer, type Taken, type ViewData, type ViewItem } from "../../app/src/plan/wire.ts";
 
@@ -66,6 +68,7 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - Pickup and scoring times are the team's own: ask, or say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. For the best auto it counts fuel, so ask how much their robot holds and starts with: their own numbers beat what it assumes.
 - What autos a team runs is scouted_autos: give it an event and team numbers, and it looks them up in FRC Vision Scout's public match tracking. Each auto has an id: give that as scouted to the planning tools, rather than copying a path.
+- Where a team drives, which ways it goes, and where it shoots from is team_map, from the same tracking: for scouting a partner or an opponent. Say how many matches a number is from. It is what they did before, not what they will do: say so when asked what they will do next.
 - An auto that works with our alliance partners' is find_route with partners: each by the id from scouted_autos, or with a path from other scouting passed on unchanged. Don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
 - A whole alliance's autos, where partners can make new ones on the spot, is plan_alliance: say which robots keep their scouted auto and which get a new one. Ask each team for its robot, its load, and whether it fits the trench and how it climbs the bump; the answer says what it assumed.
 - Any other question about the robot, the field or being in the way is compare_what_ifs: turn it into what-ifs and it runs them side by side and says what changed and why. For example, robot types are what-ifs with different sizes, weights and gearing; a choke point or defense is a robot parked in a gap; a height limit is a taller robot. look_at_field names the gaps, how wide, high and bumpy they are. Try your own what-ifs too: look at what came out, change one thing, and run it again.
@@ -844,6 +847,48 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
 
   registerAppTool(
     server,
+    "team_map",
+    {
+      title: "See where teams drive",
+      description:
+        "Where teams' robots spend their time at an event, the trips they make the most, the gaps they go through, and where they shoot and pass from, in auto and in teleop, from FRC Vision Scout's public tracking of match videos. Shows the user each team's heat map, trips and shots on the field. For scouting partners or opponents, and for who gets in whose way. The first look at an event downloads it, about 40 MB.",
+      inputSchema: z.object({
+        event: z.string().describe("Its code on The Blue Alliance, such as 2026mimas"),
+        teams: z.array(z.union([z.string(), z.number()])).min(1).max(6).describe("Team numbers, such as the six in a match"),
+        matches: z.array(z.string()).min(1).optional().describe("Only these matches, such as qm12 or sf3m1. Left out: all of them"),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+      _meta: { ui: { resourceUri: VIEWER } },
+    },
+    async ({ event, teams, matches }) => {
+      try {
+        const project = await current();
+        const found = await scout.event(event, project.field);
+        const only = matches && new Set(matches.map((m) => m.trim().toLowerCase()));
+        const drives = found.drives.filter((d) => !only || only.has(d.match));
+        const asked = [...new Set(teams.map((t) => String(t).trim()))];
+        const maps = asked.map((t) => teamMap(t, drives, project.field)).filter((m) => m.matches.length > 0);
+        const missing = asked.filter((t) => !maps.some((m) => m.team === t));
+        const where = only ? ` in ${inWords([...only])}` : "";
+        if (maps.length === 0) return text(`${inWords(missing)} ${missing.length === 1 ? "wasn't" : "weren't"} seen at ${found.event}${where}. Teams seen there: ${[...new Set(found.drives.map((d) => d.team))].sort((a, b) => Number(a) - Number(b)).join(", ")}.`, true);
+        const view = await store.put(`view-${randomUUID()}`, pack({ heading: `${found.event}${only ? `, ${inWords([...only])}` : ""}`, maps, project: { field: project.field, robot: project.robot, settings: project.settings, namedPoints: [] } } satisfies MapsData));
+        await store.tidy();
+        return text([
+          `${found.event}, from FRC Vision Scout${found.changed ? `, as of ${found.changed.slice(5, 16)}` : ""}.`,
+          ...maps.flatMap(mapWords),
+          ...(missing.length > 0 ? ["", `Not seen${where}: ${missing.join(", ")}.`] : []),
+          "",
+          "Upper is the left of a driver behind their own wall, on either alliance. Tracked by software from video: positions may be off by about 0.4 m, some team numbers are wrong, and shots are only those it could tell the purpose of. Trips are from leaving their own end until back in it. Most teams mix their trips in teleop, so the top one is a habit, not a plan.",
+          `(Shown to the user in ${view}.)`,
+        ].join("\n"));
+      } catch (e) {
+        return text(why(e), true);
+      }
+    },
+  );
+
+  registerAppTool(
+    server,
     "compare_what_ifs",
     {
       title: "Compare what-ifs",
@@ -1072,6 +1117,29 @@ function crossed(c: Cycle): string {
 }
 
 const inWords = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** A team's map in words. */
+function mapWords(m: TeamMap): string[] {
+  const n = m.matches.length;
+  const a = (v: number) => (v / n).toFixed(1);
+  const percent = (v: number) => `${Math.round(100 * v)}%`;
+  const sum = (of: TeamPart["scored"]) => (of ?? []).reduce((s, x) => s + x[2], 0);
+  const from = (of: TeamPart["scored"]) => {
+    const places = new Map<string, number>();
+    for (const [x, y, k] of of ?? []) {
+      const line = SEASON.crossing?.x;
+      const name = `${y > 1.25 ? "upper" : y < -1.25 ? "lower" : "middle"} part of ${line === undefined ? "the field" : x < -line ? "its own end" : x > line ? "the other end" : "the middle"}`;
+      places.set(name, (places.get(name) ?? 0) + k);
+    }
+    return [...places].sort((p, q) => q[1] - p[1]).slice(0, 3).map(([name, k]) => `${percent(k / sum(of))} from the ${name}`).join(", ");
+  };
+  const part = (name: string, p: TeamPart) => [
+    `- ${name}: seen ${percent(p.seen)} of the time.${p.time ? ` Time: ${percent(p.time.own)} in its own end, ${percent(p.time.middle)} in the middle, ${percent(p.time.far)} in the other end. Crossings a match: ${Object.entries(p.gaps).map(([g, k]) => `${g} ${a(k)}`).join(", ")}.` : ""}`,
+    ...p.routes.map((r) => `  - ${r.times} of ${p.trips} trips, in ${r.matches} ${r.matches === 1 ? "match" : "matches"}: ${routeName(r)}, about ${Math.round(r.seconds)} s`),
+    p.scored ? `  - Shots a match: ${a(sum(p.scored))} at its goal${sum(p.scored) > 0 ? ` (${from(p.scored)})` : ""}, ${a(sum(p.passed))} passes${sum(p.passed) > 0 ? ` (${from(p.passed)})` : ""}` : "  - Its shots weren't tracked",
+  ];
+  return ["", `${m.team}: ${n} ${n === 1 ? "match" : "matches"} (${m.matches.join(", ")})`, ...part("Auto", m.auto), ...part("Teleop", m.teleop)];
+}
 
 /** Where the best auto starts. */
 const onLine = ({ field }: Project, anyFirst: boolean) =>

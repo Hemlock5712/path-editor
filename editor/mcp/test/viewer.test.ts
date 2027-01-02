@@ -84,7 +84,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "plan_alliance", "save_paths", "scouted_autos", "see_plan_page", "show_path"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "open_project", "plan_alliance", "save_paths", "scouted_autos", "see_plan_page", "show_path", "team_map"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
@@ -248,6 +248,30 @@ describe("the viewer", () => {
     expect(await card.getByRole("button", { name: "Save as paths" }).count()).toBe(0);
     expect(await card.locator("body").evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
     await page.screenshot({ path: "test-results/narrow.png", fullPage: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("draws where a team drives, its trips and its shots, on a phone too", async () => {
+    // one that goes out by the upper trench and back by the lower one, over and over
+    const loop = [[-6, 0], [-4.6, 3.4], [-2, 3.4], [0, 2], [0, -2], [-2, -3.4], [-4.6, -3.4], [-6, -2]];
+    const cm = Array.from({ length: 320 }, (_, i) => loop[Math.floor(i / 2) % loop.length]!.map((v) => 100 * v)).flat();
+    const event = { kept: 2, event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 2, left: [], runs: [], drives: ["qm1", "qm2"].flatMap((match, at) => ["99901", "99902"].map((team) => ({ team, match, at, cm, shots: [[60, 9, 0], [72, 0, 4]] }))) };
+    await mkdir(join(temporary, "home", "vision-scout"), { recursive: true });
+    await writeFile(join(temporary, "home", "vision-scout", "2026fake.json"), JSON.stringify(event));
+    const { page, card, errors } = await open("team_map", { event: "2026fake", teams: [99901, 99902] }, 390);
+    const drawn = async () => (await card.locator("canvas").screenshot()).toString("base64");
+    await card.getByText("In its own end").waitFor();
+    await page.screenshot({ path: "test-results/team-map-time.png" });
+    const heat = await drawn();
+    await card.getByRole("radio", { name: "Trips" }).click();
+    await card.getByRole("button", { name: /out by the upper trench, middle, back by the lower trench/ }).click();
+    expect(await drawn()).not.toBe(heat);
+    await page.screenshot({ path: "test-results/team-map-trips.png" });
+    await card.getByRole("radio", { name: "Shots" }).click();
+    await card.getByText("9.0 a match").waitFor();
+    await card.getByRole("button", { name: /99902/ }).click();
+    expect(await card.locator("main").evaluate((m) => m.scrollWidth <= m.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });

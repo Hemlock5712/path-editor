@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 import { DEFAULT_FIELD as FIELD } from "../../app/src/model/project.ts";
-import { autosOf, eventFrom, runsIn, VisionScout, type Frames, type Meta } from "../src/visionScout.ts";
+import { autosOf, eventFrom, matchIn, VisionScout, type Frames, type Meta } from "../src/visionScout.ts";
 import { startClaude } from "./claude.ts";
 
 const FPS = 30;
@@ -72,6 +72,11 @@ function zipOf(files: Record<string, unknown>): Buffer {
   return Buffer.concat([...local, ...central, end]);
 }
 const eventZip = (matches: readonly (readonly [Meta, Frames])[]) => zipOf(Object.fromEntries(matches.flatMap(([m, f]) => [[`2026fake/${m.id}/meta.json`, m], [`2026fake/${m.id}/frames.json`, f]])));
+/** The autos in a match. */
+const runsIn = (m: Meta, f: Frames) => {
+  const found = matchIn(m, f, FIELD);
+  return typeof found === "string" ? found : found.runs;
+};
 const still: Auto = () => [-4.7, -1.3];
 
 const MATCHES = [
@@ -83,7 +88,7 @@ const MATCHES = [
 
 describe("FRC Vision Scout's matches", () => {
   it("come out in the robot's own frame, whichever side it was on, by the clock on screen", () => {
-    const runs = [MATCHES[0]!, MATCHES[1]!].map(([m, f]) => (runsIn(m, f, FIELD) as Exclude<ReturnType<typeof runsIn>, string>)[0]!);
+    const runs = [MATCHES[0]!, MATCHES[1]!].map(([m, f]) => (runsIn(m, f) as Exclude<ReturnType<typeof runsIn>, string>)[0]!);
     for (const r of runs) {
       expect(r.path[0]).toEqual([0, -4.7, 3.4, 0.4]);
       for (const [t, x, y] of r.path) expect(Math.hypot(x - through(1)(t)[0], y - through(1)(t)[1])).toBeLessThan(0.06);
@@ -95,15 +100,24 @@ describe("FRC Vision Scout's matches", () => {
 
   it("leave out robots nobody is sure of, and a field that runs the other way", () => {
     const [m, f] = match("qm9", [{ team: "99904", red: true, auto: through(1), id: "U" }, { team: null, red: false, auto: through(1) }, { team: "99905", red: false, auto: through(1), seen: (t) => t < 5 }]);
-    expect(runsIn(m, f, FIELD)).toEqual([]);
-    expect(runsIn(...match("qm9", [{ team: "99904", red: true, auto: through(1) }], { flipped: true }), FIELD)).toBe("no telling which way its field runs");
+    expect(runsIn(m, f)).toEqual([]);
+    expect(runsIn(...match("qm9", [{ team: "99904", red: true, auto: through(1) }], { flipped: true }))).toBe("no telling which way its field runs");
   });
 
   it("keep a stretch nobody saw as a hole, and are less sure of a start that was filled in", () => {
     const [m, f] = match("qm9", [{ team: "99904", red: true, auto: through(1), seen: (t) => t > 0.8 && !(t > 6 && t < 9) }]);
-    const [r] = runsIn(m, f, FIELD) as Exclude<ReturnType<typeof runsIn>, string>;
+    const [r] = runsIn(m, f) as Exclude<ReturnType<typeof runsIn>, string>;
     expect(r!.path[0]![3]).toBeGreaterThan(1.5);
     expect(r!.path.some(([t]) => t > 6.1 && t < 8.9)).toBe(false);
+  });
+
+  it("keep the whole match of each named robot, with its shots, the same from either side", () => {
+    const [red, blue] = [MATCHES[0]!, MATCHES[1]!].map(([m, f]) => (matchIn(m, f, FIELD) as Exclude<ReturnType<typeof matchIn>, string>).drives);
+    expect(red!.map((d) => d.team)).toEqual(["99901", "99902"]);
+    expect(red![0]!.cm.slice(0, 2)).toEqual([-470, 340]);
+    expect(red![0]!.cm.length).toBe(2 * 42); // 21 s of video
+    expect(red![0]!.shots).toEqual([[27, 1, 0], [28, 1, 0], [29, 1, 0], [36, 1, 0]]);
+    red![0]!.cm.forEach((v, i) => expect(Math.abs(v! - blue![0]!.cm[i]!)).toBeLessThanOrEqual(1));
   });
 
   it("are put together by auto, the other side's with it", () => {

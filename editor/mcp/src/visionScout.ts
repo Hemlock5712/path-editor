@@ -1,4 +1,4 @@
-// Any team's autos from FRC Vision Scout (https://frcscout.app/data): robots tracked in match video, one zip per event, free
+// Any team's matches from FRC Vision Scout (https://frcscout.app/data): robots tracked in match video, one zip per event, free
 // to use and with no sign-in. What is known of its files is all here. Their fuel numbers are estimates, and how far its
 // positions are off isn't published.
 
@@ -8,17 +8,17 @@ import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import type { FieldDoc } from "../../app/src/model/project.ts";
 import { partnerAt, type Burst, type PartnerPoint } from "../../app/src/plan/partners.ts";
+import { AUTO_SECONDS, DRIVE_STEP, type Drive } from "../../app/src/plan/teamMap.ts";
 import { startLineOf } from "../../app/src/plan/startLine.ts";
 import { SEASON } from "../../app/src/season/current.ts";
 
 const urlOf = (event: string) => `https://data.frcscout.app/downloads/${event}.zip`;
 /** Raised when what is kept of an event changes. */
-const KEPT_AS = 1;
+const KEPT_AS = 2;
 /** Matches are added and done again while an event is on. */
 const FRESH_MS = 6 * 60 * 60 * 1000;
 /** A tool call waits this long for a download, then says to ask again: some apps give a tool a minute. */
 const WAIT_MS = 45_000;
-const AUTO_SECONDS = 20;
 /** Points are this far apart, seconds. */
 const STEP = 0.5;
 /** Taken as how far off a seen position is, metres. At Mason three teams' runs were 0.3 to 0.5 from the team hub's own track of the same auto. */
@@ -81,7 +81,7 @@ export function unzip(zip: Buffer): Map<string, () => Buffer> {
 export interface Meta {
   readonly id: string;
   readonly fps: number;
-  readonly events: { readonly match_start: number | null; readonly auto_end: number | null };
+  readonly events: { readonly match_start: number | null; readonly auto_end: number | null; readonly match_end?: number | null };
   readonly robots: Readonly<Record<string, { readonly team: string | number | null; readonly alliance: "red" | "blue"; readonly doubtful?: boolean }>>;
   readonly teams_schedule?: { readonly red?: readonly number[]; readonly blue?: readonly number[] } | null;
   readonly broadcast_stalls?: { readonly cuts?: readonly unknown[] } | null;
@@ -122,8 +122,8 @@ function runsOurWay(frames: Frames, fps: number): boolean {
   return ours >= 10 && ours > 2 * not;
 }
 
-/** The autos of a match's robots whose team is known, or why it can't be used. */
-export function runsIn(meta: Meta, frames: Frames, field: FieldDoc): Run[] | string {
+/** What a match's robots whose team is known did, and those of their autos that can be planned beside; or why it can't be used. */
+export function matchIn(meta: Meta, frames: Frames, field: FieldDoc): { runs: Run[]; drives: Drive[] } | string {
   const { match_start: start, auto_end: autoEnd } = meta.events;
   if (start === null || autoEnd === null) return "no start of auto";
   if (meta.broadcast_stalls?.cuts?.length) return "its video skips";
@@ -134,7 +134,8 @@ export function runsIn(meta: Meta, frames: Frames, field: FieldDoc): Run[] | str
   const f0 = frames.tracks_f0;
   const crossing = SEASON.crossing;
   const line = startLineOf(field);
-  const out: Run[] = [];
+  const runs: Run[] = [];
+  const drives: Drive[] = [];
   for (const [slot, track] of Object.entries(frames.tracks)) {
     const robot = meta.robots[slot];
     if (!robot || robot.team === null || robot.doubtful) continue;
@@ -142,19 +143,32 @@ export function runsIn(meta: Meta, frames: Frames, field: FieldDoc): Run[] | str
     const named = (i: number) => "CP".includes(track.id_state?.[i] ?? "-");
     const ownWay = robot.alliance === "blue" ? 1 : -1;
     const at = (i: number) => [ownWay * (track.x[i]! - field.lengthMeters / 2), ownWay * (track.y[i]! - field.widthMeters / 2)] as const;
+    /** The place it was seen at nearest to a time, within half a step. */
+    const nearest = (t: number, step: number): number | undefined => {
+      const middle = Math.round(began + t * meta.fps) - f0;
+      for (let d = 0; d <= Math.floor((step / 2) * meta.fps); d++) {
+        const i = [middle + d, middle - d].find((k) => k >= 0 && seenAt(track, k) && named(k));
+        if (i !== undefined) return i;
+      }
+      return undefined;
+    };
+    const who = { team: String(robot.team), match: meta.id.split("_")[1] ?? meta.id, at: meta.tba?.time ?? 0 };
+
+    const over = Math.min(meta.events.match_end ?? Infinity, f0 + track.x.length);
+    const cm: (number | null)[] = [];
+    for (let t = 0; began + t * meta.fps < over; t += DRIVE_STEP) {
+      const i = nearest(t, DRIVE_STEP);
+      cm.push(...(i === undefined ? [null, null] : at(i).map((v) => Math.round(100 * v) || 0)));
+    }
+    if (cm.some((v) => v !== null)) drives.push({ ...who, cm, shots: shotsIn(meta, frames, slot, began, cm.length / 2) });
 
     const path: [number, number, number, number][] = [];
-    const near = Math.floor((STEP / 2) * meta.fps);
     for (let t = 0; t <= AUTO_SECONDS; t += STEP) {
-      const middle = Math.round(began + t * meta.fps) - f0;
-      for (let d = 0; d <= near; d++) {
-        const i = [middle + d, middle - d].find((k) => k >= 0 && seenAt(track, k) && named(k));
-        if (i === undefined) continue;
-        const [x, y] = at(i);
-        const seconds = r2(Math.max(0, (i + f0 - began) / meta.fps));
-        if (seconds <= AUTO_SECONDS && seconds > (path.at(-1)?.[0] ?? -1)) path.push([seconds, r2(x), r2(y), OFF]);
-        break;
-      }
+      const i = nearest(t, STEP);
+      if (i === undefined) continue;
+      const [x, y] = at(i);
+      const seconds = r2(Math.max(0, (i + f0 - began) / meta.fps));
+      if (seconds <= AUTO_SECONDS && seconds > (path.at(-1)?.[0] ?? -1)) path.push([seconds, r2(x), r2(y), OFF]);
     }
     // nobody saw it at the very start: where they take it to have been, and less sure for it
     const first = path[0];
@@ -179,9 +193,25 @@ export function runsIn(meta: Meta, frames: Frames, field: FieldDoc): Run[] | str
         [last, since] = [now, 0];
       }
     }
-    out.push({ team: String(robot.team), match: meta.id.split("_")[1] ?? meta.id, at: meta.tba?.time ?? 0, path, fuel: burstsIn(meta, frames, slot, began), ...crossed });
+    runs.push({ ...who, path, fuel: burstsIn(meta, frames, slot, began), ...crossed });
   }
-  return out;
+  return { runs, drives };
+}
+
+/** Its shots at its own goal and its passes, by step. Shots nobody could say the purpose of are left out. */
+function shotsIn({ fps, launches_false_slots }: Meta, { launches }: Frames, slot: string, began: number, steps: number): Drive["shots"] {
+  if (!launches || launches_false_slots?.includes(slot)) return null;
+  const [frame, who, target] = ["launch_frame", "slot", "target"].map((f) => launches.fields.indexOf(f)) as [number, number, number];
+  const by = new Map<number, [number, number]>();
+  for (const l of launches.rows) {
+    const kind = ["own_hub", "pass"].indexOf(l[target] as string);
+    const step = Math.round(((l[frame] as number) - began) / fps / DRIVE_STEP);
+    if (l[who] !== slot || kind < 0 || step < 0 || step >= steps) continue;
+    const n = by.get(step) ?? [0, 0];
+    n[kind as 0 | 1]++;
+    by.set(step, n);
+  }
+  return [...by].sort((a, b) => a[0] - b[0]).map(([step, [scored, passed]]) => [step, scored, passed] as const);
 }
 
 /** When it shot at its own goal in auto, sharing out what they say it scored. */
@@ -218,11 +248,14 @@ export interface EventRuns {
   /** Matches left out, with why. */
   readonly left: readonly string[];
   readonly runs: readonly Run[];
+  /** Every named robot's whole matches. */
+  readonly drives: readonly Drive[];
 }
 
 export function eventFrom(event: string, zip: Buffer, changed: string, field: FieldDoc): EventRuns {
   const files = unzip(zip);
   const runs: Run[] = [];
+  const drives: Drive[] = [];
   const left: string[] = [];
   let matches = 0;
   for (const name of files.keys()) {
@@ -230,11 +263,14 @@ export function eventFrom(event: string, zip: Buffer, changed: string, field: Fi
     matches++;
     const frames = files.get(name.replace(/meta\.json$/, "frames.json"));
     const meta = JSON.parse(files.get(name)!().toString()) as Meta;
-    const found = frames ? runsIn(meta, JSON.parse(frames().toString()) as Frames, field) : "no tracks";
+    const found = frames ? matchIn(meta, JSON.parse(frames().toString()) as Frames, field) : "no tracks";
     if (typeof found === "string") left.push(`${meta.id.split("_")[1] ?? meta.id} (${found})`);
-    else runs.push(...found);
+    else {
+      runs.push(...found.runs);
+      drives.push(...found.drives);
+    }
   }
-  return { kept: KEPT_AS, event, changed, matches, left, runs };
+  return { kept: KEPT_AS, event, changed, matches, left, runs, drives };
 }
 
 /** Events as they were fetched, kept on this computer with only what is used of them. */
