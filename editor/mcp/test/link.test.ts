@@ -1,5 +1,5 @@
 // The live link to the Plan page, with a stand-in for the page: the same requests state/claude.ts makes.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_FIELD, DEFAULT_ROBOT_SETTINGS, DEFAULT_SETTINGS } from "../../app/src/model/project.ts";
 import { version } from "../package.json";
 import { DEFAULT_BOARD, PROTOCOL, type Board, type PageState } from "../../app/src/plan/board.ts";
+import type { Setup } from "../../app/src/plan/setup.ts";
 import { pack, unpack, type ViewData } from "../../app/src/plan/wire.ts";
 import { startClaude } from "./claude.ts";
 
@@ -49,9 +50,9 @@ async function openPage(port: number) {
     got,
     last,
     close: () => stop.abort(),
-    async send(board: Partial<Board>, more: Partial<NonNullable<PageState["project"]>> = {}) {
+    async send(board: Partial<Board>, more: Partial<NonNullable<PageState["project"]>> = {}, event: string | null = null) {
       const project = { robot: DEFAULT_ROBOT_SETTINGS, field: DEFAULT_FIELD, settings: DEFAULT_SETTINGS, namedPoints: [], label: "Practice", alliance: "blue" as const, ...more };
-      const state: PageState = { protocol: PROTOCOL, board: { ...DEFAULT_BOARD, rev: Date.now(), ...board }, project, looking: null };
+      const state: PageState = { protocol: PROTOCOL, board: { ...DEFAULT_BOARD, rev: Date.now(), ...board }, project, looking: null, event };
       return (await fetch(`http://127.0.0.1:${port}/page`, { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: pack(state) })).status;
     },
   };
@@ -61,6 +62,10 @@ describe("the link to the Plan page", () => {
   it("plans with what the page has, shows it there, and carries on through whichever copy is left", async () => {
     const port = await freePort();
     const options = { home: join(root, "two"), cwd: root, port };
+    const still = Array.from({ length: 160 }, () => [-600, 0]).flat();
+    const event = { kept: 5, results: [], event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 1, left: [], runs: [], drives: ["99901", "99902"].map((team) => ({ team, match: "qm1", alliance: "red", at: 0, cm: still, shots: [], fuel: { auto: null, teleop: null } })) };
+    await mkdir(join(options.home, "vision-scout"), { recursive: true });
+    await writeFile(join(options.home, "vision-scout", "2026fake.json"), JSON.stringify(event));
     const first = await startClaude(options);
     await soon(async () => expect((await fetch(`http://127.0.0.1:${port}/status`)).ok).toBe(true));
     const second = await startClaude(options);
@@ -105,6 +110,28 @@ describe("the link to the Plan page", () => {
       await soon(() => expect(page.last("board").answers).toEqual({ driveGearRatio: 5.5, fitsTrench: true }));
       await page.send({ rev: 5 });
       expect((await second.call("see_plan_page")).text).toMatch(/fits the trench/);
+
+      // two asked for at once both reach the match, in order
+      await page.send({}, {}, "2026fake");
+      const [who, drawn] = await Promise.all([
+        second.call("set_up_alliances", { part: "teleop", theirs: [{ team: 99901, wait: 2 }], show: "shots", only: [99901] }),
+        second.call("set_up_alliances", { part: "teleop", draw: [{ kind: "circle", points: [[-6, 1]], from_their_end: true, text: "Block here" }] }),
+      ]);
+      expect(who.text).toMatch(/the match at 2026fake, Teleop/);
+      expect(drawn.text).toMatch(/1 drawing in pink/);
+      const setups = await soon(() => {
+        const all = page.last("alliances") as Setup[] | undefined;
+        expect(all).toHaveLength(2);
+        return [...all!].sort((a, b) => a.marks.length - b.marks.length);
+      });
+      expect(setups[0]).toMatchObject({ event: "2026fake", show: "shots", lineup: { theirs: [{ team: "99901", auto: null, mirrored: false, wait: 2 }] }, off: ["99902"] });
+      expect(setups[0]!.lineup.ours).toBeUndefined();
+      expect(setups[1]!.marks).toMatchObject([{ by: "claude", kind: "circle", points: [[6, -1]], text: "Block here" }]);
+      expect(setups[0]!.at).not.toBe(setups[1]!.at);
+      for (const [wrong, says] of [[{ ours: [{ team: 1 }] }, /1 wasn't seen at 2026fake/], [{ ours: [{ team: 99901, auto: "x" }] }, /no auto x/], [{ draw: [{ kind: "circle", points: [[60, 0]] }] }, /isn't on the field/], [{ draw: [{ kind: "arrow", points: [[0, 0]] }] }, /two points/]] as const) {
+        const no = await second.call("set_up_alliances", { part: "auto", ...wrong });
+        expect([no.isError, no.text]).toEqual([true, expect.stringMatching(says)]);
+      }
 
       // an error leaves nothing saying Claude is busy
       expect((await second.call("find_route", { stops: [{ at: "moon" }, { at: "depot" }] })).isError).toBe(true);

@@ -5,8 +5,14 @@ import { version as NEWEST } from "../../../mcp/package.json" with { type: "json
 import { localAccess } from "../nt4/localAccess.ts";
 import { CLAUDE_PORT, PROTOCOL, type PageState } from "../plan/board.ts";
 import { pack, unpack, type ViewData } from "../plan/wire.ts";
+import { lineupWords } from "../plan/lineup.ts";
+import { marksWords } from "../plan/marks.ts";
+import { predictionWords, predictor } from "../plan/predict.ts";
+import { WHENS } from "../plan/matchMap.ts";
+import type { Setup } from "../plan/setup.ts";
+import { alliances, takeSetups } from "./alliances.ts";
 import { editor } from "./editor.ts";
-import { inputs, moved, plan, planProject, showClaudes, takeBoard } from "./plan.ts";
+import { inputs, moved, onShow, plan, planProject, showClaudes, takeBoard } from "./plan.ts";
 import { session } from "./session.ts";
 import { createStore } from "./store.ts";
 
@@ -25,6 +31,9 @@ export interface ClaudeState {
 type Update = "restart" | "coming" | "install";
 
 export const claude = createStore<ClaudeState>({ state: "off", message: null, busy: null, old: false, update: "install" });
+
+/** Connected, also while it is away for a moment. */
+export const isLinked = ({ state }: ClaudeState) => state === "on" || state === "lost";
 
 const WANTED = "pathEditor.claude";
 /** Tests put the port elsewhere. */
@@ -68,12 +77,16 @@ let timer = 0;
 function pageState(): PageState {
   const { view } = editor.get();
   const { board, item, shown, from } = plan.get();
+  const { code, event, lineup, part, show, when, marks, ...rest } = alliances.get();
+  const off = [...lineup.ours, ...lineup.theirs].map((s) => s.team).filter((t) => rest.off.includes(t));
+  const teleop = `teleop, ${{ time: "heat maps", shots: "shots", trips: "trips" }[show]}, ${WHENS.find((w) => w.value === when)!.label.toLowerCase()}${off.length > 0 ? `, without ${off.join(", ")}` : ""}`;
   const { robot, field, namedPoints, settings } = planProject();
   return {
     protocol: PROTOCOL,
     board,
     project: { robot, field, namedPoints, settings, label: session.get().files?.label ?? null, alliance: view.alliance },
-    looking: item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}${moved(shown) ? `, before "${moved(shown)}" moved` : ""}` : null,
+    looking: onShow(plan.get()) === "match" ? code ? [lineupWords(code, lineup), part === "auto" ? "autos playing" : teleop, marksWords(marks[part], [...lineup.ours, ...lineup.theirs]), event && predictionWords(predictor(event).predict(lineup.ours.map((s) => s.team), lineup.theirs.map((s) => s.team))).replace(/^(?=.)/, "predicted ")].filter(Boolean).join("; ") : null : item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}${moved(shown) ? `, before "${moved(shown)}" moved` : ""}` : null,
+    event: code || null,
   };
 }
 
@@ -97,6 +110,7 @@ const sendSoon = () => {
   timer = window.setTimeout(send, 120);
 };
 plan.subscribe(sendSoon);
+alliances.subscribe(sendSoon);
 editor.subscribe(sendSoon);
 session.subscribe(sendSoon);
 
@@ -126,12 +140,14 @@ export async function connect(): Promise<void> {
     sent = "";
     sendSoon();
   });
-  on("board", (json) => takeBoard(JSON.parse(json)));
+  // one that comes before this page has said anything is how it was: later ones are what Claude does
+  on("board", (json) => takeBoard(JSON.parse(json), sent !== ""));
   on("busy", (json) => claude.set({ busy: JSON.parse(json) as string | null }));
   on("view", (json) => {
     const { id, data } = unpack<{ id: string; data: ViewData }>(json);
     showClaudes(id, data);
   });
+  on("alliances", (json) => takeSetups(JSON.parse(json) as Setup[]));
   stream.onerror = () => {
     if (reached) {
       // Claude closed or is starting again: the browser keeps trying

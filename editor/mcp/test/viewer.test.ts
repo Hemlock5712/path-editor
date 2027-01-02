@@ -84,7 +84,7 @@ describe("the viewer", () => {
   it("keeps its own tools from Claude", async () => {
     const tools = (await claude.client.listTools()).tools;
     const visible = tools.filter((t) => !(t._meta?.ui as { visibility?: string[] })?.visibility || (t._meta!.ui as { visibility: string[] }).visibility.includes("model"));
-    expect(visible.map((t) => t.name).sort()).toEqual(["compare_autos", "compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "myelin_version", "open_project", "plan_alliance", "save_paths", "scouted_autos", "see_plan_page", "show_path", "team_map"]);
+    expect(visible.map((t) => t.name).sort()).toEqual(["compare_autos", "compare_what_ifs", "describe_robot", "edit_spots", "find_cycles", "find_route", "look_at_field", "myelin_version", "open_project", "plan_alliance", "save_paths", "scouted_autos", "see_plan_page", "set_up_alliances", "show_path", "team_map"]);
   });
 
   it("plays the cycles, saves them, asks before replacing, and undoes", async () => {
@@ -273,7 +273,7 @@ describe("the viewer", () => {
     // one that goes out by the upper trench and back by the lower one, over and over
     const loop = [[-6, 0], [-4.6, 3.4], [-2, 3.4], [0, 2], [0, -2], [-2, -3.4], [-4.6, -3.4], [-6, -2]];
     const cm = Array.from({ length: 320 }, (_, i) => loop[Math.floor(i / 2) % loop.length]!.map((v) => 100 * v)).flat();
-    const event = { kept: 3, event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 2, left: [], runs: [], drives: ["qm1", "qm2"].flatMap((match, at) => ["99901", "99902"].map((team) => ({ team, match, at, cm, shots: [[60, 9, 0], [72, 0, 4]] }))) };
+    const event = { kept: 5, results: [], event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 2, left: [], runs: [], drives: ["qm1", "qm2"].flatMap((match, at) => ["99901", "99902"].map((team) => ({ team, match, alliance: team === "99901" ? "red" : "blue", fuel: { auto: null, teleop: [30, 20, 40] }, at, cm, shots: [[60, 9, 0], [72, 0, 4]] }))) };
     await mkdir(join(temporary, "home", "vision-scout"), { recursive: true });
     await writeFile(join(temporary, "home", "vision-scout", "2026fake.json"), JSON.stringify(event));
     const { page, card, errors } = await open("team_map", { event: "2026fake", teams: [99901, 99902] }, 390);

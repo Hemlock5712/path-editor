@@ -109,12 +109,20 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   (`state/autoRuns.ts`), and its commands for as long as "Takes about" says. A path's time runs to when its command finishes
   on the robot, not to when it arrives, as that is when the next step starts. Paths and stops in order is all an auto is.
   Steps are dragged along the row, and a + between two of them adds one there (`ui/pages/AutoSteps.tsx`).
-- **Plan page.** What Claude plans, on the field (`ui/pages/PlanPage.tsx`, [mcp/README.md](mcp/README.md)). It has a button
-  to connect to Claude, things to ask, and the answer: the fastest cycles or autos, or what-ifs in a table with the
+- **Plan page.** A match on the field, set up by hand, with Claude there when it is wanted (`ui/pages/PlanPage.tsx`,
+  [mcp/README.md](mcp/README.md)). The **Claude** button connects to it and has things to ask. Its answer takes the match's place until **Back to match**: the fastest cycles or autos, or what-ifs in a table with the
   reasons they differ. Each plays in 2D or 3D. Planning and setting up are Claude's, with the code in `plan/`.
-  Spots are the one thing changed on the page (`plan/spotEdit.ts`): click the field to add one, drag it to move it, drag its
-  handle to turn it, and its card has its name, whether it is for picking up or scoring, and its place. They are the project's
-  named points; with no project open they are kept in the browser. Over an answer, **Spots** brings them back. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
+  **My robot and points** has the year's questions, and the project's named points on the field (`plan/spotEdit.ts`): click the field to add one, drag it to move it, drag its
+  handle to turn it, and its card has its name, whether it is for picking up or scoring, and its place. With no
+  project open they are kept in the browser. Over an answer, **Edit points** brings them back. With Claude connected, **Points** shows them by name over anything, to talk about. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
+  The match (`ui/pages/Alliances.tsx`, `plan/lineup.ts`) plays teams' autos together by hand, with opponents
+  and waits. The teams are picked once, by number or name, or all six from a match in Statbotics' schedule, for auto and teleop alike, with the score each alliance would make
+  (`plan/predict.ts`). Each has its own colour ([frc-colors.com](https://frc-colors.com)) where that can be seen and told from the others',
+  or else one of ours (`plan/teamColours.ts`), and a click changes it. Names and matches are from [Statbotics](https://www.statbotics.io) (`plan/statbotics.ts`). On the field a team's number is on a red or blue
+  plate, as on its bumpers. It needs no Claude: a worker downloads the event from FRC Vision Scout, and the browser keeps what is used of it, 2 to 3 MB.
+  **Teleop** (`plan/matchMap.ts`) has no one drive to play, so it draws each team's heat map, shots or trips over all its matches, or only
+  those with or without likely defense (`playedDefense` in `plan/teamMap.ts`). The pen (`plan/marks.ts`) draws lines, arrows, circles and rectangles on either half, in the teams' colours too, a pencil
+  without turning it on, and Claude draws in pink, which clears by itself.
 - **Robot page.** Robot (robot.json), Path defaults (what a new path starts with), Field (size and
   obstacles), Project (the robot project folder, blue flip, the generated names' package), Sim preview drivetrain (latency,
   lag, grip), and Editor (snapping, footprints, the quick start).

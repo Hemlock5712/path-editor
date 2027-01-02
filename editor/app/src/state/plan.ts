@@ -19,6 +19,12 @@ import { createStore, useStore } from "./store.ts";
 import { setPage, toast } from "./ui.ts";
 
 export interface PlanState {
+  /** What is on the field: a match's teams (alliances.ts), or what Claude answered once there is an answer. */
+  readonly view: "match" | "answer";
+  /** Our robot and spots are open, and with no answer on the field the spots are on it, to change. */
+  readonly robot: boolean;
+  /** The named points show on the field, to talk with Claude about. */
+  readonly points: boolean;
   readonly board: Board;
   readonly shown: ViewData | null;
   /** What it was planned with (`inputs`): when that changes, it is out of date. Null: not with what is here. */
@@ -31,6 +37,7 @@ export interface PlanState {
 }
 
 const KEY = "pathEditor.plan";
+const VIEW = "pathEditor.planView";
 
 function remembered(): Board {
   try {
@@ -40,7 +47,33 @@ function remembered(): Board {
   }
 }
 
-export const plan = createStore<PlanState>({ board: remembered(), shown: null, from: null, item: null, added: new Set(), lent: null });
+const lastView = (): PlanState["view"] => {
+  try {
+    return localStorage.getItem(VIEW) === "answer" ? "answer" : "match";
+  } catch {
+    return "match";
+  }
+};
+
+export const plan = createStore<PlanState>({ view: lastView(), robot: false, points: false, board: remembered(), shown: null, from: null, item: null, added: new Set(), lent: null });
+
+export function setView(view: PlanState["view"]): void {
+  plan.set({ view });
+  try {
+    localStorage.setItem(VIEW, view);
+  } catch {
+    // not remembered
+  }
+}
+
+/** An answer that isn't here, or not yet, isn't on show. */
+export const onShow = ({ view, shown, item }: PlanState): PlanState["view"] => (view === "answer" && shown && item ? "answer" : "match");
+export const openRobot = (robot: boolean) => plan.set({ robot });
+/** From an answer, or our robot, to the match as it was. */
+export function backToMatch(): void {
+  setView("match");
+  openRobot(false);
+}
 
 function setBoard(board: Board): void {
   plan.set({ board });
@@ -62,15 +95,18 @@ export const putRobotBack = () => setAnswers(sheetOf);
 /** Answers one of the game's questions; undefined leaves it blank. */
 export const answer = <K extends keyof Sheet>(question: K, value: Sheet[K] | undefined) => setAnswers(({ [question]: _, ...rest }) => (value === undefined ? rest : { ...rest, [question]: value }));
 
-/** Claude's settings and spots, if they are newer than the ones here. */
-export function takeBoard(v: unknown): void {
+/** Claude's settings and spots, if they are newer than the ones here. `look`: spots it changes then show. */
+export function takeBoard(v: unknown, look: boolean): void {
   const board = readBoard(v);
   if (board.rev <= plan.get().board.rev) return;
   const { files } = session.get();
   const points = files === null ? board.spots : board.points?.of === files.label ? board.points.list : null;
   // Claude is told they were taken, as the project then has them
   setBoard(board.points ? { ...board, points: null, rev: board.rev + 1 } : board);
-  if (points && !sameSpots(points, editor.get().project.namedPoints)) editProject("Claude's change to the spots", (p) => withNamedPoints(p, points));
+  if (points && !sameSpots(points, editor.get().project.namedPoints)) {
+    editProject("Claude's change to the spots", (p) => withNamedPoints(p, points));
+    if (look) plan.set({ points: true });
+  }
 }
 
 /** Keeps the spots on this computer while no robot project is open. */
@@ -99,9 +135,9 @@ session.subscribe(() => {
   const has = new Set(project.namedPoints.flatMap((p) => [p.id, p.name.toLowerCase()]));
   const missing = plan.get().board.spots.filter((p) => !asItCame(p) && !has.has(p.id) && !has.has(p.name.toLowerCase()));
   if (missing.length === 0) return;
-  toast(`You have ${missing.length === 1 ? "a spot" : `${missing.length} spots`} that ${files.label} doesn't.`, "info", 12000, {
+  toast(`You have ${missing.length === 1 ? "a point" : `${missing.length} points`} that ${files.label} doesn't.`, "info", 12000, {
     label: "Add",
-    run: () => void editProject("Add your spots", (p) => ({ ...p, namedPoints: [...p.namedPoints, ...missing] })),
+    run: () => void editProject("Add your points", (p) => ({ ...p, namedPoints: [...p.namedPoints, ...missing] })),
   });
 });
 
@@ -168,6 +204,8 @@ export function showClaudes(id: string, data: ViewData): void {
     // not remembered
   }
   plan.set({ shown: data, from, item: data.items[0] ?? null });
+  // a new one: what was asked for comes up
+  if (last.id !== id) setView("answer");
 }
 
 /** Adds the shown plan's paths to the project, under names nothing has: it never replaces a path. One undo step. */

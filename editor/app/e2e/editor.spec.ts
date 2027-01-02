@@ -951,6 +951,7 @@ test("spots made on Plan with no project open go into the one opened, when asked
   await page.addInitScript(installMockFolder);
   await page.goto("/");
   await page.getByTestId("page-plan").click();
+  await page.getByTestId("my-robot").click();
   const box = (await page.locator(".plan-field canvas").first().boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
   await page.getByTestId("spot-name").fill("Steal 1");

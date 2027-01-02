@@ -19,6 +19,10 @@
   background: var(--surface);
 }
 
+.plan-side > * {
+  flex: none;
+}
+
 .plan-side section {
   display: flex;
   flex-direction: column;
@@ -109,10 +113,95 @@
 /* ------------------------------------------------------------------ the field */
 
 .plan-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* the event or the way back, and Claude beside it */
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.plan-head > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-claude-open {
+  flex: none;
+}
+
+.plan-claude-open i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.plan-claude-open i.news {
+  background: var(--warning);
+}
+
+.popover.plan-claude-box {
+  display: flex;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s4);
+  overflow-y: auto;
+}
+
+.popover.plan-claude-box :is(h2, h3, p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.popover.plan-claude-box h2 {
+  font-size: var(--fs-lg);
+}
+
+.popover.plan-claude-box h3 {
+  font-size: var(--fs-md);
+}
+
+.popover.plan-claude-box section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.popover.plan-claude-box ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.plan-robot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  border-top: 1px solid var(--border);
+}
+
+.plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
 }
 
 .plan-claude {
@@ -166,6 +255,10 @@
 
 .plan-field [hidden] {
   display: none !important;
+}
+
+.plan-more {
+  display: contents;
 }
 
 /* ------------------------------------------------------------------ the answer */
@@ -301,6 +394,14 @@
   display: none;
 }
 
+/* its room stays in a match, so that the field is as big and in the same place in Auto and Teleop */
+@media (min-width: 1001px) {
+  .plan-field.match.empty .bottom-bar {
+    display: flex;
+    visibility: hidden;
+  }
+}
+
 @media (max-width: 1000px) {
   .plan-page {
     grid-template-columns: minmax(0, 1fr);
@@ -315,6 +416,17 @@
 
   .plan-main:has(.plan-compare) {
     height: 92vh;
+  }
+
+  /* the field is as tall as it is at this width, with or without the timeline under it */
+  .plan-page .plan-main:has(.plan-field.match) {
+    height: auto;
+    min-height: 0;
+  }
+
+  .plan-field.match .v-stage {
+    flex: none;
+    height: calc(50vw + 70px);
   }
 
   .plan-side {
@@ -353,4 +465,251 @@
 
 .spot-card .steppers {
   display: none;
+}
+
+/* ------------------------------------------------------------------ alliances */
+
+.alliance-event,
+.alliance-title,
+.alliance-team {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.alliance-bumper {
+  margin-right: auto;
+}
+
+.alliance-title > span:not(.alliance-bumper) {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* as the numbers on the field */
+.alliance-bumper {
+  padding: 1px var(--s2);
+  border-radius: 4px;
+  color: #fff;
+}
+
+.alliance-sides,
+.alliance-sides section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.alliance-sides {
+  gap: var(--s4);
+}
+
+/* under the field there is room for both beside each other */
+@media (max-width: 1000px) {
+  .alliance-sides {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
+  }
+}
+
+.alliance-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alliance-swatch {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r2);
+  background: none;
+}
+
+.alliance-swatch:hover,
+.alliance-swatch[aria-pressed="true"],
+.alliance-swatch[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.alliance-swatch i {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+
+.alliance-colours {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: var(--s2);
+}
+
+.alliance-colours label {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s1) var(--s2);
+}
+
+.alliance-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.alliance-team > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.alliance-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.alliance-table th,
+.alliance-table td {
+  padding: var(--s2) var(--s1);
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.alliance-table .words {
+  white-space: normal;
+}
+
+.alliance-table :is(th:first-child, .words, .hint, .alliance-sum td),
+.alliance-table:is(.auto, .trips) th:nth-child(2) {
+  text-align: left;
+}
+
+.alliance-table thead th {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.alliance-table th i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: var(--s2);
+  border-radius: 50%;
+}
+
+/* the auto's name has what room there is */
+.alliance-table.auto .words {
+  width: 100%;
+  max-width: 0;
+}
+
+/* its column says what it is */
+.alliance-wait .field-label {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.alliance-wait .steppers {
+  display: none;
+}
+
+.alliance-wait .field-input {
+  width: 48px;
+}
+
+/* between the alliances */
+.alliance-table tbody + tbody tr:first-child > * {
+  border-top: 2px solid var(--border-strong);
+}
+
+.alliance-best {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* ------------------------------------------------------------------ above the field */
+
+/* with no room for both, the pen goes under what is on the field */
+.field-bar {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+}
+
+.field-shows {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-left: auto;
+}
+
+.field-shows .segmented button {
+  padding-inline: var(--s3);
+}
+
+.pen-bar,
+.pen-bar > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* on a phone the pen has its own row, whatever is beside it */
+@media (max-width: 480px) {
+  .field-shows {
+    flex-basis: 100%;
+  }
+}
+
+/* there is no drawing in 3D */
+.plan-main:has(.run-canvas:not([hidden])) .pen-bar {
+  display: none;
+}
+
+.pen-bar i {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.pen-team[aria-pressed="true"] {
+  background: var(--hover);
+}
+
+.pen-team {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 38px;
+  padding: 0 var(--s2);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.plan-field.pen canvas {
+  cursor: crosshair;
 }

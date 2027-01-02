@@ -9,6 +9,7 @@ import { takesOf } from "./fuel.ts";
 import { FIELD_SPOTS } from "../model/fieldPoints.ts";
 import { SEASON } from "../season/current.ts";
 import type { Meeting, Touch } from "./conflicts.ts";
+import { transformPoint } from "../model/mirror.ts";
 import { AUTO_SECONDS } from "./teamMap.ts";
 
 /** Places are looked at this far apart, seconds, until autos are over. */
@@ -107,10 +108,11 @@ export interface Answer {
   readonly counts: Readonly<Record<Verdict, number>>;
 }
 
-/** The same auto, started later. What it would shoot after the end isn't scored. */
+/** The same auto, started later: until then it is where it starts. What it would shoot after the end isn't scored. */
 export function later(a: RunAuto, wait: number): RunAuto {
+  if (wait <= 0) return a;
   const first = a.robot.path[0]!;
-  const path = [{ ...first, t: 0 }, ...a.robot.path.map((p) => ({ ...p, t: p.t + wait }))];
+  const path = [...Array.from({ length: Math.ceil(wait) }, (_, t) => ({ ...first, t })), ...a.robot.path.map((p) => ({ ...p, t: p.t + wait }))];
   const kept = (b: Partner["fuel"][number]) => (b.to + wait <= AUTO_SECONDS ? 1 : b.to > b.from ? Math.max(0, (AUTO_SECONDS - b.from - wait) / (b.to - b.from)) : 0);
   const fuel = a.robot.fuel.map((b) => ({ ...b, from: b.from + wait, to: b.to + wait, scored: b.scored * kept(b) }));
   const sum = (of: Partner["fuel"]) => of.reduce((n, b) => n + b.scored, 0);
@@ -130,6 +132,18 @@ export function otherSide(a: RunAuto): RunAuto {
   const takes = Object.fromEntries(Object.entries(takesFrom(robot)).filter(([name]) => !(name in SEASON.pieces.stores)));
   return { ...turned, robot: { ...robot, takes }, scored: a.scored && { mid: less(a.scored.mid), low: less(a.scored.low), high: less(a.scored.high) } };
 }
+
+/** An opponent's auto, at its own end of the field. */
+export const across = (a: RunAuto): RunAuto => ({
+  ...a,
+  robot: {
+    ...a.robot,
+    path: a.robot.path.map((p) => {
+      const [x, y] = transformPoint("flip", p.x, p.y);
+      return { ...p, x, y };
+    }),
+  },
+});
 
 /** It goes no further than this from where it was first seen, metres: it broke, or was never meant to go. */
 const HARDLY = 2.5;
@@ -213,11 +227,15 @@ function pair(a: Partner, b: Partner): Pair {
   return p;
 }
 
-export function together(autos: readonly RunAuto[]): Together {
-  const pairs = autos.flatMap((a, i) => autos.slice(i + 1).map((b, k) => {
+/** How each two of them get on. */
+export const pairsOf = (autos: readonly RunAuto[]): Together["pairs"] =>
+  autos.flatMap((a, i) => autos.slice(i + 1).map((b, k) => {
     const p = pair(a.robot, b.robot);
     return { ...p, of: [i, i + 1 + k] as const, verdict: verdictOf(p, a.robot, b.robot) };
   }));
+
+export function together(autos: readonly RunAuto[]): Together {
+  const pairs = pairsOf(autos);
   const shared = overTaken(autos.map((a) => a.robot));
   const sum = (k: keyof Scored) => Math.max(0, autos.reduce((n, a) => n + (a.scored?.[k] ?? 0), 0) - shared);
   return { autos, pairs, verdict: worst(pairs.map((p) => p.verdict)), fuel: sum("mid"), low: sum("low"), shared, room: Math.min(...pairs.map((p) => p.closest)) };
@@ -314,7 +332,7 @@ function near(x: number, y: number): string {
 }
 
 /** Each pair of a set in a line: when and where they collide or come close, and whether half a second would change that. */
-export function troubleIn(t: Together): string[] {
+export function troubleIn(t: Pick<Together, "autos" | "pairs">): string[] {
   return t.pairs.map((p) => {
     const [a, b] = p.of.map((i) => t.autos[i]!) as [RunAuto, RunAuto];
     const when = p.collides > 0 ? p.from : p.t;
@@ -340,7 +358,7 @@ export function sharedIn(t: Together): string[] {
 }
 
 /** When each pair touches, for the player. */
-export function meetingsIn(t: Together): Meeting[] {
+export function meetingsIn(t: Pick<Together, "autos" | "pairs">): Meeting[] {
   return t.pairs.map(({ of, closest, t: when }) => {
     const [a, b] = of.map((i) => t.autos[i]!) as [RunAuto, RunAuto];
     const [p, q] = [sampled(a.robot), sampled(b.robot)];

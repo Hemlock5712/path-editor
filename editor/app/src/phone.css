@@ -303,7 +303,7 @@
     min-height: 360px;
   }
 
-  .plan-main:not(:has(.plan-item, .plan-compare)) {
+  .plan-main:not(:has(.plan-item, .plan-compare, .field-bar)) {
     height: 300px;
     min-height: 0;
   }

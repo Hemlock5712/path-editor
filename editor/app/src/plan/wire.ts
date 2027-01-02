@@ -2,6 +2,7 @@
 
 import type { Comparison } from "./compare.ts";
 import type { Meeting } from "./conflicts.ts";
+import type { Slot } from "./lineup.ts";
 import type { Partner } from "./partners.ts";
 import type { Analysis } from "../compute/analysis.ts";
 import type { SimPreview } from "../sim/preview.ts";
@@ -54,6 +55,8 @@ export interface ViewItem {
   readonly partners?: readonly Partner[];
   /** When it touches each of them, or could. */
   readonly meetings?: readonly Meeting[];
+  /** The same, as the Plan page's match has them, to change by hand. */
+  readonly lineup?: { readonly event: string; readonly slots: readonly Slot[] };
   /** None where only tracked robots play. */
   readonly legs: readonly ViewLeg[];
 }

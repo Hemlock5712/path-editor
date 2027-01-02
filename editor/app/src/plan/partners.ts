@@ -41,6 +41,10 @@ export interface Partner {
   readonly fuel: readonly Burst[];
   /** What it takes from each place, when that is planned and not worked out from its path (fuel.ts). */
   readonly takes?: Readonly<Record<string, number>>;
+  /** Drawn in this instead of a colour by its place in the list. */
+  readonly colour?: string;
+  /** Which alliance it is on, where both play: its number is on a bumper of that colour. */
+  readonly side?: "ours" | "theirs";
 }
 
 export const MOST_PARTNERS = 2;
@@ -53,6 +57,7 @@ const IN = 0.0254;
 
 /** How each is drawn, in order: no colour a speed, our robot or a warning has. */
 export const PARTNER_COLOURS = ["#c77dff", "#4ade80", "#22d3ee"] as const;
+export const colourOf = ({ colour }: Pick<Partner, "colour">, i: number) => colour ?? PARTNER_COLOURS[i % PARTNER_COLOURS.length]!;
 
 const metres = (n: number) => n.toFixed(2);
 

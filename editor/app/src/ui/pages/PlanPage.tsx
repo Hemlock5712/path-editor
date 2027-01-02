@@ -1,8 +1,9 @@
-// Plan: what Claude plans, on the field. The user asks Claude (editor/mcp) in plain words; this page connects to it, says
-// what to ask, and shows the answer: each route playing, what-ifs side by side, and why they differ.
+// Plan: a match on the field, its teams picked and compared by hand (Alliances.tsx), which needs no Claude. The user can connect
+// Claude (editor/mcp) and ask it in plain words: its answer then plays on the same field, each route, what-ifs side by side and why
+// they differ, with a way back to the match.
 
 import { ruleInWords } from "../../plan/bumpRule.ts";
-import { Check, Copy, Plug, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Copy, MapPin, Pencil, Plug, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { addNamedPoint, moveNamedPoint, removeNamedPoint, renameNamedPoint, setPointHeading, setPointKind, uniquePointName } from "../../model/namedPoints.ts";
@@ -14,13 +15,15 @@ import { startPreload } from "../../run3d/preload.ts";
 import { createPlayer, driveSeconds, totalSeconds, type Player, type Scene } from "../../plan/player.ts";
 import { comparisonTable, type Table } from "../../plan/table.ts";
 import type { ViewData, ViewItem } from "../../plan/wire.ts";
-import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
+import { addMark, alliances, penFor, penShape, startAlliances, takeLineup } from "../../state/alliances.ts";
+import { claude, connect, isLinked, reconnect, turnOff } from "../../state/claude.ts";
 import { othersOf, SHEET } from "../../plan/robot.ts";
 import { SEASON } from "../../season/current.ts";
-import { addPaths, answer, inputs, moved, otherProject, plan, planRobot, putRobotBack, usePlanProject } from "../../state/plan.ts";
+import { addPaths, answer, backToMatch, inputs, moved, onShow, openRobot, otherProject, plan, planRobot, putRobotBack, setView, usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
-import { Button, IconButton, NumberField, Segmented, TextField } from "../controls.tsx";
+import { Button, IconButton, NumberField, Portal, Segmented, TextField, useDismiss, usePopoverPosition } from "../controls.tsx";
 import { onSite } from "../commands.ts";
+import { Alliances, EventPick, FieldBar, useAlliances } from "./Alliances.tsx";
 import { DEGREES, toDegrees, useEditor, usePlaces } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
@@ -40,10 +43,10 @@ function SpotCard({ spot, close }: { spot: NamedPoint; close: () => void }) {
   const places = usePlaces(spot.id);
   const taken = (name: string) => editor.get().project.namedPoints.some((q) => q.id !== spot.id && q.name.toLowerCase() === name.toLowerCase());
   return (
-    <div className="spot-card" role="group" aria-label={`Spot ${spot.name}`} data-testid="spot-card" onKeyDown={(e) => e.key === "Escape" && close()}>
+    <div className="spot-card" role="group" aria-label={`Point ${spot.name}`} data-testid="spot-card" onKeyDown={(e) => e.key === "Escape" && close()}>
       <div className="spot-name">
-        <TextField label="Name" value={spot.name} validate={(v) => (taken(v) ? "Another spot has that name" : null)} onCommit={(name) => editProject("Rename spot", (p) => renameNamedPoint(p, spot.id, name))} testId="spot-name" />
-        <IconButton label={`Delete ${spot.name}`} onClick={() => (close(), editProject("Delete spot", (p) => removeNamedPoint(p, spot.id)))} testId="spot-delete">
+        <TextField label="Name" value={spot.name} validate={(v) => (taken(v) ? "Another point has that name" : null)} onCommit={(name) => editProject("Rename point", (p) => renameNamedPoint(p, spot.id, name))} testId="spot-name" />
+        <IconButton label={`Delete ${spot.name}`} onClick={() => (close(), editProject("Delete point", (p) => removeNamedPoint(p, spot.id)))} testId="spot-delete">
           <Trash2 size={16} />
         </IconButton>
       </div>
@@ -54,24 +57,32 @@ function SpotCard({ spot, close }: { spot: NamedPoint; close: () => void }) {
           { value: "pickup", label: "Pickup" },
           { value: "score", label: "Scoring" },
         ]}
-        onChange={(kind) => kind !== "none" && editProject("What a spot is for", (p) => setPointKind(p, spot.id, kind))}
+        onChange={(kind) => kind !== "none" && editProject("What a point is for", (p) => setPointKind(p, spot.id, kind))}
       />
       <div className="spot-place">
-        <NumberField label="X" unit="m" value={spot.x} from={places.x} onCommit={(v) => editProject("Move spot", (p) => moveNamedPoint(p, spot.id, round5(v), spot.y))} />
-        <NumberField label="Y" unit="m" value={spot.y} from={places.y} onCommit={(v) => editProject("Move spot", (p) => moveNamedPoint(p, spot.id, spot.x, round5(v)))} />
-        <NumberField label="Rotation" unit="°" step={15} blank="none" value={toDegrees(spot.heading ?? Number.NaN)} from={places.heading} onCommit={(v) => editProject("Turn spot", (p) => setPointHeading(p, spot.id, round5Radians(v * DEGREES)))} />
+        <NumberField label="X" unit="m" value={spot.x} from={places.x} onCommit={(v) => editProject("Move point", (p) => moveNamedPoint(p, spot.id, round5(v), spot.y))} />
+        <NumberField label="Y" unit="m" value={spot.y} from={places.y} onCommit={(v) => editProject("Move point", (p) => moveNamedPoint(p, spot.id, spot.x, round5(v)))} />
+        <NumberField label="Rotation" unit="°" step={15} blank="none" value={toDegrees(spot.heading ?? Number.NaN)} from={places.heading} onCommit={(v) => editProject("Turn point", (p) => setPointHeading(p, spot.id, round5Radians(v * DEGREES)))} />
       </div>
     </div>
   );
 }
 
-function Field() {
-  const { board, shown, item } = useStore(plan, (s) => s);
+/** The field, with what is played on it; `on` is the project that was planned with, where it isn't the one here. The
+ *  user's spots are shown, and can be changed, unless it is for alliances. */
+function Field({ item, on, teams, switchIn }: { switchIn?: HTMLElement | undefined; item: ViewItem | null; on?: Scene["project"] | undefined; teams: Pick<ReturnType<typeof useAlliances>, "over" | "flat"> | null }) {
+  const board = useStore(plan, (s) => s.board);
   const { project } = usePlanProject();
   const alliance = useEditor((s) => s.view.alliance);
+  const linked = useStore(claude, isLinked);
+  const pressed = useStore(plan, (s) => s.points);
+  const points = pressed && linked ? project.namedPoints : null;
+  const editable = teams === null;
+  const pen = useStore(alliances, (s) => s.pen !== null) && !editable;
   const box = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const [card] = useState(() => Object.assign(document.createElement("div"), { className: "v-card", hidden: true }));
+  const [more] = useState(() => Object.assign(document.createElement("div"), { className: "plan-more" }));
   const [picked, setPicked] = useState<string | null>(null);
   /** One just added: its name is to be typed. */
   const fresh = useRef<string | null>(null);
@@ -82,8 +93,8 @@ function Field() {
   const spots = useRef({ own, fixed });
 
   const scene = useMemo(
-    (): Scene => ({ alliance, project: shown?.project ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: project.namedPoints } }),
-    [board, project, shown, alliance],
+    (): Scene => ({ alliance, ...(points && { points }), ...(teams && { whole: true, flat: teams.flat, ...(teams.over && { over: teams.over }) }), project: on ?? { field: project.field, robot: planRobot(board, project.robot), settings: project.settings, namedPoints: editable ? project.namedPoints : [] } }),
+    [board, project, on, alliance, editable, points, teams?.flat, teams?.over],
   );
   const latest = useRef(scene);
 
@@ -91,23 +102,26 @@ function Field() {
     const p = createPlayer({
       scene: latest.current,
       height: () => null,
-      spots: {
+      more,
+      switchIn,
+      ...(!editable && { pen: { colour: penFor, shape: penShape, done: addMark } }),
+      ...(editable && { spots: {
         card,
         own: () => spots.current.own,
         fixed: () => spots.current.fixed,
         pick: setPicked,
-        move: (id, x, y) => void editProject("Move spot", (q) => moveNamedPoint(q, id, x, y)),
-        turn: (id, heading) => void editProject("Turn spot", (q) => setPointHeading(q, id, heading)),
+        move: (id, x, y) => void editProject("Move point", (q) => moveNamedPoint(q, id, x, y)),
+        turn: (id, heading) => void editProject("Turn point", (q) => setPointHeading(q, id, heading)),
         add(x, y) {
           let id = "";
-          editProject("Add spot", (q) => {
-            const [next, point] = addNamedPoint(q, uniquePointName(q, "Spot"), x, y, 0);
+          editProject("Add point", (q) => {
+            const [next, point] = addNamedPoint(q, uniquePointName(q, "Point"), x, y, 0);
             return setPointKind(next, (id = point.id), "pickup");
           });
           fresh.current = id;
           player.current!.pick(id);
         },
-      },
+      } }),
       async three(host) {
         const { Stage3D } = await import("../../plan/stage3d.ts");
         return new Stage3D(host, latest.current, {
@@ -129,7 +143,7 @@ function Field() {
       p.dispose();
     };
     // a 3D view is made for one robot and side
-  }, [alliance]);
+  }, [alliance, editable]);
   useEffect(() => {
     latest.current = scene;
     player.current?.set(scene);
@@ -141,13 +155,26 @@ function Field() {
     fresh.current = null;
     card.querySelector("input")?.select();
   }, [own, fixed, spot]);
+  const playing = useRef<{ player: Player | null; id: string | undefined }>({ player: null, id: undefined });
   useEffect(() => {
+    const was = playing.current;
+    playing.current = { player: player.current, id: item?.id };
+    // changed by hand: it goes on from where it was
+    if (item && was.player === player.current && was.id === item.id) return player.current?.update(item);
     player.current?.choose(item);
     if (item && !matchMedia("(prefers-reduced-motion: reduce)").matches) player.current?.play();
-  }, [item, alliance]);
+  }, [item, alliance, editable]);
   return (
     <>
-      <div className={item ? "plan-field" : "plan-field empty"} ref={box} data-testid="plan-field" />
+      <div className={`plan-field${item ? "" : " empty"}${editable ? "" : " match"}${pen ? " pen" : ""}`} ref={box} data-testid="plan-field" />
+      {linked &&
+        (item || !editable) && // they show while they are changed
+        createPortal(
+          <button type="button" className="btn v-spots" aria-pressed={pressed} onClick={() => plan.set({ points: !pressed })} data-testid="points">
+            <MapPin size={16} /> Points
+          </button>,
+          more,
+        )}
       {spot && createPortal(<SpotCard key={spot.id} spot={spot} close={() => player.current?.pick(null)} />, card)}
     </>
   );
@@ -212,6 +239,34 @@ function ClaudeLink() {
   );
 }
 
+/** A small button with everything of Claude's behind it: the page does without it. */
+function ClaudeButton({ questions }: { questions: boolean }) {
+  const { state, old, update } = useStore(claude, (s) => s);
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const style = usePopoverPosition(button, open, 320, true);
+  useDismiss(open, () => setOpen(false), button, box);
+  const on = state === "on" || state === "lost";
+  const news = state === "lost" || (old && update !== "coming");
+  return (
+    <>
+      <button ref={button} type="button" className={`btn plan-claude-open${on ? "" : " primary"}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="claude">
+        {on ? <i className={news ? "news" : undefined} /> : <Plug size={16} />} Claude
+        <span className="sr-only">{{ on: ", connected", lost: ", reconnecting", connecting: ", connecting", off: "" }[state]}</span>
+      </button>
+      {open && (
+        <Portal>
+          <div ref={box} className="popover plan-claude-box" style={style} role="dialog" aria-label="Claude">
+            <ClaudeLink />
+            {questions && <Questions />}
+          </div>
+        </Portal>
+      )}
+    </>
+  );
+}
+
 function Questions() {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (q: string) =>
@@ -254,6 +309,25 @@ function PlannedWith() {
         </button>
       )}
     </section>
+  );
+}
+
+/** Our robot and spots, closed until they are wanted: they are set once. */
+function MyRobot() {
+  const open = useStore(plan, (s) => s.robot);
+  return (
+    <div className="plan-robot">
+      <button type="button" className="plan-row" aria-expanded={open} onClick={() => openRobot(!open)} data-testid="my-robot">
+        <span>My robot and points</span>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+      </button>
+      {open && (
+        <>
+          <PlannedWith />
+          <GameSheet />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -364,6 +438,11 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
           {added.has(item) ? <Check size={16} /> : <Plus size={16} />} {added.has(item) ? "Added to my paths" : "Add to my paths"}
         </Button>
       )}
+      {item.lineup && (
+        <Button className="big" onClick={() => takeLineup(item.lineup!.event, item.lineup!.slots)} testId="plan-take-lineup">
+          <Pencil size={16} /> Change it by hand
+        </Button>
+      )}
       <p className="hint">{item.legs.length === 0 ? "As tracked from match video: about 0.4 m out, and a team may run another auto" : "Simulated"}{guess ? "; the bounce on the bump is a guess" : ""}.</p>
     </>
   );
@@ -372,21 +451,46 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
 // ------------------------------------------------------------------------------ the page
 
 export function PlanPage() {
-  const { shown, item } = useStore(plan, (s) => s);
+  const { shown, item, robot } = useStore(plan, (s) => s);
+  const on = useStore(plan, onShow);
   const busy = useStore(claude, (s) => s.busy);
-  useEffect(() => void reconnect(), []);
+  const noEvent = useStore(alliances, (s) => s.code === "");
+  const teams = useAlliances();
+  const [views] = useState(() => document.createElement("div"));
+  const spots = on === "match" && robot;
+  const match = on === "match" && !robot;
+  useEffect(() => {
+    void reconnect();
+    startAlliances();
+  }, []);
   return (
     <div className="plan-page">
       <main className="plan-main">
-        <Field />
-        {shown?.comparison && <Comparing shown={shown} item={item} />}
+        {match && <FieldBar views={views} />}
+        <Field switchIn={match ? views : undefined} teams={match ? teams : null} item={match ? teams.item : spots ? null : item} on={on === "answer" ? shown?.project : undefined} />
+        {on === "answer" && shown?.comparison && <Comparing shown={shown} item={item} />}
       </main>
-      <aside className="plan-side" aria-label="Claude" aria-busy={busy !== null}>
-        <ClaudeLink />
+      <aside className="plan-side" aria-label="Plan" aria-busy={busy !== null}>
+        <div className="plan-head">
+          {match ? (
+            <EventPick />
+          ) : (
+            <Button onClick={backToMatch} testId="back-to-match">
+              <ArrowLeft size={16} /> Back to match
+            </Button>
+          )}
+          <ClaudeButton questions={!(match && noEvent)} />
+        </div>
         {busy !== null && <p className="plan-busy">Claude: {busy.toLowerCase()}…</p>}
-        {shown && item ? <Answer shown={shown} item={item} /> : <Questions />}
-        <PlannedWith />
-        <GameSheet />
+        {match && shown && item && (
+          <Button onClick={() => setView("answer")} testId="show-answer">
+            <Sparkles size={16} /> Show Claude's answer
+          </Button>
+        )}
+        {match && <Alliances on={teams} />}
+        {match && noEvent && <Questions />}
+        {on === "answer" && <Answer shown={shown!} item={item!} />}
+        <MyRobot />
       </aside>
     </div>
   );

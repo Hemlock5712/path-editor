@@ -25,13 +25,18 @@ const MOST_ROUTES = 3;
 export interface Drive {
   readonly team: string;
   readonly match: string;
+  readonly alliance: "red" | "blue";
   /** Unix seconds; 0 when not known. */
   readonly at: number;
   /** x, y for each DRIVE_STEP from the start, in centimetres; null where nobody saw it. */
   readonly cm: readonly (number | null)[];
   /** [step, shots at its own goal, passes]; null when they weren't tracked. */
   readonly shots: readonly (readonly [number, number, number])[] | null;
+  /** What they say it scored; null when not known. */
+  readonly fuel: Readonly<Record<"auto" | "teleop", Fuel | null>>;
 }
+/** Fuel, [most likely, low, high]: worked out from the score and who was shooting. */
+export type Fuel = readonly [number, number, number];
 
 export type Gap = "upper trench" | "upper bump" | "lower bump" | "lower trench";
 export const GAPS: readonly Gap[] = ["upper trench", "upper bump", "lower bump", "lower trench"];
@@ -65,11 +70,15 @@ export interface TeamPart {
   /** [x, y, shots] at its own goal, and passes; null when no match has them. */
   readonly scored: readonly (readonly [number, number, number])[] | null;
   readonly passed: readonly (readonly [number, number, number])[] | null;
+  /** What it scored a match; null when no match says. */
+  readonly fuel: Fuel | null;
 }
 
 export interface TeamMap {
   readonly team: string;
   readonly matches: readonly string[];
+  /** Those of them it likely played defense in. */
+  readonly defense: readonly string[];
   readonly columns: number;
   readonly rows: number;
   readonly auto: TeamPart;
@@ -199,7 +208,42 @@ function spread(from: Float64Array, columns: number, rows: number, along: boolea
   return out;
 }
 
-function partOf(drives: readonly Drive[], field: FieldDoc, from: number, to: number, columns: number, rows: number): TeamPart {
+// ---------------------------------------------------------------- defense
+
+/** Likely playing defense: this much of teleop in the other alliance's end, with this few shots and passes at most. */
+const DEFENSE = { share: 0.3, shots: 10, passes: 10 };
+/** Seen for less of teleop than this, nobody can say, seconds. */
+const ENOUGH = 30;
+
+/** Whether it likely played defense. Where it was and what it didn't shoot says so: nobody has checked it against video. */
+export function playedDefense(d: Drive, field: FieldDoc): boolean {
+  const line = seasonOf(field)?.crossing?.x;
+  if (line === undefined || !d.shots) return false;
+  const from = AUTO_SECONDS / DRIVE_STEP;
+  let [seen, far] = [0, 0];
+  for (let i = from; i < d.cm.length / 2; i++) {
+    const x = d.cm[2 * i];
+    if (x == null) continue;
+    seen++;
+    if (x / 100 > line) far++;
+  }
+  const many = (k: 1 | 2) => d.shots!.reduce((n, s) => n + (s[0] >= from ? s[k] : 0), 0);
+  return seen * DRIVE_STEP >= ENOUGH && far / seen >= DEFENSE.share && many(1) <= DEFENSE.shots && many(2) <= DEFENSE.passes;
+}
+
+/** Which of its matches to look at. played: it likely played defense. faced: an opponent likely did. neither: neither of them. */
+export type When = "all" | "played" | "faced" | "neither";
+
+/** Each robot's match that is one of those. */
+export function drivesWhen(drives: readonly Drive[], when: When, field: FieldDoc): readonly Drive[] {
+  if (when === "all") return drives;
+  const played = new Set(drives.filter((d) => playedDefense(d, field)));
+  const by = new Set([...played].map((d) => `${d.match} ${d.alliance}`));
+  const faced = (d: Drive) => by.has(`${d.match} ${d.alliance === "red" ? "blue" : "red"}`);
+  return drives.filter((d) => (when === "played" ? played.has(d) : when === "faced" ? faced(d) : !played.has(d) && !faced(d)));
+}
+
+function partOf(drives: readonly Drive[], field: FieldDoc, name: "auto" | "teleop", from: number, to: number, columns: number, rows: number): TeamPart {
   const line = seasonOf(field)?.crossing?.x;
   const heat = new Float64Array(columns * rows);
   const time = { own: 0, middle: 0, far: 0 };
@@ -228,6 +272,7 @@ function partOf(drives: readonly Drive[], field: FieldDoc, from: number, to: num
   const trips = moved.flatMap((m) => m.trips).filter((t) => t.from >= from && t.from < to && t.out && t.back);
   const tracked = drives.some((d) => d.shots);
   const spots = (of: Map<string, number>) => (tracked ? [...of].map(([at, n]) => [...(at.split(",").map(Number) as [number, number]), n] as const).sort((a, b) => b[2] - a[2]) : null);
+  const fuel = drives.flatMap((d) => (d.fuel[name] ? [d.fuel[name]] : []));
   const blurred = spread(spread(heat, columns, rows, true), columns, rows, false);
   return {
     seen: all === 0 ? 0 : r2(seen / all),
@@ -238,6 +283,7 @@ function partOf(drives: readonly Drive[], field: FieldDoc, from: number, to: num
     routes: routesIn(trips),
     scored: spots(shots.scored),
     passed: spots(shots.passed),
+    fuel: fuel.length === 0 ? null : ([0, 1, 2].map((k) => r2(fuel.reduce((n, f) => n + f[k]!, 0) / fuel.length)) as unknown as Fuel),
   };
 }
 
@@ -248,10 +294,11 @@ export function teamMap(team: string, drives: readonly Drive[], field: FieldDoc)
   return {
     team,
     matches: own.map((d) => d.match),
+    defense: own.filter((d) => playedDefense(d, field)).map((d) => d.match),
     columns,
     rows,
-    auto: partOf(own, field, 0, AUTO_SECONDS, columns, rows),
-    teleop: partOf(own, field, AUTO_SECONDS, Infinity, columns, rows),
+    auto: partOf(own, field, "auto", 0, AUTO_SECONDS, columns, rows),
+    teleop: partOf(own, field, "teleop", AUTO_SECONDS, Infinity, columns, rows),
   };
 }
 

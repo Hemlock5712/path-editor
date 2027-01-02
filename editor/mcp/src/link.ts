@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import { DEFAULT_BOARD, PROTOCOL, readBoard, type Board, type PageState } from "../../app/src/plan/board.ts";
 import { pack, unpack } from "../../app/src/plan/wire.ts";
+import type { Setup } from "../../app/src/plan/setup.ts";
 import type { Store } from "./store.ts";
 
 const PAGES = [/^https:\/\/paths\.frc5712\.com$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, /^(tauri|https?):\/\/(tauri\.)?localhost$/];
@@ -28,7 +29,11 @@ interface Showing {
   readonly view: string | null;
   /** What Claude is working out now. */
   readonly busy: string | null;
+  /** What Claude has asked of its match, the last one last: a page does each once. */
+  readonly setups?: readonly Setup[];
 }
+/** Setups kept for a page that was away for a moment. */
+const MOST_SETUPS = 20;
 
 export class Link {
   private readonly pages = new Set<ServerResponse>();
@@ -70,7 +75,7 @@ export class Link {
 
   /** Changes the settings and spots the page and Claude share. A page that connects later gets them too. */
   async change(fn: (b: Board) => Partial<Board>): Promise<void> {
-    const was = (await this.readPage()) ?? { protocol: PROTOCOL, board: DEFAULT_BOARD, project: null, looking: null };
+    const was = (await this.readPage()) ?? { protocol: PROTOCOL, board: DEFAULT_BOARD, project: null, looking: null, event: null };
     const part = fn(was.board);
     if (Object.keys(part).length === 0) return;
     await this.write("page", pack({ ...was, board: { ...was.board, ...part, rev: Math.max(Date.now(), was.board.rev + 1) } }));
@@ -82,10 +87,26 @@ export class Link {
   /** Says Claude is working. Goes out before it returns, as planning then holds up this whole process. */
   busy = (what: string | null) => this.put({ busy: what });
 
-  private async put(part: Partial<Showing>): Promise<void> {
+  /** Sets up the page's match. */
+  setUp = (setup: Omit<Setup, "at">) =>
+    this.put((was) => {
+      const before = (was?.setups ?? []).filter((s) => Date.now() - s.at < FRESH_MS).slice(1 - MOST_SETUPS);
+      return { setups: [...before, { ...setup, at: Math.max(Date.now(), (before.at(-1)?.at ?? 0) + 1) }] };
+    });
+
+  private putting: Promise<unknown> = Promise.resolve();
+  /** One at a time, as each keeps what the last left. */
+  private put(change: Partial<Showing> | ((was: Showing | null) => Partial<Showing>)): Promise<void> {
+    const done = this.putting.then(() => this.putNow(change));
+    this.putting = done.catch(() => {});
+    return done;
+  }
+
+  private async putNow(change: Partial<Showing> | ((was: Showing | null) => Partial<Showing>)): Promise<void> {
     if (this.port === 0) return;
     const was = await this.readShowing();
-    await this.write("showing", JSON.stringify({ view: was?.view ?? null, busy: null, ...part, at: Date.now() } satisfies Showing));
+    const part = typeof change === "function" ? change(was) : change;
+    await this.write("showing", JSON.stringify({ view: was?.view ?? null, ...(was?.setups && { setups: was.setups }), busy: null, ...part, at: Date.now() } satisfies Showing));
     await this.look();
     if (part.busy) await new Promise((done) => setTimeout(done, this.server ? 20 : 2 * LOOK_MS));
   }
@@ -135,7 +156,7 @@ export class Link {
     try {
       const s = unpack<PageState>(json);
       // from another version, only the settings and spots are sure to read right
-      return { ...(s.protocol === PROTOCOL ? s : { protocol: PROTOCOL, project: null, looking: null }), board: readBoard(s.board) };
+      return { ...(s.protocol === PROTOCOL ? s : { protocol: PROTOCOL, project: null, looking: null, event: null }), board: readBoard(s.board) };
     } catch {
       return null;
     }
@@ -183,6 +204,8 @@ export class Link {
     this.send(to, "busy", JSON.stringify(s.busy));
     const plan = s.view && !s.busy ? await this.store.get(s.view) : null;
     if (plan) this.send(to, "view", `{"id":${JSON.stringify(s.view)},"data":${plan}}`);
+    const setups = (s.setups ?? []).filter((x) => Date.now() - x.at < FRESH_MS);
+    if (setups.length > 0) this.send(to, "alliances", JSON.stringify(setups));
   }
 
   private async answer(q: IncomingMessage, a: ServerResponse): Promise<void> {
