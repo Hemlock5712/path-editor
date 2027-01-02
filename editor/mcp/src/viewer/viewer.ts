@@ -96,7 +96,7 @@ function show(data: ViewData): () => void {
     );
     const stat = (value: string, label: string) => el("div", { class: "stat" }, el("strong", {}, value, el("small", {}, " s")), el("span", {}, label));
     const [whole, driving] = [totalSeconds(item), driveSeconds(item)];
-    stats.replaceChildren(...(driving < whole ? [stat(whole.toFixed(2), item.before ? "in all" : "a cycle")] : []), stat(driving.toFixed(2), "driving"));
+    stats.replaceChildren(...(item.legs.length === 0 ? [el("div", { class: "stat" }, el("strong", {}, item.note), el("span", {}, "as tracked"))] : [...(driving < whole ? [stat(whole.toFixed(2), item.before ? "in all" : "a cycle")] : []), stat(driving.toFixed(2), "driving")]));
     saveClosed();
     player.choose(item);
   }

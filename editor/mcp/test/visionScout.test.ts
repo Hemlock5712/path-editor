@@ -182,6 +182,21 @@ describe("fetching an event", async () => {
       expect([beside.isError, /99901/.test(beside.text)]).toEqual([false, true]);
       const alliance = await claude.call("plan_alliance", { limit_seconds: 12, robots: [{ name: "us", ours: true, new_auto: true }, { name: "99901", new_auto: false, scouted: id }] });
       expect(alliance.isError).toBe(false);
+      // as they have them: 99901 and 99903 run the same auto from the same place
+      const same = (await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, { teams: [99903] }] })).text;
+      expect(same).toMatch(/1 combination .*: 0 clear, 0 close .*, 1 collide\./);
+      expect(same).toMatch(/99901 and 99903 collide at 0\.\d s/);
+      expect(same).toMatch(/If 99901 runs its auto from the other side, they don't/);
+      // who fits with one of ours, the best for each team
+      const open = (await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, { other_side: true }] })).text;
+      expect(open).toMatch(/The best for each set of teams, by fuel:\n1\. About \d+ fuel/);
+      expect(open).toMatch(/99903 \(mirrored\) \[2026fake/);
+      expect(open).not.toMatch(/99901 and 99901/);
+      expect((await claude.call("compare_autos", { event: "2026fake", robots: [{ autos: [id] }, { other_side: true }], leave_out: [99903] })).text).not.toMatch(/99903/);
+      const given = (await claude.call("compare_autos", { robots: [{ autos: [id] }, { teams: ["7"], path: [[0, -4.7, -3.4, 0.1], [20, -4.7, -3.4, 0.1]], fuel: 8 }] })).text;
+      expect(given).toMatch(/1 clear.*7 \[7 as given\], as given, 8 fuel/s);
+      expect((await claude.call("compare_autos", { robots: [{ teams: [99901] }, {}] })).text).toMatch(/Which event\?/);
+      expect((await claude.call("compare_autos", { event: "2026fake", robots: [{ teams: [99901], min_runs: 9 }, {}] })).text).toMatch(/No auto to use for 99901 run 9 times or more/);
       expect((await claude.call("find_route", { partners: [{ name: "x", scouted: "2026fake/99901/qm77" }] })).text).toMatch(/There is no scouted auto/);
       expect((await claude.call("find_route", { partners: [{ name: "x" }] })).text).toMatch(/needs its auto/);
     } finally {

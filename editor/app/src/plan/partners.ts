@@ -52,7 +52,7 @@ const UNSEEN_SPEED = 2;
 const IN = 0.0254;
 
 /** How each is drawn, in order: no colour a speed, our robot or a warning has. */
-export const PARTNER_COLOURS = ["#c77dff", "#4ade80"] as const;
+export const PARTNER_COLOURS = ["#c77dff", "#4ade80", "#22d3ee"] as const;
 
 const metres = (n: number) => n.toFixed(2);
 

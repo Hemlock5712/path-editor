@@ -69,6 +69,8 @@ export interface Stage {
   show(leg: ViewLeg, into: number, on?: DrivenAs): void;
   /** The partners at a time; none for a plan without. */
   partners(partners: readonly Partner[], t: number): void;
+  /** Takes our robot and its path away, where only others play. */
+  alone(): void;
   camera(mode: CameraMode): void;
   draw(): void;
   dispose(): void;
@@ -172,8 +174,8 @@ function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: 
     ctx.globalAlpha = now.seen ? 0.8 : 0.3;
     ctx.fill();
     ctx.globalAlpha = 1;
-    // red while it touches ours, amber while it could
-    const touch = touchAt(meetings[i], t);
+    // red while it touches ours or another, amber while it could
+    const touch = meetings.flatMap((m, k) => (m.of ? m.of.includes(i) : k === i) ? (touchAt(m, t) ?? []) : []).sort((a, b) => Number(b.sure) - Number(a.sure))[0];
     ctx.lineWidth = touch ? 5 : 2;
     ctx.strokeStyle = touch ? (touch.sure ? "#ef4444" : "#f59e0b") : "#ffffff";
     ctx.stroke();
@@ -214,7 +216,8 @@ export function createPlayer(options: PlayerOptions): Player {
   }
 
   /** The leg at a time, how far into it (going on through the stop after it), and what the robot is doing. */
-  function at(item: ViewItem, time: number): { leg: ViewLeg; into: number; doing: string; driving?: boolean } {
+  function at(item: ViewItem, time: number): { leg: ViewLeg; into: number; doing: string; driving?: boolean } | null {
+    if (item.legs.length === 0) return null;
     let left = time - (item.before?.seconds ?? 0);
     if (left < 0) return { leg: item.legs[0]!, into: 0, doing: doingAt(item.before!, time) };
     for (const leg of item.legs) {
@@ -427,14 +430,15 @@ export function createPlayer(options: PlayerOptions): Player {
     doingNow.textContent = doing;
     const touches = (item?.meetings ?? []).flatMap((m) => {
       const c = touchAt(m, t);
-      return c ? [{ ...c, with: m.with }] : [];
+      return c ? [{ ...c, words: m.of ? `${m.with} ${c.sure ? "collide" : "come close"}` : `${c.sure ? "Touches" : "Could touch"} ${m.with}` }] : [];
     });
-    note.textContent = touches.length > 0 ? touches.map((c) => `${c.sure ? "Touches" : "Could touch"} ${c.with}`).join(", ") : (now?.leg.note ?? "");
+    note.textContent = touches.length > 0 ? touches.map((c) => c.words).join(", ") : (now?.leg.note ?? "");
     note.classList.toggle("v-touching", touches.length > 0);
     options.onTime?.(t, playing);
     host.setAttribute("aria-label", item ? `${item.title}: ${doing.toLowerCase()}` : "The field");
     if (!host.hidden) {
       if (now) three?.show(now.leg, now.into, item!.whatIf);
+      else if (item) three?.alone();
       three?.partners(item?.partners ?? [], t);
       return;
     }
