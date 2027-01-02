@@ -191,3 +191,16 @@ test("build an auto", async ({ page }) => {
     await page.waitForTimeout(5200);
   });
 });
+
+test("drive it in 3D", async ({ page }) => {
+  await open(page, CLOSE);
+  await page.getByTestId("view-3d").click();
+  await expect(page.getByTestId("run-timeline")).toBeVisible({ timeout: 30_000 });
+  await page.mouse.move(SIZE.width / 2, 300);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -120); // closer, to see its wheels
+  await page.waitForTimeout(3000); // the field's picture
+  await record(page, "drive-3d", async () => {
+    await tool(page, "run-play");
+    await page.waitForTimeout(700);
+  });
+});

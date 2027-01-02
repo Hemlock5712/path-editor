@@ -228,7 +228,7 @@ function Panel({ run, highlight }: { run: SimPreview | null; highlight: (part: n
     <aside className="run-panel" aria-label="Models and motion">
       <section>
         <h2>Models</h2>
-        <ModelRow kind="robot" model={robot} loading={m.loadingRobot} plain="Plain chassis" />
+        <ModelRow kind="robot" model={robot} loading={m.loadingRobot} plain="Swerve drive" />
         {robot?.config.plainFrontDegrees !== undefined && (
           <SelectField label="Its front in CAD" value={String(robot.config.plainFrontDegrees)} options={FRONTS} onChange={(v) => setPlainFront(Number(v))} testId="run-front" />
         )}

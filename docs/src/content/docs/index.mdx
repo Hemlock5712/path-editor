@@ -15,6 +15,7 @@ hero:
 ---
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 import Pipeline from '../../components/Pipeline.astro';
+import Clip from '../../components/Clip.astro';
 import Shot from '../../components/Shot.astro';
 
 <Shot name="path" alt="The editor: a path drawn on the field, its points on the right, and its speed and total time below." caption="The editor, with a path that drives under the trench to the middle." />
@@ -23,7 +24,7 @@ import Shot from '../../components/Shot.astro';
 Command toMiddle = myelin.follow(Paths.TO_MIDDLE);
 ```
 
-<Shot name="3d" alt="Team 5712's robot partway along the same path in the editor's 3D view." caption="The same path in the editor's 3D view. The robot is simulated." />
+<Clip name="drive-3d" caption="The same path in the editor's 3D view. The robot is simulated." />
 
 ## How do I...
 
