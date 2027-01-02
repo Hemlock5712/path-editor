@@ -38,6 +38,9 @@ myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
 Put this at the end of `Robot`'s constructor. An auto you make in the editor is then on the list after the next deploy, with
 no class to write.
 
+`addAutos` is Myelin's. `addOpMode` and `RobotMode` are WPILib's: `addOpMode` is a method of `OpModeRobot`, the class your
+`Robot` extends, and it puts one entry on the Driver Station's list. `addAutos` calls it once for each auto.
+
 An auto with a command that has no binding stops the robot code there, and the error names the command.
 
 To run something while driving, put an [event](/guides/events/) on the path.

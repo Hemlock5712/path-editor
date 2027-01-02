@@ -45,6 +45,9 @@ myelin
 myelin.addAutos((name, auto) -> addOpMode(RobotMode.AUTONOMOUS, name, auto));
 ```
 
+`addOpMode` is WPILib's, from the `OpModeRobot` class that `Robot` extends. `addAutos` is Myelin's, and calls it once for each
+auto.
+
 An auto you draw later needs no new code, unless it uses a new command name.
 
 ## Try it
