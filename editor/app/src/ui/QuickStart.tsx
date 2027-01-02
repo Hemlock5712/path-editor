@@ -12,6 +12,17 @@ export const QUICK_START: readonly string[] = [
   "Optimise path reshapes the curves and speeds and leaves your points where they are; lock a point to keep it put even when it may move them.",
 ];
 
+/** The same with fingers, for a phone or a tablet. */
+export const QUICK_START_TOUCH: readonly string[] = [
+  "Draw: each tap on the field adds the next point. Select: tap or drag what is there.",
+  "Two fingers zoom and move the field. One finger moves it where there is nothing to drag.",
+  "Every point is a robot pose: drag the knob on its ring to turn it. Points without a heading are pass-through.",
+  "Drag the path to insert a point. Hold a finger on a point to set its heading, lock it or delete it.",
+  "For the other tools, tap the tool, then the field.",
+  "Optimise path reshapes the curves and speeds and leaves your points where they are.",
+];
+const touch = () => typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches;
+
 const SEEN_KEY = "pathEditor.quickStartSeen";
 
 function seen(): boolean {
@@ -26,7 +37,7 @@ function seen(): boolean {
 export function QuickStartList() {
   return (
     <ol className="quick-start-list">
-      {QUICK_START.map((line) => (
+      {(touch() ? QUICK_START_TOUCH : QUICK_START).map((line) => (
         <li key={line}>{line}</li>
       ))}
     </ol>

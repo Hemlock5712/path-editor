@@ -36,6 +36,7 @@ import { analysis, geometryOf, playback } from "../state/analysis.ts";
 import {
   activePath,
   beginGesture,
+  cancelGesture,
   editor,
   editPath,
   editProject,
@@ -102,6 +103,10 @@ type Hit =
   | { kind: "delete"; ref: ItemRef };
 
 const HIT_PX = 10;
+/** And of a fingertip. */
+const TOUCH_HIT_PX = 20;
+/** A finger held still this long is a right-click. */
+const HOLD_MS = 500;
 /** A field click this close to a named point or a field element's centre snaps to it, metres. */
 const ELEMENT_SNAP_METERS = 0.4;
 /** A click this close to the path lands on it (inserting a waypoint, placing an event). */
@@ -291,6 +296,12 @@ export function FieldCanvas() {
   /** The pointer over the canvas, pixels (null: elsewhere). What is under it is worked out as it is drawn, so a
    *  click, an undo or a zoom under a still pointer never leaves a stale preview. */
   const pointerRef = useRef<{ px: number; py: number; shift: boolean } | null>(null);
+  /** How near a press is to what it hits: more for a finger. */
+  const hitRef = useRef(HIT_PX);
+  /** Fingers on the field. Two move and zoom it, and the press the first began is off until all are up. */
+  const fingersRef = useRef(new Map<number, readonly [number, number]>());
+  const pinchRef = useRef(false);
+  const holdRef = useRef(0);
   /** Draw: the last click that added a point. */
   const lastDrawRef = useRef({ t: -Infinity, px: 0, py: 0, index: -1 });
 
@@ -490,12 +501,12 @@ export function FieldCanvas() {
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
 
-  const near = (v: FieldView, px: number, py: number, x: number, y: number, r = HIT_PX) => {
+  const near = (v: FieldView, px: number, py: number, x: number, y: number, r = hitRef.current) => {
     const [cx, cy] = v.toCanvas(x, y);
     return Math.hypot(cx - px, cy - py) <= r;
   };
 
-  const nearRaw = (v: FieldView, px: number, py: number, x: number, y: number, r = HIT_PX) => {
+  const nearRaw = (v: FieldView, px: number, py: number, x: number, y: number, r = hitRef.current) => {
     const [cx, cy] = v.toCanvasRaw(x, y);
     return Math.hypot(cx - px, cy - py) <= r;
   };
@@ -518,12 +529,12 @@ export function FieldCanvas() {
     const selected = s.selection?.kind === "waypoint" ? s.selection.index : -1;
     const dots = spec.waypoints.map((w) => v.toCanvas(w.xMeters, w.yMeters));
     const waypointHit = (p: Pick): Hit => ({ kind: "waypoint", index: p.index, pile: p.pile });
-    const dot = pickNearest(dots, [px, py], (_, d) => d <= HIT_PX + 2, selected);
+    const dot = pickNearest(dots, [px, py], (_, d) => d <= hitRef.current + 2, selected);
     const knobs = spec.waypoints.map((_, i) => {
       const h = waypointHandle(model, i);
       return v.toCanvas(h[2], h[3]);
     });
-    const knob = pickNearest(knobs, [px, py], (_, d) => d <= HIT_PX, selected);
+    const knob = pickNearest(knobs, [px, py], (_, d) => d <= hitRef.current, selected);
     // another robot's knob isn't drawn, so it doesn't cover a point that is
     if (knob && (!dot || knob.index === selected)) return { kind: "turn", index: knob.index };
     for (let i = spec.rotationTargets.length - 1; i >= 0; i--) {
@@ -700,13 +711,14 @@ export function FieldCanvas() {
   };
 
   /** A press while a flow runs: its knob, a place on the path, or a point on the field. True if it took it. */
-  const flowPress = (px: number, py: number, shift: boolean): Drag | boolean => {
+  const flowPress = (px: number, py: number, shift: boolean, knobOnly = false): Drag | boolean => {
     const f = flow.get();
     if (!f.kind) return false;
     const s = editor.get();
     const v = view();
     const knob = flowKnob({ geometry: geometryOf(activePath(s).spec), project: s.project }, f);
-    if (knob && near(v, px, py, knob[0], knob[1], HIT_PX + 2)) return { kind: "flowKnob" };
+    if (knob && near(v, px, py, knob[0], knob[1], hitRef.current + 2)) return { kind: "flowKnob" };
+    if (knobOnly) return false;
     const takes = stepTakes(f.kind, f.step);
     if (takes === "path") {
       const hit = projectToPath(px, py);
@@ -729,6 +741,7 @@ export function FieldCanvas() {
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     canvasRef.current!.focus();
+    if (fingerDown(e)) return;
     // remember the selected waypoint for a double-click (its first click deselects it); a press long
     // after the last one starts a new click sequence with nothing remembered
     const now = performance.now();
@@ -755,24 +768,8 @@ export function FieldCanvas() {
       lastY: py,
       lastT: performance.now(),
     });
-    if (e.button === 2) {
-      // right-click on a waypoint or an item: its menu; anywhere else: pan, or (without moving) the field's menu
-      const hit = hitTest(px, py);
-      if (hit && (hit.kind === "waypoint" || hit.kind === "turn")) {
-        select({ kind: "waypoint", index: hit.index });
-        waypointMenu(hit.index, e.clientX, e.clientY);
-        return;
-      }
-      const item = itemOf(hit);
-      if (item) {
-        const sel = selectionOfItem(item);
-        select(sel);
-        openContextMenu(e.clientX, e.clientY, selectionTitle(sel, { events: activePath(s).spec.events, obstacles: s.project.field.obstacles, points: s.project.namedPoints }), [
-          { label: "Delete", icon: <Trash2 size={14} />, shortcut: "Del", danger: true, run: () => deleteItem(sel) },
-        ]);
-        return;
-      }
-    }
+    // right-click on a waypoint or an item: its menu; anywhere else: pan, or (without moving) the field's menu
+    if (e.button === 2 && itemMenu(px, py, e.clientX, e.clientY)) return;
     if (e.button === 1 || e.button === 2) {
       dragRef.current = pan();
       canvasRef.current!.setPointerCapture(e.pointerId);
@@ -788,7 +785,14 @@ export function FieldCanvas() {
       schedule();
       return;
     }
-    const taken = flowPress(px, py, e.shiftKey);
+    // a finger picks as it lifts: it may be the first of two
+    const waits = e.pointerType === "touch" && flow.get().kind !== null;
+    const taken = flowPress(px, py, e.shiftKey, waits);
+    if (!taken && waits) {
+      dragRef.current = pan();
+      canvasRef.current!.setPointerCapture(e.pointerId);
+      return;
+    }
     if (taken) {
       if (typeof taken === "object") {
         dragRef.current = taken;
@@ -853,7 +857,98 @@ export function FieldCanvas() {
     canvasRef.current!.setPointerCapture(e.pointerId);
   };
 
+  /** The menu of the waypoint or item at a place, if there is one there. */
+  const itemMenu = (px: number, py: number, clientX: number, clientY: number): boolean => {
+    const s = editor.get();
+    const hit = hitTest(px, py);
+    if (hit && (hit.kind === "waypoint" || hit.kind === "turn")) {
+      select({ kind: "waypoint", index: hit.index });
+      waypointMenu(hit.index, clientX, clientY);
+      return true;
+    }
+    const item = itemOf(hit);
+    if (!item) return false;
+    const sel = selectionOfItem(item);
+    select(sel);
+    openContextMenu(clientX, clientY, selectionTitle(sel, { events: activePath(s).spec.events, obstacles: s.project.field.obstacles, points: s.project.namedPoints }), [
+      { label: "Delete", icon: <Trash2 size={14} />, shortcut: "Del", danger: true, run: () => deleteItem(sel) },
+    ]);
+    return true;
+  };
+
+  /** Drops what the press began, leaving everything as it was. */
+  const dropPress = () => {
+    cancelGesture();
+    dragRef.current = null;
+    if (ui.get().dragging) ui.set({ dragging: false });
+  };
+
+  /** A finger comes down: whether that is the end of it, as it is one of two. */
+  const fingerDown = (e: React.PointerEvent<HTMLCanvasElement>): boolean => {
+    clearTimeout(holdRef.current);
+    // a fingertip's reach covers much of a phone's field, and Draw is for the field between things
+    hitRef.current = e.pointerType === "touch" && editor.get().tool !== "draw" ? TOUCH_HIT_PX : HIT_PX;
+    if (e.pointerType !== "touch") return false;
+    const fingers = fingersRef.current;
+    if (e.isPrimary) fingers.clear(); // one that was lost
+    fingers.set(e.pointerId, pointer(e));
+    if (fingers.size > 1) {
+      pinchRef.current = true;
+      stopMotion();
+      dropPress();
+      canvasRef.current!.setPointerCapture(e.pointerId);
+      return true;
+    }
+    pinchRef.current = false;
+    const [px, py] = pointer(e);
+    const { clientX, clientY } = e;
+    holdRef.current = window.setTimeout(() => {
+      const { tool } = editor.get();
+      if (fingers.size !== 1 || flow.get().kind || (tool !== "select" && tool !== "draw")) return;
+      dropPress();
+      pinchRef.current = true; // and nothing when it lifts
+      hitRef.current = TOUCH_HIT_PX;
+      if (!itemMenu(px, py, clientX, clientY)) fieldMenu(clientX, clientY, [px, py]);
+    }, HOLD_MS);
+    return false;
+  };
+
+  /** A finger moves: whether it moves the view, or nothing. */
+  const fingerMove = (e: React.PointerEvent<HTMLCanvasElement>): boolean => {
+    const fingers = fingersRef.current;
+    const was = fingers.get(e.pointerId);
+    if (!was) return false;
+    const now = pointer(e);
+    if (!pinchRef.current) {
+      const at = dragRef.current;
+      const from = at && "startX" in at ? [at.startX, at.startY] as const : was;
+      if (Math.hypot(now[0] - from[0], now[1] - from[1]) > DRAG_START_PX) clearTimeout(holdRef.current);
+      return false;
+    }
+    const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+    if (other) {
+      const apart = (p: readonly [number, number]) => Math.max(20, Math.hypot(p[0] - other[0], p[1] - other[1]));
+      const middle = (p: readonly [number, number]) => [(p[0] + other[0]) / 2, (p[1] + other[1]) / 2] as const;
+      const [a, b] = [middle(was), middle(now)];
+      // what was between the fingers stays between them
+      const v = view();
+      const next = v.zoomAbout(a[0], a[1], apart(now) / apart(was));
+      const scale = (v.scale * next.zoom) / v.view.zoom;
+      setView({ zoom: next.zoom, centerX: next.centerX - (b[0] - a[0]) / scale, centerY: next.centerY + (b[1] - a[1]) / scale });
+    }
+    fingers.set(e.pointerId, now);
+    return true;
+  };
+
+  /** A finger lifts: whether there is nothing more to do for it. */
+  const fingerUp = (e: React.PointerEvent<HTMLCanvasElement>): boolean => {
+    clearTimeout(holdRef.current);
+    fingersRef.current.delete(e.pointerId);
+    return e.pointerType === "touch" && pinchRef.current;
+  };
+
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (fingerMove(e)) return;
     const [px, py] = pointer(e);
     const drag = dragRef.current;
     const v = view();
@@ -1059,6 +1154,7 @@ export function FieldCanvas() {
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (fingerUp(e)) return;
     const drag = dragRef.current;
     dragRef.current = null;
     if (ui.get().dragging) ui.set({ dragging: false });
@@ -1073,6 +1169,7 @@ export function FieldCanvas() {
     if (drag.kind === "pan") {
       canvasRef.current!.style.cursor = "";
       if (!drag.moved && drag.button === 0) {
+        if (e.pointerType === "touch" && flow.get().kind !== null && flowPress(drag.startX, drag.startY, e.shiftKey)) return;
         if (!clickTool(drag.startX, drag.startY, e.shiftKey)) select(null);
       } else if (!drag.moved && drag.button === 2) {
         if (editor.get().tool === "draw") setTool("select");

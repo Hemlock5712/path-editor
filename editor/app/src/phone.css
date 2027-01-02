@@ -1,0 +1,565 @@
+/* A phone, or a window as narrow as one (NARROW in state/ui.ts is the same width). The same things, one under another: the
+   pages are a row of tabs, the tools a row under the field, and a card comes up from the bottom. */
+
+@media (max-width: 859px) {
+  .app {
+    grid-template-rows: auto minmax(0, 1fr);
+    min-width: 0;
+    height: 100dvh;
+  }
+
+  /* ---------------------------------------------------------------- the top bar: two rows */
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 0 var(--s2);
+    padding: var(--s1) var(--s2);
+  }
+
+  .topbar-side.end {
+    flex: none;
+  }
+
+  .topbar .project-name,
+  .topbar .btn.docs,
+  .topbar [data-testid="open-palette"] {
+    display: none; /* Docs is in the Myelin menu too, and the palette is for a keyboard */
+  }
+
+  .topbar :is(.icon-btn, .path-picker, .btn.save) {
+    min-height: 40px;
+  }
+
+  .topbar .icon-btn {
+    width: 40px;
+  }
+
+  .topbar .btn.save {
+    margin-left: 0;
+  }
+
+  .page-tabs {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  .page-tab {
+    flex: 1;
+    height: 40px;
+    padding: 0;
+  }
+
+  /* ---------------------------------------------------------------- Draw */
+
+  .stage-top {
+    flex-direction: column;
+  }
+
+  .canvas-area {
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .tool-rail {
+    order: 1;
+    width: 100%;
+    padding: var(--s1);
+    overflow: auto hidden;
+    border-top: 1px solid var(--border);
+    border-right: none;
+    scrollbar-width: none;
+  }
+
+  .tool-rail > div {
+    flex-direction: row;
+    align-self: flex-start;
+  }
+
+  .tool {
+    flex: none;
+    width: auto;
+    min-width: 68px;
+    height: 50px;
+    padding: 0 var(--s2);
+  }
+
+  .lists-edge {
+    order: 2;
+    flex-direction: row;
+    width: 100%;
+    height: 36px;
+    border-top: 1px solid var(--border);
+    border-left: none;
+  }
+
+  .lists-edge > span {
+    writing-mode: horizontal-tb;
+  }
+
+  .lists-edge svg {
+    transform: rotate(90deg);
+  }
+
+  .lists {
+    order: 3;
+    flex: 1.4 1 0;
+    width: 100%;
+    border-left: none;
+  }
+
+  .stage:has(.lists) .bottom-bar,
+  .stage:has(.lists) .tool-rail {
+    display: none; /* the field and the list need the room */
+  }
+
+  .item-card {
+    position: fixed;
+    top: auto !important;
+    right: 0;
+    bottom: 0;
+    left: 0 !important;
+    z-index: 20;
+    width: auto !important;
+    max-height: 46dvh;
+    border-radius: var(--r3) var(--r3) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.5);
+  }
+
+  .item-card > header {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--surface);
+  }
+
+  .item-card .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .quick-start {
+    top: var(--s2);
+    right: var(--s2);
+    left: var(--s2);
+    width: auto;
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+  }
+
+  .quick-start .btn {
+    position: sticky;
+    bottom: 0;
+    width: 100%;
+    height: 40px;
+  }
+
+  .flow-bar {
+    top: 58px; /* under the 2D and 3D switch */
+  }
+
+  /* ---------------------------------------------------------------- the timeline */
+
+  .bottom-bar {
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s3);
+    height: auto;
+    padding: var(--s3) var(--s3) calc(var(--s3) + env(safe-area-inset-bottom));
+  }
+
+  .strip-play {
+    width: 52px;
+    padding-top: 0;
+    gap: var(--s1);
+  }
+
+  .play-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .bottom-main {
+    gap: var(--s2);
+    height: 88px;
+  }
+
+  .bottom-foot {
+    overflow: hidden;
+  }
+
+  .bottom-side {
+    flex: 1 0 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s3);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border-left: none;
+  }
+
+  .bottom-side .stats-row {
+    min-height: 0;
+  }
+
+  .stat strong {
+    font-size: 22px;
+  }
+
+  .run-top {
+    flex-wrap: wrap-reverse;
+  }
+
+  .run-top .segmented button {
+    padding: 0 var(--s2);
+  }
+
+  /* ---------------------------------------------------------------- what floats over all of it */
+
+  .toasts {
+    /* over the field's empty top, and not over the card, the timeline or an open menu */
+    z-index: 60;
+    top: 156px;
+    right: var(--s2);
+    bottom: auto;
+    left: var(--s2);
+    align-items: center;
+  }
+
+  .popover {
+    max-width: calc(100vw - 16px);
+  }
+
+  .path-menu {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .path-list {
+    flex: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .path-menu-side {
+    width: auto;
+  }
+
+  .menu-item {
+    min-height: 40px;
+  }
+
+  dialog.help,
+  dialog.transform {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+
+  /* ---------------------------------------------------------------- Robot, and the bench */
+
+  .settings {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    padding: var(--s2);
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+  }
+
+  .settings-nav h2 {
+    display: none;
+  }
+
+  .settings-tab {
+    flex: none;
+    height: 40px;
+    padding: 0 var(--s3);
+  }
+
+  .settings-body {
+    padding: var(--s4);
+  }
+
+  .settings-body .grid3,
+  .settings-body .grid2 {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  /* ---------------------------------------------------------------- Plan */
+
+  .plan-page {
+    overflow-x: hidden;
+  }
+
+  .plan-main {
+    height: 62dvh;
+    min-height: 360px;
+  }
+
+  .plan-main:not(:has(.plan-item, .plan-compare)) {
+    height: 300px;
+    min-height: 0;
+  }
+
+  /* ---------------------------------------------------------------- Review */
+
+  .review-page:not(.empty) {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .review-page {
+    --big: 20px;
+  }
+
+  .review-side {
+    padding: var(--s3);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .review-side li .icon-btn {
+    opacity: 1;
+  }
+
+  .review-side ul {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+
+  .review-side {
+    flex-flow: row wrap;
+  }
+
+  .review-side > .btn {
+    flex: 1;
+    padding: 0 var(--s2);
+  }
+
+  .review-main {
+    padding: var(--s3);
+    overflow: visible;
+  }
+
+  .review-head {
+    flex-wrap: wrap;
+    gap: var(--s2);
+  }
+
+  .review-head h1 {
+    line-height: 26px;
+  }
+
+  .review-field {
+    height: 330px;
+  }
+
+  /* the time under the buttons, as wide as the field */
+  .review-play {
+    flex-wrap: wrap;
+    gap: var(--s1) var(--s2);
+    height: auto;
+    padding: var(--s2) var(--s3);
+  }
+
+  .review-play output {
+    flex: 1;
+  }
+
+  .review-play .slider {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  /* a finger scrolls the cycles */
+  .review-strip > .icon-btn {
+    display: none;
+  }
+
+  .review-row {
+    mask-image: none;
+  }
+
+  .review-cell {
+    width: 148px;
+    padding: var(--s2) var(--s3);
+  }
+
+  .review-cell.whole {
+    width: 124px;
+  }
+
+  .review-welcome {
+    padding: var(--s4);
+  }
+
+  .review-welcome > div {
+    flex-direction: column;
+    align-self: stretch;
+  }
+
+  .telemetry-page {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .telemetry-side {
+    border-right: none;
+  }
+
+  /* ---------------------------------------------------------------- an auto */
+
+  .auto-field .bottom-bar {
+    height: auto;
+  }
+
+  .auto-steps {
+    padding-left: var(--s3);
+  }
+
+  .auto-row {
+    flex-wrap: wrap;
+  }
+
+  .auto-row > ol {
+    margin-left: 0;
+  }
+
+  /* typing in a smaller one makes an iPhone zoom the page in */
+  input,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* a phone on its side: what is over and under the field is kept low */
+@media (max-height: 500px) {
+  .app {
+    min-width: 0;
+  }
+
+  .topbar {
+    flex-wrap: nowrap;
+    padding: 0 var(--s2);
+  }
+
+  .page-tabs {
+    order: 0;
+    flex: none;
+  }
+
+  .page-tab {
+    flex: none;
+    height: 36px;
+    padding: 0 var(--s3);
+  }
+
+  .stage-top {
+    flex-direction: row;
+  }
+
+  .tool-rail {
+    order: 0;
+    width: 76px;
+    overflow: hidden auto;
+    border-top: none;
+    border-right: 1px solid var(--border);
+  }
+
+  .tool-rail > div {
+    flex-direction: column;
+  }
+
+  .tool {
+    width: 68px;
+    min-width: 0;
+    padding: 0;
+    white-space: normal;
+    line-height: 1.1;
+  }
+
+  .canvas-area {
+    width: auto;
+    min-width: 0;
+  }
+
+  .stage .lists-edge {
+    order: 2;
+    flex-direction: column;
+    width: 32px;
+    height: auto;
+    border-top: none;
+    border-left: 1px solid var(--border);
+  }
+
+  .lists-edge > span {
+    writing-mode: vertical-rl;
+  }
+
+  .lists-edge svg {
+    transform: none;
+  }
+
+  .lists {
+    flex: none;
+    width: 300px;
+  }
+
+  .bottom-bar,
+  .auto-field .bottom-bar {
+    flex-wrap: nowrap;
+    height: auto;
+    padding: var(--s2) var(--s3);
+  }
+
+  .bottom-main {
+    height: 62px;
+    gap: var(--s1);
+  }
+
+  .strip-play {
+    padding-top: 0;
+  }
+
+  .play-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .bottom-side {
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    width: 210px;
+    margin: 0;
+    padding: 0 0 0 var(--s3);
+    gap: var(--s1);
+    border-left: none;
+  }
+
+  .stats-row {
+    min-height: 0;
+  }
+
+  .stat strong {
+    font-size: 18px;
+  }
+
+  .item-card {
+    position: absolute;
+    top: 0 !important;
+    right: 0;
+    bottom: 0;
+    left: auto !important;
+    width: 300px !important;
+    max-height: none;
+    border-radius: 0;
+  }
+}
