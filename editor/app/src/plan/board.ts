@@ -47,7 +47,7 @@ export interface PageState {
   readonly project: (Pick<Project, "robot" | "field" | "namedPoints" | "settings"> & { readonly label: string | null; readonly alliance: ViewState["alliance"] }) | null;
   /** What the user has on show, in words. */
   readonly looking: string | null;
-  /** The event open in the Alliances view; null with none. */
+  /** The event open on the Plan page; null with none. */
   readonly event: string | null;
 }
 

@@ -111,13 +111,13 @@ describe("the link to the Plan page", () => {
       await page.send({ rev: 5 });
       expect((await second.call("see_plan_page")).text).toMatch(/fits the trench/);
 
-      // two asked for at once both reach the Alliances view, in order
+      // two asked for at once both reach the match, in order
       await page.send({}, {}, "2026fake");
       const [who, drawn] = await Promise.all([
         second.call("set_up_alliances", { part: "teleop", theirs: [{ team: 99901, wait: 2 }], show: "shots", only: [99901] }),
         second.call("set_up_alliances", { part: "teleop", draw: [{ kind: "circle", points: [[-6, 1]], from_their_end: true, text: "Block here" }] }),
       ]);
-      expect(who.text).toMatch(/in Alliances at 2026fake, Teleop/);
+      expect(who.text).toMatch(/the match at 2026fake, Teleop/);
       expect(drawn.text).toMatch(/1 drawing in pink/);
       const setups = await soon(() => {
         const all = page.last("alliances") as Setup[] | undefined;

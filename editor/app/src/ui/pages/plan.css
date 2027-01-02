@@ -19,6 +19,10 @@
   background: var(--surface);
 }
 
+.plan-side > * {
+  flex: none;
+}
+
 .plan-side section {
   display: flex;
   flex-direction: column;
@@ -116,6 +120,90 @@
   min-height: 0;
 }
 
+/* the event or the way back, and Claude beside it */
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.plan-head > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-claude-open {
+  flex: none;
+}
+
+.plan-claude-open i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.plan-claude-open i.news {
+  background: var(--warning);
+}
+
+.popover.plan-claude-box {
+  display: flex;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s4);
+  overflow-y: auto;
+}
+
+.popover.plan-claude-box :is(h2, h3, p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.popover.plan-claude-box h2 {
+  font-size: var(--fs-lg);
+}
+
+.popover.plan-claude-box h3 {
+  font-size: var(--fs-md);
+}
+
+.popover.plan-claude-box section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.popover.plan-claude-box ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.plan-robot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  border-top: 1px solid var(--border);
+}
+
+.plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
 .plan-claude {
   flex: none;
   align-self: flex-start;
@@ -167,6 +255,10 @@
 
 .plan-field [hidden] {
   display: none !important;
+}
+
+.plan-more {
+  display: contents;
 }
 
 /* ------------------------------------------------------------------ the answer */

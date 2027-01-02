@@ -1,9 +1,9 @@
-// The Plan page's Alliances view: pick an event and each alliance's teams, and see what they would score. In Auto, pick each
+// The Plan page's match: pick an event and each alliance's teams, and see what they would score. In Auto, pick each
 // team's auto, side and wait, and they play together on the field. In Teleop, see where each team drives and scores from. Draw on
 // either. It needs no Claude.
 
 import { ArrowLeftRight, Circle, Eye, EyeOff, MoveUpRight, Pencil, PencilOff, RefreshCw, Square, Trash2, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { autosHere, autoWords, bestSets, colourIn, mapsHere, MOST_WAIT, playLineup, ROBOTS, SIDES, slotFor, teamsAt, type Autos, type Maps, type Side, type Slot } from "../../plan/lineup.ts";
 import { CLAUDE_COLOUR, drawMarks, PEN_COLOURS, type Tool } from "../../plan/marks.ts";
 import { drawMatch, FACTS, mappedIn, teleopFacts, WHENS, type Show } from "../../plan/matchMap.ts";
@@ -13,7 +13,7 @@ import { predictionWords, predictor, type Predictor } from "../../plan/predict.t
 import { matchName } from "../../plan/statbotics.ts";
 import { PALETTE } from "../../plan/teamColours.ts";
 import type { ViewItem } from "../../plan/wire.ts";
-import { alliances, changeSlot, clearMarks, lastPen, openEvent, openMatch, pickColour, setPart, setPen, setSlots, showMaps, startAlliances, swapSides, undoLine } from "../../state/alliances.ts";
+import { alliances, changeSlot, clearMarks, lastPen, openEvent, openMatch, pickColour, setPart, setPen, setSlots, showMaps, swapSides, undoLine } from "../../state/alliances.ts";
 import { usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button, IconButton, NumberField, Portal, Segmented, SelectField, Switch, useDismiss, usePopoverPosition } from "../controls.tsx";
@@ -108,13 +108,17 @@ function PenBar() {
   );
 }
 
+export function EventPick() {
+  const { code, events } = useStore(alliances, (s) => s);
+  return <SearchSelect inline label="Event" value={code} placeholder="Pick an event" options={events.map((e) => ({ value: e.code, label: e.name, hint: e.code, also: e.fullName }))} onChange={(v) => void openEvent(v)} testId="alliances-event" />;
+}
+
 function Event() {
   const { code, event, loading, error, events } = useStore(alliances, (s) => s);
   const size = events.find((e) => e.code === code)?.bytes;
   const megabytes = size === undefined ? "" : `, ${Math.round(size / 1e6)} MB`;
   return (
     <section aria-label="Event">
-      <SearchSelect label="Event" value={code} placeholder="Pick an event" options={events.map((e) => ({ value: e.code, label: e.name, hint: e.code, also: e.fullName }))} onChange={(v) => void openEvent(v)} testId="alliances-event" />
       <div className="alliance-event hint" role="status" data-testid="alliances-status">
         {loading ? <span>Downloading{megabytes}. It is kept for when you have no internet.</span> : event ? <span>{event.matches} matches, as of {event.changed.slice(5, 16)}</span> : !error && <span>Teams' matches, tracked from video by FRC Vision Scout.</span>}
         {event && !loading && (
@@ -359,7 +363,6 @@ function Best({ side, teams, autos }: { side: Side; teams: string; autos: Autos 
 export function Alliances({ on: { autos, maps, played } }: { on: ReturnType<typeof useAlliances> }) {
   const event = useStore(alliances, (s) => s.event);
   const predicted = useMemo(() => event && predictor(event), [event]);
-  useEffect(startAlliances, []);
   return (
     <>
       <Event />

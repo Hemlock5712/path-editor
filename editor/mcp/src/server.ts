@@ -74,7 +74,7 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - Every time comes from the planner on this field and robot. Quote those numbers; don't make up others.
 - With a robot project, call open_project first. Without one, ask the user for the robot's size with bumpers, weight and drive gear ratio (they can skip any) and call describe_robot.
 - Keep questions few and simple: a yes or no, or one number. Ask only what an answer says is blank, in one short message, once. What isn't known has a usual value: use it and say so.
-- The user may have Myelin's Plan page open beside you: what you plan plays there, and the robot and field of the project open there are what the tools plan with. There they can change their spots and the few answers about this year's robot: you do the rest of the setting up. see_plan_page says what they are looking at.
+- The user may have Myelin's Plan page open beside you: what you plan plays there, and the robot and field of the project open there are what the tools plan with. There they can show their named points, to talk about by name, change them, and the few answers about this year's robot: you do the rest of the setting up. see_plan_page says what they are looking at.
 - Pickup and scoring times are the team's own when they say them. Otherwise say what you assumed.
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. For the best auto it counts fuel, by how much their robot holds and how fast it shoots, which describe_robot keeps.
 - What autos a team runs is scouted_autos: give it an event and team numbers, and it looks them up in FRC Vision Scout's public match tracking. Each auto has an id: give that as scouted to the planning tools, rather than copying a path.
@@ -430,7 +430,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     },
     async () => {
       const p = await current();
-      if (!page) return text("No Plan page is connected. In Myelin (https://paths.frc5712.com) the user opens Plan, then Connect to Claude, on this computer.");
+      if (!page) return text("No Plan page is connected. In Myelin (https://paths.frc5712.com) the user opens Plan, then Claude, then Connect to Claude, on this computer.");
       const b = page.board;
       return text(
         [
@@ -470,9 +470,9 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
   server.registerTool(
     "set_up_alliances",
     {
-      title: "Set up the Alliances view, or draw on it",
+      title: "Set up the match, or draw on it",
       description:
-        "Sets up the Alliances view of the user's Plan page, and draws on its field: who plays on each side with which auto, side and wait, whether it shows auto playing or teleop's maps, and arrows, lines, circles, rectangles and words in Claude's own colour. Use it to show a strategy: where to block, a lane to keep to, where an opponent shoots from. The user can change all of it, and clears your drawings apart from their own. What is left out stays as they have it. Needs the Plan page connected.",
+        "Sets up the match on the user's Plan page, and draws on its field: who plays on each side with which auto, side and wait, whether it shows auto playing or teleop's maps, and arrows, lines, circles, rectangles and words in Claude's own colour. Use it to show a strategy: where to block, a lane to keep to, where an opponent shoots from. The user can change all of it, and clears your drawings apart from their own. What is left out stays as they have it. Needs the Plan page connected.",
       inputSchema: z.object({
         event: z.string().optional().describe("Its code, such as 2026mimas. Left out: the one open there. Another event takes the teams and drawings there off"),
         ours: robotsOn.describe("Everyone on our alliance, in place of who is there"),
@@ -498,7 +498,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     async (a) => {
       try {
         const project = await current();
-        if (!page) return text("No Plan page is connected. In Myelin (https://paths.frc5712.com) the user opens Plan, then Connect to Claude, on this computer.", true);
+        if (!page) return text("No Plan page is connected. In Myelin (https://paths.frc5712.com) the user opens Plan, then Claude, then Connect to Claude, on this computer.", true);
         const code = a.event ?? page.event;
         if (!code) throw new Error("Which event? None is open on the Plan page: give its code, such as 2026mimas");
         const found = await scout.event(code, project.field);
@@ -534,7 +534,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         });
         // as they have it where it isn't given, which only the page knows: see_plan_page says it then
         const predicted = a.ours && a.theirs ? predictionWords(predictor(found).predict(a.ours.map((r) => String(r.team).trim()), a.theirs.map((r) => String(r.team).trim()))) : "";
-        return text(`On their Plan page, in Alliances at ${found.event}, ${a.part === "auto" ? "Auto" : "Teleop"}.${marks.length > 0 ? ` ${marks.length} ${marks.length === 1 ? "drawing" : "drawings"} in pink.` : ""}${predicted && ` Predicted: ${predicted}.`} see_plan_page says what is there now.`);
+        return text(`On their Plan page, the match at ${found.event}, ${a.part === "auto" ? "Auto" : "Teleop"}.${marks.length > 0 ? ` ${marks.length} ${marks.length === 1 ? "drawing" : "drawings"} in pink.` : ""}${predicted && ` Predicted: ${predicted}.`} see_plan_page says what is there now.`);
       } catch (e) {
         return text(why(e), true);
       }

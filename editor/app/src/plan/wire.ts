@@ -55,7 +55,7 @@ export interface ViewItem {
   readonly partners?: readonly Partner[];
   /** When it touches each of them, or could. */
   readonly meetings?: readonly Meeting[];
-  /** The same, as the Plan page's Alliances view has them, to change by hand. */
+  /** The same, as the Plan page's match has them, to change by hand. */
   readonly lineup?: { readonly event: string; readonly slots: readonly Slot[] };
   /** None where only tracked robots play. */
   readonly legs: readonly ViewLeg[];

@@ -1,4 +1,4 @@
-// What Claude asks of the Plan page's Alliances view: who plays, what shows, and drawings. What is left out stays as the user has it.
+// What Claude asks of the Plan page's match: who plays, what shows, and drawings. What is left out stays as the user has it.
 
 import type { Lineup } from "./lineup.ts";
 import type { Mark, Part } from "./marks.ts";

@@ -1,4 +1,4 @@
-// What is drawn on the field of the Plan page's Alliances view, by the user's pen or by Claude: each in its own colour, and
+// What is drawn on the field of the Plan page's match, by the user's pen or by Claude: each in its own colour, and
 // cleared by itself. Metres from the field's centre with our alliance's wall at -x.
 
 import type { FieldView } from "../ui/fieldView.ts";

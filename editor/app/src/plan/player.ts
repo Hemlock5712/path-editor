@@ -86,6 +86,8 @@ export interface Scene {
   readonly whole?: boolean;
   /** 2D only: what is drawn has no 3D. */
   readonly flat?: boolean;
+  /** 2D only: these show by name, whatever is played. */
+  readonly points?: readonly NamedPoint[];
   /** Draws on top of everything in 2D. */
   readonly over?: (ctx: CanvasRenderingContext2D, view: FieldView) => void;
 }
@@ -107,6 +109,8 @@ export interface PlayerOptions {
   readonly three: (host: HTMLElement) => Promise<Stage>;
   /** Left out where the spots only show. */
   readonly spots?: SpotEditing;
+  /** More to put beside the 2D and 3D switch. */
+  readonly more?: HTMLElement;
   /** Left out where nobody draws on the field. */
   readonly pen?: Pen;
   /** Told the time whenever it is drawn, and whether it is playing. */
@@ -280,8 +284,8 @@ export function createPlayer(options: PlayerOptions): Player {
   let editing = false;
   const changing = (): boolean => options.spots !== undefined && host.hidden && (editing || !item);
   const edit = options.spots ? spotEditor(canvas, options.spots, () => changing(), () => draw()) : null;
-  const spotsButton = el("button", { type: "button", class: "btn v-spots", "aria-pressed": "false", click: () => editSpots(!editing) }, "Spots");
-  const spotsHint = el("span", { class: "hint v-spots-hint" }, "Click the field to add a spot");
+  const spotsButton = el("button", { type: "button", class: "btn v-spots", "aria-pressed": "false", click: () => editSpots(!editing) }, "Edit points");
+  const spotsHint = el("span", { class: "hint v-spots-hint" }, "Click to add a point, drag one to move it");
   function editSpots(on: boolean): void {
     editing = on;
     if (on) {
@@ -513,7 +517,7 @@ export function createPlayer(options: PlayerOptions): Player {
     const flip = new FieldView(1, 1, field.lengthMeters, field.widthMeters, VIEW, settings.blueFrame);
     const over = changing();
     const points = over ? edit!.points() : spots();
-    const shown = over || scene.whole || (!item && points.length === 0) ? [[-field.lengthMeters / 2, -field.widthMeters / 2] as const, [field.lengthMeters / 2, field.widthMeters / 2] as const] : [
+    const shown = over || scene.whole || scene.points || (!item && points.length === 0) ? [[-field.lengthMeters / 2, -field.widthMeters / 2] as const, [field.lengthMeters / 2, field.widthMeters / 2] as const] : [
       ...(item?.legs ?? []).flatMap((l) => Array.from(l.analysis.stations.x, (x, i) => flip.toRaw(...flip.toCanvas(x, l.analysis.stations.y[i]!)))),
       ...(item?.partners ?? []).flatMap((p) => p.path.map((q) => flip.toRaw(...flip.toCanvas(q.x, q.y)))),
       ...(item ? [] : points).map((p) => flip.toRaw(...flip.toCanvas(p.x, p.y))),
@@ -570,11 +574,12 @@ export function createPlayer(options: PlayerOptions): Player {
       if (mark) drawMarks(ctx, view, [mark]);
     }
     onShow = view;
-    canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");
+    canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its points");
   }
 
   /** Every spot with nothing to play; else only those the paths end on, as the others would be in the way. */
   function spots(): readonly NamedPoint[] {
+    if (scene.points) return scene.points;
     const all = scene.project.namedPoints;
     if (!item) return all;
     const ends = item.legs.flatMap((l) => [l.path.spec.waypoints[0]!, l.path.spec.waypoints.at(-1)!]);
@@ -642,7 +647,7 @@ export function createPlayer(options: PlayerOptions): Player {
     el("div", { class: "strip-play" }, playButton, clock),
     el("div", { class: "bottom-main" }, strip, el("div", { class: "bottom-foot" }, doingNow, note)),
   );
-  stage.append(el("div", { class: "run-top" }, cameras, edit && spotsHint, el("div", { class: "view-switch" }, edit && spotsButton, views)));
+  stage.append(el("div", { class: "run-top" }, cameras, edit && spotsHint, el("div", { class: "view-switch" }, options.more ?? null, edit && spotsButton, views)));
   if (options.spots) stage.append(options.spots.card);
   refreshViews();
   choose(null);
@@ -663,9 +668,10 @@ export function createPlayer(options: PlayerOptions): Player {
     draw,
     is3d: () => !host.hidden,
     set(next) {
+      const named = next.points && !scene.points;
       scene = next;
       views.hidden = scene.flat === true;
-      if (scene.flat && !host.hidden) show("2d");
+      if ((scene.flat || named) && !host.hidden) show("2d");
       else draw();
     },
     dispose() {

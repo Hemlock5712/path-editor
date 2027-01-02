@@ -1,4 +1,4 @@
-// Plan's Alliances view at an iPad's size, with fingers and no Claude: a made-up event in place of FRC Vision Scout's.
+// Plan's match at an iPad's size, with fingers and no Claude: a made-up event in place of FRC Vision Scout's.
 
 import { expect, test, type Page } from "@playwright/test";
 import { EVENT_ZIP } from "../test/madeUpEvent.ts";
@@ -24,7 +24,6 @@ async function start(page: Page): Promise<{ zips: number }> {
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByTestId("page-plan").tap();
-  await page.getByRole("radio", { name: "Alliances" }).tap();
   return asked;
 }
 /** Opens a list, searches it and takes the first. */

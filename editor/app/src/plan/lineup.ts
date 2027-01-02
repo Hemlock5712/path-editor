@@ -1,5 +1,5 @@
 // Two alliances' autos, picked from what each team ran (scoutedAutos.ts): whose, from which side and after how long a wait.
-// The Plan page's Alliances view edits one; Claude can give one (compare_autos).
+// The Plan page's match edits one; Claude can give one (compare_autos).
 
 import type { FieldDoc, RobotSettings } from "../model/project.ts";
 import { trackedItem } from "./items.ts";

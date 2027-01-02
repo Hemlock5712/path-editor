@@ -1,4 +1,4 @@
-// The Plan page's Alliances view: the event, kept in this browser once it is downloaded, and who is picked from it. It works
+// The Plan page's match: the event, kept in this browser once it is downloaded, and who is picked from it. It works
 // with no Claude and, after the download, with no internet. Claude can set it up too, and draw on it (plan/setup.ts).
 
 import { Asker } from "../match/ask.ts";
@@ -13,7 +13,7 @@ import type { When } from "../plan/teamMap.ts";
 import { eventCode, fetchEvents, readKept, type EventListed, type EventRuns } from "../plan/visionScout.ts";
 import { toggleAlliance } from "./actions.ts";
 import { editor } from "./editor.ts";
-import { planProject, setView } from "./plan.ts";
+import { backToMatch, planProject } from "./plan.ts";
 import { createStore } from "./store.ts";
 
 export interface AlliancesState {
@@ -249,7 +249,7 @@ export function takeSetups(setups: readonly Setup[]): void {
     setLineup((l) => ({ ours: ours ?? but(l.ours, theirs), theirs: theirs ?? but(l.theirs, ours) }));
     alliances.set({ part: s.part, ...(s.show && { show: s.show }), ...(s.when && { when: s.when }), ...(s.off && { off: s.off }) });
     setMarks((m) => [...(s.clear ? m.filter((x) => x.by !== "claude") : m), ...readMarks({ [s.part]: s.marks })[s.part]]);
-    setView("alliances");
+    backToMatch();
   }
   try {
     localStorage.setItem(DONE, String(done));
@@ -263,5 +263,5 @@ export function takeLineup(code: string, ours: readonly Slot[]): void {
   void openEvent(code);
   setLineup(({ theirs }) => ({ ours, theirs: theirs.filter((t) => !ours.some((o) => o.team === t.team)) }));
   setPart("auto");
-  setView("alliances");
+  backToMatch();
 }

@@ -23,12 +23,16 @@ async function openPlan(page: Page, port?: number) {
   }, port);
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByTestId("page-plan").click();
-  await expect(page.getByTestId("plan-claude")).toBeVisible();
+  await expect(page.getByTestId("claude")).toBeVisible();
 }
+/** Opens what is behind the Claude button. */
+const openClaude = (page: Page) => page.getByTestId("claude").click();
 async function connected(page: Page, claude: any, port: number) {
   await openPlan(page, port);
+  await openClaude(page);
   await page.getByTestId("plan-claude").click();
   await expect(page.getByTestId("plan-claude")).toContainText("Claude connected", SLOW);
+  await page.keyboard.press("Escape");
   // Claude has the page a moment later
   await expect(async () => expect((await claude.call("see_plan_page")).text).not.toContain("No Plan page")).toPass(SLOW);
 }
@@ -56,10 +60,11 @@ async function withClaude(index: number, run: (claude: any, port: number, home: 
 test("without Claude it says how to get it, and what to ask", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openPlan(page, 9);
-  await expect(page.getByRole("link", { name: "Add Myelin to Claude" })).toHaveAttribute("href", "https://paths.frc5712.com/myelin.mcpb");
   await page.getByRole("button", { name: /Which MK4i gearing/ }).click();
   await expect(page.getByLabel("Copied")).toHaveCount(1);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Which MK4i gearing is best for us?");
+  await openClaude(page);
+  await expect(page.getByRole("link", { name: "Add Myelin to Claude" })).toHaveAttribute("href", "https://paths.frc5712.com/myelin.mcpb");
   await page.getByTestId("plan-claude").click();
   await expect(page.getByTestId("plan-claude-message")).toContainText("Couldn't find Claude", SLOW);
   await expect(page.getByTestId("plan-claude")).toBeEnabled();
@@ -77,6 +82,7 @@ for (const [older, theirs, says] of [
     await new Promise<void>((up) => other.listen(0, "127.0.0.1", up));
     try {
       await openPlan(page, (other.address() as AddressInfo).port);
+      await openClaude(page);
       await page.getByTestId("plan-claude").click();
       await expect(page.getByTestId("plan-claude-message")).toHaveText(says);
       await expect(page.getByRole("link", { name: "Add Myelin to Claude" })).toBeVisible();
@@ -107,6 +113,7 @@ for (const [copy, version, update, says] of [
     await new Promise<void>((up) => other.listen(0, "127.0.0.1", up));
     try {
       await openPlan(page, (other.address() as AddressInfo).port);
+      await openClaude(page);
       await page.getByTestId("plan-claude").click();
       await expect(page.getByTestId("plan-claude")).toHaveText("Claude connected");
       const link = page.getByRole("link", { name: "Update Myelin in Claude" });
@@ -183,6 +190,7 @@ test("adds a plan's paths beside yours, and says when the robot changed since", 
 
     // what Claude is told of the robot shows, and can be put back
     await page.getByTestId("page-plan").click();
+    await page.getByTestId("my-robot").click();
     await claude.call("describe_robot", { weight_pounds: 101, holds: 30 });
     await expect(page.getByTestId("plan-robot")).toContainText("101 lb", SLOW);
     await expect(page.getByTestId("plan-sheet-holds")).toHaveValue("30");
@@ -206,10 +214,10 @@ test("adds a plan's paths beside yours, and says when the robot changed since", 
     // back by itself after a reload
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("page-plan").click();
-    await expect(page.getByTestId("plan-claude")).toContainText("Claude connected", SLOW);
+    await expect(page.getByTestId("claude")).toContainText("Claude, connected", SLOW);
     await expect(items(page)).toHaveCount(1, SLOW);
     await claude.close();
-    await expect(page.getByTestId("plan-claude")).toContainText(/Reconnecting|Connect to Claude/, SLOW);
+    await expect(page.getByTestId("claude")).not.toContainText(", connected", SLOW);
   });
 });
 
@@ -224,7 +232,9 @@ test("with no project open here, it shows the robot of the one Claude has", asyn
     // found before the page is there, as in Joe's first try
     expect((await claude.call("find_route", { limit_seconds: 7 })).text).toMatch(/7\.25:1/);
     await openPlan(page, port);
+    await page.getByTestId("my-robot").click();
     await expect(page.getByTestId("plan-robot")).toContainText("6.75:1");
+    await openClaude(page);
     await page.getByTestId("plan-claude").click();
     await expect(page.getByTestId("plan-robot")).toContainText("7.25:1", SLOW);
     await expect(page.getByTestId("plan-robot")).toContainText("Practice");
@@ -241,6 +251,7 @@ test("with no project open here, it shows the robot of the one Claude has", asyn
 
 /** A place on the whole field as it is shown while spots are changed, in the window's pixels. */
 async function onField(page: Page, x: number, y: number) {
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   const box = (await page.locator(".plan-field canvas").first().boundingBox())!;
   const [wide, high] = [box.width - 60, box.height - 70];
   const scale = Math.min(wide / 16.54, high / 8.07);
@@ -263,6 +274,7 @@ test("plays teams' own autos together, as tracked", async ({ page }, info) => {
 
 test("adds, moves, turns and removes spots on the field, and keeps them", async ({ page }) => {
   await openPlan(page, 9);
+  await page.getByTestId("my-robot").click();
   const card = page.getByTestId("spot-card");
   const press = async (x: number, y: number) => {
     const at = await onField(page, x, y);
@@ -308,6 +320,7 @@ test("adds, moves, turns and removes spots on the field, and keeps them", async 
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByTestId("page-plan").click();
+  await page.getByTestId("my-robot").click();
   const now = await onField(page, Number(-5), -3.3);
   await page.mouse.click(now.x, now.y);
   await expect(page.getByTestId("spot-name")).toHaveValue("Steal 1");
@@ -324,6 +337,10 @@ test("the page and Claude change the same spots, also over an answer", async ({ 
     await connected(page, claude, port);
     await claude.call("edit_spots", { changes: [{ name: "Steal 1", for: "pickup", x: 1, y: 1, heading_degrees: 180 }] });
     const card = page.getByTestId("spot-card");
+    // they are on the field to talk about, until they are turned off
+    await expect(page.getByTestId("points")).toHaveAttribute("aria-pressed", "true", SLOW);
+    await page.screenshot({ path: "test-results/plan-points.png" });
+    await page.getByTestId("my-robot").click();
     const at = await onField(page, 1, 1);
     await expect(async () => {
       await page.mouse.click(at.x, at.y);
@@ -333,8 +350,8 @@ test("the page and Claude change the same spots, also over an answer", async ({ 
     await expect(items(page)).toHaveCount(1, SLOW);
     await expect(card).toBeHidden();
 
-    // Spots brings them back over the answer, and moving the one it goes to makes it old
-    await page.getByRole("button", { name: "Spots", exact: true }).click();
+    // Edit points brings them back over the answer, and moving the one it goes to makes it old
+    await page.getByRole("button", { name: "Edit points" }).click();
     const now = await onField(page, 1, 1); // the timeline has moved it
     await page.mouse.click(now.x, now.y);
     await page.screenshot({ path: "test-results/plan-spots-over.png" });
@@ -344,12 +361,41 @@ test("the page and Claude change the same spots, also over an answer", async ({ 
     await expect(async () => expect((await claude.call("look_at_field")).text).toMatch(/"Steal 1" \(pickup\) at 1\.50, 1\.00/)).toPass(SLOW);
     await page.getByRole("button", { name: "Play" }).click();
     await expect(card).toBeHidden();
-    await expect(page.getByRole("button", { name: "Spots", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("button", { name: "Edit points" })).toHaveAttribute("aria-pressed", "false");
 
     // the same spots in Draw, all of them named points
     await page.getByTestId("page-editor").click();
     expect(await page.evaluate(() => (window as any).pathEditorTest.doc().namedPoints.map((p: any) => p.name))).toEqual(["front shot", "lower shot", "upper shot", "outpost", "depot", "lower middle", "upper middle", "middle", "Steal 1"]);
     await page.screenshot({ path: "test-results/draw-spots.png" });
+  });
+});
+
+test("an answer comes up over the match, and both stay to go back to", async ({ page }, info) => {
+  await withClaude(info.workerIndex, async (claude, port) => {
+    await openPlan(page, port);
+    await expect(page.getByTestId("points")).toHaveCount(0);
+    await openClaude(page);
+    await page.getByTestId("plan-claude").click();
+    await expect(page.getByTestId("plan-claude")).toContainText("Claude connected", SLOW);
+    await page.keyboard.press("Escape");
+    // the points are off until they are asked for
+    const points = page.getByTestId("points");
+    await expect(points).toHaveAttribute("aria-pressed", "false");
+    await claude.call("find_cycles", { score: ["upper shot"], pickup: ["upper middle"] });
+    await expect(items(page)).toHaveCount(1, SLOW);
+    await points.click();
+    await expect(points).toHaveAttribute("aria-pressed", "true");
+    await page.screenshot({ path: "test-results/plan-answer-points.png" });
+    await page.getByTestId("back-to-match").click();
+    await expect(items(page)).toHaveCount(0);
+    await expect(page.getByTestId("alliances-event")).toBeVisible();
+    await expect(async () => expect((await claude.call("see_plan_page")).text).not.toMatch(/On show: /)).toPass(SLOW);
+    await page.getByTestId("show-answer").click();
+    await expect(items(page)).toHaveCount(1);
+    // a new one comes up by itself
+    await page.getByTestId("back-to-match").click();
+    await claude.call("find_cycles", { score: ["lower shot"], pickup: ["lower middle"] });
+    await expect(items(page)).toHaveCount(1, SLOW);
   });
 });
 
@@ -379,6 +425,7 @@ test("from the https site it connects once the browser is allowed to reach this 
     await allow("denied");
     await page.goto(`${site}/`, { waitUntil: "domcontentloaded" });
     await page.getByTestId("page-plan").click(SLOW);
+    await openClaude(page);
     await page.getByTestId("plan-claude").click();
     await expect(page.getByTestId("plan-claude-message")).toContainText("Allow it in the site settings", SLOW);
     await allow("granted");
@@ -419,6 +466,7 @@ test("a set of autos from Claude is changed by hand, and Claude sees the change"
     await page.mouse.move(box.x + 300, box.y + 340, { steps: 5 });
     await page.mouse.up();
     await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/theirs 99902 .*teleop, trips, all matches; drawn by the user, .*white \(/)).toPass(SLOW);
+    await page.getByTestId("points").click();
     await page.screenshot({ path: "test-results/plan-claude-drew.png" });
     await page.getByTestId("pen-clear-claude").click();
     await expect(page.getByTestId("pen-clear-claude")).toHaveCount(0);

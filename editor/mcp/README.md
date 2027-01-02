@@ -87,8 +87,8 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
 | `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
 | `show_path` | Shows paths the project already has |
-| `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show, or in Alliances the teams and what the user drew |
-| `set_up_alliances` | Puts teams, autos and waits on the Plan page's Alliances view, and draws arrows, lines, circles, rectangles and words on its field |
+| `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show, or the match's teams and what the user drew |
+| `set_up_alliances` | Puts teams, autos and waits in the Plan page's match, and draws arrows, lines, circles, rectangles and words on its field |
 | `myelin_version` | Says which version this is, and whether a newer one is waiting for a restart |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |
 
@@ -97,7 +97,7 @@ Claude, and the server refuses them from any other.
 
 ## The Plan page, live
 
-Myelin's Plan page (`app/src/ui/pages/PlanPage.tsx`) shows what Claude plans. **Connect to Claude** there links it to this
+Myelin's Plan page (`app/src/ui/pages/PlanPage.tsx`) shows what Claude plans. **Claude**, then **Connect to Claude** there links it to this
 server, on the same computer:
 
 - The robot, field and named points of the project open in Myelin are what Claude plans with. With no
@@ -105,7 +105,7 @@ server, on the same computer:
   and the page says so.
 - What Claude finds shows on the page as well as in the conversation. What the
   user tells Claude of the robot shows too, and can be put back.
-- The spots are one list, changed from either side: `edit_spots` here, or a click on the field there. With a project open in
+- The spots are one list, changed from either side: `edit_spots` here, or under **My robot and points** there. **Points** shows them by name on the field, and a change of Claude's turns it on. With a project open in
   Myelin they are its named points, and Save writes them. With none they are kept on the computer, by the browser and in
   `page.json`. A project open only in Claude keeps its own points as they are, and changes to them go in that list.
 - They start with the field's own 8, which can be moved or deleted too. A project with no pickup of its own, or no scoring
@@ -120,7 +120,7 @@ version with it: the page then says which of the two is old.
 
 ## Your robot for the year's game
 
-Four answers, on the Plan page under **Your 2026 robot** or told to Claude. A blank one counts as the usual.
+Four answers, on the Plan page under **My robot and points** or told to Claude. A blank one counts as the usual.
 
 | Question | Usual |
 | --- | --- |
@@ -222,7 +222,7 @@ The one request it makes is for the event's file, `https://data.frcscout.app/dow
 ## Teams' maps
 
 `team_map` draws up to 6 teams from that data (`app/src/plan/teamMap.ts`), with their own wall on the left whichever side they were on.
-It shows in the conversation. The Plan page's Alliances view draws the same maps, for both alliances at once.
+It shows in the conversation. The Plan page's match draws the same maps, for both alliances at once.
 
 - **Heat map:** seconds a match in each place, spread by 0.4 m, which is about how far off a position is.
 - **Trips:** from leaving its own end until back in it, put together by the gaps it took and the part of the middle it was in. The line
@@ -240,7 +240,7 @@ It shows in the conversation. The Plan page's Alliances view draws the same maps
 
 ## Predicted scores
 
-The Alliances view says what two alliances would score once each has three teams (`app/src/plan/predict.ts`): the fuel each robot was tracked
+The Plan page says what two alliances would score once each has three teams (`app/src/plan/predict.ts`): the fuel each robot was tracked
 scoring, on average over its matches at the event, plus what alliances there score beyond that (climbs, people's throws, and fuel nobody was given).
 
 Tested on 382 matches at 6 events in 2026 (tuis4, caasv, njski, mimas, casac, cur), each from only the matches before it, with 3 or more for every team:

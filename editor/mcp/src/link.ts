@@ -29,7 +29,7 @@ interface Showing {
   readonly view: string | null;
   /** What Claude is working out now. */
   readonly busy: string | null;
-  /** What Claude has asked of its Alliances view, the last one last: a page does each once. */
+  /** What Claude has asked of its match, the last one last: a page does each once. */
   readonly setups?: readonly Setup[];
 }
 /** Setups kept for a page that was away for a moment. */
@@ -87,7 +87,7 @@ export class Link {
   /** Says Claude is working. Goes out before it returns, as planning then holds up this whole process. */
   busy = (what: string | null) => this.put({ busy: what });
 
-  /** Sets up the page's Alliances view. */
+  /** Sets up the page's match. */
   setUp = (setup: Omit<Setup, "at">) =>
     this.put((was) => {
       const before = (was?.setups ?? []).filter((s) => Date.now() - s.at < FRESH_MS).slice(1 - MOST_SETUPS);
