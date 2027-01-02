@@ -186,6 +186,7 @@ export default defineConfig({
         {
           label: 'How do I...',
           items: [
+            'guides/draw-a-path',
             'guides/follow-a-path',
             'guides/events',
             'guides/autos',

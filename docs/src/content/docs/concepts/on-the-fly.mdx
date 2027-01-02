@@ -2,11 +2,11 @@
 title: Planning on the field
 description: How the library finds a way round the obstacles from wherever the robot is.
 ---
-import Scene from '../../../components/Scene.astro';
+import Shot from '../../../components/Shot.astro';
 
 [Driving to a spot](/guides/drive-to-pose/) has no drawn path, so the library plans one when the command starts.
 
-<Scene name="driveToPose" caption="myelin.driveTo from three starting places on an open floor. Each plan is made when the command starts. Real follower, simulated drivetrain." />
+<Shot name="route" alt="A straight line through the red hub in red, and a dashed route round it." caption="A route from the same planner, in the editor. The straight line hits the red hub. The dashed one clears it by 5 cm." />
 
 ## Finding a route
 

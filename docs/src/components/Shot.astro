@@ -1,0 +1,52 @@
+---
+// A screenshot of the editor from src/assets/editor, by its file name. A click opens it at full size.
+// editor/app/e2e-screens/docs.spec.ts takes them.
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+interface Props {
+  name: string;
+  /** What is in the picture, for a reader who can't see it. */
+  alt: string;
+  caption?: string;
+}
+const { name, alt, caption } = Astro.props;
+const shots = import.meta.glob<{ default: ImageMetadata }>('../assets/editor/*.png', { eager: true });
+const shot = shots[`../assets/editor/${name}.png`]?.default;
+if (!shot) throw new Error(`No screenshot src/assets/editor/${name}.png`);
+---
+
+<figure class="shot not-content">
+  <a href={shot.src} target="_blank" aria-label={`Open at full size: ${alt}`}>
+    <Image src={shot} alt={alt} widths={[750, 1500, shot.width]} sizes="(min-width: 50rem) 46rem, 100vw" />
+  </a>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .shot {
+    margin: 1.6rem 0;
+    border: 1px solid var(--rule);
+    border-radius: var(--r);
+    background: var(--bg2);
+    overflow: hidden;
+  }
+  a {
+    display: block;
+    cursor: zoom-in;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  figcaption {
+    margin: 0;
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--rule-soft);
+    font-family: var(--__sl-font);
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--tx3);
+  }
+</style>

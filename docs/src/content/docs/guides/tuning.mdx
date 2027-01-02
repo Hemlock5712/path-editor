@@ -2,15 +2,15 @@
 title: Tune it
 description: Measure your robot, then change the follower's settings in this order.
 ---
-import Scene from '../../../components/Scene.astro';
+import Shot from '../../../components/Shot.astro';
 
 Measure first. The library plans from `robot.json`, and no setting fixes a plan made for a different robot.
-
-<Scene name="limits" caption="One path at three acceleration limits. A higher limit asks more of the tires, and the driven time gains less than the planned time. Real follower, simulated drivetrain." />
 
 ## 1. Measure the robot
 
 Enter these on the editor's **Robot** page.
+
+<Shot name="robot" alt="The Robot page: mass, friction, center of mass height, module radius, wheel radius, gear ratio, motor and bumpers." caption="These are the editor's starting values, not yours." />
 
 | Number | How to get it |
 | --- | --- |
@@ -23,7 +23,9 @@ Enter these on the editor's **Robot** page.
 ## 2. Drive and adjust
 
 Change one thing, drive the same path, and compare the [log](/guides/telemetry/). The settings are on the editor's
-**Robot, Follower** page.
+**Robot** page, under Follower.
+
+<Shot name="robot-follower" alt="The Follower settings: latency, gains, braking, ease-in, and what counts as finished." caption="A blank box uses the default. Under each box is its name in robot.json." />
 
 1. **Drive a straight path with low limits**, on both alliances.
 2. **Set `latencySeconds`.** If `Speed` trails `PlannedSpeed` by a steady time, that time is the latency.

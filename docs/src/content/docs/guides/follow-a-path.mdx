@@ -2,17 +2,17 @@
 title: Follow a path
 description: Drive a path drawn in the editor, one after another, on either alliance.
 ---
-import Scene from '../../../components/Scene.astro';
+import Shot from '../../../components/Shot.astro';
 
 `myelin.follow` makes a command that drives a path you drew. It runs the path's events and stops at the end.
 
-<Scene name="follow" caption="The line is the plan, colored by planned speed. The thin trail is where the robot went. Real follower, simulated drivetrain." />
+<Shot name="path" alt="ToMiddle in the editor: from the red hub's front, under the trench, to the middle of the field." caption="ToMiddle, the path the code below drives." />
 
 ```java
 import static frc.robot.PathEditorNames.*;
 
 // Build it once, in the auto's constructor. Never when autonomous starts.
-Command toReef = myelin.follow(Paths.TO_REEF);
+Command toMiddle = myelin.follow(Paths.TO_MIDDLE);
 ```
 
 [Get started](/start/#4-drive-it) shows it in an autonomous.
@@ -20,7 +20,7 @@ Command toReef = myelin.follow(Paths.TO_REEF);
 ## Options
 
 ```java
-Command toReef = myelin.follow(Paths.TO_REEF)
+Command toMiddle = myelin.follow(Paths.TO_MIDDLE)
     .withTolerance(0.05, Rotation2d.fromDegrees(3));
 ```
 
@@ -33,13 +33,15 @@ Command toReef = myelin.follow(Paths.TO_REEF)
 ## Run one after another
 
 ```java
-Command auto = myelin.follow(Paths.TO_REEF)
-    .andThen(myelin.follow(Paths.TO_SOURCE))
-    .named("Reef Then Source");
+Command auto = myelin.follow(Paths.TO_MIDDLE)
+    .andThen(myelin.follow(Paths.MIDDLE_TO_SCORE))
+    .named("Middle And Back");
 ```
 
-The robot stops between them. To keep rolling, set the first path's **End speed** in the editor above zero, and start
+The robot stops between them. To keep rolling, set the first path's **End speed** above zero in the path menu, and start
 the second at the same place, speed and heading. The code stays the same.
+
+<Shot name="path-menu" alt="The path menu open: the project's paths and autos, and ToMiddle's top speed, max accel, start speed and end speed." />
 
 :::caution
 A path that ends moving does not stop the robot. End every chain with a path that stops.
@@ -52,14 +54,14 @@ To do this in the editor instead, [build an auto](/guides/autos/).
 Draw every path once, for red, on the left half of the field. On blue the library turns it half a turn about the middle
 of the field.
 
-<Scene name="alliances" caption="One path, drawn once for red, on each alliance. The dashed line is the path as drawn. Real follower, simulated drivetrain." />
+<Shot name="blue" alt="The same path in the blue view, turned half a turn: it starts on the right and goes over the top." caption="ToMiddle on blue. Turn on Blue alliance's view in the View menu, or press A." />
 
 ```java
 // Only for a field that is mirrored instead. Call it once, after Myelin.load.
 myelin.withMirroredField();
 ```
 
-Set the same choice in the editor, under Settings, Project.
+Set the same choice in the editor, on the **Robot** page, under Project.
 
 ## If it goes wrong
 

@@ -29,10 +29,10 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())
     .on(Events.SHOOT, shooter.shoot())
     .requireAllEventsBound();                          // fails at boot if an event has no command
 
-PathCommand toReef = myelin.follow(Paths.TO_REEF);                                // a drawn path
+PathCommand toMiddle = myelin.follow(Paths.TO_MIDDLE);                                // a drawn path
 PathCommand toSpot = myelin.driveTo(new Pose2d(-6.0, -2.5, Rotation2d.ZERO));    // written for red
 PathCommand toDepot = myelin.driveTo(Points.DEPOT, Rotation2d.k180deg);           // a named point
-PathCommand getThere = myelin.driveToThenFollow(Paths.TO_REEF);                   // to its start, then the path
+PathCommand getThere = myelin.driveToThenFollow(Paths.TO_MIDDLE);                   // to its start, then the path
 ```
 
 ## Loading

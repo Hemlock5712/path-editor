@@ -2,12 +2,12 @@
 title: Following a path
 description: What the library does each loop to keep the robot on the plan and stop it on the spot.
 ---
-import Scene from '../../../components/Scene.astro';
+import Shot from '../../../components/Shot.astro';
 import StoppingCurve from '../../../components/StoppingCurve.astro';
 
 The **follower** takes the robot's pose and velocity every loop and gives back one velocity to drive at.
 
-<Scene name="shove" caption="A hit partway along the path. The faint robot is the same run with no hit. The follower steers back onto the line, and the plan is not rebuilt. Real follower, simulated drivetrain." />
+<Shot name="telemetry" alt="The Review page after a run: the plan and the robot's trail on the field, its errors in numbers, and graphs of them." caption="The plan, and where the robot went. A run of the library on a simulated drivetrain, recorded by the Review page over NetworkTables." />
 
 ## Each loop
 
