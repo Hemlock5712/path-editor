@@ -731,7 +731,7 @@ myelin.follow("ToScore").withMovingGoal(vision::scoringPoseIfSeen); // a drawn p
   path file; `"startFootprint"` for a path that starts with it out), and the checks, the optimiser and Route around
   use that outline from the event on, keeping a stowed one for its `retractSeconds`. Following a path doesn't use
   them. `Myelin.load` builds a planner per footprint at boot, and fails if a path names one robot.json
-  doesn't have. `myelin.withFootprint(() -> intake.isOut() ? "intakeOut" : "bumpers")` (or the same on one command)
+  doesn't have. `myelin.withFootprint(() -> intake.isOut() ? Footprints.INTAKE_OUT : Footprints.BUMPERS)` (or the same on one command)
   plans with that outline, read as each command starts. The planner
   works out which headings the outline fits at everywhere, and turns the robot on the way where it has to.
   `PlanResult.clear()` is true only when the footprint itself keeps the margin.

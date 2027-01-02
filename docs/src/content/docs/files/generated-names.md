@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-`PathEditorNames.java` is a class the editor writes on every save, with a constant for every path, auto, event name and named point. A misspelled or renamed name is then a compile error, not a crash on the field.
+`PathEditorNames.java` is a class the editor writes on every save, with a constant for every path, auto, event name, named point and footprint. A misspelled or renamed name is then a compile error, not a crash on the field.
 
 ## An example
 
@@ -81,6 +81,9 @@ public final class PathEditorNames {
 | `Events` | every event name any path uses, and every command an auto runs | `EventId` | `eventName()` |
 | `Points` | every named point | `PointId` | `pointName()` |
 
+`Footprints` is a class and not an enum. It has a `String` for each [footprint](/concepts/on-the-fly/#keeping-clear) in
+`robot.json`, and `BUMPERS`. It is left out when the robot has none but the bumpers.
+
 ## Where it goes
 
 ```text
@@ -103,6 +106,8 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())
 
 Command auto = myelin.follow(Paths.TO_MIDDLE);
 Command score = myelin.driveTo(Points.SCORE_L, Rotation2d.k180deg);
+
+myelin.withFootprint(() -> intake.isOut() ? Footprints.INTAKE_OUT : Footprints.BUMPERS);
 
 myelin.path(Paths.TO_MIDDLE);     // the built path: its length, time and samples
 myelin.point(Points.SCORE_L);   // the point as a Translation2d, meters
