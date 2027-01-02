@@ -54,6 +54,7 @@ export interface ViewItem {
   readonly partners?: readonly Partner[];
   /** When it touches each of them, or could. */
   readonly meetings?: readonly Meeting[];
+  /** None where only tracked robots play. */
   readonly legs: readonly ViewLeg[];
 }
 

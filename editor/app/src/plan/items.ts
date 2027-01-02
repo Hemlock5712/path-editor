@@ -82,6 +82,9 @@ export function whatIfItems({ comparison, played }: Compared): ViewItem[] {
   });
 }
 
+/** Autos run together, each as it was tracked: nothing of ours is driven. */
+export const trackedItem = (id: string, title: string, note: string, partners: readonly Partner[], meetings: readonly Meeting[]): ViewItem => ({ id, title, note, partners, meetings, legs: [] });
+
 export function cycleItem(id: string, c: Cycle, stops: { pickup: number; score: number }, note: string): ViewItem {
   const leg = (l: Leg, what: string, short: string, seconds: number, label: string, name: string) => legItem(l, { what, short, seconds }, { label, name });
   return {

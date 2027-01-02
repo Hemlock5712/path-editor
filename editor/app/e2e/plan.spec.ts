@@ -241,6 +241,20 @@ async function onField(page: Page, x: number, y: number) {
   return { x: box.x + 30 + wide / 2 + x * scale, y: box.y + 58 + high / 2 - y * scale };
 }
 
+test("plays teams' own autos together, as tracked", async ({ page }, info) => {
+  await withClaude(info.workerIndex, async (claude, port) => {
+    await connected(page, claude, port);
+    const auto = (y: number, x: number) => [[0, -4.7, y, 0.4], [2, x, y, 0.4], [20, x, y, 0.4]];
+    await claude.call("compare_autos", { robots: [{ teams: ["99901"], path: auto(3.4, 0), fuel: 30 }, { teams: ["99902"], path: auto(-3.4, 0), fuel: 20 }, { teams: ["99903"], path: auto(0, -6), fuel: 8 }] });
+    await expect(items(page)).toHaveCount(1, SLOW);
+    await expect(items(page)).toContainText("99901, 99902, 99903");
+    await expect(items(page)).toContainText("58 fuel");
+    await expect(page.getByTestId("plan-add")).toHaveCount(0);
+    await expect(page.locator(".plan-side")).toContainText("As tracked from match video");
+    await page.screenshot({ path: "test-results/plan-together.png" });
+  });
+});
+
 test("adds, moves, turns and removes spots on the field, and keeps them", async ({ page }) => {
   await openPlan(page, 9);
   const card = page.getByTestId("spot-card");

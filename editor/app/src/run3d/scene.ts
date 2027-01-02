@@ -460,6 +460,10 @@ export class RunScene {
   }
 
   /** The robot at a pose, its parts moved, and which of the path's events have fired. */
+  showRobot(shown: boolean): void {
+    this.robot.visible = shown;
+  }
+
   setRun(pose: Pose3, offsets: readonly PartOffset[], fired: readonly boolean[], carriedBy: Readonly<Record<number, number>> = {}, wheels: readonly WheelPose[] = []): void {
     const by = new THREE.Vector3(pose.x - this.robotAt.x, pose.y - this.robotAt.y, 0);
     this.robotAt.set(pose.x, pose.y, 0);

@@ -22,6 +22,7 @@ export class Stage3D implements Stage {
   private readonly scene: RunScene;
   private readonly frame: FieldFrame;
   private leg: ViewLeg | null = null;
+  private hidden = false;
   private run: ViewRun | null = null;
   private wheels: WheelTrack = [];
   private gone = false;
@@ -68,6 +69,8 @@ export class Stage3D implements Stage {
       this.dress();
       this.scene.setParked((on?.parked ?? []).map((o) => o.polygon.map(([x, y]) => flipPoint(this.frame, { x, y }))));
     }
+    if (this.hidden) this.scene.showRobot(true);
+    this.hidden = false;
     if (leg !== this.leg) {
       this.leg = leg;
       this.run = runOnField(leg.run as SimPreview, this.frame);
@@ -78,6 +81,13 @@ export class Stage3D implements Stage {
       this.scene.setPath({ x: line.map((p) => p.x), y: line.map((p) => p.y), v, top: (on?.robot ?? this.data.project.robot).config.maxWheelMetersPerSecond, events: [] });
     }
     this.scene.setRun(runPoseAt(this.run!, into), [], [], {}, wheelsAt(this.wheels, this.run!, into));
+  }
+
+  alone(): void {
+    if (this.leg === null && this.hidden) return;
+    [this.leg, this.hidden] = [null, true];
+    this.scene.setPath({ x: [], y: [], v: new Float64Array(), top: 1, events: [] });
+    this.scene.showRobot(false);
   }
 
   partners(partners: readonly Partner[], t: number): void {

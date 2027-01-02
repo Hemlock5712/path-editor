@@ -14,7 +14,7 @@ import { SEASON } from "../../app/src/season/current.ts";
 
 const urlOf = (event: string) => `https://data.frcscout.app/downloads/${event}.zip`;
 /** Raised when what is kept of an event changes. */
-const KEPT_AS = 2;
+const KEPT_AS = 3;
 /** Matches are added and done again while an event is on. */
 const FRESH_MS = 6 * 60 * 60 * 1000;
 /** A tool call waits this long for a download, then says to ask again: some apps give a tool a minute. */
@@ -34,6 +34,7 @@ const SAME = 1;
 export interface Run {
   readonly team: string;
   readonly match: string;
+  readonly alliance: "red" | "blue";
   /** Unix seconds; 0 when not known. */
   readonly at: number;
   /** [seconds, x, y, off], metres from the field's centre with its own wall at -x. */
@@ -53,6 +54,8 @@ export interface ScoutedAuto {
   readonly mirrored: number;
   readonly path: number[][];
   readonly fuel: Burst[];
+  /** What it scored: the median of its runs, with the least and the most; of one run, their own range. Null when no shots were tracked. */
+  readonly scored: { readonly mid: number; readonly low: number; readonly high: number } | null;
   readonly getsThrough: Record<"trench" | "bump", { seen: "yes" | "rarely" | "unsure"; times: number; inMatches: number }>;
 }
 
@@ -193,7 +196,7 @@ export function matchIn(meta: Meta, frames: Frames, field: FieldDoc): { runs: Ru
         [last, since] = [now, 0];
       }
     }
-    runs.push({ ...who, path, fuel: burstsIn(meta, frames, slot, began), ...crossed });
+    runs.push({ ...who, alliance: robot.alliance, path, fuel: burstsIn(meta, frames, slot, began), ...crossed });
   }
   return { runs, drives };
 }
@@ -363,7 +366,11 @@ export function autosOf(event: EventRuns, team: string): ScoutedAuto[] {
       return [t, x, y, r2(Math.max(off, median(others.map((o) => Math.hypot(o.x - x, o.y - y)))))];
     });
     const fuel = (runs[middle]!.fuel ?? []).map(([from, to, scored, low, high]): Burst => ({ from, to, scored, low, high, runs: 1 }));
-    out.push({ id: `${event.event}/${team}/${runs[middle]!.match}`, team, matches: group.map((j) => runs[j]!.match), mirrored: group.filter((j) => gap[middle]![j]!.flipped).length, path, fuel, getsThrough });
+    const tracked = group.flatMap((j) => runs[j]!.fuel ? [runs[j]!.fuel!] : []);
+    const totals = (k: 2 | 3 | 4) => tracked.map((bursts) => bursts.reduce((n, b) => n + b[k], 0));
+    const all = totals(2);
+    const scored = all.length === 0 ? null : all.length === 1 ? { mid: all[0]!, low: totals(3)[0]!, high: totals(4)[0]! } : { mid: median(all), low: Math.min(...all), high: Math.max(...all) };
+    out.push({ id: `${event.event}/${team}/${runs[middle]!.match}`, team, matches: group.map((j) => runs[j]!.match), mirrored: group.filter((j) => gap[middle]![j]!.flipped).length, path, fuel, scored, getsThrough });
   }
   return out;
 }

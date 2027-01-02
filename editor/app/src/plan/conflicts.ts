@@ -27,6 +27,8 @@ export interface Touch {
 export interface Meeting {
   /** Whose robots, by name. */
   readonly with: string;
+  /** The two robots it is between, by their place in the list, where ours isn't one. */
+  readonly of?: readonly [number, number];
   /** Between their centres, metres, and when. */
   readonly closest: { readonly meters: number; readonly t: number };
   readonly touches: readonly Touch[];

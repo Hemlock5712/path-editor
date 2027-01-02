@@ -345,7 +345,7 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
               <li key={i.id}>
                 <button type="button" className="plan-item" aria-pressed={i === item} onClick={() => plan.set({ item: i })}>
                   <span>{i.title}</span>
-                  <b>{totalSeconds(i).toFixed(2)} s</b>
+                  <b>{i.legs.length > 0 ? `${totalSeconds(i).toFixed(2)} s` : i.note}</b>
                 </button>
                 {i === item && i.stops && i.stops.length > 3 && <p className="plan-stops">{i.stops.join(" → ")}</p>}
               </li>
@@ -353,13 +353,13 @@ function Answer({ shown, item }: { shown: ViewData; item: ViewItem }) {
           </ul>
         )}
       </section>
-      <TimeSplit item={item} />
+      {item.legs.length > 0 && <TimeSplit item={item} />}
       {item.legs.some((l) => l.save) && (
         <Button className="big" onClick={() => addPaths(item)} disabled={added.has(item)} testId="plan-add">
           {added.has(item) ? <Check size={16} /> : <Plus size={16} />} {added.has(item) ? "Added to my paths" : "Add to my paths"}
         </Button>
       )}
-      <p className="hint">Simulated{guess ? "; the bounce on the bump is a guess" : ""}.</p>
+      <p className="hint">{item.legs.length === 0 ? "As tracked from match video: about 0.4 m out, and a team may run another auto" : "Simulated"}{guess ? "; the bounce on the bump is a guess" : ""}.</p>
     </>
   );
 }

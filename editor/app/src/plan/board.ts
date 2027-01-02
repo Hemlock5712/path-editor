@@ -10,7 +10,7 @@ import { othersOf, type RobotAnswers } from "./robot.ts";
 import { readAnswers } from "./whatIf.ts";
 
 /** Raise it when what the page and Claude send each other changes, so an old copy of either says so. */
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 /** Where the page finds Claude, on this computer. */
 export const CLAUDE_PORT = 15712;
 
