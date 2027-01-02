@@ -195,7 +195,8 @@ tasks.register('v2Test', Test) {
 }
 tasks.named('check') { dependsOn 'wpilibTest', 'v2Test' }
 // A real NT4 server with a simulated robot following a path, for the editor's live NT4 test
-// (editor/app: npm run test:nt4). -Pnt4Port (default 5810), -Pnt4Seconds (default 60).
+// (editor/app: npm run test:nt4). -Pnt4Port (default 5810), -Pnt4Seconds (default 60),
+// -Pnt4Path (a .path.json file; default the S-curve).
 tasks.register('nt4Server', JavaExec) {
     dependsOn 'extractWpilibNatives'
     group = 'verification'
@@ -206,7 +207,8 @@ tasks.register('nt4Server', JavaExec) {
     systemProperty 'myelin.library', rustLibrary
     jvmArgs '--enable-native-access=ALL-UNNAMED', '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED',
         '--add-opens=java.base/java.lang=ALL-UNNAMED', '-Xmx256m'
-    args((project.findProperty('nt4Port') ?: '5810').toString(), (project.findProperty('nt4Seconds') ?: '60').toString())
+    args((project.findProperty('nt4Port') ?: '5810').toString(), (project.findProperty('nt4Seconds') ?: '60').toString(),
+        (project.findProperty('nt4Path') ?: '').toString())
 }
 // Not part of check: it needs the editor to have authored e2e/out first (run tools/e2e.mjs)
 tasks.register('e2eTest', Test) {

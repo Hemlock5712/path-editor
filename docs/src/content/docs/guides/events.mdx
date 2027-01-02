@@ -2,14 +2,17 @@
 title: Do something along the way
 description: Run a command when the robot passes a point on a path.
 ---
-import Scene from '../../../components/Scene.astro';
+import Clip from '../../../components/Clip.astro';
+import Shot from '../../../components/Shot.astro';
 
 An **event** is a named mark on a path. When the robot passes it, the library runs the command you gave that name.
 
-<Scene name="events" caption="Three events on one path. Each diamond lights up on the loop the robot passes it. Real follower, simulated drivetrain." />
+<Shot name="event" alt="The intakeDown event selected, with its name, how far along the path it is and when it fires." caption="intakeDown is 3.6 m along ToMiddle, 1.04 s in." />
 
-In the editor, open the path's **Events** tab, add an event, name it and save. Then give the name a command, once, when
-the robot code starts:
+In the editor, pick **Event** (M), click the path, name the event and save. Then give the name a command, once, when the
+robot code starts:
+
+<Clip name="event" caption="Adding an event to a path." />
 
 ```java
 import static frc.robot.PathEditorNames.*;

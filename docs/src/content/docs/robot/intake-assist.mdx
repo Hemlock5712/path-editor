@@ -4,15 +4,12 @@ description: A small sideways shift that lines the intake up on the piece the dr
 sidebar:
   order: 3
 ---
-import Scene from '../../../components/Scene.astro';
 
 Picking up a game piece at speed means lining the intake up to within a few centimeters. While the driver holds a
 button, the intake assist shifts the robot sideways until the intake is in line with the piece.
 
 This is **robot code, not part of the library**. How hard it shifts is a matter of feel. The library supplies the
 limiter the result goes through.
-
-<Scene name="piece" caption="The shift at two driving speeds. The faint robot is the driver alone. Recorded from the robot code in the simulator, with a simulated camera." />
 
 :::caution
 Every number here is a starting point from the simulator. None has been reviewed with a driver on a robot. Try it

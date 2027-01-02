@@ -37,7 +37,7 @@ somewhere else, set `DOCS_BASE` (for example `/`) and `DOCS_SITE` when building.
 | Folder (in `src/content/docs/`) | What | Reader |
 | --- | --- | --- |
 | `start/` | One page: install, connect the drivetrain, draw a path, drive it | A student on day one |
-| `guides/` | One task per page, and planning with Claude | A student writing robot code |
+| `guides/` | One task per page, from drawing a path to planning with Claude | A student writing robot code |
 | `concepts/` | How it works, in three pages: planning, following, planning on the field | A student who wants to know why |
 | `files/` | Every key of every file the library reads | Anyone editing a file by hand |
 | `reference/` | The classes robot code names, and the follower's settings. Every other class is read in its source | Anyone looking up a method |
@@ -57,32 +57,27 @@ The look (colours, type, spacing) is `src/styles/theme.css`. It borrows the work
 (frc5712.com): dark navy, warm paper in light mode, one orange accent, Newsreader for reading, Instrument Sans for
 the interface, JetBrains Mono for code and labels.
 
-## Pictures and animations
+## Pictures
 
-A page that needs a component is `.mdx`. Four kinds of visual, in the order to reach for them:
+Show the software, then the code that goes with it. A page that needs a component is `.mdx`.
 
-| Component | What it is | Where its numbers come from |
+| Component | What it is | Where it comes from |
 | --- | --- | --- |
-| `<Scene name="..." caption="..." />` | An animation: the field, a robot driving its recorded run, an optional speed chart, a play bar | `src/lib/scenes.ts`, at build time, from `editor/core` (the real spline, speed plan and follower) and the Rust planner; or `src/data/assists.json` for the rail, the intake assist and the tag goal |
-| `<FieldFrames />`, `<StoppingCurve />`, `<TractionBars />`, `<SpeedPlan />` | A drawing | Computed in the component from the library's own functions and defaults |
-| `<Clip name="..." caption="..." />` | A screen recording of the editor, looping like a GIF | `editor/app/e2e-screens/clip.spec.ts` records it into `public/clips/` |
-| `<Image />` | A screenshot | `editor/app/screenshots/` |
+| `<Shot name="..." alt="..." caption="..." />` | A screenshot of the editor, which opens at full size. Use this first. | `editor/app/e2e-screens/docs.spec.ts` takes them all into `src/assets/editor/` |
+| `<Clip name="..." caption="..." />` | A screen recording of the editor, looping like a GIF. Use it for how to do one thing, in about 5 to 15 seconds | `editor/app/e2e-screens/clip.spec.ts` records them into `public/clips/` |
+| `<FieldFrames />`, `<StoppingCurve />`, `<TractionBars />` | A drawing of something the editor does not show | Computed in the component from the library's own functions and defaults |
 
-Nothing in a scene is drawn by hand. To add one, write a function in `src/lib/scenes.ts` that builds a path,
-drives it with `runFollowerSim` and returns the lines, marks and tracks; then name it in a page. The player
-(`src/lib/player.ts`) is one script for every scene: it follows the theme, plays when scrolled into view, and
-opens on its last frame for a reader who has asked for reduced motion.
+No made-up animations: a picture is something the reader can open themselves.
 
-The rail and tag scenes in `src/data/assists.json` are frozen. The Java tool that wrote them
-(`DocScenes`) was removed when the rail, the piece assist and the filters moved out of the library into
-Precision-Drive's own code (`lib/MIGRATION.md`). They show the default numbers of that time. The rail's have not changed;
-the tag tracker has since been rewritten, and the tag page's caption says so. The intake-assist scene in the same file was recorded
-from Precision-Drive-2027's code in its simulator (2026-12-23).
+Every screenshot has the same small project open: the paths `ToMiddle` and `MiddleToScore`, the auto `TwoShots`, the events
+`intakeDown` and `spinUp`, the command `shoot` and the point `Depot`. Use those names in the code beside them.
 
-To record the editor clip again (it builds the editor and drives Edge, or Chromium on Mac and Linux):
+Take them again when the editor's look changes. It builds the editor and drives Edge, or Chromium on Mac and Linux, in
+about a minute. The one of the Review page runs the library too, so it needs `JAVA_HOME` and a built
+`rust/` (`cargo build --release`):
 
 ```
-cd editor/app && npx playwright test --config playwright.screens.config.ts clip
+cd editor/app && npx playwright test --config playwright.screens.config.ts docs.spec clip.spec
 ```
 
 A caption says what the reader is looking at and where the run came from: the simulated drivetrain, never a

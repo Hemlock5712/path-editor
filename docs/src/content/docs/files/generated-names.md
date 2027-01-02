@@ -24,8 +24,8 @@ public final class PathEditorNames {
 
   /** Every path file in deploy/paths (the name without .path.json). */
   public enum Paths implements PathId {
-    LONG_AUTO("LongAuto"),
-    TO_REEF("ToReef");
+    MIDDLE_TO_SCORE("MiddleToScore"),
+    TO_MIDDLE("ToMiddle");
 
     private final String name;
 
@@ -87,7 +87,7 @@ public final class PathEditorNames {
 src/main/java/<package>/PathEditorNames.java
 ```
 
-The package is `frc.robot` unless you change it in the editor under Settings, Project. It is also saved in the [project file](/files/project-file/) as `settings.javaPackage`.
+The package is `frc.robot` unless you change it in the editor on the **Robot** page, under Project. It is also saved in the [project file](/files/project-file/) as `settings.javaPackage`.
 
 ## Use the names
 
@@ -102,10 +102,10 @@ myelin.on(Events.INTAKE_DOWN, intake.lower())
     .on(Events.SHOOT, shooter.shoot())
     .requireAllEventsBound();
 
-Command auto = myelin.follow(Paths.TO_REEF);
+Command auto = myelin.follow(Paths.TO_MIDDLE);
 Command score = myelin.driveTo(Points.SCORE_L, Rotation2d.k180deg);
 
-myelin.path(Paths.TO_REEF);     // the built path: its length, time and samples
+myelin.path(Paths.TO_MIDDLE);     // the built path: its length, time and samples
 myelin.point(Points.SCORE_L);   // the point as a Translation2d, meters
 ```
 
@@ -121,7 +121,7 @@ Every library method that takes a name as a `String` also takes the matching int
 
 | Name in the editor | Constant |
 | --- | --- |
-| `ToReef` | `TO_REEF` |
+| `ToMiddle` | `TO_MIDDLE` |
 | `intake-2` | `INTAKE_2` |
 | `Score L (mirror)` | `SCORE_L_MIRROR` |
 | `Point 1` | `POINT_1` |
@@ -143,7 +143,7 @@ Within each enum the names are sorted and duplicates are removed. If two differe
 A constant with nothing behind it throws `IllegalStateException` in robot init. The fix is the one the message gives.
 
 ```text
-frc.robot.PathEditorNames doesn't match deploy/paths: Paths.TO_REEF (no path file ToReef.path.json). Save the project in Myelin, then build and deploy again.
+frc.robot.PathEditorNames doesn't match deploy/paths: Paths.TO_MIDDLE (no path file ToMiddle.path.json). Save the project in Myelin, then build and deploy again.
 ```
 
 :::note

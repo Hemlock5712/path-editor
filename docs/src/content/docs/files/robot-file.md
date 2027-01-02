@@ -130,7 +130,7 @@ An optional section that sets how the path follower drives: its gains, what fini
 ```
 
 - **The robot and the editor both read it.** The robot at boot, and the editor's simulated preview each time it runs. A setting here is the only kind the editor can see.
-- **The editor edits it** on its Settings, Follower page, and writes only the settings that are set.
+- **The editor edits it** on the **Robot** page, under Follower, and writes only the settings that are set.
 - **Angles are in radians**, as the names say (`headingToleranceRadians`, `goalMoveRadians`).
 - **A key that is not a setting, or a value that is not a number, is an error** on the robot at boot and in the editor's preview.
 

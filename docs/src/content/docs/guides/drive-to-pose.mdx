@@ -2,11 +2,12 @@
 title: Drive to a spot
 description: Drive to a place on the field from wherever the robot is, around the obstacles, with no drawn path.
 ---
-import Scene from '../../../components/Scene.astro';
+import Clip from '../../../components/Clip.astro';
+import Shot from '../../../components/Shot.astro';
 
 `myelin.driveTo` plans a path when the command starts, from wherever the robot is, and drives it.
 
-<Scene name="pathfind" caption="myelin.driveTo on the 2026 field. The planner finds a short route round the obstacles, smooths it and drives it. Real follower, simulated drivetrain." />
+<Shot name="route" alt="A straight line through the red hub in red, and a dashed route round it." caption="The editor's Optimise path finds its way round with the same planner. On the robot, driveTo does it from wherever the robot is." />
 
 ```java
 // Meters, and the heading to arrive at. Written for red, and flipped on blue.
@@ -18,9 +19,9 @@ Command toSpot = myelin.driveTo(new Pose2d(-5.2, -1.4, Rotation2d.ZERO));
 | Command | Goes to | Flipped on blue |
 | --- | --- | --- |
 | `myelin.driveTo(pose)` | A spot written for red | Yes |
-| `myelin.driveTo(Points.DEPOT, heading)` | A named point from the editor's **Points** tab | Yes |
+| `myelin.driveTo(Points.DEPOT, heading)` | A [named point](#name-a-spot) from the editor | Yes |
 | `myelin.driveToMeasured(supplier)` | A spot a camera measured, read when it starts | No |
-| `myelin.driveToThenFollow(Paths.TO_REEF)` | The start of a drawn path, then along it | Yes |
+| `myelin.driveToThenFollow(Paths.TO_MIDDLE)` | The start of a drawn path, then along it | Yes |
 
 They take the same [options](/guides/follow-a-path/#options) as a drawn path.
 
@@ -28,10 +29,23 @@ They take the same [options](/guides/follow-a-path/#options) as a drawn path.
 In an autonomous, give each one a timeout, so a spot it never reaches cannot hold up the rest.
 :::
 
+## Name a spot
+
+Pick **Named Point** (N) in the editor, click the field, type a name and save. Your code then uses the name, so moving the
+point moves every command that drives to it.
+
+<Clip name="named-point" caption="Naming a spot in front of the hub." />
+
+```java
+Command toShot = myelin.driveTo(Points.UPPER_SHOT, Rotation2d.ZERO);
+```
+
 ## Go around obstacles
 
 Mark the obstacles on the editor's **Robot** page, under Field, and save. Nothing changes in the code. The planner keeps
 your bumpers clear, so measure them.
+
+<Shot name="robot-field" alt="The Field settings: the field's size, and a list of obstacles such as the red hub and the trench supports." caption="The 2026 field's obstacles are there from the start." />
 
 If a mechanism sticks out, add a **footprint** for it on the Robot page and say when it is out:
 

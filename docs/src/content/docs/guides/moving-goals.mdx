@@ -2,12 +2,9 @@
 title: Line up on a tag
 description: Stop at a spot a camera measures, not where the field map says it is.
 ---
-import Scene from '../../../components/Scene.astro';
 
 A field element can be a few centimeters from where the map says. A **moving goal** lets the camera correct where the
 robot stops while it drives.
-
-<Scene name="tag" caption="The faint tag is where the field map puts it. The robot sets off for the map's spot, then switches to the spot measured from the real tag. The gap is far larger than a real field is off, so that it shows. Simulated drivetrain." />
 
 ```java
 Command align = myelin.driveToMeasured(() -> mapGoal)   // set off for the map's spot

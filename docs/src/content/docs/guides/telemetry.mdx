@@ -2,22 +2,21 @@
 title: Log entries
 description: Every value a path command logs, and where to see it.
 ---
-import { Image } from 'astro:assets';
-import telemetry from '../../../assets/editor-telemetry.png';
+import Shot from '../../../components/Shot.astro';
 
 Every path command logs what it is doing, with no code from you. [Fix a problem](/guides/troubleshooting/#it-follows-the-path-badly)
 says which entries to plot.
 
 ## Watch it
 
-The editor's **Review** page connects to the robot and draws it live, with the plan. AdvantageScope shows the same
+On the editor's **Review** page, press **Live robot** and connect. It draws the robot live, with the plan. AdvantageScope shows the same
 entries. Set its field origin to the center of the field.
 
-<Image src={telemetry} alt="The editor's Review page showing a connection panel and the live values of a path run." />
+<Shot name="telemetry" alt="The Review page after a run: the plan and the robot's trail on the field, its errors in numbers, and graphs of them." caption="A run of the library on a simulated drivetrain, recorded by the Review page over NetworkTables." />
 
 ## Find the entries
 
-For a path named `ToReef`, everything is under `/Telemetry/Path/ToReef/` once it first starts. An on-the-fly command is named
+For a path named `ToMiddle`, everything is under `/Telemetry/Path/ToMiddle/` once it first starts. An on-the-fly command is named
 `Pathfind`, `Pathfind <point>` or `Pathfind to <path>`.
 
 ### Every loop
@@ -80,7 +79,7 @@ Also under `/Telemetry/PathFollower/`, for an auto from `myelin.auto(...)`. Each
 | Entry | Meaning |
 | --- | --- |
 | `Auto` | The name of the running auto, or an empty string |
-| `AutoSteps` | Its steps in order, such as `path: ToReef` and `command: Shoot` |
+| `AutoSteps` | Its steps in order, such as `path: ToMiddle` and `command: Shoot` |
 | `AutoStep` | The step running now, or an empty string |
 | `AutoStepsStarted`, `AutoStepsEnded` | How many steps have started, and how many have run to their end. A step cut short is started but never ended. |
 
