@@ -4,9 +4,12 @@ description: Which Myelin goes with which WPILib, how to update, and what change
 ---
 
 To update, replace Myelin's file in the robot project's `vendordeps` folder with the newest one and build:
-[Myelin.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin.json) on Commands v3, or
-[Myelin-CommandsV2.json](https://hemlock5712.github.io/path-editor/vendordep/Myelin-CommandsV2.json) on
+[Myelin.json](https://hemlock5712.github.io/Mylein/vendordep/Myelin.json) on Commands v3, or
+[Myelin-CommandsV2.json](https://hemlock5712.github.io/Mylein/vendordep/Myelin-CommandsV2.json) on
 Commands v2. A published version never changes, so a fix always has a new number.
+
+The files moved on January 1, 2027. If Gradle can't download Myelin, your file has the old address: replace it with one of these.
+beta-6 and earlier still work from the new address: change `path-editor` to `Mylein` in the file you have.
 
 | Myelin | WPILib |
 | --- | --- |
