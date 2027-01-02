@@ -1,9 +1,9 @@
 ---
 // The stopping law as a picture: the fastest allowed speed against the distance left, for the default robot.
 // The three caps are the law's own (StoppingLaw): the top speed, the braking curve and the ease-in line.
-import { TRACTION_LIMIT } from '../lib/scenes.ts';
+import { DEFAULT_ROBOT, tractionMetersPerSecondSquared } from '../../../editor/core/src/index.ts';
 
-const a = TRACTION_LIMIT; // the default brake: the robot's traction limit, m/s²
+const a = tractionMetersPerSecondSquared(DEFAULT_ROBOT); // the default brake: the robot's traction limit, m/s²
 const k = 12; // easeInPerSecond's default
 const top = 4; // m/s
 const dMax = 1.0;

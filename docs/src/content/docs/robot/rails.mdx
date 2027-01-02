@@ -4,7 +4,6 @@ description: Hold the robot to a line on the field while the driver drives along
 sidebar:
   order: 4
 ---
-import Scene from '../../../components/Scene.astro';
 
 Under a trench or along a platform edge there is no room to be off-line. A **rail** is a line the robot is held
 to while the driver holds a button. The stick moves it along the line, and letting go of the button is how the
@@ -12,8 +11,6 @@ driver gets off it.
 
 This is **robot code, not part of the library**. How the robot gets onto the line and how much of the driver's
 input survives are matters of feel. The library supplies the stopping law and the limiter it is built from.
-
-<Scene name="rail" caption="The rail at four pull-in settings, and a push straight across the line. The faint robot is the driver alone. Simulated drivetrain, default numbers; none has been set with a driver." />
 
 :::caution
 Every number here is a default from the simulator. No driver has driven a rail on a real robot. Try it at low

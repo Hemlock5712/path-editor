@@ -41,7 +41,8 @@ import org.wpilib.telemetry.TelemetryTable;
  *       run can be checked against it.
  * </ul>
  *
- * Usage (lib/build.gradle): {@code lib/gradlew -p lib nt4Server -Pnt4Port=5810 -Pnt4Seconds=60}. Prints
+ * Usage (lib/build.gradle): {@code lib/gradlew -p lib nt4Server -Pnt4Port=5810 -Pnt4Seconds=60}, and -Pnt4Path=file.path.json to
+ * drive that path instead of the S-curve, once a client has connected. Prints
  * "NT4 READY port=..." once listening, and exits after the given time. The editor's live test
  * (editor/app/test/nt4/*.live.ts) starts it and connects the TypeScript client.
  */
@@ -63,11 +64,17 @@ public final class Nt4TelemetryServer {
     // the robot code's side: a path file with events, loaded and bound as on a robot
     File dir = Files.createTempDirectory("nt4-paths").toFile();
     dir.deleteOnExit();
-    File file = new File(dir, "SCurve.path.json");
+    File given = args.length > 2 && !args[2].isEmpty() ? new File(args[2]) : null;
+    String path = given == null ? "SCurve" : given.getName().replace(".path.json", "");
+    File file = new File(dir, path + ".path.json");
     file.deleteOnExit();
-    PathFile.write(FixturePaths.sCurve().withEvents(List.of(
-        PathEvent.atMeters("intakeDown", 0.0), PathEvent.atWaypoint("spinUp", 1.5), PathEvent.atWaypoint("shoot", 3.0))),
-        file.toPath());
+    if (given != null) {
+      Files.copy(given.toPath(), file.toPath());
+    } else {
+      PathFile.write(FixturePaths.sCurve().withEvents(List.of(
+            PathEvent.atMeters("intakeDown", 0.0), PathEvent.atWaypoint("spinUp", 1.5), PathEvent.atWaypoint("shoot", 3.0))),
+          file.toPath());
+    }
 
     TelemetryTable robot = Telemetry.getTable("Robot");
     TelemetryTable harness = Telemetry.getTable("Harness");
@@ -91,17 +98,25 @@ public final class Nt4TelemetryServer {
 
     System.out.println("NT4 READY port=" + port);
     System.out.flush();
+    if (given != null) {
+      // so the first run is seen from its start: wait for someone to watch, and for them to subscribe
+      long giveUp = System.nanoTime() + (long) (seconds * 1e9);
+      while (inst.getConnections().length == 0 && System.nanoTime() < giveUp) {
+        Thread.sleep(50);
+      }
+      Thread.sleep(1000);
+    }
     long start = System.nanoTime();
     long loop = 0;
     int run = 0;
     while ((System.nanoTime() - start) / 1e9 < seconds) {
       // one run of the path, in real time
-      PathSample s0 = myelin.path("SCurve").sample(0);
+      PathSample s0 = myelin.path(path).sample(0);
       SimDrive drive = new SimDrive(new Pose(s0.xMeters(), s0.yMeters(), s0.headingRadians()), new FieldSpeeds(0, 0, 0), run++);
       double runStart = (System.nanoTime() - start) / 1e9;
       sim[0] = drive;
       clock[0] = 0.0;
-      PathCommand command = myelin.follow("SCurve");
+      PathCommand command = myelin.follow(path);
       PathFollower follower = command.follower();
       scheduler.schedule(command);
       double finishedAt = Double.NaN;

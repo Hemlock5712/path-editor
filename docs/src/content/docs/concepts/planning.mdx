@@ -3,7 +3,7 @@ title: Planning a path
 description: How waypoints become a curve, a heading and a speed for every point on it.
 ---
 import FieldFrames from '../../../components/FieldFrames.astro';
-import SpeedPlan from '../../../components/SpeedPlan.astro';
+import Shot from '../../../components/Shot.astro';
 import TractionBars from '../../../components/TractionBars.astro';
 
 A path file is a short list of waypoints. When the robot code starts, the library turns each one into a full plan: where
@@ -41,7 +41,7 @@ it would tip over. With the default robot `A` is 12.8 m/s², and tipping sets it
 
 The **speed plan** is the fastest speed at every point that breaks no limit.
 
-<SpeedPlan />
+<Shot name="charts" alt="The editor's charts of a path's speed, acceleration, curvature, heading and spin against distance." caption="A plan in the editor. Turn on Charts in the View menu. It speeds up at the traction limit, holds its top speed, and brakes in time." />
 
 1. **Set a ceiling** at each point, from the path's top speed, its slow zones and how hard it bends.
 2. **Go forward** from the start, speeding up as hard as the limits allow.

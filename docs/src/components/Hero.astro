@@ -1,7 +1,7 @@
 ---
 // The home page's opening, replacing Starlight's hero. It reads the same `hero` frontmatter Starlight's does
 // (title, tagline, actions). The home page is an ordinary docs page with the sidebar, so this sits in the
-// reading column: one column of words, with the page's animation straight after it.
+// reading column: one column of words, with the page's picture straight after it.
 const { data } = Astro.locals.starlightRoute.entry;
 const { title = data.title, tagline, actions = [] } = data.hero || {};
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');

@@ -1,0 +1,76 @@
+---
+title: Draw a path
+description: Place points, turn the robot, slow it down and mark events in the editor.
+---
+import Clip from '../../../components/Clip.astro';
+import Shot from '../../../components/Shot.astro';
+
+You draw paths on the **Draw** page of [paths.frc5712.com](https://paths.frc5712.com), for red, on the left half of the
+field. The tools are down the left side. The pictures here are of one path, `ToMiddle`.
+
+<Shot name="path" alt="The Draw page: tools on the left, the field with a path under the red trench, its points on the right and its speed along the bottom." caption="The line is colored by planned speed. Under the field is the same speed against time, the total time, and any problem with the path." />
+
+## Place points
+
+Pick **Draw** (W) and click the field. Each click adds a point to the end. Esc finishes.
+
+<Clip name="draw-path" caption="Four clicks make a path. Play shows the robot driving it." />
+
+With **Select** (V), drag a point to move it, or click it for its card. Drag the line to put a new point in it.
+
+<Clip name="move-point" caption="Dragging the last point. The plan below changes with it." />
+
+<Shot name="waypoint" alt="Point 2 selected, with a card for its position, its heading, and whether the robot drives through or turns to face." caption="Drives through leaves the heading alone. Turns to face sets one here." />
+
+## Turn the robot
+
+Pick **Heading** (R), click the line, and type an angle or drag the knob. The robot turns evenly from one heading to the
+next.
+
+<Clip name="heading" caption="A heading of 90° partway along. The robot turns to it, then back to the heading at the end." />
+
+To keep facing one spot, such as a goal, pick **Aim At** (T). Click where it starts, where it ends, then the spot.
+
+<Clip name="aim-at" caption="Two clicks for the stretch, and one for the hub to face." />
+
+## Slow part of it down
+
+Pick **Slow Zone** (Z), click where it starts and ends, and type a top speed.
+
+<Clip name="slow-zone" caption="A 2 m/s zone. The robot brakes before it, so it is at 2 m/s all the way through." />
+
+## Mark an event
+
+Pick **Event** (M), click the line, and name it. The robot runs a command there.
+
+<Clip name="event" caption="Adding an event called spinUp." />
+
+```java
+myelin.on(Events.INTAKE_DOWN, intake.lower());
+```
+
+[Do something along the way](/guides/events/) has the rest.
+
+## Fix a problem
+
+A path that hits something turns red. Press **Optimise path** for a way round, then **Apply** or **Discard**.
+
+<Clip name="optimise" caption="The dashed line is the way round. Nothing changes until you press Apply." />
+
+## Watch it
+
+Press play under the field. **3D** shows a simulated robot driving the path.
+
+<Shot name="3d" alt="Team 5712's robot partway along the path in the 3D view." caption="The robot is simulated. Models and motion loads your own robot's model." />
+
+## Use it in code
+
+**Save** writes the path into your robot project, and its name into `PathEditorNames.java`.
+
+```java
+import static frc.robot.PathEditorNames.*;
+
+Command toMiddle = myelin.follow(Paths.TO_MIDDLE);
+```
+
+Next, [follow the path](/guides/follow-a-path/).

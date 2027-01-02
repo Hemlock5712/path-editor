@@ -5,6 +5,7 @@ description: Install Myelin, connect your swerve drivetrain, draw a path and dri
 
 import { Steps } from '@astrojs/starlight/components';
 import Clip from '../../../components/Clip.astro';
+import Shot from '../../../components/Shot.astro';
 
 Four steps, from an existing swerve project to a robot driving a path you drew. You need:
 
@@ -103,6 +104,8 @@ Then call `driveFieldVelocity(new ChassisVelocities(0.5, 0, 0))`. The robot shou
 
 2. On the **Robot** page, fill in at least the mass, the bumper size and the distance from the center to a wheel.
 
+   <Shot name="robot" alt="The Robot page: mass, friction, center of mass height, module radius, wheel radius, gear ratio, motor and bumpers." />
+
 3. Pick the **Draw** tool and click two or three points on the red half of the field, the left.
 
 4. Click the path's name at the top, rename it to `FirstPath`, and save.
@@ -171,6 +174,7 @@ is built, and a path also requires what its events' commands use.
 
 ## Next
 
+- [Draw a path](/guides/draw-a-path/): headings, slow zones and events.
 - [Follow a path](/guides/follow-a-path/): the options.
 - [Do something along the way](/guides/events/): run a command partway along the path.
 - [Autos](/guides/autos/): put paths and commands in order.

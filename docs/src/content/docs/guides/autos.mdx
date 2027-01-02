@@ -2,14 +2,16 @@
 title: Build an auto
 description: Put paths and commands in order in the editor, see the total time, and run it by name.
 ---
-import { Image } from 'astro:assets';
-import auto from '../../../assets/editor-auto.png';
+import Clip from '../../../components/Clip.astro';
+import Shot from '../../../components/Shot.astro';
 
 An **auto** is a list of steps, run one after another. Each step drives a path, or stops and runs a command.
 
-<Image src={auto} alt="An auto open in the editor: the field, one timeline, and the steps in a row." />
+<Shot name="auto" alt="An auto open in the editor: the field, one timeline, and the steps in a row." caption="TwoShots: shoot, drive to the middle, drive back, shoot. 7.22 s of the 20 s." />
 
 ## Make it in the editor
+
+<Clip name="auto" caption="A new auto from a path, a second path, and a command." />
 
 1. Open the path menu at the top left and choose **New auto**.
 2. Press **Add** and pick a path, or a command. You can type a new command's name.

@@ -1,5 +1,6 @@
 ---
 // A short screen recording from docs/public/clips, looping silently like a GIF but a tenth of the size.
+// It plays while it is on screen, and waits for the play button for a reader who has asked for reduced motion.
 // The recordings are made by the editor's Playwright spec (editor/app/e2e-screens/clip.spec.ts).
 interface Props {
   name: string;
@@ -10,9 +11,25 @@ const src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/clips/${name}.webm`;
 ---
 
 <figure class="clip not-content">
-  <video src={src} autoplay muted loop playsinline controls preload="metadata" aria-label={caption}></video>
+  <video src={src} muted loop playsinline controls preload="metadata" aria-label={caption}></video>
   <figcaption>{caption}</figcaption>
 </figure>
+
+<script>
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          const video = target as HTMLVideoElement;
+          if (isIntersecting) video.play().catch(() => {});
+          else video.pause();
+        }
+      },
+      { threshold: 0.4 },
+    );
+    document.querySelectorAll('.clip video').forEach((v) => seen.observe(v));
+  }
+</script>
 
 <style>
   .clip {

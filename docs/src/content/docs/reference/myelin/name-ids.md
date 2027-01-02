@@ -14,12 +14,12 @@ You do not implement them: the editor writes `PathEditorNames` into your robot p
 ```java
 import static frc.robot.PathEditorNames.*;   // frc.robot is the default package
 
-PathCommand toReef = myelin.follow(Paths.TO_REEF);                        // a PathId
+PathCommand toMiddle = myelin.follow(Paths.TO_MIDDLE);                        // a PathId
 myelin.on(Events.INTAKE_DOWN, intake.lower());                            // an EventId
 PathCommand toDepot = myelin.driveTo(Points.DEPOT, Rotation2d.k180deg);   // a PointId
 
 // The string form does the same thing, but is only checked when the robot program runs
-PathCommand same = myelin.follow("ToReef");
+PathCommand same = myelin.follow("ToMiddle");
 ```
 
 ## The interfaces

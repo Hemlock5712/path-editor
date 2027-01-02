@@ -4,15 +4,12 @@ description: Blend a camera's photos of one AprilTag into a steady spot to stop 
 sidebar:
   order: 1
 ---
-import Scene from '../../../components/Scene.astro';
 
 A real field is built by hand, so a scoring element can sit a few centimeters from where the field map says.
 To stop square on it, measure the stopping spot from the tag the camera sees, not from the map.
 
 This is **robot code, not part of the library**. The library drives to whatever goal you hand it
 ([Line up on a tag](/guides/moving-goals/)). Working out that goal from photos is yours.
-
-<Scene name="tag" caption="The faint tag is where the field map puts it. The robot sets off for the map's spot, then switches to the spot measured from the real tag. The gap is far larger than a real field is off, so that it shows. Simulated drivetrain, recorded with an earlier version of the tracker." />
 
 ## The approach
 
