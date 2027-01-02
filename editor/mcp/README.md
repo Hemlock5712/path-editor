@@ -77,15 +77,15 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | --- | --- |
 | `open_project` | Reads a project's robot, field, paths and named points |
 | `describe_robot` | Sets the robot from a few answers. The year's four are kept for next time; the rest is for this conversation |
-| `find_route` | Finds the fastest route through several stops, picking the quickest spot at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
+| `find_route` | Finds the fastest route through several stops, picking the quickest point at each; with no stops, the auto with the most pickups that fits in the time. With `partners`, one that keeps clear of their autos |
 | `find_cycles` | Plans every score and pickup pair there and back, ranks them, and shows the best for each pickup |
 | `scouted_autos` | The autos teams ran at an event, from FRC Vision Scout: where each starts, picks up and scores, in how many matches. Each has an id to plan beside |
-| `team_map` | Where teams drive at an event, from the same data: a heat map, their usual trips and where they shoot from, in auto and in teleop. `defense` keeps only the matches where a team likely played it, likely faced it, or neither |
+| `team_map` | How teams did at an event, from the same data. With no teams, every team in one table, which is where questions about teams start. With up to 6, where they drive: a heat map, their usual trips and where they shoot from, in auto and in teleop. `defense` keeps only the matches where a team likely played it, likely faced it, or neither |
 | `compare_autos` | Runs the autos teams already have together, in every combination: which score the most, and where any two would touch. Each robot can be one team, a list, or anyone at the event, after a wait if asked |
 | `plan_alliance` | Plans the autos of a whole alliance together: each robot keeps its scouted auto or gets a new one, with waypoints to type into PathPlanner or Choreo |
-| `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the spots it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
-| `look_at_field` | The spots, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
-| `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
+| `compare_what_ifs` | Runs up to 12 what-ifs side by side: any change to the robot, its times, the points it uses, or where another robot is parked, and every ratio a swerve module is sold with. Says what each changes and why |
+| `look_at_field` | The points, what stands in the way, and each narrow gap: how wide, how high, its bump, and whether this robot fits |
+| `edit_spots` | Adds, moves, turns, renames and removes the user's own points, each a place to pick up or to score |
 | `show_path` | Shows paths the project already has |
 | `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show, or the match's teams and what the user drew |
 | `set_up_alliances` | Puts teams, autos and waits in the Plan page's match, and draws arrows, lines, circles, rectangles and words on its field |
@@ -105,12 +105,12 @@ server, on the same computer:
   and the page says so.
 - What Claude finds shows on the page as well as in the conversation. What the
   user tells Claude of the robot shows too, and can be put back.
-- The spots are one list, changed from either side: `edit_spots` here, or under **My robot and points** there. **Points** shows them by name on the field, and a change of Claude's turns it on. With a project open in
+- The points are one list, changed from either side: `edit_spots` here, or under **My robot and points** there. **Points** shows them by name on the field, and a change of Claude's turns it on. With a project open in
   Myelin they are its named points, and Save writes them. With none they are kept on the computer, by the browser and in
   `page.json`. A project open only in Claude keeps its own points as they are, and changes to them go in that list.
-- They start with the field's own 8, which can be moved or deleted too. A project with no pickup of its own, or no scoring
-  spot, is planned with the field's.
-- Blue's side has its spots too, by name ("blue depot"), for stealing. They are planned to only when asked for.
+- They start with the field's own 8, which can be moved or deleted too. A project with no pickup of its own, or nowhere
+  to score from, is planned with the field's.
+- Blue's side has its points too, by name ("blue depot"), for stealing. They are planned to only when asked for.
 - Nothing is saved to a project over the link. "Add to my paths" puts new paths in the open project, under names nothing has.
 
 `src/link.ts` answers at `127.0.0.1:15712` (`MYELIN_PORT` moves it, 0 turns it off), and only for Myelin's own pages. One
@@ -132,7 +132,7 @@ Four answers, on the Plan page under **My robot and points** or told to Claude. 
 - They are one file a year with the rest of the game: `app/src/season/2026.json`. A new year is a new file, and nothing about a game goes in the
   robot project or the library. Answers are kept on your computer, and last year's are dropped.
 - **Intake out** (`app/src/plan/intake.ts`). It is planned with the intake out all the way, at the front unless `intake_side` says, and starts with
-  it in. At a spot by a wall it stops as far back as the intake needs. Saved paths are the same as ever: they don't put the intake out.
+  it in. At a point by a wall it stops as far back as the intake needs. Saved paths are the same as ever: they don't put the intake out.
 
 ## What-ifs
 
@@ -160,7 +160,7 @@ With no stops, `find_route` finds the auto that should score the most fuel in th
 
 - **Where the fuel is** (the 2026 manual, 6.3.4). The depot and the outpost have 24 each. The middle has 360 or more, taken as
   120 in each of its upper, middle and lower parts: even parts are a guess. Each pickup gets a full load or what is left there.
-  A spot of the user's anywhere else never runs out.
+  A point of the user's anywhere else never runs out.
 - **Our robot.** `hopper` is how much it holds: left out, the team's own answer, or 60, as most hold 40 to 80. `preload` is what it starts with: 8, the
   most allowed, when left out. The answer says which were assumed. Each what-if can have its own hopper.
 - **Not counted:** misses, what opponents take, the room the preload takes in the first load, and that a fuller robot takes longer
@@ -179,7 +179,7 @@ of `path`, and brings its `fuel` too; anything else given wins over it.
   second from the nearer point, which is a guess.
 - **Ours is looked at all through,** stopped and after its last stop too, until the partners are done. A partner stays where
   its path ends.
-- **Keeping clear** is waiting at a stop, other spots, or another gap in the hub line (`app/src/plan/around.ts`). The
+- **Keeping clear** is waiting at a stop, other points, or another gap in the hub line (`app/src/plan/around.ts`). The
   quickest way to each stop isn't enough with others moving, as being there sooner can be in the way, so it keeps the best
   way to be there by every 0.05 s. It doesn't bend a path round a partner or slow down on the way.
 - **What comes first is the score:** never touching a partner that runs as tracked, then the most fuel, then keeping clear of
@@ -188,14 +188,14 @@ of `path`, and brings its `fuel` too; anything else given wins over it.
   and it says so.
 - **Partners' fuel.** `fuel` is `[{ from, to, scored, low, high, runs }, ...]`, one for each time it shot: the median it scored over
   its runs, and their range. It may be empty or left out. The answer adds them to ours for the alliance, and says whose is missing.
-- **What they take** is worked out from their paths, and is rough. One within 1 m of a depot's or outpost's spot for 0.5 s takes
+- **What they take** is worked out from their paths, and is rough. One within 1 m of a depot's or outpost's point for 0.5 s takes
   all 24. One in the middle takes what it scores less 8 and what it got elsewhere, or 60 a visit with no `fuel`, shared over the
   parts it was in by time. It is gone from the start for ours, even if we would be there first: it is no gain for the alliance.
   Where nobody saw whether one was at a depot or outpost, the answer says so and takes it as not.
 - **`try_mirrored`** plans each partner as given and mirrored (y negated), in every mix, and ranks them. A mix where the two
   partners hit each other goes last.
 - **The start.** Our robot starts with its bumpers over the starting line and off the bumps (the 2026 manual's G303), where no
-  partner does. The scoring spots are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
+  partner does. The points to score from are 0.6 m and more behind the line, so a route asked to start at one drives there from the line first.
   An auto goes straight to its first pickup, in the middle of the field to be there before other teams unless that costs
   fuel (`any_first` lets it be anywhere), and scores what it starts with along with that one. It scores that first only where it takes up more than half of what it
   holds, or where a partner makes it wait anyway and it gets to the pickup no later for it. Of 1,159 tracked autos that went to the
@@ -221,7 +221,16 @@ The one request it makes is for the event's file, `https://data.frcscout.app/dow
 
 ## Teams' maps
 
-`team_map` draws up to 6 teams from that data (`app/src/plan/teamMap.ts`), with their own wall on the left whichever side they were on.
+With no teams, `team_map` gives every team at the event in one table (`app/src/plan/eventTable.ts`): fuel a match in auto and teleop over its whole
+matches, how much they differ, passes, likely defense, teleop fuel facing it and not, and the playoff alliances. Claude is told to start there for any
+question about teams, and never to pick on autos alone: asked who to pick next with only the autos' tools, it named a team five others outscored.
+
+- **What defense does** is one number for the event, each team against its own matches without it: 16% less teleop fuel at Curie (40 teams) and 24% at
+  Mason (31). One team's own two numbers are from 1 to 8 matches.
+- **Playoffs:** 24 robots are on an alliance, captains included, and 32 at a division of the world championship.
+- **Not in it:** climbing, fouls, breakdowns, ranks, captains and the order of picks. The answer says so.
+
+With teams, it draws up to 6 of them from that data (`app/src/plan/teamMap.ts`), with their own wall on the left whichever side they were on.
 It shows in the conversation. The Plan page's match draws the same maps, for both alliances at once.
 
 - **Heat map:** seconds a match in each place, spread by 0.4 m, which is about how far off a position is.
@@ -234,7 +243,7 @@ It shows in the conversation. The Plan page's match draws the same maps, for bot
 - **Fuel, and no accuracy.** Nothing in the tracking says whether a shot went in, only an estimate of what each robot scored. Dividing that by the
   shots seen gives over 100% for 43% of robots' matches at Mason and 34% at Curie, so it isn't shown.
 - **Likely defense:** 30% or more of teleop in the other end, with at most 10 shots and 10 passes. That is 23 robots' matches at Mason, 8 of them one
-  team's, and 13 at Curie. Alliances facing it took 22% and 15% fewer shots than usual, which may have other causes. It hasn't been checked against video,
+  team's, and 22 at Curie, by 13 teams. Alliances facing it took 22% and 15% fewer shots than usual, which may have other causes. It hasn't been checked against video,
   and which robot was being defended can't be told.
 - It is what they did, not what they will do.
 
@@ -353,7 +362,7 @@ keeps the quickest that stays within 5 cm of the path. That speed is saved as a 
 measured on a robot, so the speed must also hold with a spring half as soft and four times as soft. A way through the
 trench is tried too, unless the team says it doesn't fit.
 
-Paths are drawn for red; the library turns them for blue. The field's spots are from `app/src/season/2026.json`, and the project's
+Paths are drawn for red; the library turns them for blue. The field's points are from `app/src/season/2026.json`, and the project's
 named points that have a heading.
 
 ## The viewer

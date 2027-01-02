@@ -51,6 +51,9 @@ describe("fetching an event", async () => {
     const claude = await startClaude({ home, cwd: root });
     try {
       expect((await claude.call("scouted_autos", { event: "2026fake" })).text).toMatch(/Teams with an auto seen: 99901, 99902, 99903\./);
+      // every team in one table, whole matches and not only autos
+      const table = await claude.call("team_map", { event: "2026fake" });
+      expect([table.isError, ...["99901", "99902", "99903"].map((t) => new RegExp(`\\| ${t} \\|`).test(table.text)), /Not tracked: climbing/.test(table.text)]).toEqual([false, true, true, true, true]);
       const { text } = await claude.call("scouted_autos", { event: "2026fake", teams: [99901, "99999"] });
       expect(text).toMatch(/\[2026fake\/99901\/qm\d\] run 3 times \(qm1, qm2, qm3\), 1 of them from the other side: from about the \w+ trench start; picks up at .*middle/);
       expect(text).toMatch(/99999: no auto seen/);

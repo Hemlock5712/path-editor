@@ -51,7 +51,7 @@ export function pickSpots(asked: readonly (string | GivenSpot)[], known: readonl
   return asked.map((a) => {
     if (typeof a !== "string") return { name: a.name, kind: "point", x: a.x, y: a.y, heading: a.headingDegrees * DEGREES };
     const found = known.find((s) => s.name.toLowerCase() === a.trim().toLowerCase());
-    if (!found) throw new Error(`There is no spot called "${a}". There are: ${known.map((s) => `"${s.name}"`).join(", ")}.`);
+    if (!found) throw new Error(`There is no point called "${a}". There are: ${known.map((s) => `"${s.name}"`).join(", ")}.`);
     return found;
   });
 }
@@ -84,11 +84,11 @@ export function changeSpots(own: readonly NamedPoint[], changes: readonly SpotCh
   let list = [...own];
   for (const c of changes) {
     const name = c.name.trim();
-    if (!name) throw new Error("A spot needs a name");
+    if (!name) throw new Error("A point needs a name");
     const mine = list.find((p) => same(p.name, name));
     const other = others.find((s) => same(s.name, name));
     if (c.remove) {
-      if (!mine) throw new Error(other ? `"${other.name}" is one of the field's or the project's, so it can't be removed: leave it out of the pickups instead` : `There is no spot called "${name}". Theirs are: ${list.map((p) => `"${p.name}"`).join(", ") || "none yet"}`);
+      if (!mine) throw new Error(other ? `"${other.name}" is one of the field's or the project's, so it can't be removed: leave it out of the pickups instead` : `There is no point called "${name}". Theirs are: ${list.map((p) => `"${p.name}"`).join(", ") || "none yet"}`);
       list = list.filter((p) => p !== mine).map((p) => (p.twin?.id === mine.id ? { ...p, twin: null } : p));
       continue;
     }
@@ -96,7 +96,7 @@ export function changeSpots(own: readonly NamedPoint[], changes: readonly SpotCh
       if (typeof v !== "string") return v === undefined ? undefined : of === "heading" ? v * DEGREES : v;
       const from = list.find((p) => same(p.name, v)) ?? others.find((s) => same(s.name, v));
       const got = from?.[of];
-      if (got === undefined || Number.isNaN(got)) throw new Error(from ? `"${from.name}" has no heading to take` : `There is no spot called "${v}" to take ${of} from`);
+      if (got === undefined || Number.isNaN(got)) throw new Error(from ? `"${from.name}" has no heading to take` : `There is no point called "${v}" to take ${of} from`);
       return got;
     };
     const was = mine ?? other;
@@ -106,7 +106,7 @@ export function changeSpots(own: readonly NamedPoint[], changes: readonly SpotCh
     const heading = value(c.headingDegrees, "heading") ?? was?.heading ?? 0;
     const kind = c.kind ?? (was && "kind" in was && was.kind !== "point" ? was.kind : undefined);
     const newName = c.newName?.trim() || (mine?.name ?? name);
-    if (list.some((p) => p !== mine && same(p.name, newName))) throw new Error(`There is already a spot called "${newName}"`);
+    if (list.some((p) => p !== mine && same(p.name, newName))) throw new Error(`There is already a point called "${newName}"`);
     const made: NamedPoint = {
       ...(mine ?? { id: newId("pt") }),
       name: newName,

@@ -130,7 +130,7 @@ it("changes only what a what-if says, and parks robots of the user's own size", 
   const [, at] = small.field.obstacles.slice(-2);
   expect(at!.polygon[1]![0] - at!.polygon[0]![0]).toBeCloseTo(BASE.robot.bumperLengthMeters);
   expect(() => cases([what("Where", { blocked: ["moon"] })])).toThrow(/nowhere called "moon".*"upper bump"/);
-  expect(() => cases([what("Where", { pickup: ["moon"] })])).toThrow(/no spot called "moon"/);
+  expect(() => cases([what("Where", { pickup: ["moon"] })])).toThrow(/no point called "moon"/);
 });
 
 it("reads what-ifs from the other side, leaving out what isn't right", () => {
