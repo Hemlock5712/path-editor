@@ -116,9 +116,9 @@ every path is on screen; the rest is one click away, in a menu or on the selecte
   handle to turn it, and its card has its name, whether it is for picking up or scoring, and its place. They are the project's
   named points; with no project open they are kept in the browser. Over an answer, **Spots** brings them back. **Add to my paths** makes new paths from a cycle or auto, and never replaces one.
   Its other view, **Alliances** (`ui/pages/Alliances.tsx`, `plan/lineup.ts`), plays teams' autos together by hand, with opponents
-  and waits. The teams are picked once, by number or name, for auto and teleop alike, with the score each alliance would make
+  and waits. The teams are picked once, by number or name, or all six from a match in Statbotics' schedule, for auto and teleop alike, with the score each alliance would make
   (`plan/predict.ts`). Each has its own colour ([frc-colors.com](https://frc-colors.com)) where that can be seen and told from the others',
-  or else one of ours (`plan/teamColours.ts`), and a click changes it. Their names are from [Statbotics](https://www.statbotics.io). On the field a team's number is on a red or blue
+  or else one of ours (`plan/teamColours.ts`), and a click changes it. Names and matches are from [Statbotics](https://www.statbotics.io) (`plan/statbotics.ts`). On the field a team's number is on a red or blue
   plate, as on its bumpers. It needs no Claude: a worker downloads the event from FRC Vision Scout, and the browser keeps what is used of it, 2 to 3 MB.
   **Teleop** (`plan/matchMap.ts`) has no one drive to play, so it draws each team's heat map, shots or trips over all its matches, or only
   those with or without likely defense (`playedDefense` in `plan/teamMap.ts`). The pen (`plan/marks.ts`) draws lines, arrows, circles and rectangles on either half, in the teams' colours too, a pencil

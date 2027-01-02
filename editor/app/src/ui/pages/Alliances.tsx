@@ -2,17 +2,18 @@
 // team's auto, side and wait, and they play together on the field. In Teleop, see where each team drives and scores from. Draw on
 // either. It needs no Claude.
 
-import { Circle, Eye, EyeOff, MoveUpRight, Pencil, PencilOff, RefreshCw, Square, Trash2, Undo2, X } from "lucide-react";
+import { ArrowLeftRight, Circle, Eye, EyeOff, MoveUpRight, Pencil, PencilOff, RefreshCw, Square, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { autosHere, autoWords, bestSets, colourIn, mapsHere, MOST_WAIT, playLineup, ROBOTS, SIDES, slotFor, teamsAt, type Autos, type Maps, type Side, type Slot } from "../../plan/lineup.ts";
 import { CLAUDE_COLOUR, drawMarks, PEN_COLOURS, type Tool } from "../../plan/marks.ts";
-import { drawMatch, mappedIn, teleopWords, WHENS, type Show } from "../../plan/matchMap.ts";
+import { drawMatch, FACTS, mappedIn, teleopFacts, WHENS, type Show } from "../../plan/matchMap.ts";
 import { bumperOf } from "../../plan/plate.ts";
 import type { Scene } from "../../plan/player.ts";
 import { predictionWords, predictor, type Predictor } from "../../plan/predict.ts";
+import { matchName } from "../../plan/statbotics.ts";
 import { PALETTE } from "../../plan/teamColours.ts";
 import type { ViewItem } from "../../plan/wire.ts";
-import { alliances, changeSlot, clearMarks, lastPen, openEvent, pickColour, setPart, setPen, setSlots, showMaps, startAlliances, undoLine } from "../../state/alliances.ts";
+import { alliances, changeSlot, clearMarks, lastPen, openEvent, openMatch, pickColour, setPart, setPen, setSlots, showMaps, startAlliances, swapSides, undoLine } from "../../state/alliances.ts";
 import { usePlanProject } from "../../state/plan.ts";
 import { useStore } from "../../state/store.ts";
 import { Button, IconButton, NumberField, Portal, Segmented, SelectField, Switch, useDismiss, usePopoverPosition } from "../controls.tsx";
@@ -38,10 +39,26 @@ export function useAlliances() {
 
 const TOOLS: readonly (readonly [Tool, string, typeof Pencil])[] = [["line", "Pen", Pencil], ["arrow", "Arrow", MoveUpRight], ["circle", "Circle", Circle], ["box", "Rectangle", Square]];
 
-/** What to draw with, over the field: a shape, one of the usual colours or a team's, and what to take back. */
-export function PenBar() {
-  const { event, lineup, pen, tool, marks, part } = useStore(alliances, (s) => s);
+const SHOWS: readonly { readonly value: Show; readonly label: string }[] = [{ value: "time", label: "Heat map" }, { value: "shots", label: "Shots" }, { value: "trips", label: "Trips" }];
+
+/** Above the field: what to draw with, and at the right what is on it. */
+export function FieldBar() {
+  const { event, part, show } = useStore(alliances, (s) => s);
   if (!event) return null;
+  return (
+    <div className="field-bar">
+      <PenBar />
+      <div className="field-shows">
+        {part === "teleop" && <Segmented label="What to show" value={show} options={SHOWS} onChange={(v) => alliances.set({ show: v })} />}
+        <Segmented label="Part of the match" value={part} options={[{ value: "auto", label: "Auto" }, { value: "teleop", label: "Teleop" }]} onChange={setPart} />
+      </div>
+    </div>
+  );
+}
+
+/** What to draw with: a shape, one of the usual colours or a team's, and what to take back. */
+function PenBar() {
+  const { lineup, pen, tool, marks, part } = useStore(alliances, (s) => s);
   const has = (by: "you" | "claude") => marks[part].some((m) => m.by === by);
   return (
     <div className="pen-bar" role="group" aria-label="Draw on the field">
@@ -71,12 +88,13 @@ export function PenBar() {
           </div>
         </>
       )}
-      {has("you") && (
+      {/* there from the start while drawing, so that the field doesn't move after the first line */}
+      {(pen || has("you")) && (
         <div role="group" aria-label="Take back">
-          <IconButton label="Undo the last one" onClick={undoLine} testId="pen-undo">
+          <IconButton label="Undo the last one" disabled={!has("you")} onClick={undoLine} testId="pen-undo">
             <Undo2 size={18} />
           </IconButton>
-          <IconButton label="Clear what I drew" onClick={() => clearMarks("you")} testId="pen-clear">
+          <IconButton label="Clear what I drew" disabled={!has("you")} onClick={() => clearMarks("you")} testId="pen-clear">
             <Trash2 size={18} />
           </IconButton>
         </div>
@@ -113,6 +131,8 @@ function Event() {
 // ------------------------------------------------------------------------------ who plays
 
 const TITLES: Readonly<Record<Side, string>> = { ours: "Our alliance", theirs: "Opponents" };
+
+type Played = ReturnType<typeof useAlliances>["played"];
 
 /** An alliance's name on its bumpers' colour, as its robots' numbers are on the field. */
 function Title({ side }: { side: Side }) {
@@ -165,6 +185,23 @@ function ShowMaps({ name, teams, id }: { name: string; teams: readonly string[];
   );
 }
 
+/** Fills in all six from a match, found by its number or a team in it. It shows the one whose teams they are. */
+function Match({ autos }: { autos: Autos }) {
+  const { lineup, matches } = useStore(alliances, (s) => s);
+  const teamsOf = (...sides: (readonly string[])[]) => sides.map((t) => [...t].sort().join(" ")).sort().join(" v ");
+  const now = teamsOf(...SIDES.map((side) => lineup[side].map((s) => s.team)));
+  const options = useMemo(() => matches.map((m) => ({ value: m.match, label: matchName(m.match), hint: `${m.red.join(" ")} v ${m.blue.join(" ")}`, also: `${m.match} q${m.match.slice(2)}` })), [matches]);
+  if (matches.length === 0) return null;
+  return (
+    <div className="alliance-match">
+      <SearchSelect inline label="Match" value={matches.find((m) => teamsOf(m.red, m.blue) === now)?.match ?? ""} placeholder="Pick a match" search="Match or team number" options={options} onChange={(v) => openMatch(matches.find((m) => m.match === v)!, (team) => slotFor(team, autos))} testId="match" />
+      <IconButton label="Swap sides: we are the other alliance" onClick={swapSides} testId="swap-sides">
+        <ArrowLeftRight size={16} />
+      </IconButton>
+    </div>
+  );
+}
+
 /** Both alliances' teams, for auto and teleop alike, and how the match would come out. */
 function Teams({ autos, predicted }: { autos: Autos; predicted: Predictor }) {
   const { event, lineup, names } = useStore(alliances, (s) => s);
@@ -175,6 +212,7 @@ function Teams({ autos, predicted }: { autos: Autos; predicted: Predictor }) {
   const words = predictionWords(prediction);
   return (
     <>
+      <Match autos={autos} />
       <div className="alliance-sides">
         {SIDES.map((side) => (
           <section key={side} aria-label={TITLES[side]} data-testid={`alliance-${side}`}>
@@ -209,7 +247,7 @@ function Teams({ autos, predicted }: { autos: Autos; predicted: Predictor }) {
       {words && (
         <section aria-label="Predicted score" data-testid="prediction">
           <h3>Predicted: {words}</h3>
-          <p className="hint">From the fuel each robot was tracked scoring. On 382 past matches this picked the winner 84% of the time, and a score was usually about a fifth off.</p>
+          <p className="hint">From tracked shooting. It picked the winner in 84% of 382 past matches.</p>
         </section>
       )}
     </>
@@ -219,94 +257,107 @@ function Teams({ autos, predicted }: { autos: Autos; predicted: Predictor }) {
 // ------------------------------------------------------------------------------ what each does
 
 /** Which auto it runs, from where and when. */
-function AutoOf({ side, slot, autos }: { side: Side; slot: Slot; autos: Autos }) {
+function AutoCells({ side, slot, autos }: { side: Side; slot: Slot; autos: Autos }) {
   const { field } = usePlanProject().project;
   const ran = autos(slot.team);
   const change = (to: Partial<Slot>) => changeSlot(side, slot.team, to);
-  if (slot.auto === null || ran.length === 0) return <p className="hint">No auto seen well enough.</p>;
+  if (slot.auto === null || ran.length === 0) return <td colSpan={3} className="hint">No auto seen well enough</td>;
   return (
     <>
-      <SelectField inline label={`${slot.team}'s auto`} value={slot.auto} options={ran.map((a) => ({ value: a.id, label: autoWords(a, field) }))} onChange={(auto) => change({ auto })} />
-      <div className="alliance-how">
-        <Switch label="Other side" checked={slot.mirrored} onChange={(mirrored) => change({ mirrored })} />
-        <NumberField label="Wait" unit="s" value={slot.wait} min={0} max={MOST_WAIT} step={0.5} onCommit={(wait) => change({ wait })} testId={`wait-${slot.team}`} />
-      </div>
+      <td className="words">
+        <SelectField inline label={`${slot.team}'s auto`} value={slot.auto} options={ran.map((a) => ({ value: a.id, label: autoWords(a, field) }))} onChange={(auto) => change({ auto })} />
+      </td>
+      <td>
+        <Switch label={<span className="sr-only">{slot.team} from the other side</span>} checked={slot.mirrored} onChange={(mirrored) => change({ mirrored })} />
+      </td>
+      <td>
+        <NumberField className="alliance-wait" label={`${slot.team} waits, seconds`} value={slot.wait} min={0} max={MOST_WAIT} step={0.5} onCommit={(wait) => change({ wait })} testId={`wait-${slot.team}`} />
+      </td>
     </>
   );
 }
 
-function TeleopOf({ of: { map, of } }: { of: ReturnType<Maps> }) {
+/** Trips say how many they are of, and need the room. */
+const countsMatches = (show: Show, when: string) => show !== "trips" || when !== "all";
+
+function TeleopCells({ of: { map, of } }: { of: ReturnType<Maps> }) {
   const { show, when } = useStore(alliances, (s) => s);
-  const defense = when === "all" && map.defense.length > 0;
   return (
-    <p className="hint" data-testid={`teleop-${map.team}`}>
-      {teleopWords(map, show)}. {when !== "all" ? `${map.matches.length} of ${of} matches.` : defense && <b>Likely played defense in {map.defense.length} of {of}.</b>}
-    </p>
+    <>
+      {teleopFacts(map, show).map((fact, i) => <td key={i} className={FACTS[show][i] === "Usual trip" ? "words" : undefined}>{fact}</td>)}
+      {countsMatches(show, when) && <td>{when === "all" ? of : `${map.matches.length} of ${of}`}</td>}
+    </>
   );
 }
 
-function Robot({ side, slot, colour, autos, maps }: { side: Side; slot: Slot; colour: string; autos: Autos; maps: Maps }) {
-  const { part, names } = useStore(alliances, (s) => s);
+/** A line for each team, of what is on the field: its auto, or its numbers in teleop. */
+function Summary({ autos, maps, played }: { autos: Autos; maps: Maps; played: Played }) {
+  const { lineup, part, show, when } = useStore(alliances, (s) => s);
+  const auto = part === "auto";
+  const counted = countsMatches(show, when);
+  const heads = auto ? ["Auto", "Flip", "Wait"] : [...FACTS[show], ...(counted ? ["Matches"] : [])];
+  const all = SIDES.flatMap((side) => lineup[side].map((s) => maps(s.team)));
+  if (all.length === 0) return null;
+  const defense = auto || when !== "all" ? [] : all.filter(({ map }) => map.defense.length > 0).map(({ map, of }) => `${map.team} in ${map.defense.length} of ${of}`);
   return (
-    <li className="alliance-robot" aria-label={slot.team} data-testid={`robot-${slot.team}`}>
-      <div className="alliance-team">
-        <i style={{ background: colour }} />
-        <b>{slot.team}</b>
-        <span className="alliance-name">{names[slot.team]}</span>
+    <section aria-label="Team summary">
+      <div className="alliance-title">
+        <h3>Team summary</h3>
+        {!auto && <SelectField inline label="Matches" value={when} options={WHENS} onChange={(v) => alliances.set({ when: v })} testId="when" />}
       </div>
-      {part === "auto" ? <AutoOf side={side} slot={slot} autos={autos} /> : <TeleopOf of={maps(slot.team)} />}
-    </li>
-  );
-}
-
-/** The sets of these teams' autos that score the most. */
-function Best({ side, teams, autos }: { side: Side; teams: string; autos: Autos }) {
-  const best = useMemo(() => bestSets(teams ? teams.split(" ") : [], autos), [teams, autos]);
-  if (best.length === 0) return null;
-  return (
-    <div className="alliance-best" role="group" aria-label="The best together">
-      <span className="hint">Best together</span>
-      {best.map((b, i) => (
-        <Button key={i} onClick={() => setSlots(side, b.slots)} testId={`best-${side}`}>
-          {b.fuel} fuel{b.slots.some((s) => s.wait > 0) ? ", with a wait" : ""}{b.touch ? ", brief touch" : ""}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-function Alliance({ side, fuel, autos, maps }: { side: Side; fuel: number | null; autos: Autos; maps: Maps }) {
-  const { lineup, part } = useStore(alliances, (s) => s);
-  const slots = lineup[side];
-  if (slots.length === 0) return null;
-  const teams = slots.map((s) => s.team);
-  return (
-    <section aria-label={`${TITLES[side]} in ${part}`}>
-      <h3 className="alliance-title">
-        <Title side={side} />
-        {part === "auto" && fuel !== null && <span data-testid={`fuel-${side}`}>about {fuel} fuel</span>}
-      </h3>
-      <ul>
-        {slots.map((s, i) => (
-          <Robot key={s.team} side={side} slot={s} colour={colourIn(lineup, side, i)} autos={autos} maps={maps} />
+      <table className={`alliance-table ${auto ? "auto" : show}`}>
+        <thead>
+          <tr>
+            <th scope="col">Team</th>
+            {heads.map((h) => <th key={h} scope="col">{h}</th>)}
+          </tr>
+        </thead>
+        {SIDES.filter((side) => lineup[side].length > 0).map((side) => (
+          <tbody key={side} aria-label={TITLES[side]}>
+            {auto && (
+              <tr className="alliance-sum">
+                <td colSpan={4}>
+                  <div className="alliance-best">
+                    <Title side={side} />
+                    {played && <span data-testid={`fuel-${side}`}>{played.fuel[side]} fuel</span>}
+                    <Best side={side} teams={lineup[side].map((s) => s.team).join(" ")} autos={autos} />
+                  </div>
+                </td>
+              </tr>
+            )}
+            {lineup[side].map((slot, i) => (
+              <tr key={slot.team} data-testid={`robot-${slot.team}`}>
+                <th scope="row">
+                  <i style={{ background: colourIn(lineup, side, i) }} />
+                  {slot.team}
+                </th>
+                {auto ? <AutoCells side={side} slot={slot} autos={autos} /> : <TeleopCells of={maps(slot.team)} />}
+              </tr>
+            ))}
+          </tbody>
         ))}
-      </ul>
-      {part === "auto" && <Best side={side} teams={teams.join(" ")} autos={autos} />}
+      </table>
+      {defense.length > 0 && <p data-testid="defense">Likely played defense: {defense.join(", ")}.</p>}
+      {auto && played && <p data-testid="alliances-trouble">{played.trouble.length > 0 ? played.trouble.map((t) => <span key={t}>{t}<br /></span>) : "Nobody touches."}</p>}
+      <p className="hint">{auto ? "What they ran before, about 0.4 m out. Ask them what they will run." : "What they did before. Fuel is an estimate, and defense a guess from where they drove."}</p>
     </section>
   );
 }
 
-function Trouble({ of }: { of: readonly string[] }) {
+/** The set of these teams' autos that scores the most, unless it is the one they have. */
+function Best({ side, teams, autos }: { side: Side; teams: string; autos: Autos }) {
+  const now = useStore(alliances, (s) => s.lineup[side]);
+  const [best] = useMemo(() => bestSets(teams.split(" "), autos), [teams, autos]);
+  if (!best || best.slots.every((b) => now.some((s) => s.team === b.team && s.auto === b.auto && s.mirrored === b.mirrored && s.wait === b.wait))) return null;
   return (
-    <section aria-label="In each other's way" data-testid="alliances-trouble">
-      <h3>In each other's way</h3>
-      {of.length > 0 ? <ul className="alliance-trouble">{of.map((t) => <li key={t}>{t}</li>)}</ul> : <p>Nobody touches.</p>}
-    </section>
+    <Button onClick={() => setSlots(side, best.slots)} testId={`best-${side}`}>
+      Best that fits: {best.fuel}
+    </Button>
   );
 }
 
 export function Alliances({ on: { autos, maps, played } }: { on: ReturnType<typeof useAlliances> }) {
-  const { event, part, show, when } = useStore(alliances, (s) => s);
+  const event = useStore(alliances, (s) => s.event);
   const predicted = useMemo(() => event && predictor(event), [event]);
   useEffect(startAlliances, []);
   return (
@@ -315,17 +366,9 @@ export function Alliances({ on: { autos, maps, played } }: { on: ReturnType<type
       {autos && maps && predicted && (
         <>
           <Teams autos={autos} predicted={predicted} />
-          <Segmented label="Part of the match" value={part} options={[{ value: "auto", label: "Auto" }, { value: "teleop", label: "Teleop" }]} onChange={setPart} />
-          {part === "teleop" && <Segmented label="What to show" value={show} options={SHOWS} onChange={(v) => alliances.set({ show: v })} />}
-          {part === "teleop" && <SelectField inline label="Matches" value={when} options={WHENS} onChange={(v) => alliances.set({ when: v })} testId="when" />}
-          <div className="alliance-sides">
-            {SIDES.map((side) => <Alliance key={side} side={side} fuel={played?.fuel[side] ?? null} autos={autos} maps={maps} />)}
-          </div>
-          {part === "auto" && played && <Trouble of={played.trouble} />}
-          <p className="hint">What they did before, about 0.4 m out. {part === "auto" ? "Ask the teams what they will run." : "Fuel is an estimate. Defense is a guess from where they drove and how little they shot."}</p>
+          <Summary autos={autos} maps={maps} played={played} />
         </>
       )}
     </>
   );
 }
-const SHOWS: readonly { readonly value: Show; readonly label: string }[] = [{ value: "time", label: "Heat map" }, { value: "shots", label: "Shots" }, { value: "trips", label: "Trips" }];

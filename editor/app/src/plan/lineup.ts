@@ -31,6 +31,16 @@ export const SIDES: readonly Side[] = ["ours", "theirs"];
 const firstOf = (side: Side) => (side === "ours" ? 0 : 3);
 export const colourIn = (lineup: Lineup, side: Side, i: number) => lineup[side][i]?.colour ?? PALETTE[firstOf(side) + i]!;
 
+/** A match's teams as a lineup. Our alliance is the one with our first team that is in it, who stays first; red with none of them. */
+export function lineupOf({ red, blue }: { readonly red: readonly string[]; readonly blue: readonly string[] }, before: Lineup, slot: (team: string) => Slot): { readonly lineup: Lineup; readonly alliance: "red" | "blue" } {
+  const us = before.ours.find((s) => red.includes(s.team) || blue.includes(s.team))?.team;
+  const alliance = us !== undefined && blue.includes(us) ? "blue" : "red";
+  const [ours, theirs] = alliance === "red" ? [red, blue] : [blue, red];
+  const had = new Map([...before.ours, ...before.theirs].map((s) => [s.team, s]));
+  const slots = (teams: readonly string[]) => teams.slice(0, ROBOTS).map((t) => had.get(t) ?? slot(t));
+  return { alliance, lineup: { ours: slots([...ours].sort((a, b) => Number(b === us) - Number(a === us))), theirs: slots(theirs) } };
+}
+
 /** The lineup with a colour for everyone: it keeps what each had in `before`, unless `again` has its team. */
 export function coloured(lineup: Lineup, before: Lineup, own: TeamColours, again: (team: string) => boolean = () => false): Lineup {
   const had = new Map([...before.ours, ...before.theirs, ...lineup.ours, ...lineup.theirs].flatMap((s) => (s.colour && (s.picked || !again(s.team)) ? [[s.team, s] as const] : [])));
@@ -81,8 +91,8 @@ export const slotFor = (team: string, autos: Autos): Slot => ({ team, auto: auto
 /** An auto in a line: where it starts, what it scores, and how often it was run. */
 export function autoWords(a: RunAuto, field: FieldDoc): string {
   const start = startName(a.robot, field)?.replace(/ start$/, "") ?? a.id.split("/").at(-1)!;
-  const fuel = hardlyMoves(a) ? "hardly moves" : a.scored ? `${Math.round(a.scored.mid)} fuel` : "fuel not seen";
-  return `${start[0]!.toUpperCase()}${start.slice(1)}, ${fuel}, ${a.runs === 1 ? "once" : `${a.runs} times`}`;
+  const fuel = hardlyMoves(a) ? "Hardly moves" : a.scored ? `${Math.round(a.scored.mid)} fuel` : "Fuel not seen";
+  return `${fuel}, ${start}, ${a.runs === 1 ? "once" : `${a.runs} times`}`;
 }
 
 /** A run auto as it is picked. */

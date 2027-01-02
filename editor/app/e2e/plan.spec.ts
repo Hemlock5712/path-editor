@@ -409,7 +409,7 @@ test("a set of autos from Claude is changed by hand, and Claude sees the change"
     // Claude sets it up and draws, in its own colour; the user's drawing is told to it, and clearing one leaves the other
     const told = await claude.call("set_up_alliances", { part: "teleop", theirs: [{ team: 99902 }], show: "trips", draw: [{ kind: "arrow", points: [[0, 0], [5, 2]], text: "Go this way" }, { kind: "circle", points: [[-5, 1]], from_their_end: true }, { kind: "box", points: [[1, 1], [2, 2]] }] });
     expect(told.text).toMatch(/3 drawings in pink/);
-    await expect(page.getByTestId("teleop-99902")).toBeVisible(SLOW);
+    await expect(page.getByTestId("robot-99902")).toBeVisible(SLOW);
     await expect(page.getByTestId("robot-99903")).toBeVisible();
     await expect(page.getByRole("radio", { name: "Trips" })).toBeChecked();
     await page.getByTestId("pen").click();

@@ -318,6 +318,17 @@
     height: 92vh;
   }
 
+  /* as tall as the field is at this width, with what is above it, and the timeline under it */
+  .plan-page .plan-main:has(.field-bar) {
+    height: calc(50vw + 270px);
+    min-height: 0;
+    max-height: 85vh;
+  }
+
+  .plan-page .plan-main:has(.field-bar):has(.plan-field.empty) {
+    height: calc(50vw + 120px);
+  }
+
   .plan-side {
     border: none;
   }
@@ -360,8 +371,7 @@
 
 .alliance-event,
 .alliance-title,
-.alliance-team,
-.alliance-how {
+.alliance-team {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -451,12 +461,11 @@
   padding: var(--s1) var(--s2);
 }
 
-.alliance-robot {
-  display: flex;
-  flex-direction: column;
+.alliance-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--s2);
-  padding: var(--s2) 0;
-  border-bottom: 1px solid var(--border);
 }
 
 .alliance-team > i {
@@ -465,15 +474,68 @@
   border-radius: 50%;
 }
 
-.alliance-how .nf {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: var(--s2);
+.alliance-table {
+  width: 100%;
+  border-collapse: collapse;
 }
 
-.alliance-how .field-input {
-  width: 92px;
+.alliance-table th,
+.alliance-table td {
+  padding: var(--s2) var(--s1);
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.alliance-table .words {
+  white-space: normal;
+}
+
+.alliance-table :is(th:first-child, .words, .hint, .alliance-sum td),
+.alliance-table:is(.auto, .trips) th:nth-child(2) {
+  text-align: left;
+}
+
+.alliance-table thead th {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.alliance-table th i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: var(--s2);
+  border-radius: 50%;
+}
+
+/* the auto's name has what room there is */
+.alliance-table.auto .words {
+  width: 100%;
+  max-width: 0;
+}
+
+/* its column says what it is */
+.alliance-wait .field-label {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.alliance-wait .steppers {
+  display: none;
+}
+
+.alliance-wait .field-input {
+  width: 48px;
+}
+
+/* between the alliances */
+.alliance-table tbody + tbody tr:first-child > * {
+  border-top: 2px solid var(--border-strong);
 }
 
 .alliance-best {
@@ -483,30 +545,34 @@
   gap: var(--s2);
 }
 
-.plan-page .alliance-robot p {
-  margin: 0;
-}
+/* ------------------------------------------------------------------ above the field */
 
-.alliance-trouble li + li {
-  margin-top: var(--s2);
-}
-
-/* ------------------------------------------------------------------ the pen */
-
-.pen-bar {
-  position: absolute;
-  top: var(--s3);
-  left: var(--s3);
-  max-width: calc(100% - 140px);
+/* with no room for both, the pen goes under what is on the field */
+.field-bar {
+  display: flex;
+  flex-wrap: wrap-reverse;
   align-items: center;
-  border-radius: var(--r2);
-  background: var(--surface);
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+}
+
+.field-shows {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-left: auto;
+}
+
+.field-shows .segmented button {
+  padding-inline: var(--s3);
 }
 
 .pen-bar,
 .pen-bar > div {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 /* there is no drawing in 3D */
@@ -528,9 +594,9 @@
 .pen-team {
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s1);
   min-height: 38px;
-  padding: 0 var(--s3);
+  padding: 0 var(--s2);
   border: none;
   background: none;
   color: inherit;

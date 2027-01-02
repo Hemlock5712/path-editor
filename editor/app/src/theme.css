@@ -922,11 +922,22 @@ code {
 
 /* big enough for a finger */
 .search-select .option {
-  height: 36px;
+  flex-wrap: wrap;
+  row-gap: 0;
+  height: auto;
+  min-height: 36px;
 }
 
+/* with no room beside it, the hint goes under it */
 .search-select .value {
-  flex: 1;
+  flex: 1 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-select .option .hint {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }

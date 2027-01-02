@@ -3,14 +3,16 @@
 
 import { Asker } from "../match/ask.ts";
 import type { EventAnswers, EventAsk } from "../plan/eventWorker.ts";
-import { coloured, NOBODY, readLineup, teamsAt, type Lineup, type Side, type Slot } from "../plan/lineup.ts";
+import { coloured, lineupOf, NOBODY, readLineup, teamsAt, type Lineup, type Side, type Slot } from "../plan/lineup.ts";
 import { NO_MARKS, readMarks, PEN_COLOURS, shapeOf, type Mark, type Marks, type Part, type Place, type Tool } from "../plan/marks.ts";
 import type { Show } from "../plan/matchMap.ts";
 import type { Setup } from "../plan/setup.ts";
+import { fetchMatches, fetchNames, trackedMatches, type Scheduled, type TeamNames } from "../plan/statbotics.ts";
 import { fetchColours, type TeamColours } from "../plan/teamColours.ts";
-import { fetchNames, type TeamNames } from "../plan/teamNames.ts";
 import type { When } from "../plan/teamMap.ts";
 import { eventCode, fetchEvents, readKept, type EventListed, type EventRuns } from "../plan/visionScout.ts";
+import { toggleAlliance } from "./actions.ts";
+import { editor } from "./editor.ts";
 import { planProject, setView } from "./plan.ts";
 import { createStore } from "./store.ts";
 
@@ -37,6 +39,8 @@ export interface AlliancesState {
   readonly colours: TeamColours;
   /** And their names. */
   readonly names: TeamNames;
+  /** Its matches, those to come too. */
+  readonly matches: readonly Scheduled[];
   /** Every event there is, for picking. */
   readonly events: readonly EventListed[];
 }
@@ -51,7 +55,7 @@ function remembered(): Pick<AlliancesState, "code" | "lineup" | "marks" | "part"
   }
 }
 
-export const alliances = createStore<AlliancesState>({ ...remembered(), event: null, loading: false, error: null, show: "time", when: "all", off: [], pen: null, tool: "line", colours: {}, names: {}, events: [] });
+export const alliances = createStore<AlliancesState>({ ...remembered(), event: null, loading: false, error: null, show: "time", when: "all", off: [], pen: null, tool: "line", colours: {}, names: {}, matches: [], events: [] });
 
 function remember(): void {
   const { code, lineup, marks, part } = alliances.get();
@@ -88,7 +92,7 @@ export async function openEvent(given: string, newest = false): Promise<void> {
     return alliances.set({ error: (e as Error).message });
   }
   const before = alliances.get();
-  if (code !== before.code) alliances.set({ code, event: null, lineup: NOBODY, marks: NO_MARKS, off: [], colours: {}, names: {} });
+  if (code !== before.code) alliances.set({ code, event: null, lineup: NOBODY, marks: NO_MARKS, off: [], colours: {}, names: {}, matches: [] });
   alliances.set({ error: null });
   remember();
   const still = () => alliances.get().code === code;
@@ -109,9 +113,18 @@ export async function openEvent(given: string, newest = false): Promise<void> {
   }
 }
 
-/** What is known of everyone at an event from elsewhere, asked for once. */
-const lookUpTeams = (event: EventRuns) => Promise.all([colourTeams(event), nameTeams(event)]);
+/** What is known of an event from elsewhere. */
+const lookUpTeams = (event: EventRuns) => Promise.all([colourTeams(event), nameTeams(event), listMatches(event)]);
 
+/** As it was last time, or from what was tracked, until the schedule as it is now is here. */
+async function listMatches({ event, results }: EventRuns): Promise<void> {
+  const show = (matches: readonly Scheduled[]) => alliances.get().code === event && matches.length > 0 && alliances.set({ matches });
+  show(((await copyOf(`matches-${event}`)) as readonly Scheduled[] | null) ?? trackedMatches(results));
+  const now = await fetchMatches(event).catch(() => []);
+  if (show(now)) await keep(`matches-${event}`, now).catch(() => {});
+}
+
+/** Asked for once. */
 async function nameTeams({ event }: EventRuns): Promise<void> {
   let names = (await copyOf(`names-${event}`)) as TeamNames | null;
   if (!names) {
@@ -164,6 +177,19 @@ const setLineup = (fn: (l: Lineup) => Lineup) => {
 };
 export const setSlots = (side: Side, slots: readonly Slot[]) => setLineup((l) => ({ ...l, [side]: slots }));
 export const changeSlot = (side: Side, team: string, change: Partial<Slot>) => setLineup((l) => ({ ...l, [side]: l[side].map((s) => (s.team === team ? { ...s, ...change } : s)) }));
+
+const seenFrom = (alliance: "red" | "blue") => editor.get().view.alliance !== alliance && toggleAlliance();
+/** Fills in both alliances, and turns the field to ours. */
+export function openMatch(match: Scheduled, slot: (team: string) => Slot): void {
+  const { lineup, alliance } = lineupOf(match, alliances.get().lineup, slot);
+  setLineup(() => lineup);
+  seenFrom(alliance);
+}
+/** We are the other alliance. */
+export function swapSides(): void {
+  setLineup(({ ours, theirs }) => ({ ours: theirs, theirs: ours }));
+  toggleAlliance();
+}
 
 export function setPart(part: Part): void {
   alliances.set({ part });

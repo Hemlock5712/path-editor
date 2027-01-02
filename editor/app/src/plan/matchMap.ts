@@ -6,7 +6,7 @@ import type { ViewState } from "../state/editor.ts";
 import type { FieldView } from "../ui/fieldView.ts";
 import { colourIn, type Lineup, type Maps, type Side } from "./lineup.ts";
 import { bumperOf, plate, plateSize } from "./plate.ts";
-import { routeName, type TeamMap, type TeamPart, type When } from "./teamMap.ts";
+import { type TeamMap, type TeamPart, type When } from "./teamMap.ts";
 import { drawHeat, drawRoute, drawShots, hottest, inTeamFrame } from "./teamMapDraw.ts";
 
 export type Show = "time" | "shots" | "trips";
@@ -94,20 +94,18 @@ export const WHENS: readonly { readonly value: When; readonly label: string }[] 
   { value: "faced", label: "Likely facing defense" },
 ];
 
-/** What a team does in teleop, in a line. */
-export function teleopWords({ matches, teleop }: TeamMap, show: Show): string {
-  if (matches.length === 0) return "No such match";
-  const of = (n: number) => Math.round(n / matches.length);
-  const sum = (spots: TeamMap["teleop"]["scored"]) => (spots ?? []).reduce((n, s) => n + s[2], 0);
-  const percent = (v: number) => `${Math.round(100 * v)}%`;
-  if (show === "shots") {
-    const [mid, low, high] = (teleop.fuel ?? []).map(Math.round);
-    const scored = teleop.fuel ? [`About ${mid} fuel a match (${low} to ${high})`] : [];
-    return [...scored, teleop.scored ? `${of(sum(teleop.scored))} shots and ${of(sum(teleop.passed))} passes seen` : "its shots weren't tracked"].join(", ").replace(/^i/, "I");
-  }
+/** What the summary of teleop has for each team, by what is on the field. */
+export const FACTS: Readonly<Record<Show, readonly string[]>> = { time: ["Own end", "Middle", "Far end"], shots: ["Fuel", "Shots", "Passes"], trips: ["Usual trip", "Times"] };
+
+/** A team's, a match; "-" where it isn't known. */
+export function teleopFacts({ matches, teleop }: TeamMap, show: Show): string[] {
+  const none = FACTS[show].map(() => "-");
+  if (matches.length === 0) return none;
   if (show === "trips") {
     const [most] = teleop.routes;
-    return most ? `Most: ${routeName(most)}, ${most.times} of ${teleop.trips} trips` : "No whole trip was seen";
+    return most ? [`${most.out}, ${most.to}, ${most.back === most.out ? "same way" : most.back} back`.replace(/^./, (c) => c.toUpperCase()), `${most.times} of ${teleop.trips}`] : none;
   }
-  return teleop.time ? `${percent(teleop.time.own)} in its own end, ${percent(teleop.time.middle)} in the middle, ${percent(teleop.time.far)} in the other end` : "Not seen in teleop";
+  if (show === "time") return teleop.time ? [teleop.time.own, teleop.time.middle, teleop.time.far].map((v) => `${Math.round(100 * v)}%`) : none;
+  const seen = (spots: TeamMap["teleop"]["scored"]) => `${Math.round((spots ?? []).reduce((n, s) => n + s[2], 0) / matches.length)}`;
+  return [teleop.fuel ? `${Math.round(teleop.fuel[0])}` : "-", ...(teleop.scored ? [seen(teleop.scored), seen(teleop.passed)] : ["-", "-"])];
 }

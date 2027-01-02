@@ -23,7 +23,7 @@ import { addPaths, answer, inputs, moved, otherProject, plan, planRobot, putRobo
 import { useStore } from "../../state/store.ts";
 import { Button, IconButton, NumberField, Segmented, TextField } from "../controls.tsx";
 import { onSite } from "../commands.ts";
-import { Alliances, PenBar, useAlliances } from "./Alliances.tsx";
+import { Alliances, FieldBar, useAlliances } from "./Alliances.tsx";
 import { DEGREES, toDegrees, useEditor, usePlaces } from "../panels/common.tsx";
 import "../../run3d/run.css";
 import "../../plan/player.css";
@@ -398,8 +398,8 @@ export function PlanPage() {
   return (
     <div className="plan-page">
       <main className="plan-main">
+        {together && <FieldBar />}
         <Field teams={together ? teams : null} item={together ? teams.item : item} on={together ? undefined : shown?.project} />
-        {together && <PenBar />}
         {!together && shown?.comparison && <Comparing shown={shown} item={item} />}
       </main>
       <aside className="plan-side" aria-label="Plan" aria-busy={busy !== null}>

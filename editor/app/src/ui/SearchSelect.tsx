@@ -43,7 +43,12 @@ export function SearchSelect({ label, value, placeholder, options, onChange, inl
   const list = useRef<HTMLUListElement>(null);
   const style = usePopoverPosition(button, open);
   useDismiss(open, () => setOpen(false), button, box);
-  const begins = (o: SearchOption) => Number(o.label.toLowerCase().startsWith(typed.trim().toLowerCase()));
+  /** First those with each word typed as a whole one of their label ("12" is Qual 12, before a match of team 12 and then of 1241). */
+  const begins = ({ label, hint = "", also = "" }: SearchOption) => {
+    const now = typed.trim().toLowerCase();
+    const whole = (words: string) => now !== "" && now.split(/\s+/).every((w) => words.toLowerCase().split(/\s+/).includes(w));
+    return whole(label) ? 3 : whole(`${label} ${hint} ${also}`) ? 2 : Number(label.toLowerCase().startsWith(now));
+  };
   const shown = open ? options.filter((o) => found(o, typed)).sort((a, b) => begins(b) - begins(a)) : [];
   // (void: some browsers answer with a promise, which React would take for the clean-up)
   useEffect(() => void list.current?.children[active]?.scrollIntoView({ block: "nearest" }), [active, open]);
