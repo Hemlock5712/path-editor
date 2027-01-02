@@ -49,16 +49,56 @@ const topOf = (heat: readonly number[]) => {
   return some[Math.min(some.length - 1, Math.floor(TOP * some.length))] ?? 1;
 };
 
-/** `colour` is red, green, blue and how solid, 0 to 255, for 0 to 1 of the most time. */
-export function drawHeat(ctx: CanvasRenderingContext2D, scale: number, { columns, rows }: TeamMap, { heat }: TeamPart, field: FieldDoc, colour: (f: number) => readonly [number, number, number, number]): void {
-  const small = document.createElement("canvas");
-  [small.width, small.height] = [columns, rows];
-  const c = small.getContext("2d")!;
-  const image = c.createImageData(columns, rows);
-  const top = topOf(heat);
-  // where it was for a while and where it lived are both to be seen
-  heat.forEach((s, i) => image.data.set(colour((s / top) ** 0.7), 4 * ((rows - 1 - Math.floor(i / columns)) * columns + (i % columns))));
+/** Each square is drawn as this many by this many, so an edge in the colours is sharp. */
+const FINE = 8;
+const painted = new WeakMap<TeamPart, Map<string, HTMLCanvasElement>>();
+
+/** A line round where it was for more than `from` of the most time. */
+export interface Line { readonly from: number; readonly colour: readonly [number, number, number] }
+
+/** `colour` is red, green, blue and how solid, 0 to 255, for 0 to 1 of the most time. `name` is the same for the same colours. */
+function paint({ columns, rows }: TeamMap, part: TeamPart, name: string, colour: (f: number) => readonly [number, number, number, number], line?: Line): HTMLCanvasElement {
+  const kept = painted.get(part) ?? new Map<string, HTMLCanvasElement>();
+  painted.set(part, kept);
+  const old = kept.get(name);
+  if (old) return old;
+  const canvas = document.createElement("canvas");
+  const [w, h] = [(canvas.width = columns * FINE), (canvas.height = rows * FINE)];
+  const c = canvas.getContext("2d")!;
+  const image = c.createImageData(w, h);
+  const top = topOf(part.heat);
+  const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, v));
+  // between the middles of the four squares round it, and smooth as it crosses from one to the next
+  const between = (at: number, n: number) => {
+    const v = (at + 0.5) / FINE - 0.5;
+    const i = Math.floor(v);
+    return [clamp(i, n), clamp(i + 1, n), v - i] as const;
+  };
+  const shares = new Float32Array(w * h);
+  const across = Array.from({ length: w }, (_, x) => between(x, columns));
+  for (let y = 0; y < h; y++) {
+    const [j0, j1, v] = between(h - 1 - y, rows);
+    for (let x = 0; x < w; x++) {
+      const [i0, i1, u] = across[x]!;
+      const at = (i: number, j: number) => part.heat[j * columns + i]!;
+      const s = (1 - v) * ((1 - u) * at(i0, j0) + u * at(i1, j0)) + v * ((1 - u) * at(i0, j1) + u * at(i1, j1));
+      // where it was for a while and where it lived are both to be seen
+      if (s > 0) image.data.set(colour((shares[y * w + x] = (s / top) ** 0.7)), 4 * (y * w + x));
+    }
+  }
+  if (line) {
+    const out = (i: number) => !(shares[i]! >= line.from);
+    shares.forEach((s, i) => {
+      if (s >= line.from && (out(i - 1) || out(i + 1) || out(i - w) || out(i + w))) image.data.set([...line.colour, 255], 4 * i);
+    });
+  }
   c.putImageData(image, 0, 0);
+  kept.set(name, canvas);
+  return canvas;
+}
+
+export function drawHeat(ctx: CanvasRenderingContext2D, scale: number, map: TeamMap, part: TeamPart, field: FieldDoc, name: string, colour: (f: number) => readonly [number, number, number, number], line?: Line): void {
+  const fine = paint(map, part, name, colour, line);
   const [halfLength, halfWidth] = [(field.lengthMeters / 2) * scale, (field.widthMeters / 2) * scale];
   ctx.save();
   ctx.beginPath();
@@ -66,12 +106,19 @@ export function drawHeat(ctx: CanvasRenderingContext2D, scale: number, { columns
   ctx.clip();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(small, -halfLength, halfWidth - rows * CELL * scale, columns * CELL * scale, rows * CELL * scale);
+  ctx.drawImage(fine, -halfLength, halfWidth - map.rows * CELL * scale, map.columns * CELL * scale, map.rows * CELL * scale);
   ctx.restore();
 }
 
-/** A trip, with arrows along it. */
-export function drawRoute(ctx: CanvasRenderingContext2D, scale: number, path: readonly (readonly [number, number])[], colour: string): void {
+/** The middle of the square it was in the most; null with none. */
+export function hottest({ columns, rows }: TeamMap, { heat }: TeamPart, field: FieldDoc): readonly [number, number] | null {
+  const most = Math.max(...heat);
+  const i = heat.indexOf(most);
+  return most > 0 && rows > 0 ? [((i % columns) + 0.5) * CELL - field.lengthMeters / 2, (Math.floor(i / columns) + 0.5) * CELL - field.widthMeters / 2] : null;
+}
+
+/** A trip, with arrows along it; `dashed` for an opponent's. */
+export function drawRoute(ctx: CanvasRenderingContext2D, scale: number, path: readonly (readonly [number, number])[], colour: string, dashed = false): void {
   const at = path.map(([x, y]) => [x * scale, -y * scale] as const);
   ctx.save();
   ctx.lineJoin = ctx.lineCap = "round";
@@ -89,7 +136,9 @@ export function drawRoute(ctx: CanvasRenderingContext2D, scale: number, path: re
     ctx.stroke();
   };
   line(7, "rgba(27, 28, 30, 0.9)");
+  if (dashed) ctx.setLineDash([9, 7]);
   line(3, colour);
+  ctx.setLineDash([]);
   for (let k = 3; k < at.length - 1; k += 5) {
     const [[ax, ay], [bx, by]] = [at[k - 1]!, at[k + 1]!];
     if (Math.hypot(bx - ax, by - ay) < 8) continue;

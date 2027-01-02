@@ -10,7 +10,7 @@ import { AUTO_SECONDS, DRIVE_STEP, type Drive, type Fuel } from "./teamMap.ts";
 const DATA = "https://data.frcscout.app";
 const DOWNLOADS = `${DATA}/downloads`;
 /** Raised when what is kept of an event changes. */
-const KEPT_AS = 4;
+const KEPT_AS = 5;
 /** Points are this far apart, seconds. */
 export const STEP = 0.5;
 /** Taken as how far off a seen position is, metres. At Mason three teams' runs were 0.3 to 0.5 from a second tracking of the same auto. */
@@ -68,7 +68,7 @@ export interface Meta {
   readonly broadcast_stalls?: { readonly cuts?: readonly unknown[] } | null;
   readonly launches_false_slots?: readonly string[];
   readonly tables: { readonly robot_fuel?: readonly { readonly slot: string; readonly period: string; readonly fuel_est?: number | null; readonly fuel_low?: number | null; readonly fuel_high?: number | null }[] | null; readonly scouting_summary?: readonly ({ readonly slot: string } & Readonly<Record<string, unknown>>)[] | null };
-  readonly tba?: { readonly time?: number | null } | null;
+  readonly tba?: ({ readonly time?: number | null } & Readonly<Partial<Record<"red" | "blue", { readonly teams: readonly number[]; readonly score: number | null; readonly foul_points?: number | null }>>>) | null;
 }
 type Values = readonly (number | null)[];
 export interface Frames {
@@ -196,10 +196,33 @@ function shotsIn({ fps, launches_false_slots }: Meta, { launches }: Frames, slot
 }
 
 /** What they say a robot scored in a part of the match. No shot of theirs says if it went in. */
-function fuelIn({ tables }: Meta, slot: string, part: "auto" | "teleop"): Fuel | null {
+function fuelIn({ tables, launches_false_slots }: Pick<Meta, "tables" | "launches_false_slots">, slot: string, part: "auto" | "teleop"): Fuel | null {
   const of = tables.scouting_summary?.find((s) => s.slot === slot);
+  if (launches_false_slots?.includes(slot)) return null;
   const fuel = ["est", "low", "high"].map((k) => of?.[`${part}_fuel_${k}`]);
   return fuel.every((n) => typeof n === "number") ? (fuel as unknown as Fuel) : null;
+}
+
+/** One alliance's match: its score without the other's fouls, and what each of its robots was tracked scoring. */
+export interface Result {
+  readonly match: string;
+  readonly teams: readonly string[];
+  readonly score: number;
+  /** In the order of `teams`; null where it isn't known. */
+  readonly fuel: readonly (number | null)[];
+}
+export function resultsIn(meta: Meta): Result[] {
+  return (["red", "blue"] as const).flatMap((alliance) => {
+    const of = meta.tba?.[alliance];
+    if (!of || typeof of.score !== "number" || of.score < 0) return [];
+    const teams = of.teams.map(String);
+    const fuel = teams.map((team) => {
+      const slot = Object.entries(meta.robots).find(([, r]) => r.alliance === alliance && String(r.team) === team && !r.doubtful)?.[0];
+      const parts = slot ? [fuelIn(meta, slot, "auto"), fuelIn(meta, slot, "teleop")] : [null];
+      return parts.every((p) => p !== null) ? parts.reduce((n, p) => n + p![0], 0) : null;
+    });
+    return [{ match: meta.id.split("_")[1] ?? meta.id, teams, score: of.score - (of.foul_points ?? 0), fuel }];
+  });
 }
 
 /** When it shot at its own goal in auto, sharing out what they say it scored. */
@@ -238,6 +261,8 @@ export interface EventRuns {
   readonly runs: readonly Run[];
   /** Every named robot's whole matches. */
   readonly drives: readonly Drive[];
+  /** How each match came out, of those that are over. */
+  readonly results: readonly Result[];
 }
 
 async function eventFrom(event: string, zip: Uint8Array<ArrayBuffer>, changed: string, field: FieldDoc): Promise<EventRuns> {
@@ -245,12 +270,14 @@ async function eventFrom(event: string, zip: Uint8Array<ArrayBuffer>, changed: s
   const runs: Run[] = [];
   const drives: Drive[] = [];
   const left: string[] = [];
+  const results: Result[] = [];
   let matches = 0;
   for (const [name, read] of files) {
     if (!name.endsWith("/meta.json")) continue;
     matches++;
     const frames = files.get(name.replace(/meta\.json$/, "frames.json"));
     const meta = (await read()) as Meta;
+    results.push(...resultsIn(meta));
     const found = frames ? matchIn(meta, (await frames()) as Frames, field) : "no tracks";
     if (typeof found === "string") left.push(`${meta.id.split("_")[1] ?? meta.id} (${found})`);
     else {
@@ -258,7 +285,7 @@ async function eventFrom(event: string, zip: Uint8Array<ArrayBuffer>, changed: s
       drives.push(...found.drives);
     }
   }
-  return { kept: KEPT_AS, event, changed, matches, left, runs, drives };
+  return { kept: KEPT_AS, event, changed, matches, left, runs, drives, results };
 }
 
 export interface EventListed {

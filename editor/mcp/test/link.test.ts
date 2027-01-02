@@ -63,7 +63,7 @@ describe("the link to the Plan page", () => {
     const port = await freePort();
     const options = { home: join(root, "two"), cwd: root, port };
     const still = Array.from({ length: 160 }, () => [-600, 0]).flat();
-    const event = { kept: 4, event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 1, left: [], runs: [], drives: ["99901", "99902"].map((team) => ({ team, match: "qm1", alliance: "red", at: 0, cm: still, shots: [], fuel: { auto: null, teleop: null } })) };
+    const event = { kept: 5, results: [], event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 1, left: [], runs: [], drives: ["99901", "99902"].map((team) => ({ team, match: "qm1", alliance: "red", at: 0, cm: still, shots: [], fuel: { auto: null, teleop: null } })) };
     await mkdir(join(options.home, "vision-scout"), { recursive: true });
     await writeFile(join(options.home, "vision-scout", "2026fake.json"), JSON.stringify(event));
     const first = await startClaude(options);

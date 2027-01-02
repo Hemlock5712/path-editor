@@ -43,6 +43,8 @@ export interface Partner {
   readonly takes?: Readonly<Record<string, number>>;
   /** Drawn in this instead of a colour by its place in the list. */
   readonly colour?: string;
+  /** Which alliance it is on, where both play: its number is on a bumper of that colour. */
+  readonly side?: "ours" | "theirs";
 }
 
 export const MOST_PARTNERS = 2;

@@ -15,7 +15,7 @@ import { startPreload } from "../../run3d/preload.ts";
 import { createPlayer, driveSeconds, totalSeconds, type Player, type Scene } from "../../plan/player.ts";
 import { comparisonTable, type Table } from "../../plan/table.ts";
 import type { ViewData, ViewItem } from "../../plan/wire.ts";
-import { addLine, alliances, penFor, takeLineup } from "../../state/alliances.ts";
+import { addMark, alliances, penFor, penShape, takeLineup } from "../../state/alliances.ts";
 import { claude, connect, reconnect, turnOff } from "../../state/claude.ts";
 import { othersOf, SHEET } from "../../plan/robot.ts";
 import { SEASON } from "../../season/current.ts";
@@ -98,7 +98,7 @@ function Field({ item, on, teams }: { item: ViewItem | null; on?: Scene["project
     const p = createPlayer({
       scene: latest.current,
       height: () => null,
-      ...(!editable && { pen: { colour: penFor, done: addLine } }),
+      ...(!editable && { pen: { colour: penFor, shape: penShape, done: addMark } }),
       ...(editable && { spots: {
         card,
         own: () => spots.current.own,

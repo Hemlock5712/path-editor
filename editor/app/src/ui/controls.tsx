@@ -178,7 +178,7 @@ export function Portal({ children }: { children: ReactNode }) {
 
 /** Where a popover under (or above, if there's no room) an anchor goes. */
 export function usePopoverPosition(anchor: RefObject<HTMLElement | null>, open: boolean, width?: number, alignRight = false): CSSProperties {
-  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
+  const [style, setStyle] = useState<CSSProperties>({ opacity: 0 }); // not hidden: then a search box in it could not take the cursor
   useLayoutEffect(() => {
     if (!open || !anchor.current) return;
     const place = () => {

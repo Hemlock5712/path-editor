@@ -22,6 +22,8 @@ interface SearchSelectProps {
   readonly onChange: (value: string) => void;
   /** Hide the label above (it still names the control). */
   readonly inline?: boolean;
+  /** What to type, shown in the empty search box. */
+  readonly search?: string;
   readonly testId?: string;
 }
 
@@ -31,7 +33,7 @@ function found({ value, label, hint = "", also = "" }: SearchOption, typed: stri
   return typed.toLowerCase().split(/\s+/).every((word) => all.includes(word));
 }
 
-export function SearchSelect({ label, value, placeholder, options, onChange, inline, testId }: SearchSelectProps) {
+export function SearchSelect({ label, value, placeholder, options, onChange, inline, search = "Search", testId }: SearchSelectProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -84,7 +86,7 @@ export function SearchSelect({ label, value, placeholder, options, onChange, inl
                 autoComplete="off"
                 spellCheck={false}
                 value={typed}
-                placeholder="Search"
+                placeholder={search}
                 data-testid={testId && `${testId}-search`}
                 onChange={(e) => {
                   setTyped(e.target.value);

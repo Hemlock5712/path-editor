@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FIELD as FIELD } from "../src/model/project.ts";
 import { autosOf } from "../src/plan/scoutedAutos.ts";
-import { fetchEvent, matchIn, type Frames, type Meta } from "../src/plan/visionScout.ts";
+import { fetchEvent, matchIn, resultsIn, type Frames, type Meta } from "../src/plan/visionScout.ts";
 import { EVENT_ZIP, match, MATCHES, through } from "./madeUpEvent.ts";
 
 /** The autos in a match. */
@@ -44,6 +44,17 @@ describe("FRC Vision Scout's matches", () => {
     red![0]!.cm.forEach((v, i) => expect(Math.abs(v! - blue![0]!.cm[i]!)).toBeLessThanOrEqual(1));
   });
 
+  it("have how they came out: each alliance's score without fouls, and what each of its robots scored", () => {
+    const [m] = match("qm9", [{ team: "99904", red: true, auto: through(1) }, { team: "99905", red: true, auto: through(1) }]);
+    const red = { teams: [99904, 99905, 99906], score: 150, foul_points: 12 };
+    const tables = { ...m.tables, scouting_summary: m.tables.scouting_summary!.map((s) => ({ ...s, auto_fuel_est: 20, auto_fuel_low: 10, auto_fuel_high: 30 })) };
+    const over: Meta = { ...m, tables, tba: { time: 1, red, blue: { teams: [1, 2, 3], score: -1 } } };
+    // not played yet for blue, and nobody followed the third
+    expect(resultsIn(over)).toEqual([{ match: "qm9", teams: ["99904", "99905", "99906"], score: 138, fuel: [60, 60, null] }]);
+    expect(resultsIn({ ...over, launches_false_slots: ["R1"] } as Meta)[0]!.fuel).toEqual([null, 60, null]);
+    expect(resultsIn(m)).toEqual([]);
+  });
+
   it("are put together by auto, the other side's with it", async () => {
     const event = await fetchEvent("2026fake", FIELD, null, async () => new Response(new Uint8Array(EVENT_ZIP)));
     expect([event.matches, event.left]).toEqual([4, []]);
@@ -59,7 +70,7 @@ describe("FRC Vision Scout's matches", () => {
       // out to the middle and back, curving round the hub
       path: Array.from({ length: 41 }, (_, i) => i / 2).filter((t) => !hidden || t <= 8 || t >= 13).map((t) => [t, -4.7 + 4 * Math.sin((Math.PI * t) / 20), flip * (3 - 2 * Math.sin((Math.PI * t) / 10)), 0.4] as const),
     });
-    const [auto, ...rest] = autosOf({ kept: 4, event: "2026fake", changed: "", matches: 3, left: [], drives: [], runs: [run("qm1", -1, 100, false), run("qm2", 1, 40, true), run("qm3", 1, 40, true)] }, "7");
+    const [auto, ...rest] = autosOf({ kept: 5, results: [], event: "2026fake", changed: "", matches: 3, left: [], drives: [], runs: [run("qm1", -1, 100, false), run("qm2", 1, 40, true), run("qm3", 1, 40, true)] }, "7");
     expect(rest).toEqual([]);
     expect(auto).toMatchObject({ mirrored: 1, scored: { mid: 60, low: 40, high: 100 } });
     const at = auto!.path.find(([t]) => t === 10.5)!;

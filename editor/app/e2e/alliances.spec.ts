@@ -16,6 +16,9 @@ async function start(page: Page): Promise<{ zips: number }> {
     asked.zips++;
     return route.fulfill({ headers, body: EVENT_ZIP });
   });
+  // their colours and names come from elsewhere
+  await page.context().route("https://api.frc-colors.com/**", (route) => route.fulfill({ headers, json: { teams: { "99901": { colors: { primaryHex: "#d4af37", secondaryHex: "#000759" } }, "99902": { colors: null } } } }));
+  await page.context().route("https://api.statbotics.io/**", (route) => route.fulfill({ headers, json: [{ team: 99901, team_name: "Gold Diggers" }, { team: 99903, team_name: "Third Wheel" }] }));
   await page.addInitScript(() => localStorage.setItem("pathEditor.quickStartSeen", "1"));
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByTestId("page-plan").tap();
@@ -36,8 +39,14 @@ test("an event is downloaded once, and its teams' autos play against each other 
   await find(page, "alliances-event", "district made");
   await expect(page.getByTestId("alliances-event")).toContainText("Made Up");
   await expect(page.getByTestId("alliances-status")).toContainText("4 matches, as of 30 Dec 2026");
+  // one tap, and then only typing: a name does as well as a number
   await page.getByTestId("add-ours").tap();
-  await page.getByRole("option", { name: "99901" }).tap();
+  await expect(page.getByTestId("add-ours-search")).toBeFocused();
+  await expect(page.getByRole("option", { name: "99901" })).toContainText("Gold Diggers");
+  await page.keyboard.type("gold");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("team-99901")).toContainText("Gold Diggers");
   await expect(page.getByTestId("fuel-ours")).toHaveText("about 20 fuel");
   await find(page, "add-ours", "99903");
   await find(page, "add-theirs", "99902");
@@ -61,6 +70,18 @@ test("an event is downloaded once, and its teams' autos play against each other 
   expect(asked.zips).toBe(1);
   await page.getByRole("button", { name: "Take 99902 out" }).tap();
   await expect(page.getByTestId("robot-99902")).toHaveCount(0);
+
+  // its own colour, until another is picked
+  const colour = () => page.evaluate(() => (JSON.parse(localStorage.getItem("pathEditor.alliances")!).lineup.ours as { team: string; colour: string }[]).find((s) => s.team === "99901")!.colour);
+  expect(await colour()).toBe("#d4af37");
+  await page.getByTestId("colour-99901").tap();
+  await page.getByRole("button", { name: "Color 3" }).tap();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await colour()).toBe("#22d3ee");
+  await page.reload();
+  await page.getByTestId("page-plan").tap();
+  await expect(page.getByTestId("team-99901")).toContainText("Gold Diggers");
+  expect(await colour()).toBe("#22d3ee");
 });
 
 test("teleop shows each team's map, and a pen draws on each half by itself", async ({ page }) => {
@@ -80,6 +101,11 @@ test("teleop shows each team's map, and a pen draws on each half by itself", asy
   const both = await drawn();
   await page.getByTestId("show-99901").tap();
   await expect.poll(drawn).not.toBe(both);
+  await page.getByTestId("show-99901").tap();
+  await expect(page.getByRole("button", { name: "Hide 99901 on the field" })).toBeVisible();
+  await page.getByTestId("show-theirs").tap();
+  await expect(page.getByRole("button", { name: "Show 99902 on the field" })).toBeVisible();
+  await page.getByTestId("show-theirs").tap();
   await page.getByRole("radio", { name: "Shots" }).tap();
   await expect(page.getByTestId("teleop-99901")).toContainText("shots and 0 passes seen");
   await page.getByTestId("when").tap();
@@ -105,6 +131,13 @@ test("teleop shows each team's map, and a pen draws on each half by itself", asy
   expect((await kept()).teleop.map((m) => m.colour)).toEqual(["#ff4d4d", "#ff4d4d"]);
   await undo.tap();
   expect((await kept()).teleop).toHaveLength(1);
+  // a rectangle in a team's colour
+  await page.getByTestId("pen-99901").tap();
+  await page.getByRole("button", { name: "Rectangle" }).tap();
+  await line(420);
+  expect((await kept()).teleop[1]).toMatchObject({ kind: "box", colour: "#d4af37" });
+  await undo.tap();
+  await page.getByRole("button", { name: "Pen", exact: true }).tap();
   await page.getByRole("radio", { name: "Auto" }).tap();
   await expect(undo).toHaveCount(0);
   // a pencil draws with the pen off, and then the hand that holds it doesn't

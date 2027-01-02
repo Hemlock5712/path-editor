@@ -3,9 +3,9 @@
 
 import type { FieldDoc, RobotSettings } from "../model/project.ts";
 import { trackedItem } from "./items.ts";
-import { PARTNER_COLOURS } from "./partners.ts";
 import { asRun, autosOf } from "./scoutedAutos.ts";
 import { startName } from "./startLine.ts";
+import { colourFor, PALETTE, type TeamColours } from "./teamColours.ts";
 import { drivesWhen, teamMap, type TeamMap, type When } from "./teamMap.ts";
 import { across, hardlyMoves, later, meetingsIn, otherSide, pairsOf, runTogether, sharedIn, together, troubleIn, type RunAuto } from "./together.ts";
 import type { EventRuns } from "./visionScout.ts";
@@ -18,13 +18,32 @@ export interface Slot {
   readonly mirrored: boolean;
   /** Seconds before it starts. */
   readonly wait: number;
+  /** What it is drawn in, and whether the user picked that. Left out: one of ours, by its place. */
+  readonly colour?: string;
+  readonly picked?: true;
 }
 export type Side = "ours" | "theirs";
 export type Lineup = Readonly<Record<Side, readonly Slot[]>>;
 
 export const NOBODY: Lineup = { ours: [], theirs: [] };
-/** Each robot's colour, on the field and in the lists. */
-export const COLOURS: Readonly<Record<Side, readonly string[]>> = { ours: PARTNER_COLOURS, theirs: ["#fb923c", "#fde047", "#f9a8d4"] };
+export const SIDES: readonly Side[] = ["ours", "theirs"];
+/** Ours start at the first of our colours, and theirs at the fourth. */
+const firstOf = (side: Side) => (side === "ours" ? 0 : 3);
+export const colourIn = (lineup: Lineup, side: Side, i: number) => lineup[side][i]?.colour ?? PALETTE[firstOf(side) + i]!;
+
+/** The lineup with a colour for everyone: it keeps what each had in `before`, unless `again` has its team. */
+export function coloured(lineup: Lineup, before: Lineup, own: TeamColours, again: (team: string) => boolean = () => false): Lineup {
+  const had = new Map([...before.ours, ...before.theirs, ...lineup.ours, ...lineup.theirs].flatMap((s) => (s.colour && (s.picked || !again(s.team)) ? [[s.team, s] as const] : [])));
+  const taken = [...lineup.ours, ...lineup.theirs].flatMap((s) => had.get(s.team)?.colour ?? []);
+  const of = (side: Side) => lineup[side].map((s): Slot => {
+    const was = had.get(s.team);
+    if (was) return { ...s, colour: was.colour!, ...(was.picked && { picked: true }) };
+    const colour = colourFor(own[s.team] ?? [], taken, firstOf(side));
+    taken.push(colour);
+    return { ...s, colour };
+  });
+  return { ours: of("ours"), theirs: of("theirs") };
+}
 export const ROBOTS = 3;
 export const MOST_WAIT = 15;
 
@@ -85,7 +104,7 @@ export interface Played {
 /** Both alliances, to play; null with no auto in it. */
 export function playLineup(lineup: Lineup, autos: Autos): Played | null {
   const [ours, theirs] = (["ours", "theirs"] as const).map((side) =>
-    lineup[side].flatMap((s, i) => runOf(s, autos).map((a): RunAuto => ({ ...a, robot: { ...a.robot, colour: COLOURS[side][i]! } })))) as [RunAuto[], RunAuto[]];
+    lineup[side].flatMap((s, i) => runOf(s, autos).map((a): RunAuto => ({ ...a, robot: { ...a.robot, colour: colourIn(lineup, side, i), side } })))) as [RunAuto[], RunAuto[]];
   const all = [...ours, ...theirs.map(across)];
   if (all.length === 0) return null;
   const pairs = pairsOf(all);
@@ -128,7 +147,7 @@ export function lineupWords(event: string, lineup: Lineup): string {
 export function readLineup(v: unknown): Lineup {
   const read = (list: unknown): Slot[] =>
     (Array.isArray(list) ? list : []).slice(0, ROBOTS).flatMap((s: Partial<Slot> | null) =>
-      typeof s?.team === "string" ? [{ team: s.team, auto: typeof s.auto === "string" ? s.auto : null, mirrored: s.mirrored === true, wait: typeof s.wait === "number" && s.wait >= 0 && s.wait <= MOST_WAIT ? s.wait : 0 }] : []);
+      typeof s?.team === "string" ? [{ team: s.team, auto: typeof s.auto === "string" ? s.auto : null, mirrored: s.mirrored === true, wait: typeof s.wait === "number" && s.wait >= 0 && s.wait <= MOST_WAIT ? s.wait : 0, ...(/^#[0-9a-f]{6}$/i.test(s.colour ?? "") && { colour: s.colour!, ...(s.picked === true && { picked: true as const }) }) }] : []);
   const { ours, theirs } = (v ?? {}) as Partial<Lineup>;
   return { ours: read(ours), theirs: read(theirs) };
 }

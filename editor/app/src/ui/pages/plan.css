@@ -368,9 +368,87 @@
   gap: var(--s2);
 }
 
-.alliance-title span {
+.alliance-bumper {
+  margin-right: auto;
+}
+
+.alliance-title > span:not(.alliance-bumper) {
   color: var(--muted);
   font-weight: 400;
+}
+
+/* as the numbers on the field */
+.alliance-bumper {
+  padding: 1px var(--s2);
+  border-radius: 4px;
+  color: #fff;
+}
+
+.alliance-sides,
+.alliance-sides section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.alliance-sides {
+  gap: var(--s4);
+}
+
+/* under the field there is room for both beside each other */
+@media (max-width: 1000px) {
+  .alliance-sides {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
+  }
+}
+
+.alliance-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alliance-swatch {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r2);
+  background: none;
+}
+
+.alliance-swatch:hover,
+.alliance-swatch[aria-pressed="true"],
+.alliance-swatch[aria-expanded="true"] {
+  background: var(--hover);
+}
+
+.alliance-swatch i {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+
+.alliance-colours {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: var(--s2);
+}
+
+.alliance-colours label {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s1) var(--s2);
 }
 
 .alliance-robot {
@@ -381,11 +459,7 @@
   border-bottom: 1px solid var(--border);
 }
 
-.alliance-team b {
-  flex: 1;
-}
-
-.alliance-team i {
+.alliance-team > i {
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -423,10 +497,16 @@
   position: absolute;
   top: var(--s3);
   left: var(--s3);
-  display: flex;
+  max-width: calc(100% - 140px);
   align-items: center;
   border-radius: var(--r2);
   background: var(--surface);
+}
+
+.pen-bar,
+.pen-bar > div {
+  display: flex;
+  flex-wrap: wrap;
 }
 
 /* there is no drawing in 3D */
@@ -435,12 +515,17 @@
 }
 
 .pen-bar i {
+  display: block;
   width: 16px;
   height: 16px;
   border-radius: 50%;
 }
 
-.pen-claude {
+.pen-team[aria-pressed="true"] {
+  background: var(--hover);
+}
+
+.pen-team {
   display: flex;
   align-items: center;
   gap: var(--s2);

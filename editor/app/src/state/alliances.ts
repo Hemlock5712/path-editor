@@ -3,10 +3,12 @@
 
 import { Asker } from "../match/ask.ts";
 import type { EventAnswers, EventAsk } from "../plan/eventWorker.ts";
-import { NOBODY, readLineup, type Lineup, type Side, type Slot } from "../plan/lineup.ts";
-import { NO_MARKS, readMarks, thinned, PEN_COLOURS, type Mark, type Marks, type Part, type Place } from "../plan/marks.ts";
+import { coloured, NOBODY, readLineup, teamsAt, type Lineup, type Side, type Slot } from "../plan/lineup.ts";
+import { NO_MARKS, readMarks, PEN_COLOURS, shapeOf, type Mark, type Marks, type Part, type Place, type Tool } from "../plan/marks.ts";
 import type { Show } from "../plan/matchMap.ts";
 import type { Setup } from "../plan/setup.ts";
+import { fetchColours, type TeamColours } from "../plan/teamColours.ts";
+import { fetchNames, type TeamNames } from "../plan/teamNames.ts";
 import type { When } from "../plan/teamMap.ts";
 import { eventCode, fetchEvents, readKept, type EventListed, type EventRuns } from "../plan/visionScout.ts";
 import { planProject, setView } from "./plan.ts";
@@ -30,6 +32,11 @@ export interface AlliancesState {
   readonly marks: Marks;
   /** What fingers and the mouse draw in; null while they don't. A pencil always draws. */
   readonly pen: string | null;
+  readonly tool: Tool;
+  /** The colours of the teams at the event, where known. */
+  readonly colours: TeamColours;
+  /** And their names. */
+  readonly names: TeamNames;
   /** Every event there is, for picking. */
   readonly events: readonly EventListed[];
 }
@@ -44,7 +51,7 @@ function remembered(): Pick<AlliancesState, "code" | "lineup" | "marks" | "part"
   }
 }
 
-export const alliances = createStore<AlliancesState>({ ...remembered(), event: null, loading: false, error: null, show: "time", when: "all", off: [], pen: null, events: [] });
+export const alliances = createStore<AlliancesState>({ ...remembered(), event: null, loading: false, error: null, show: "time", when: "all", off: [], pen: null, tool: "line", colours: {}, names: {}, events: [] });
 
 function remember(): void {
   const { code, lineup, marks, part } = alliances.get();
@@ -81,23 +88,56 @@ export async function openEvent(given: string, newest = false): Promise<void> {
     return alliances.set({ error: (e as Error).message });
   }
   const before = alliances.get();
-  if (code !== before.code) alliances.set({ code, event: null, lineup: NOBODY, marks: NO_MARKS, off: [] });
+  if (code !== before.code) alliances.set({ code, event: null, lineup: NOBODY, marks: NO_MARKS, off: [], colours: {}, names: {} });
   alliances.set({ error: null });
   remember();
   const still = () => alliances.get().code === code;
   try {
     const old = readKept(await copyOf(code));
     if (old && still()) alliances.set({ event: old });
+    if (old) void lookUpTeams(old);
     if (old && !newest) return;
     if (still()) alliances.set({ loading: true });
     const event = await reader.ask({ ask: "event", code, field: planProject().field, old });
     if (still()) alliances.set({ event });
+    void lookUpTeams(event);
     await keepEvent(event).catch(() => {});
   } catch (e) {
     if (still()) alliances.set({ error: (e as Error).message });
   } finally {
     if (still()) alliances.set({ loading: false });
   }
+}
+
+/** What is known of everyone at an event from elsewhere, asked for once. */
+const lookUpTeams = (event: EventRuns) => Promise.all([colourTeams(event), nameTeams(event)]);
+
+async function nameTeams({ event }: EventRuns): Promise<void> {
+  let names = (await copyOf(`names-${event}`)) as TeamNames | null;
+  if (!names) {
+    names = await fetchNames(event).catch(() => null);
+    if (names && Object.keys(names).length > 0) await keep(`names-${event}`, names).catch(() => {});
+  }
+  if (names && alliances.get().code === event) alliances.set({ names });
+}
+
+/** The colours of everyone at an event. Without them everyone has one of ours. */
+async function colourTeams(event: EventRuns): Promise<void> {
+  const name = `colours-${event.event}`;
+  const teams = teamsAt(event);
+  let colours = (await copyOf(name)) as TeamColours | null;
+  let fresh = false;
+  if (!colours || teams.some((t) => !(t in colours!))) {
+    const found = await fetchColours(teams).catch(() => null);
+    // one they don't know isn't asked for again
+    fresh = found !== null;
+    if (found) await keep(name, (colours = { ...Object.fromEntries(teams.map((t) => [t, []])), ...found })).catch(() => {});
+  }
+  if (!colours || alliances.get().code !== event.event) return;
+  const now = colours;
+  // just looked up: who was picked before then has one of ours
+  alliances.set(({ lineup }) => ({ colours: now, lineup: coloured(lineup, lineup, now, () => fresh) }));
+  remember();
 }
 
 async function listEvents(): Promise<void> {
@@ -119,7 +159,7 @@ export function startAlliances(): void {
 // ------------------------------------------------------------------------------ who is picked
 
 const setLineup = (fn: (l: Lineup) => Lineup) => {
-  alliances.set((s) => ({ lineup: fn(s.lineup) }));
+  alliances.set((s) => ({ lineup: coloured(fn(s.lineup), s.lineup, s.colours) }));
   remember();
 };
 export const setSlots = (side: Side, slots: readonly Slot[]) => setLineup((l) => ({ ...l, [side]: slots }));
@@ -130,8 +170,15 @@ export function setPart(part: Part): void {
   remember();
 }
 
-/** Draws a team's map, or takes it off. */
-export const toggleMap = (team: string) => alliances.set(({ off }) => ({ off: off.includes(team) ? off.filter((t) => t !== team) : [...off, team] }));
+/** The user's own pick for a team. */
+export const pickColour = (team: string, colour: string) => {
+  const change = (slots: readonly Slot[]) => slots.map((s): Slot => (s.team === team ? { ...s, colour, picked: true } : s));
+  alliances.set(({ lineup }) => ({ lineup: { ours: change(lineup.ours), theirs: change(lineup.theirs) } }));
+  remember();
+};
+
+/** Draws these teams' maps, or takes them off. */
+export const showMaps = (teams: readonly string[], shown: boolean) => alliances.set(({ off }) => ({ off: [...off.filter((t) => !teams.includes(t)), ...(shown ? [] : teams)] }));
 
 // ------------------------------------------------------------------------------ what is drawn
 
@@ -139,7 +186,8 @@ const setMarks = (fn: (here: readonly Mark[]) => readonly Mark[]) => {
   alliances.set(({ marks, part }) => ({ marks: { ...marks, [part]: fn(marks[part]) } }));
   remember();
 };
-export const addLine = (points: readonly Place[], colour: string) => setMarks((m) => [...m, { by: "you", kind: "line", points: thinned(points), colour }]);
+export const addMark = (mark: Mark) => setMarks((m) => [...m, mark]);
+export const penShape = (points: readonly Place[], colour: string) => shapeOf(alliances.get().tool, points, colour);
 export const undoLine = () => setMarks((m) => {
   const last = m.map((x) => x.by).lastIndexOf("you");
   return m.filter((_, i) => i !== last);

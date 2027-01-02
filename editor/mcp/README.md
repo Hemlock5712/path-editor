@@ -88,7 +88,7 @@ There is no Claude Code plugin: this file covers Chat and the Code tab, and Anth
 | `edit_spots` | Adds, moves, turns, renames and removes the user's own spots, each a place to pick up or to score |
 | `show_path` | Shows paths the project already has |
 | `see_plan_page` | Reads what the user has on Myelin's Plan page: robot, times, and the plan on show, or in Alliances the teams and what the user drew |
-| `set_up_alliances` | Puts teams, autos and waits on the Plan page's Alliances view, and draws arrows, lines, circles and words on its field |
+| `set_up_alliances` | Puts teams, autos and waits on the Plan page's Alliances view, and draws arrows, lines, circles, rectangles and words on its field |
 | `myelin_version` | Says which version this is, and whether a newer one is waiting for a restart |
 | `save_paths` | Saves a cycle or route as paths, one for each drive |
 
@@ -237,6 +237,26 @@ It shows in the conversation. The Plan page's Alliances view draws the same maps
   team's, and 13 at Curie. Alliances facing it took 22% and 15% fewer shots than usual, which may have other causes. It hasn't been checked against video,
   and which robot was being defended can't be told.
 - It is what they did, not what they will do.
+
+## Predicted scores
+
+The Alliances view says what two alliances would score once each has three teams (`app/src/plan/predict.ts`): the fuel each robot was tracked
+scoring, on average over its matches at the event, plus what alliances there score beyond that (climbs, people's throws, and fuel nobody was given).
+
+Tested on 382 matches at 6 events in 2026 (tuis4, caasv, njski, mimas, casac, cur), each from only the matches before it, with 3 or more for every team:
+
+| | Off by, points | Picked the winner |
+| --- | --- | --- |
+| Tracked fuel | 47.5 | 84.3% |
+| EPA, as Statbotics predicted it | 52.4 | 80.6% |
+| OPR, pulled towards the average | 55.4 | 78.8% |
+| OPR | 60.5 | 78.5% |
+| Average score | 74.1 | 76.4% |
+
+- Against EPA that is 4.9 points nearer (95% sure of 2.6 to 7.2) and 3.7% more winners (0.3 to 7.1).
+- The middle one of the scores was 18% off. Fouls aren't in it.
+- How sure it is of a winner was about right: of those it gave 80 to 90%, 89% won. It never says more than 95%.
+- It doesn't change with the autos picked, or with defense. Neither was tested.
 
 ## How long a stop takes
 

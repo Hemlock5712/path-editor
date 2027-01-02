@@ -32,6 +32,7 @@ import { meetingsOf, meetingWords } from "../../app/src/plan/conflicts.ts";
 import { partnerName, readPartners, type Burst, type Partner } from "../../app/src/plan/partners.ts";
 import { autosHere, MOST_WAIT, ROBOTS, slotFor, slotOf, teamsAt, type Lineup, type Side, type Slot } from "../../app/src/plan/lineup.ts";
 import { CLAUDE_COLOUR, type Mark, type Place } from "../../app/src/plan/marks.ts";
+import { predictionWords, predictor } from "../../app/src/plan/predict.ts";
 import { startLineOf, startName } from "../../app/src/plan/startLine.ts";
 import { allSpots, changeSpots, everySpot, pickSpots, type Spot } from "../../app/src/plan/spots.ts";
 import { curveOf, cycleItem, pointsOf, routeItem, trackedItem, whatIfItems, runOf, title } from "../../app/src/plan/items.ts";
@@ -78,7 +79,7 @@ const INSTRUCTIONS = `Myelin plans the paths an FRC swerve robot drives, for any
 - One pickup and back is find_cycles. More stops than that, such as an auto or several cycles in a row, is find_route: it picks the quickest spot at each stop. For the best auto it counts fuel, by how much their robot holds and how fast it shoots, which describe_robot keeps.
 - What autos a team runs is scouted_autos: give it an event and team numbers, and it looks them up in FRC Vision Scout's public match tracking. Each auto has an id: give that as scouted to the planning tools, rather than copying a path.
 - Where a team drives, which ways it goes, and where it shoots from is team_map, from the same tracking: for scouting a partner or an opponent. Say how many matches a number is from. It is what they did before, not what they will do: say so when asked what they will do next. Its defense choice leaves out, or keeps only, matches with likely defense: compare the two for what defense does to a team.
-- To show a strategy on their Plan page, set_up_alliances puts both alliances there and draws arrows, circles and words on the field. see_plan_page says what they have there and what they drew. Draw few things, with short words, and only what they asked about.
+- To show a strategy on their Plan page, set_up_alliances puts both alliances there and draws arrows, circles, rectangles and words on the field. see_plan_page says what they have there, what they drew, and the predicted score: quote that one, don't make one up. It is from all of each team's matches, so the autos picked and defense don't change it. Draw few things, with short words, and only what they asked about.
 - An auto that works with our alliance partners' is find_route with partners: each by the id from scouted_autos, or with a path from other scouting passed on unchanged. Don't make one up from a description. If the two partners touch each other, or ours can't keep clear, run it again with try_mirrored.
 - Autos teams already have, run together, are compare_autos: which score the most, and where any two would touch. Touching for a second or less is shown as a warning, not left out: robots bump and drive on. It is the one to use for an alliance with the autos it has, such as a qualification match. Each robot of the alliance can be one team, a list, or anyone at the event, so it answers many questions: our next match, a first or second pick, who fits with one auto of ours, or what to ask a partner to change. Work out how to ask it, and ask again with something changed when that says more. An alliance is three robots: leave the third open ({}) unless they ask about a pair. The user sees the card of your last call: end with the set you recommend, all three robots by their autos' ids, sides and waits. On the Plan page they can change a set by hand, and add the opponents. For a new auto round partners, use the planners below.
 - A whole alliance's autos, where partners can make new ones on the spot, is plan_alliance: say which robots keep their scouted auto and which get a new one. Give what is known of each robot; the answer says what it assumed.
@@ -471,7 +472,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
     {
       title: "Set up the Alliances view, or draw on it",
       description:
-        "Sets up the Alliances view of the user's Plan page, and draws on its field: who plays on each side with which auto, side and wait, whether it shows auto playing or teleop's maps, and arrows, lines, circles and words in Claude's own colour. Use it to show a strategy: where to block, a lane to keep to, where an opponent shoots from. The user can change all of it, and clears your drawings apart from their own. What is left out stays as they have it. Needs the Plan page connected.",
+        "Sets up the Alliances view of the user's Plan page, and draws on its field: who plays on each side with which auto, side and wait, whether it shows auto playing or teleop's maps, and arrows, lines, circles, rectangles and words in Claude's own colour. Use it to show a strategy: where to block, a lane to keep to, where an opponent shoots from. The user can change all of it, and clears your drawings apart from their own. What is left out stays as they have it. Needs the Plan page connected.",
       inputSchema: z.object({
         event: z.string().optional().describe("Its code, such as 2026mimas. Left out: the one open there. Another event takes the teams and drawings there off"),
         ours: robotsOn.describe("Everyone on our alliance, in place of who is there"),
@@ -483,8 +484,8 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
         clear: z.boolean().optional().describe("Take your earlier drawings on this half off first"),
         draw: z
           .array(z.object({
-            kind: z.enum(["arrow", "line", "circle", "text"]),
-            points: z.array(spotOn).min(1).max(60).describe("[x, y] in metres from the field's centre, our wall at -x and the opponents' at +x, and y to our drivers' left. An arrow or line goes through them; a circle or text has one"),
+            kind: z.enum(["arrow", "line", "circle", "box", "text"]),
+            points: z.array(spotOn).min(1).max(60).describe("[x, y] in metres from the field's centre, our wall at -x and the opponents' at +x, and y to our drivers' left. An arrow or line goes through them; a box, a rectangle along the field, has two opposite corners; a circle or text has one"),
             radius: z.number().min(0.1).max(5).optional().describe("A circle's, metres. Left out: 0.6"),
             text: z.string().max(40).optional().describe("A few words, such as \"Block here\""),
             from_their_end: z.boolean().optional().describe("The points are as an opponent's own map has them, with its wall at -x, as team_map gives them: they are turned round"),
@@ -521,6 +522,7 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           const out = at.find(([x, y]) => Math.abs(x) > project.field.lengthMeters / 2 || Math.abs(y) > project.field.widthMeters / 2);
           if (out) throw new Error(`${out.join(", ")} isn't on the field, which goes to ${s2(project.field.lengthMeters / 2)} in x and ${s2(project.field.widthMeters / 2)} in y`);
           if (kind === "text" && !words) throw new Error("A text needs its text");
+          if (kind === "box" && at.length !== 2) throw new Error("A box needs its two opposite corners");
           if ((kind === "arrow" || kind === "line") && at.length < 2) throw new Error(`A${kind === "arrow" ? "n arrow" : " line"} needs two points or more`);
           return { by: "claude", kind, points: at, colour: CLAUDE_COLOUR, ...(radius && { radius }), ...(words && { text: words }) };
         });
@@ -530,7 +532,9 @@ export function createServer({ viewer, robotModel, folder = null, port = 0 }: Se
           lineup: { ...slots("ours"), ...slots("theirs") },
           ...(a.show && { show: a.show }), ...(a.matches && { when: a.matches }), ...(only && { off: [...there].filter((t) => !only.includes(t)) }),
         });
-        return text(`On their Plan page, in Alliances at ${found.event}, ${a.part === "auto" ? "Auto" : "Teleop"}.${marks.length > 0 ? ` ${marks.length} ${marks.length === 1 ? "drawing" : "drawings"} in pink.` : ""} see_plan_page says what is there now.`);
+        // as they have it where it isn't given, which only the page knows: see_plan_page says it then
+        const predicted = a.ours && a.theirs ? predictionWords(predictor(found).predict(a.ours.map((r) => String(r.team).trim()), a.theirs.map((r) => String(r.team).trim()))) : "";
+        return text(`On their Plan page, in Alliances at ${found.event}, ${a.part === "auto" ? "Auto" : "Teleop"}.${marks.length > 0 ? ` ${marks.length} ${marks.length === 1 ? "drawing" : "drawings"} in pink.` : ""}${predicted && ` Predicted: ${predicted}.`} see_plan_page says what is there now.`);
       } catch (e) {
         return text(why(e), true);
       }

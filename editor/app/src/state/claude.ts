@@ -7,6 +7,7 @@ import { CLAUDE_PORT, PROTOCOL, type PageState } from "../plan/board.ts";
 import { pack, unpack, type ViewData } from "../plan/wire.ts";
 import { lineupWords } from "../plan/lineup.ts";
 import { marksWords } from "../plan/marks.ts";
+import { predictionWords, predictor } from "../plan/predict.ts";
 import { WHENS } from "../plan/matchMap.ts";
 import type { Setup } from "../plan/setup.ts";
 import { alliances, takeSetups } from "./alliances.ts";
@@ -73,7 +74,7 @@ let timer = 0;
 function pageState(): PageState {
   const { view } = editor.get();
   const { board, item, shown, from, view: on } = plan.get();
-  const { code, lineup, part, show, when, marks, ...rest } = alliances.get();
+  const { code, event, lineup, part, show, when, marks, ...rest } = alliances.get();
   const off = [...lineup.ours, ...lineup.theirs].map((s) => s.team).filter((t) => rest.off.includes(t));
   const teleop = `teleop, ${{ time: "heat maps", shots: "shots", trips: "trips" }[show]}, ${WHENS.find((w) => w.value === when)!.label.toLowerCase()}${off.length > 0 ? `, without ${off.join(", ")}` : ""}`;
   const { robot, field, namedPoints, settings } = planProject();
@@ -81,7 +82,7 @@ function pageState(): PageState {
     protocol: PROTOCOL,
     board,
     project: { robot, field, namedPoints, settings, label: session.get().files?.label ?? null, alliance: view.alliance },
-    looking: on === "alliances" && code ? [lineupWords(code, lineup), part === "auto" ? "autos playing" : teleop, marksWords(marks[part])].filter(Boolean).join("; ") : item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}${moved(shown) ? `, before "${moved(shown)}" moved` : ""}` : null,
+    looking: on === "alliances" && code ? [lineupWords(code, lineup), part === "auto" ? "autos playing" : teleop, marksWords(marks[part], [...lineup.ours, ...lineup.theirs]), event && predictionWords(predictor(event).predict(lineup.ours.map((s) => s.team), lineup.theirs.map((s) => s.team))).replace(/^(?=.)/, "predicted ")].filter(Boolean).join("; ") : item && shown ? `${item.title}, ${item.note}${from === inputs() ? "" : from === null ? ", planned with another robot or field than what is open" : ", before the robot or field changed"}${moved(shown) ? `, before "${moved(shown)}" moved` : ""}` : null,
     event: code || null,
   };
 }

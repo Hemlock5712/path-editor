@@ -12,8 +12,9 @@ import { FieldView } from "../ui/fieldView.ts";
 import { runSpeeds } from "../run3d/run.ts";
 import type { CameraMode } from "../run3d/scene.ts";
 import { touchWords, type Meeting } from "./conflicts.ts";
-import { drawMarks, type Place } from "./marks.ts";
+import { drawMarks, type Mark, type Place } from "./marks.ts";
 import { colourOf, partnerAt, partnerName, partnersEnd, type Partner } from "./partners.ts";
+import { bumperOf, plate } from "./plate.ts";
 import { spotEditor, type SpotEditing } from "./spotEdit.ts";
 import type { Stop, ViewItem, ViewLeg } from "./wire.ts";
 
@@ -93,7 +94,9 @@ export interface Scene {
 export interface Pen {
   /** The colour to draw in; null when a finger or the mouse isn't to. */
   colour(pointer: string): string | null;
-  done(points: readonly Place[], colour: string): void;
+  /** What a drag makes, as it is drawn and once it is done. */
+  shape(points: readonly Place[], colour: string): Mark | null;
+  done(mark: Mark): void;
 }
 
 export interface PlayerOptions {
@@ -154,7 +157,7 @@ function drawParked(ctx: CanvasRenderingContext2D, view: FieldView, parked: read
 const touchAt = (m: Meeting | undefined, t: number) => m?.touches.filter((c) => t >= c.from - 0.03 && t <= c.to + 0.03).sort((a, b) => Number(b.sure) - Number(a.sure))[0];
 
 /** Partners' paths, dashed, and where each one is: a disc, as which way it faces isn't known, in a ring as far as it may be off. */
-function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: readonly Partner[], t: number, meetings: readonly Meeting[]): void {
+function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: readonly Partner[], t: number, meetings: readonly Meeting[], alliance: ViewState["alliance"]): void {
   ctx.save();
   ctx.lineJoin = ctx.lineCap = "round";
   partners.forEach((p, i) => {
@@ -203,6 +206,7 @@ function drawPartners(ctx: CanvasRenderingContext2D, view: FieldView, partners: 
     // one's over it and the other's under it, so both read when the robots meet
     const name = `${partnerName(p)}${now.seen ? "" : ", not seen"}`;
     const by = (radius + 11) * (i % 2 === 0 ? -1 : 1);
+    if (p.side) return plate(ctx, [x, y + by], name, bumperOf(p.side, alliance), colour);
     ctx.strokeText(name, x, y + by);
     ctx.fillStyle = "#ffffff";
     ctx.fillText(name, x, y + by);
@@ -318,7 +322,9 @@ export function createPlayer(options: PlayerOptions): Player {
       if (line?.pointer !== e.pointerId) return;
       const { points, colour } = line;
       line = null;
-      pen.done(points, colour);
+      const mark = pen.shape(points, colour);
+      if (mark) pen.done(mark);
+      else draw();
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
@@ -558,9 +564,10 @@ export function createPlayer(options: PlayerOptions): Player {
     if (over) edit!.draw(ctx, view, data.robot);
     else {
       drawParked(ctx, view, item?.whatIf?.parked ?? []);
-      drawPartners(ctx, view, item?.partners ?? [], t, item?.meetings ?? []);
+      drawPartners(ctx, view, item?.partners ?? [], t, item?.meetings ?? [], alliance);
       scene.over?.(ctx, view);
-      if (line) drawMarks(ctx, view, [{ by: "you", kind: "line", ...line }]);
+      const mark = line && options.pen!.shape(line.points, line.colour);
+      if (mark) drawMarks(ctx, view, [mark]);
     }
     onShow = view;
     canvas.setAttribute("aria-label", now ? `${item!.title}: ${now.doing.toLowerCase()}, ${t.toFixed(1)} of ${end().toFixed(1)} seconds` : "The field and its spots");

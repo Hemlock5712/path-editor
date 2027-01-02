@@ -394,6 +394,7 @@ test("a set of autos from Claude is changed by hand, and Claude sees the change"
     const { EVENT_ZIP } = await import("../test/madeUpEvent.ts");
     const headers = { "access-control-allow-origin": "*", "last-modified": "Wed, 30 Dec 2026 03:31:00 GMT" };
     await page.context().route("https://data.frcscout.app/**", (r) => (r.request().url().endsWith(".zip") ? r.fulfill({ headers, body: EVENT_ZIP }) : r.fulfill({ headers, json: { events: {} } })));
+    for (const other of ["https://api.frc-colors.com/**", "https://api.statbotics.io/**"]) await page.context().route(other, (r) => r.fulfill({ headers, status: 503 }));
     const event = await fetchEvent("2026fake", DEFAULT_FIELD, null, async () => new Response(new Uint8Array(EVENT_ZIP)));
     await mkdir(join(home, "vision-scout"), { recursive: true });
     await writeFile(join(home, "vision-scout", "2026fake.json"), JSON.stringify(event));
@@ -406,8 +407,8 @@ test("a set of autos from Claude is changed by hand, and Claude sees the change"
     await expect(async () => expect((await claude.call("see_plan_page")).text).toMatch(/alliances at 2026fake: ours 99901 .*99903 .* from the other side after 4 s/)).toPass(SLOW);
 
     // Claude sets it up and draws, in its own colour; the user's drawing is told to it, and clearing one leaves the other
-    const told = await claude.call("set_up_alliances", { part: "teleop", theirs: [{ team: 99902 }], show: "trips", draw: [{ kind: "arrow", points: [[0, 0], [5, 2]], text: "Go this way" }, { kind: "circle", points: [[-5, 1]], from_their_end: true }] });
-    expect(told.text).toMatch(/2 drawings in pink/);
+    const told = await claude.call("set_up_alliances", { part: "teleop", theirs: [{ team: 99902 }], show: "trips", draw: [{ kind: "arrow", points: [[0, 0], [5, 2]], text: "Go this way" }, { kind: "circle", points: [[-5, 1]], from_their_end: true }, { kind: "box", points: [[1, 1], [2, 2]] }] });
+    expect(told.text).toMatch(/3 drawings in pink/);
     await expect(page.getByTestId("teleop-99902")).toBeVisible(SLOW);
     await expect(page.getByTestId("robot-99903")).toBeVisible();
     await expect(page.getByRole("radio", { name: "Trips" })).toBeChecked();

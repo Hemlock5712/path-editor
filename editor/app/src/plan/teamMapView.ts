@@ -161,7 +161,7 @@ export function teamMaps(data: MapsData): { readonly root: HTMLElement; draw(): 
     const p = part();
     const { scale } = view;
     inTeamFrame(ctx, view, false, () => {
-      if (show === "time") drawHeat(ctx, scale, map, p, field, heatColour);
+      if (show === "time") drawHeat(ctx, scale, map, p, field, "card", heatColour);
       else if (show === "trips") drawRoutes(ctx, scale, p);
       else {
         const most = mostShots([p]);

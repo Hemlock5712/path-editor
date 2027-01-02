@@ -273,7 +273,7 @@ describe("the viewer", () => {
     // one that goes out by the upper trench and back by the lower one, over and over
     const loop = [[-6, 0], [-4.6, 3.4], [-2, 3.4], [0, 2], [0, -2], [-2, -3.4], [-4.6, -3.4], [-6, -2]];
     const cm = Array.from({ length: 320 }, (_, i) => loop[Math.floor(i / 2) % loop.length]!.map((v) => 100 * v)).flat();
-    const event = { kept: 4, event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 2, left: [], runs: [], drives: ["qm1", "qm2"].flatMap((match, at) => ["99901", "99902"].map((team) => ({ team, match, alliance: team === "99901" ? "red" : "blue", fuel: { auto: null, teleop: [30, 20, 40] }, at, cm, shots: [[60, 9, 0], [72, 0, 4]] }))) };
+    const event = { kept: 5, results: [], event: "2026fake", changed: "Wed, 30 Dec 2026 03:31:00 GMT", matches: 2, left: [], runs: [], drives: ["qm1", "qm2"].flatMap((match, at) => ["99901", "99902"].map((team) => ({ team, match, alliance: team === "99901" ? "red" : "blue", fuel: { auto: null, teleop: [30, 20, 40] }, at, cm, shots: [[60, 9, 0], [72, 0, 4]] }))) };
     await mkdir(join(temporary, "home", "vision-scout"), { recursive: true });
     await writeFile(join(temporary, "home", "vision-scout", "2026fake.json"), JSON.stringify(event));
     const { page, card, errors } = await open("team_map", { event: "2026fake", teams: [99901, 99902] }, 390);

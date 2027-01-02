@@ -2,7 +2,7 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_FIELD as field, DEFAULT_ROBOT_SETTINGS as robot } from "../src/model/project.ts";
-import { autosHere, autoWords, bestSets, lineupWords, mapsHere, NOBODY, playLineup, readLineup, slotFor, teamsAt, type Slot } from "../src/plan/lineup.ts";
+import { autosHere, autoWords, bestSets, colourIn, coloured, lineupWords, mapsHere, NOBODY, playLineup, readLineup, slotFor, teamsAt, type Slot } from "../src/plan/lineup.ts";
 import { teleopWords } from "../src/plan/matchMap.ts";
 import { partnerAt } from "../src/plan/partners.ts";
 import { fetchEvent, fetchEvents, type EventRuns } from "../src/plan/visionScout.ts";
@@ -39,6 +39,20 @@ describe("two alliances", () => {
     expect(us!.colour).not.toBe(them!.colour);
     expect(playLineup(NOBODY, autos)).toBeNull();
     expect(playLineup({ ours: [slotFor("1", autos)], theirs: [] }, autos)).toBeNull();
+  });
+
+  it("keep each team's colour as others come and go, and the one the user picked over their own", () => {
+    const own = { "1": ["#d4af37"], "3": ["#22d3ee"] };
+    const at = (...teams: string[]) => ({ ours: teams.map((t) => slotFor(t, autos)), theirs: [] });
+    const two = coloured(at("1", "2"), NOBODY, own);
+    expect(two.ours[0]!.colour).toBe("#d4af37");
+    const after = coloured({ ours: two.ours.slice(1), theirs: at("3").ours }, two, own);
+    expect([after.ours[0]!.colour, after.theirs[0]!.colour]).toEqual([two.ours[1]!.colour, "#22d3ee"]);
+    // looked up after they were picked
+    const mine = { ours: [{ ...two.ours[0]!, colour: "#ffffff", picked: true as const }, { ...slotFor("3", autos), colour: "#4ade80" }], theirs: [] };
+    expect(coloured(mine, mine, own, () => true).ours.map((s) => s.colour)).toEqual(["#ffffff", "#22d3ee"]);
+    expect(readLineup(JSON.parse(JSON.stringify(mine)))).toEqual(mine);
+    expect(colourIn(at("1"), "ours", 0)).not.toBe(colourIn({ ours: [], theirs: at("1").ours }, "theirs", 0));
   });
 
   it("have teleop in words, with fuel as they estimate it and none where they don't say", () => {
