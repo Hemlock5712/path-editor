@@ -26,6 +26,7 @@ async function start(page: Page): Promise<{ zips: number }> {
 const find = async (page: Page, id: string, text: string) => {
   await page.getByTestId(id).tap();
   await page.getByTestId(`${id}-search`).fill(text);
+  await expect(page.getByRole("option").first()).toBeVisible();
   await page.keyboard.press("Enter");
 };
 
