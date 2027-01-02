@@ -158,6 +158,7 @@ test("a named point: click, then its name and heading", async ({ page }) => {
   await drawRun(page);
   await page.keyboard.press("n");
   await clickField(page, -1, -2.5);
+  await expect(page.getByTestId("flow-name")).toBeFocused(); // a moment after it opens
   await page.getByTestId("flow-name").fill("Score L");
   await page.getByTestId("flow-heading").fill("90");
   await page.getByTestId("flow-heading").press("Enter");

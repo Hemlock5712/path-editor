@@ -511,7 +511,7 @@ export function FieldCanvas() {
     return Math.hypot(cx - px, cy - py) <= r;
   };
 
-  /** What's under a canvas point: knobs first (they're small), then points, then bodies. */
+  /** What's under a canvas point: the nearer of a knob and a point, then bodies. */
   const hitTest = (px: number, py: number): Hit | null => {
     const s = editor.get();
     const v = view();
@@ -535,8 +535,9 @@ export function FieldCanvas() {
       return v.toCanvas(h[2], h[3]);
     });
     const knob = pickNearest(knobs, [px, py], (_, d) => d <= hitRef.current, selected);
-    // another robot's knob isn't drawn, so it doesn't cover a point that is
-    if (knob && (!dot || knob.index === selected)) return { kind: "turn", index: knob.index };
+    const away = (at: readonly [number, number]) => Math.hypot(at[0] - px, at[1] - py);
+    // another robot's knob isn't drawn, so it doesn't cover a point that is; a finger reaches both, and means the nearer
+    if (knob && (!dot || (knob.index === selected && away(knobs[knob.index]!) <= away(dots[dot.index]!)))) return { kind: "turn", index: knob.index };
     for (let i = spec.rotationTargets.length - 1; i >= 0; i--) {
       const h = rotationHandle(model, spec.rotationTargets[i]!);
       if (h && near(v, px, py, h[2], h[3])) return { kind: "rotation", index: i };
@@ -1371,6 +1372,8 @@ export function FieldCanvas() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        // lifted as its menu opens, a finger would also tap what opened under it
+        onTouchEnd={(e) => pinchRef.current && e.preventDefault()}
         onPointerLeave={() => {
           if (dragRef.current) return;
           playback.set({ hoverS: Number.NaN });

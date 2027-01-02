@@ -11,13 +11,13 @@ async function start(page: Page) {
   await expect(page.getByTestId("field")).toBeVisible();
 }
 
-/** Fingers put down, moved together in steps, held, and lifted. Each goes from a place to a place. */
-async function fingers(page: Page, moves: readonly { from: { x: number; y: number }; to: { x: number; y: number } }[], holdMs = 0) {
+/** Fingers put down, moved together in steps or held until the menu opens, and lifted. Each goes from a place to a place. */
+async function fingers(page: Page, moves: readonly { from: { x: number; y: number }; to: { x: number; y: number } }[], hold = false) {
   const cdp = await page.context().newCDPSession(page);
   const at = (f: number) => moves.map(({ from, to }, id) => ({ id, x: from.x + f * (to.x - from.x), y: from.y + f * (to.y - from.y) }));
   for (let n = 1; n <= moves.length; n++) await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0).slice(0, n) });
-  for (let i = 1; i <= 8 && holdMs === 0; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / 8) });
-  if (holdMs > 0) await page.waitForTimeout(holdMs);
+  for (let i = 1; i <= 8 && !hold; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / 8) });
+  if (hold) await expect(page.locator(".context-menu")).toBeVisible();
   for (let n = moves.length - 1; n >= 0; n--) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: at(1).slice(0, n) });
   await cdp.detach();
 }
@@ -97,15 +97,15 @@ test("a finger held on the field opens its menu, and moves nothing", async ({ pa
   await start(page);
   await page.getByTestId("tool-select").tap();
   const at = await pointOnField(page, -6.5, 1.5);
-  await fingers(page, [{ from: at, to: at }], 700);
+  await fingers(page, [{ from: at, to: at }], true);
   await page.locator(".context-menu").getByText("Place the start here").tap();
   const to = await pointOnField(page, -6.5, -2);
-  await fingers(page, [{ from: to, to }], 700);
+  await fingers(page, [{ from: to, to }], true);
   await page.locator(".context-menu").getByText("Place the end here").tap();
   await expect(points(page)).toHaveCount(2);
   // one finger drags a point
   const end = await pointOnField(page, -5.5, -3);
   await fingers(page, [{ from: to, to: end }]);
-  await fingers(page, [{ from: end, to: end }], 700);
+  await fingers(page, [{ from: end, to: end }], true);
   await expect(page.locator(".context-menu")).toContainText("Delete");
 });
