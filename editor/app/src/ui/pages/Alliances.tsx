@@ -39,18 +39,18 @@ export function useAlliances() {
 
 const TOOLS: readonly (readonly [Tool, string, typeof Pencil])[] = [["line", "Pen", Pencil], ["arrow", "Arrow", MoveUpRight], ["circle", "Circle", Circle], ["box", "Rectangle", Square]];
 
-const SHOWS: readonly { readonly value: Show; readonly label: string }[] = [{ value: "time", label: "Heat map" }, { value: "shots", label: "Shots" }, { value: "trips", label: "Trips" }];
+const SHOWS: readonly { readonly value: Show; readonly label: string }[] = [{ value: "time", label: "Heat Map" }, { value: "shots", label: "Shots" }, { value: "trips", label: "Trips" }];
 
-/** Above the field: what to draw with, and at the right what is on it. */
-export function FieldBar() {
+/** Above the field: what to draw with, and at the right what is on it. `views` is the field's 2D and 3D switch, for auto. */
+export function FieldBar({ views }: { views: HTMLElement }) {
   const { event, part, show } = useStore(alliances, (s) => s);
-  if (!event) return null;
+  const maps = event !== null && part === "teleop";
   return (
     <div className="field-bar">
-      <PenBar />
+      {event && <PenBar />}
       <div className="field-shows">
-        {part === "teleop" && <Segmented label="What to show" value={show} options={SHOWS} onChange={(v) => alliances.set({ show: v })} />}
-        <Segmented label="Part of the match" value={part} options={[{ value: "auto", label: "Auto" }, { value: "teleop", label: "Teleop" }]} onChange={setPart} />
+        {maps ? <Segmented label="What to show" value={show} options={SHOWS} onChange={(v) => alliances.set({ show: v })} /> : <div key="views" ref={(e) => void e?.replaceChildren(views)} />}
+        {event && <Segmented label="Part of the match" value={part} options={[{ value: "auto", label: "Auto" }, { value: "teleop", label: "Teleop" }]} onChange={setPart} />}
       </div>
     </div>
   );

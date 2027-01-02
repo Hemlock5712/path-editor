@@ -111,6 +111,8 @@ export interface PlayerOptions {
   readonly spots?: SpotEditing;
   /** More to put beside the 2D and 3D switch. */
   readonly more?: HTMLElement;
+  /** Where the 2D and 3D switch goes; left out, it is over the field. */
+  readonly switchIn?: HTMLElement | undefined;
   /** Left out where nobody draws on the field. */
   readonly pen?: Pen;
   /** Told the time whenever it is drawn, and whether it is playing. */
@@ -647,7 +649,8 @@ export function createPlayer(options: PlayerOptions): Player {
     el("div", { class: "strip-play" }, playButton, clock),
     el("div", { class: "bottom-main" }, strip, el("div", { class: "bottom-foot" }, doingNow, note)),
   );
-  stage.append(el("div", { class: "run-top" }, cameras, edit && spotsHint, el("div", { class: "view-switch" }, options.more ?? null, edit && spotsButton, views)));
+  stage.append(el("div", { class: "run-top" }, cameras, edit && spotsHint, el("div", { class: "view-switch" }, options.more ?? null, edit && spotsButton, !options.switchIn && views)));
+  options.switchIn?.replaceChildren(views);
   if (options.spots) stage.append(options.spots.card);
   refreshViews();
   choose(null);

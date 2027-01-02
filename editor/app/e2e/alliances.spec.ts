@@ -92,6 +92,17 @@ test("teleop shows each team's map, and a pen draws on each half by itself", asy
   await find(page, "add-ours", "99901");
   await find(page, "add-theirs", "99902");
   await expect(page.getByTestId("fuel-ours")).toBeVisible();
+  // the field is as big and in the same place in both, on any screen
+  for (const [width, height] of [[390, 844], [820, 1180], [1920, 1000], [1180, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    const places = [];
+    for (const part of ["Auto", "Teleop"]) {
+      await page.getByRole("radio", { name: part }).tap();
+      places.push(await page.locator(".v-stage > canvas").boundingBox());
+    }
+    expect(places[1], `${width} wide`).toEqual(places[0]);
+  }
+  await page.getByRole("radio", { name: "Auto" }).tap();
   await page.getByRole("radio", { name: "3D" }).tap();
   await expect(page.getByTestId("pen")).toBeHidden();
   await page.getByRole("radio", { name: "Teleop" }).tap();

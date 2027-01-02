@@ -394,6 +394,14 @@
   display: none;
 }
 
+/* its room stays in a match, so that the field is as big and in the same place in Auto and Teleop */
+@media (min-width: 1001px) {
+  .plan-field.match.empty .bottom-bar {
+    display: flex;
+    visibility: hidden;
+  }
+}
+
 @media (max-width: 1000px) {
   .plan-page {
     grid-template-columns: minmax(0, 1fr);
@@ -410,15 +418,15 @@
     height: 92vh;
   }
 
-  /* as tall as the field is at this width, with what is above it, and the timeline under it */
-  .plan-page .plan-main:has(.field-bar) {
-    height: calc(50vw + 270px);
+  /* the field is as tall as it is at this width, with or without the timeline under it */
+  .plan-page .plan-main:has(.plan-field.match) {
+    height: auto;
     min-height: 0;
-    max-height: 85vh;
   }
 
-  .plan-page .plan-main:has(.field-bar):has(.plan-field.empty) {
-    height: calc(50vw + 120px);
+  .plan-field.match .v-stage {
+    flex: none;
+    height: calc(50vw + 70px);
   }
 
   .plan-side {
@@ -665,6 +673,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* on a phone the pen has its own row, whatever is beside it */
+@media (max-width: 480px) {
+  .field-shows {
+    flex-basis: 100%;
+  }
 }
 
 /* there is no drawing in 3D */

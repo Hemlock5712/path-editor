@@ -70,7 +70,7 @@ function SpotCard({ spot, close }: { spot: NamedPoint; close: () => void }) {
 
 /** The field, with what is played on it; `on` is the project that was planned with, where it isn't the one here. The
  *  user's spots are shown, and can be changed, unless it is for alliances. */
-function Field({ item, on, teams }: { item: ViewItem | null; on?: Scene["project"] | undefined; teams: Pick<ReturnType<typeof useAlliances>, "over" | "flat"> | null }) {
+function Field({ item, on, teams, switchIn }: { switchIn?: HTMLElement | undefined; item: ViewItem | null; on?: Scene["project"] | undefined; teams: Pick<ReturnType<typeof useAlliances>, "over" | "flat"> | null }) {
   const board = useStore(plan, (s) => s.board);
   const { project } = usePlanProject();
   const alliance = useEditor((s) => s.view.alliance);
@@ -103,6 +103,7 @@ function Field({ item, on, teams }: { item: ViewItem | null; on?: Scene["project
       scene: latest.current,
       height: () => null,
       more,
+      switchIn,
       ...(!editable && { pen: { colour: penFor, shape: penShape, done: addMark } }),
       ...(editable && { spots: {
         card,
@@ -165,7 +166,7 @@ function Field({ item, on, teams }: { item: ViewItem | null; on?: Scene["project
   }, [item, alliance, editable]);
   return (
     <>
-      <div className={`plan-field${item ? "" : " empty"}${pen ? " pen" : ""}`} ref={box} data-testid="plan-field" />
+      <div className={`plan-field${item ? "" : " empty"}${editable ? "" : " match"}${pen ? " pen" : ""}`} ref={box} data-testid="plan-field" />
       {linked &&
         (item || !editable) && // they show while they are changed
         createPortal(
@@ -250,7 +251,7 @@ function ClaudeButton({ questions }: { questions: boolean }) {
   const news = state === "lost" || (old && update !== "coming");
   return (
     <>
-      <button ref={button} type="button" className="btn plan-claude-open" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="claude">
+      <button ref={button} type="button" className={`btn plan-claude-open${on ? "" : " primary"}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="claude">
         {on ? <i className={news ? "news" : undefined} /> : <Plug size={16} />} Claude
         <span className="sr-only">{{ on: ", connected", lost: ", reconnecting", connecting: ", connecting", off: "" }[state]}</span>
       </button>
@@ -455,6 +456,7 @@ export function PlanPage() {
   const busy = useStore(claude, (s) => s.busy);
   const noEvent = useStore(alliances, (s) => s.code === "");
   const teams = useAlliances();
+  const [views] = useState(() => document.createElement("div"));
   const spots = on === "match" && robot;
   const match = on === "match" && !robot;
   useEffect(() => {
@@ -464,8 +466,8 @@ export function PlanPage() {
   return (
     <div className="plan-page">
       <main className="plan-main">
-        {match && <FieldBar />}
-        <Field teams={match ? teams : null} item={match ? teams.item : spots ? null : item} on={on === "answer" ? shown?.project : undefined} />
+        {match && <FieldBar views={views} />}
+        <Field switchIn={match ? views : undefined} teams={match ? teams : null} item={match ? teams.item : spots ? null : item} on={on === "answer" ? shown?.project : undefined} />
         {on === "answer" && shown?.comparison && <Comparing shown={shown} item={item} />}
       </main>
       <aside className="plan-side" aria-label="Plan" aria-busy={busy !== null}>

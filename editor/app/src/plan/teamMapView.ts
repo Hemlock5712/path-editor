@@ -63,7 +63,7 @@ export function teamMaps(data: MapsData): { readonly root: HTMLElement; draw(): 
   const controls = el(
     "div",
     { class: "m-controls" },
-    choices<Show>("What to show", [["time", "Heat map"], ["trips", "Trips"], ["shots", "Shots"]], () => show, (v) => ((show = v), refresh())),
+    choices<Show>("What to show", [["time", "Heat Map"], ["trips", "Trips"], ["shots", "Shots"]], () => show, (v) => ((show = v), refresh())),
     choices<When>("Part of the match", [["auto", "Auto"], ["teleop", "Teleop"]], () => when, (v) => ((when = v), refresh())),
   );
 
