@@ -251,7 +251,7 @@ tasks.register('wpilibJar', Jar) {
 // Publishing is copying lib/build/vendordep to a web server. Nothing here uploads anything.
 def vendordepVersion = (project.findProperty('vendordepVersion') ?: '2027.0.0-alpha-1').toString()
 def vendordepMavenUrl = (project.findProperty('vendordepMavenUrl')
-    ?: 'https://hemlock5712.github.io/path-editor/vendordep/maven/').toString()
+    ?: 'https://hemlock5712.github.io/Mylein/vendordep/maven/').toString()
 def vendordepDir = layout.buildDirectory.dir('vendordep')
 // the bench's and the fixtures' command-line tools stay out of the robot's jar
 def notForRobots = ['frc/team5712/path/tools/**']
@@ -344,7 +344,7 @@ publishing {
             pom {
                 name = 'Myelin core'
                 description = 'The Rust path maths and planner that the Myelin jars call.'
-                url = 'https://github.com/Hemlock5712/path-editor'
+                url = 'https://github.com/Hemlock5712/Mylein'
             }
         }
         flavours.each { v, f ->
@@ -357,7 +357,7 @@ publishing {
                 pom {
                     name = f.name
                     description = "Team 5712 path library, for Commands ${v.toLowerCase()}: limits from one robot file, paths, drive-to-pose, driver assists."
-                    url = 'https://github.com/Hemlock5712/path-editor'
+                    url = 'https://github.com/Hemlock5712/Mylein'
                 }
             }
         }

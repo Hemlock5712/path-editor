@@ -1,4 +1,4 @@
-# An event with no command stops the robot code (2027-01-02, for 2027.0.0-beta-7, not published yet)
+# An event with no command stops the robot code (2027-01-02, published as 2027.0.0-beta-7)
 
 The library now checks by itself, in the scheduler's first loop, that every event the paths use and every command the autos
 run has a command. An event with none fails there, as the robot code starts, and the error names it.

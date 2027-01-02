@@ -18,6 +18,7 @@ The message names the file or the name at fault.
 | `field <file>: ...` | Save the field again from the editor's Robot page. |
 | `PathEditorNames doesn't match deploy/paths: ...` | Save in the editor, build, and deploy, in that order. |
 | `robot.json has no such footprint: ...` | Add the footprint on the Robot page, or fix the event that uses it. |
+| `Could not find frc.team5712:myelin-java` | The download moved on January 1, 2027. [Replace Myelin's file](/versions/) in `vendordeps`. |
 | `events with no command bound: ...` | Bind each one with `myelin.on` in the robot's constructor, or remove it from the path. If it is meant to have no command, call `myelin.allowUnboundEvents()`. |
 | `no path named X`, `no named point X`, `no footprint named X` | The message lists the names that exist. |
 

@@ -127,7 +127,7 @@ export default defineConfig({
       logo: { src: './src/assets/mark.svg', alt: '' },
       favicon: '/favicon.svg',
       social: [
-        { icon: 'github', label: 'Source on GitHub', href: 'https://github.com/Hemlock5712/path-editor' },
+        { icon: 'github', label: 'Source on GitHub', href: 'https://github.com/Hemlock5712/Mylein' },
         { icon: 'external', label: 'Open the path editor', href: 'https://paths.frc5712.com/' },
       ],
       customCss: [
